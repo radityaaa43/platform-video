@@ -17,6 +17,11 @@ const messages: Record<string, string> = {
   already_assigned: "Orang ini sudah punya peran tersebut di Brand ini.",
   user_not_found: "Tidak ada akun dengan email ini. Gunakan tombol Undang orang untuk orang yang belum punya akun.",
   cannot_disable_self: "Anda tidak bisa menonaktifkan akun Anda sendiri.",
+  file_too_large: "Berkas terlalu besar. Batasnya 50 MB; kecilkan berkas, lalu impor lagi.",
+  unsupported_type: "Jenis berkas tidak didukung. Gunakan gambar PNG atau JPEG, atau video MP4.",
+  invalid_image: "Gambar ditolak: berkas rusak, atau sisinya kurang dari 256 px atau lebih dari 8192 px. Perbaiki gambar, lalu impor lagi.",
+  invalid_video:
+    "Video ditolak: gunakan MP4 dengan codec H.264, durasi paling lama 60 detik, dan sisi 256 sampai 8192 px. Perbaiki video, lalu impor lagi.",
   bad_csrf_token: "Sesi halaman ini sudah tidak berlaku. Muat ulang halaman, lalu coba lagi.",
 };
 

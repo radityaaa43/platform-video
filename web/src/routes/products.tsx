@@ -106,8 +106,13 @@ export function ProductsPage() {
               ) : (
                 <ul className="flex flex-col divide-y">
                   {p.skus.map((k) => (
-                    <li key={k.id} className="p-4 font-medium break-words">
-                      {k.name}
+                    <li key={k.id}>
+                      <Link
+                        to={`/brands/${brand.id}/skus/${k.id}`}
+                        className="block p-4 font-medium break-words underline-offset-4 hover:underline focus-visible:underline max-md:min-h-11"
+                      >
+                        {k.name}
+                      </Link>
                     </li>
                   ))}
                 </ul>

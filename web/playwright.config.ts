@@ -1,3 +1,5 @@
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { defineConfig, devices } from "@playwright/test";
 
 // The Go API serves the built app (dist/) and /api/v1 from one origin, as in production, against a
@@ -13,6 +15,7 @@ export const serverEnv = {
   PUBLIC_URL: `http://localhost:${port}`, // browsers keep Secure cookies on http://localhost
   ADDR: `127.0.0.1:${port}`,
   WEB_DIR: "web/dist",
+  STORAGE_DIR: join(tmpdir(), `platform-e2e-storage${process.env.TEST_DB_SUFFIX ?? ""}`),
 };
 
 export default defineConfig({
