@@ -44,6 +44,23 @@ paths:
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
+  /invitations/claim:
+    post:
+      operationId: claimInvitation
+      summary: |
+        Accept an Invitation on the signed-in account, which must have the Invitation's email. Adds the
+        Brand Assignment to that account. Needs X-CSRF-Token.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/InvitationToken" }
+      responses:
+        "204": { description: Accepted. The account now holds the Brand Assignment. }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
   /session:
     post:
       operationId: signIn
@@ -186,12 +203,69 @@ paths:
         "404": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
         "500": { $ref: "#/components/responses/Error" }
+  /brands/{brandId}/members:
+    parameters:
+      - { name: brandId, in: path, required: true, schema: { type: integer, format: int64 } }
+    get:
+      operationId: listBrandMembers
+      summary: |
+        The Brand's people with their roles, and its Invitations (pending, accepted, expired, revoked).
+        For an Agency Admin, and for an Account Manager with an account_manager assignment on the Brand.
+        Another role on the Brand gets 403. A Brand the user is not assigned to, or that does not exist,
+        gets 404, except for an Agency Admin, who administers every Brand.
+      responses:
+        "200":
+          description: The Brand's members and Invitations.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BrandMembers" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  /brands/{brandId}/invitations:
+    parameters:
+      - { name: brandId, in: path, required: true, schema: { type: integer, format: int64 } }
+    post:
+      operationId: createInvitation
+      summary: |
+        Invite an email address to the Brand with one role. The link in the answer is shown once and
+        is never stored. An Agency Admin may invite any role. An Account Manager may invite every role
+        except account_manager, on Brands where they hold an account_manager assignment. An
+        account_manager Invitation also grants the Agency-level Account Manager role.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateInvitation" }
+      responses:
+        "201":
+          description: Created. Expires in 48 hours.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BrandInvitation" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  /brands/{brandId}/invitations/{invitationId}:
+    parameters:
+      - { name: brandId, in: path, required: true, schema: { type: integer, format: int64 } }
+      - { name: invitationId, in: path, required: true, schema: { type: integer, format: int64 } }
+    delete:
+      operationId: revokeInvitation
+      summary: Revoke a pending Invitation. Allowed for whoever may invite its role. Needs X-CSRF-Token.
+      responses:
+        "204": { description: Revoked. }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
 components:
   responses:
     Error:
       description: |
         Error code: unauthenticated, bad_credentials, bad_origin, bad_csrf_token, invalid_input,
-        invitation_not_found, invitation_used, invitation_revoked, invitation_expired, email_taken,
+        invitation_not_found, invitation_used, invitation_revoked, invitation_expired, invitation_wrong_email, assignment_not_allowed, email_taken,
         forbidden, not_found, name_taken, too_many_attempts, internal_error.
       content:
         application/json:
@@ -219,10 +293,60 @@ components:
         password: { type: string, minLength: 12, maxLength: 128 }
     Invitation:
       type: object
-      required: [email, agencyRole]
+      required: [email, agencyRole, brandName, role, accountExists]
       properties:
         email: { type: string }
         agencyRole: { $ref: "#/components/schemas/AgencyRole" }
+        brandName: { type: string, description: Empty for the bootstrap Agency Admin Invitation. }
+        role: { type: string, description: The Brand role it grants; empty for the bootstrap Agency Admin Invitation. }
+        accountExists: { type: boolean, description: "An account with this email exists, so its owner must sign in and claim the Invitation." }
+    BrandRole:
+      type: string
+      enum: [account_manager, editor, qc_reviewer, publisher, brand_approver, client_viewer]
+    CreateInvitation:
+      type: object
+      required: [email, role]
+      properties:
+        email: { type: string, maxLength: 254 }
+        role: { $ref: "#/components/schemas/BrandRole" }
+    InvitationStatus:
+      type: string
+      enum: [pending, accepted, expired, revoked]
+    BrandInvitation:
+      type: object
+      required: [id, email, role, status, expiresAt]
+      properties:
+        id: { type: integer, format: int64 }
+        email: { type: string }
+        role: { $ref: "#/components/schemas/BrandRole" }
+        status: { $ref: "#/components/schemas/InvitationStatus" }
+        expiresAt: { type: string, format: date-time }
+        link: { type: string, description: The Invitation link. Only in the answer that creates the Invitation; never stored or listed. }
+    BrandMember:
+      type: object
+      required: [userId, email, roles]
+      properties:
+        userId: { type: integer, format: int64 }
+        email: { type: string }
+        roles:
+          type: array
+          items: { $ref: "#/components/schemas/BrandRole" }
+    BrandMembers:
+      type: object
+      required: [brand, invitableRoles, members, invitations]
+      properties:
+        brand: { $ref: "#/components/schemas/Brand" }
+        invitableRoles:
+          type: array
+          description: The roles the user may invite on this Brand.
+          items: { $ref: "#/components/schemas/BrandRole" }
+        members:
+          type: array
+          items: { $ref: "#/components/schemas/BrandMember" }
+        invitations:
+          type: array
+          description: Newest first.
+          items: { $ref: "#/components/schemas/BrandInvitation" }
     Credentials:
       type: object
       required: [email, password]

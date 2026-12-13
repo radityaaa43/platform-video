@@ -8,6 +8,9 @@ const messages: Record<string, string> = {
   invitation_revoked: "Undangan ini sudah dibatalkan. Minta undangan baru kepada pengundang Anda.",
   invitation_expired: "Undangan ini sudah kedaluwarsa. Minta undangan baru kepada pengundang Anda.",
   email_taken: "Email ini sudah punya akun. Masuk dengan akun tersebut.",
+  invitation_wrong_email: "Undangan ini untuk email lain. Keluar, lalu masuk dengan email yang diundang.",
+  not_found: "Data ini tidak ditemukan. Muat ulang halaman, lalu coba lagi.",
+  assignment_not_allowed: "Akun ini adalah Agency Admin dan tidak bisa menjadi Account Manager di Brand. Minta pengundang memilih peran lain.",
   name_taken: "Nama ini sudah dipakai. Gunakan nama lain.",
   bad_origin: "Permintaan ditolak karena tidak berasal dari Studio. Muat ulang halaman, lalu coba lagi.",
   forbidden: "Akun Anda tidak punya akses ke halaman ini. Minta akses kepada Agency Admin.",
@@ -21,4 +24,20 @@ export function errorMessage(code: string | undefined): string {
 export const roleLabel: Record<string, string> = {
   agency_admin: "Agency Admin",
   account_manager: "Account Manager",
+};
+
+export const brandRoleLabel: Record<string, string> = {
+  account_manager: "Account Manager",
+  editor: "Editor",
+  qc_reviewer: "QC Reviewer",
+  publisher: "Publisher",
+  brand_approver: "Brand Approver",
+  client_viewer: "Client Viewer",
+};
+
+export const invitationStatusLabel: Record<string, string> = {
+  pending: "Menunggu",
+  accepted: "Diterima",
+  expired: "Kedaluwarsa",
+  revoked: "Dibatalkan",
 };

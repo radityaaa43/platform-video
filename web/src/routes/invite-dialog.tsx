@@ -1,0 +1,131 @@
+import { CheckIcon, CopyIcon, UserPlusIcon } from "lucide-react";
+import { useState } from "react";
+import { useFetcher } from "react-router";
+
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Field, FieldError, FieldGroup, FieldLabel, FieldLegend, FieldSet } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { Spinner } from "@/components/ui/spinner";
+import { brandRoleLabel } from "@/messages";
+
+/** What the Brand route's action answers an invitation request with. */
+export type InviteResult = { invited: { email: string; role: string; link: string } } | { error: string; field?: "email" | "role" };
+
+/** A button that opens the invitation form; after the Invitation exists it shows the link once. */
+export function InviteDialog({ roles, brandName }: { roles: string[]; brandName: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger
+        render={
+          <Button className="max-md:h-11">
+            <UserPlusIcon data-icon="inline-start" />
+            Undang orang
+          </Button>
+        }
+      />
+      <DialogContent>
+        {/* Mounted only while open: every opening starts with an empty form and no link in memory. */}
+        <InviteForm roles={roles} brandName={brandName} onDone={() => setOpen(false)} />
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function InviteForm({ roles, brandName, onDone }: { roles: string[]; brandName: string; onDone: () => void }) {
+  const fetcher = useFetcher<InviteResult>();
+  const result = fetcher.data;
+  if (result && "invited" in result) return <InviteLink {...result.invited} brandName={brandName} onDone={onDone} />;
+
+  const submitting = fetcher.state !== "idle";
+  const invalid = result && "error" in result ? result : undefined;
+  return (
+    <>
+      <DialogHeader>
+        <DialogTitle>Undang orang ke {brandName}</DialogTitle>
+        <DialogDescription>Satu undangan memberi satu peran di Brand ini. Tautannya Anda kirim sendiri.</DialogDescription>
+      </DialogHeader>
+      {invalid && !invalid.field ? (
+        <Alert variant="destructive" role="alert">
+          <AlertDescription>{invalid.error}</AlertDescription>
+        </Alert>
+      ) : null}
+      <fetcher.Form method="post" noValidate className="flex flex-col gap-6">
+        <input type="hidden" name="intent" value="invite" />
+        <FieldGroup>
+          <Field data-invalid={invalid?.field === "email" || undefined}>
+            <FieldLabel htmlFor="invite-email">Email</FieldLabel>
+            <Input
+              id="invite-email"
+              name="email"
+              type="email"
+              autoComplete="off"
+              autoFocus
+              className="max-md:h-11"
+              {...(invalid?.field === "email" ? { "aria-invalid": true, "aria-describedby": "invite-email-error" } : {})}
+            />
+            {invalid?.field === "email" ? <FieldError id="invite-email-error">{invalid.error}</FieldError> : null}
+          </Field>
+          <FieldSet data-invalid={invalid?.field === "role" || undefined}>
+            <FieldLegend variant="label">Peran</FieldLegend>
+            <RadioGroup name="role" defaultValue={roles.includes("editor") ? "editor" : roles[0]} aria-label="Peran">
+              {roles.map((role) => (
+                <Field key={role} orientation="horizontal">
+                  <RadioGroupItem id={`role-${role}`} value={role} />
+                  <FieldLabel htmlFor={`role-${role}`} className="font-normal">
+                    {brandRoleLabel[role] ?? role}
+                  </FieldLabel>
+                </Field>
+              ))}
+            </RadioGroup>
+            {invalid?.field === "role" ? <FieldError>{invalid.error}</FieldError> : null}
+          </FieldSet>
+        </FieldGroup>
+        <Button type="submit" disabled={submitting} className="max-md:h-11">
+          {submitting ? <Spinner data-icon="inline-start" /> : null}
+          Buat undangan
+        </Button>
+      </fetcher.Form>
+    </>
+  );
+}
+
+function InviteLink({ email, role, link, brandName, onDone }: { email: string; role: string; link: string; brandName: string; onDone: () => void }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <>
+      <DialogHeader>
+        <DialogTitle>Undangan siap dikirim</DialogTitle>
+        <DialogDescription>
+          {email} diundang ke {brandName} sebagai {brandRoleLabel[role] ?? role}. Undangan berlaku 48 jam.
+        </DialogDescription>
+      </DialogHeader>
+      <Alert role="status">
+        <AlertTitle>Tautan ini hanya tampil sekali</AlertTitle>
+        <AlertDescription>Salin sekarang dan kirim kepada penerima. Setelah dialog ditutup, tautan tidak bisa dilihat lagi.</AlertDescription>
+      </Alert>
+      <Field>
+        <FieldLabel htmlFor="invite-link">Tautan undangan</FieldLabel>
+        <Input id="invite-link" readOnly value={link} onFocus={(e) => e.currentTarget.select()} className="max-md:h-11" />
+      </Field>
+      <DialogFooter>
+        <Button
+          variant="outline"
+          className="max-md:h-11"
+          onClick={() => {
+            void navigator.clipboard.writeText(link).then(() => setCopied(true));
+          }}
+        >
+          {copied ? <CheckIcon data-icon="inline-start" /> : <CopyIcon data-icon="inline-start" />}
+          {copied ? "Tautan tersalin" : "Salin tautan"}
+        </Button>
+        <Button className="max-md:h-11" onClick={onDone}>
+          Selesai
+        </Button>
+      </DialogFooter>
+    </>
+  );
+}

@@ -2,7 +2,10 @@
 // Role-to-action rules live here and nowhere else; callers never compare roles themselves.
 package access
 
-import "errors"
+import (
+	"errors"
+	"slices"
+)
 
 // ErrForbidden means the actor is signed in but their role does not permit the action (HTTP 403).
 var ErrForbidden = errors.New("role does not permit this action")
@@ -44,4 +47,57 @@ func AssignmentOnBrandCreate(actor Actor) (role string, ok bool) {
 		return "account_manager", true
 	}
 	return "", false
+}
+
+// ErrNotVisible means the Brand is not one the actor may know about: it does not exist or the actor
+// has no part in it. Callers answer it exactly like a missing resource (HTTP 404).
+var ErrNotVisible = errors.New("not found")
+
+// BrandRoles are the roles of a Brand Assignment. A user may hold several on one Brand.
+var BrandRoles = []string{"account_manager", "editor", "qc_reviewer", "publisher", "brand_approver", "client_viewer"}
+
+// InvitableRoles returns the Brand roles actor may invite, and revoke Invitations for, on a Brand where they
+// hold the roles in held. An Agency Admin administers every Brand and is the only one who may grant
+// account_manager, which also grants the Agency-level Account Manager role.
+func InvitableRoles(actor Actor, held []string) []string {
+	switch {
+	case actor.AgencyRole == "agency_admin":
+		return slices.Clone(BrandRoles)
+	case actor.AgencyRole == "account_manager" && slices.Contains(held, "account_manager"):
+		return slices.DeleteFunc(slices.Clone(BrandRoles), func(r string) bool { return r == "account_manager" })
+	}
+	return nil
+}
+
+// AuthorizeMembers checks who may see a Brand's people and Invitations: whoever may invite someone.
+func AuthorizeMembers(actor Actor, held []string) error {
+	return AuthorizeInvitation(actor, held, "")
+}
+
+// AuthorizeInvitation checks who may invite someone to role on a Brand, or revoke such an Invitation.
+// An empty role asks only whether the actor may invite at all. held lists the actor's roles on the Brand.
+func AuthorizeInvitation(actor Actor, held []string, role string) error {
+	invitable := InvitableRoles(actor, held)
+	switch {
+	case len(held) == 0 && actor.AgencyRole != "agency_admin":
+		return ErrNotVisible
+	case len(invitable) == 0, role != "" && !slices.Contains(invitable, role):
+		return ErrForbidden
+	}
+	return nil
+}
+
+// AgencyRoleFor returns the Agency-level role an Invitation for a Brand role also grants, or "" for none.
+// An account_manager assignment is valid only for an Account Manager (ADR 0008).
+func AgencyRoleFor(role string) string {
+	if role == "account_manager" {
+		return "account_manager"
+	}
+	return ""
+}
+
+// CanHoldAssignment reports whether a user with agencyRole may hold a Brand Assignment for role. A user with
+// no Agency-level role gains the one the Invitation grants; an Agency Admin cannot also be an Account Manager.
+func CanHoldAssignment(agencyRole, role string) bool {
+	return AgencyRoleFor(role) == "" || agencyRole == "" || agencyRole == AgencyRoleFor(role)
 }

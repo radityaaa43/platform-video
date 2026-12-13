@@ -5,6 +5,7 @@ import type { components, paths } from "./schema";
 export type Session = components["schemas"]["Session"];
 export type Client = components["schemas"]["Client"];
 export type ApiError = components["schemas"]["Error"];
+export type BrandRole = components["schemas"]["BrandRole"];
 
 export const api = createClient<paths>({ baseUrl: "/api/v1" });
 

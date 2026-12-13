@@ -38,6 +38,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/invitations/claim": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Accept an Invitation on the signed-in account, which must have the Invitation's email. Adds the
+         *     Brand Assignment to that account. Needs X-CSRF-Token.
+         */
+        post: operations["claimInvitation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/session": {
         parameters: {
             query?: never;
@@ -117,6 +137,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/brands/{brandId}/members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+            };
+            cookie?: never;
+        };
+        /**
+         * The Brand's people with their roles, and its Invitations (pending, accepted, expired, revoked).
+         *     For an Agency Admin, and for an Account Manager with an account_manager assignment on the Brand.
+         *     Another role on the Brand gets 403. A Brand the user is not assigned to, or that does not exist,
+         *     gets 404, except for an Agency Admin, who administers every Brand.
+         */
+        get: operations["listBrandMembers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/brands/{brandId}/invitations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Invite an email address to the Brand with one role. The link in the answer is shown once and
+         *     is never stored. An Agency Admin may invite any role. An Account Manager may invite every role
+         *     except account_manager, on Brands where they hold an account_manager assignment. An
+         *     account_manager Invitation also grants the Agency-level Account Manager role.
+         */
+        post: operations["createInvitation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/brands/{brandId}/invitations/{invitationId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                invitationId: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Revoke a pending Invitation. Allowed for whoever may invite its role. Needs X-CSRF-Token. */
+        delete: operations["revokeInvitation"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -139,6 +227,45 @@ export interface components {
         Invitation: {
             email: string;
             agencyRole: components["schemas"]["AgencyRole"];
+            /** @description Empty for the bootstrap Agency Admin Invitation. */
+            brandName: string;
+            /** @description The Brand role it grants; empty for the bootstrap Agency Admin Invitation. */
+            role: string;
+            /** @description An account with this email exists, so its owner must sign in and claim the Invitation. */
+            accountExists: boolean;
+        };
+        /** @enum {string} */
+        BrandRole: "account_manager" | "editor" | "qc_reviewer" | "publisher" | "brand_approver" | "client_viewer";
+        CreateInvitation: {
+            email: string;
+            role: components["schemas"]["BrandRole"];
+        };
+        /** @enum {string} */
+        InvitationStatus: "pending" | "accepted" | "expired" | "revoked";
+        BrandInvitation: {
+            /** Format: int64 */
+            id: number;
+            email: string;
+            role: components["schemas"]["BrandRole"];
+            status: components["schemas"]["InvitationStatus"];
+            /** Format: date-time */
+            expiresAt: string;
+            /** @description The Invitation link. Only in the answer that creates the Invitation; never stored or listed. */
+            link?: string;
+        };
+        BrandMember: {
+            /** Format: int64 */
+            userId: number;
+            email: string;
+            roles: components["schemas"]["BrandRole"][];
+        };
+        BrandMembers: {
+            brand: components["schemas"]["Brand"];
+            /** @description The roles the user may invite on this Brand. */
+            invitableRoles: components["schemas"]["BrandRole"][];
+            members: components["schemas"]["BrandMember"][];
+            /** @description Newest first. */
+            invitations: components["schemas"]["BrandInvitation"][];
         };
         Credentials: {
             email: string;
@@ -185,7 +312,7 @@ export interface components {
     responses: {
         /**
          * @description Error code: unauthenticated, bad_credentials, bad_origin, bad_csrf_token, invalid_input,
-         *     invitation_not_found, invitation_used, invitation_revoked, invitation_expired, email_taken,
+         *     invitation_not_found, invitation_used, invitation_revoked, invitation_expired, invitation_wrong_email, assignment_not_allowed, email_taken,
          *     forbidden, not_found, name_taken, too_many_attempts, internal_error.
          */
         Error: {
@@ -252,6 +379,32 @@ export interface operations {
                 content?: never;
             };
             400: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    claimInvitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InvitationToken"];
+            };
+        };
+        responses: {
+            /** @description Accepted. The account now holds the Brand Assignment. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
@@ -478,6 +631,86 @@ export interface operations {
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
             500: components["responses"]["Error"];
+        };
+    };
+    listBrandMembers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The Brand's members and Invitations. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrandMembers"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    createInvitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateInvitation"];
+            };
+        };
+        responses: {
+            /** @description Created. Expires in 48 hours. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrandInvitation"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    revokeInvitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                invitationId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Revoked. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
         };
     };
 }

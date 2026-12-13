@@ -50,6 +50,8 @@ type Invitation struct {
 	AcceptedAt pgtype.Timestamptz
 	RevokedAt  pgtype.Timestamptz
 	CreatedAt  pgtype.Timestamptz
+	BrandID    pgtype.Int8
+	Role       pgtype.Text
 }
 
 type RenderJob struct {

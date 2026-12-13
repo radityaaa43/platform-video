@@ -1,6 +1,6 @@
 -- name: CreateInvitation :one
-INSERT INTO invitations (email, agency_role, token_hash, invited_by, expires_at)
-VALUES ($1, $2, $3, $4, $5)
+INSERT INTO invitations (email, agency_role, token_hash, invited_by, expires_at, brand_id, role)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
 RETURNING id;
 
 -- name: GetInvitationByTokenHash :one
@@ -74,3 +74,48 @@ INSERT INTO sign_in_attempts (subject, attempted_at) VALUES ($1, $2) RETURNING i
 -- name: ForgetSignInAttempts :exec
 -- A successful sign-in clears the account's failures and its own attempt against the address.
 DELETE FROM sign_in_attempts WHERE subject = $1 OR id = $2;
+
+-- name: GetBrandName :one
+SELECT name FROM brands WHERE id = $1;
+
+-- name: GetBrandAccess :one
+-- The Brand with the roles @user_id holds on it. No row: the Brand does not exist.
+SELECT b.id, b.client_id, b.name,
+       COALESCE(array_agg(a.role ORDER BY a.role) FILTER (WHERE a.role IS NOT NULL), '{}')::text[] AS held_roles
+FROM brands b
+LEFT JOIN brand_assignments a ON a.brand_id = b.id AND a.user_id = @user_id::bigint
+WHERE b.id = @brand_id::bigint
+GROUP BY b.id;
+
+-- name: ListBrandMembers :many
+SELECT u.id, u.email, array_agg(a.role ORDER BY a.role)::text[] AS roles
+FROM brand_assignments a
+JOIN users u ON u.id = a.user_id
+WHERE a.brand_id = $1
+GROUP BY u.id
+ORDER BY u.email;
+
+-- name: ListBrandInvitations :many
+SELECT id, email, role, expires_at, accepted_at, revoked_at
+FROM invitations
+WHERE brand_id = $1
+ORDER BY id DESC;
+
+-- name: LockBrandInvitation :one
+SELECT * FROM invitations WHERE id = $1 AND brand_id = $2 FOR UPDATE;
+
+-- name: RevokeInvitation :execrows
+UPDATE invitations SET revoked_at = $2
+WHERE id = $1 AND accepted_at IS NULL AND revoked_at IS NULL;
+
+-- name: GrantBrandAssignment :execrows
+-- A role the user already holds on the Brand is left as it is.
+INSERT INTO brand_assignments (user_id, brand_id, role) VALUES ($1, $2, $3)
+ON CONFLICT (user_id, brand_id, role) DO NOTHING;
+
+-- name: GetAgencyRole :one
+SELECT agency_role FROM users WHERE id = $1;
+
+-- name: GrantAgencyRoleIfNone :execrows
+-- An Invitation never replaces an existing Agency-level role, so it cannot demote an Agency Admin.
+UPDATE users SET agency_role = $2 WHERE id = $1 AND agency_role IS NULL;
