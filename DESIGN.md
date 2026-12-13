@@ -150,7 +150,7 @@ Graphite with a single cyan voice. Values are exact; every pair below was measur
 - **Success** (dark `#4CC38A`, light `#126B42`): QC PASS, approved. CSS `--success`.
 - **Danger** (dark `#F27A7C`, light `#B3261E`): errors, FAIL, destructive actions. CSS `--destructive`.
 - Each status and the accent have a **soft** tint for badges and alerts (`--primary-soft`, `--warning-soft`, `--success-soft`, `--destructive-soft`): 13 % of the hue over the surface in dark; a pale solid in light (`#E2EFF1`, `#F6EDDC`, `#E1F0E8`, `#F8E3E1`).
-- **Identity tiles** (`--identity-1` to `--identity-6`, `#3E7A5C #8A5028 #A84A76 #8A6A2C #A83A4E #9A5E2A`): stand-in logos for Clients and Brands until logos can be uploaded. Same in both themes; each keeps 5:1 with white initials.
+- **Identity tiles** (`--identity-1` to `--identity-6`, `#3E7A5C #8A5028 #A84A76 #8A6A2C #336B8F #9A5E2A`): stand-in logos for Clients and Brands until logos can be uploaded. Same in both themes; each keeps 5:1 with white initials.
 
 ### Contrast, measured
 
@@ -208,7 +208,7 @@ A 4 px grid. Control gaps 8 to 12, group gaps 16 to 24, page padding 32 on deskt
 
 **The shell** (every signed-in page):
 
-- **Sidebar**, 15.5 rem. From top: the Studio mark linking to Dashboard; navigation with **Dashboard** and **Client**; the **Brand switcher** area (label "Brand terakhir dibuka", empty until Brand pages exist; Brand pages show the open Brand and its menu here, with a Library group of Character, Product and Scene); then, pushed to the bottom, the theme toggle, the user block (initials, email, role) and **Keluar**.
+- **Sidebar**, 15.5 rem. From top: the Studio mark linking to Dashboard; navigation with **Dashboard** and **Client**; the **Brand switcher** area (on a Brand page it shows the open Brand with its Client; elsewhere the label "Brand terakhir dibuka" with a one-line hint until recent Brands exist; the Brand menu and a Library group of Character, Product and Scene go here); then, pushed to the bottom, the theme toggle, the user block (initials, email, role) and **Keluar**.
 - **Top bar**, 56 px, on the chrome colour: on phones the menu button, then the breadcrumb (current page only on phones, full trail from 768 px). Page actions sit in the page header, not the top bar.
 - **Working panel**: the rounded, bordered panel that scrolls. The panel is `main#main`; the first focusable element on every page is the skip link "Langsung ke konten".
 - Under 768 px the sidebar is a sheet from the left, opened from the menu button and closed on navigation. Touch targets there are 44 px.
@@ -253,6 +253,8 @@ Dark is tonal: panel `#151515`, surface `#1C1C1C`, raised `#262626`, each edge d
 - **Alerts.** Inline, 8 px radius, tint only. Status: raised fill. Error: soft danger fill and danger text, `role="alert"`. No border, so an alert inside a card does not read as a nested card.
 - **Empty states.** Surface tint with no border, 12 px radius, section title plus one sentence that says what will appear.
 - **Identity tiles.** Initials of the first two words on an identity colour; 40 px in lists, 64 px in headers, 72 px on Brand cards.
+- **Badges.** 24 px pills, 12 px, 600. Soft tint of the status hue with its text colour: accent (information, current), warning (waiting), success (PASS, approved), danger (FAIL, error), neutral raised (everything else). A badge states a status; plain attributes are text.
+- **Toast.** One short confirmation after a save, bottom centre, inverted colours (foreground on background), 4 seconds, in a `role="status"` region so it is announced politely. Errors stay inline.
 - **Breadcrumb.** 13.5 px, parents muted and linked, current page 600 and `aria-current="page"`.
 - **Skip link.** Hidden above the viewport until focused, then a cyan pill at the top left.
 

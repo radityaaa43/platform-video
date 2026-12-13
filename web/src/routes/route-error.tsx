@@ -18,7 +18,7 @@ export function RouteError() {
   return (
     <AuthShell title={title} description={description}>
       {retry ? <Button onClick={() => window.location.reload()}>Muat ulang</Button> : null}
-      <Link to="/clients" className="text-sm font-semibold text-primary underline-offset-4 hover:underline">
+      <Link to="/clients" className="text-sm font-semibold text-primary underline-offset-4 hover:underline max-md:flex max-md:min-h-11 max-md:items-center">
         Kembali ke daftar Client
       </Link>
     </AuthShell>
@@ -39,7 +39,11 @@ export function PageError() {
         <Button className="self-start max-md:h-11" disabled={revalidator.state === "loading"} onClick={() => revalidator.revalidate()}>
           Muat ulang
         </Button>
-      ) : null}
+      ) : (
+        <Link to="/clients" className="self-start text-sm font-semibold text-primary underline-offset-4 hover:underline max-md:flex max-md:min-h-11 max-md:items-center">
+          Kembali ke daftar Client
+        </Link>
+      )}
     </>
   );
 }

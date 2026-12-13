@@ -39,20 +39,24 @@ const router = createBrowserRouter([
         children: [
           { index: true, Component: ClientsPage, loader: clientsLoader, action: clientsAction, ErrorBoundary: PageError },
           {
+            // The Client loads once for its page and for the Brand pages below it (breadcrumb, back link, sidebar).
+            id: "client",
             path: ":clientId",
-            Component: ClientPage,
             loader: clientLoader,
-            action: clientAction,
             handle: { crumb: (client) => (client as { name: string } | undefined)?.name } satisfies CrumbHandle,
             ErrorBoundary: PageError,
-          },
-          {
-            path: ":clientId/brands/:brandId",
-            Component: BrandPage,
-            loader: brandLoader,
-            action: brandAction,
-            handle: { crumb: (members) => (members as { brand: { name: string } } | undefined)?.brand.name } satisfies CrumbHandle,
-            ErrorBoundary: PageError,
+            children: [
+              { index: true, Component: ClientPage, action: clientAction, ErrorBoundary: PageError },
+              {
+                id: "brand",
+                path: "brands/:brandId",
+                Component: BrandPage,
+                loader: brandLoader,
+                action: brandAction,
+                handle: { crumb: (members) => (members as { brand: { name: string } } | undefined)?.brand.name } satisfies CrumbHandle,
+                ErrorBoundary: PageError,
+              },
+            ],
           },
         ],
       },

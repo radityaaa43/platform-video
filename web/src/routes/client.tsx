@@ -1,5 +1,5 @@
 import { ChevronLeftIcon, ChevronRightIcon, PencilIcon, PlusIcon } from "lucide-react";
-import { Link, redirect, useLoaderData, useRouteLoaderData, type ActionFunctionArgs, type LoaderFunctionArgs } from "react-router";
+import { Link, redirect, useRouteLoaderData, type ActionFunctionArgs, type LoaderFunctionArgs } from "react-router";
 
 import { api } from "@/api/client";
 import { Monogram } from "@/components/monogram";
@@ -30,11 +30,11 @@ export async function clientAction({ params, request }: ActionFunctionArgs): Pro
 }
 
 export function ClientPage() {
-  const client = useLoaderData<typeof clientLoader>();
+  const client = useRouteLoaderData<typeof clientLoader>("client")!; // the parent route loads it for this page
   const isAdmin = useRouteLoaderData<typeof appLoader>("app")?.user.agencyRole === "agency_admin";
   return (
     <div className="flex w-full flex-col gap-6">
-      <Link to="/clients" className="flex items-center gap-1.5 self-start text-sm font-medium text-muted-foreground hover:text-foreground max-md:min-h-11">
+      <Link to="/clients" className="flex items-center gap-1.5 self-start text-sm font-medium text-muted-foreground hover:text-foreground md:hidden max-md:min-h-11">
         <ChevronLeftIcon className="size-4" aria-hidden="true" />
         Client
       </Link>
@@ -54,6 +54,7 @@ export function ClientPage() {
             description="Nama baru tampil di semua halaman. Brand dan aksesnya tidak berubah."
             label="Nama Client"
             submitLabel="Simpan nama"
+            savedMessage="Nama Client diubah."
             hidden={{ intent: "rename" }}
             defaultName={client.name}
             trigger={
@@ -68,6 +69,7 @@ export function ClientPage() {
             description={`Brand baru dibuat di bawah ${client.name}.`}
             label="Nama Brand"
             submitLabel="Simpan Brand"
+            savedMessage="Brand tersimpan."
             hidden={{ intent: "brand" }}
             trigger={
               <Button className="max-md:h-11">

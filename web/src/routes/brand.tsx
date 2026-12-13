@@ -1,5 +1,5 @@
 import { ChevronLeftIcon } from "lucide-react";
-import { Link, redirect, useFetcher, useLoaderData, type ActionFunctionArgs, type LoaderFunctionArgs } from "react-router";
+import { Link, redirect, useFetcher, useLoaderData, useRouteLoaderData, type ActionFunctionArgs, type LoaderFunctionArgs } from "react-router";
 
 import { api, type BrandRole } from "@/api/client";
 import { Monogram } from "@/components/monogram";
@@ -8,7 +8,9 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { Spinner } from "@/components/ui/spinner";
+import { toast } from "@/lib/toast";
 import { brandRoleLabel, errorMessage, invitationStatusLabel } from "@/messages";
+import type { clientLoader } from "@/routes/client";
 import { InviteDialog, type InviteResult } from "@/routes/invite-dialog";
 
 export async function brandLoader({ params }: LoaderFunctionArgs) {
@@ -27,7 +29,9 @@ export async function brandAction({ params, request }: ActionFunctionArgs): Prom
       params: { path: { brandId, invitationId: Number(form.get("invitationId")) } },
     });
     if (response.status === 401) throw redirect("/login");
-    return error ? { error: errorMessage(error.error) } : { ok: true };
+    if (error) return { error: errorMessage(error.error) };
+    toast("Undangan dibatalkan.");
+    return { ok: true };
   }
   const email = String(form.get("email") ?? "").trim();
   const role = String(form.get("role") ?? "");
@@ -46,39 +50,40 @@ const dateTime = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeSty
 
 export function BrandPage() {
   const { brand, invitableRoles, members, invitations } = useLoaderData<typeof brandLoader>();
+  const clientName = useRouteLoaderData<typeof clientLoader>("client")?.name ?? "Client";
   return (
-    <div className="flex w-full max-w-5xl flex-col gap-6">
+    <div className="flex w-full flex-col gap-6">
       <Link
         to={`/clients/${brand.clientId}`}
-        className="flex items-center gap-1 self-start text-sm font-medium text-primary underline-offset-4 hover:underline max-md:min-h-11"
+        className="flex items-center gap-1.5 self-start text-sm font-medium text-muted-foreground hover:text-foreground md:hidden max-md:min-h-11"
       >
         <ChevronLeftIcon className="size-4" aria-hidden="true" />
-        Client
+        {clientName}
       </Link>
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex min-w-0 items-center gap-4">
-          <Monogram id={brand.id} name={brand.name} className="size-14 rounded-xl text-lg" />
-          <div className="flex min-w-0 flex-col gap-1">
-            <h1 className="text-title font-semibold break-words">{brand.name}</h1>
+          <Monogram id={brand.id} name={brand.name} className="size-16 rounded-[0.875rem] text-[1.375rem]" />
+          <div className="flex min-w-0 flex-col gap-1.5">
+            <h1 className="text-title break-words">{brand.name}</h1>
             <p className="text-muted-foreground">Siapa yang punya akses ke Brand ini, dan undangan yang masih berjalan.</p>
           </div>
         </div>
         <InviteDialog roles={invitableRoles} brandName={brand.name} />
       </div>
 
-      <h2 className="text-lg font-semibold">Anggota</h2>
+      <h2 className="-mb-2 text-section">Anggota</h2>
       {members.length === 0 ? (
-        <Empty className="border">
+        <Empty>
           <EmptyHeader>
             <EmptyTitle>Belum ada anggota</EmptyTitle>
             <EmptyDescription>Orang yang menerima undangan ke Brand ini akan tampil di sini beserta perannya.</EmptyDescription>
           </EmptyHeader>
         </Empty>
       ) : (
-        <ul className="flex flex-col divide-y rounded-container border bg-card">
+        <ul className="flex flex-col divide-y border-y">
           {members.map((m) => (
-            <li key={m.userId} className="flex flex-wrap items-center justify-between gap-2 p-4">
-              <span className="font-medium break-all">{m.email}</span>
+            <li key={m.userId} className="flex flex-wrap items-center justify-between gap-2 py-3.5">
+              <span className="font-semibold break-all">{m.email}</span>
               <span className="flex flex-wrap gap-1">
                 {m.roles.map((r) => (
                   <Badge key={r} variant="secondary">
@@ -91,27 +96,27 @@ export function BrandPage() {
         </ul>
       )}
 
-      <h2 className="text-lg font-semibold">Undangan</h2>
+      <h2 className="-mb-2 text-section">Undangan</h2>
       {invitations.length === 0 ? (
-        <Empty className="border">
+        <Empty>
           <EmptyHeader>
             <EmptyTitle>Belum ada undangan</EmptyTitle>
             <EmptyDescription>Undangan yang Anda buat tampil di sini, lengkap dengan statusnya.</EmptyDescription>
           </EmptyHeader>
         </Empty>
       ) : (
-        <ul className="flex flex-col divide-y rounded-container border bg-card">
+        <ul className="flex flex-col divide-y border-y">
           {invitations.map((i) => (
-            <li key={i.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 p-4">
+            <li key={i.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3.5">
               <div className="flex min-w-0 flex-col gap-1">
-                <span className="font-medium break-all">{i.email}</span>
+                <span className="font-semibold break-all">{i.email}</span>
                 {i.status === "pending" || i.status === "expired" ? (
-                  <span className="text-sm text-muted-foreground">Berlaku sampai {dateTime.format(new Date(i.expiresAt))}</span>
+                  <span className="text-meta text-muted-foreground">Berlaku sampai {dateTime.format(new Date(i.expiresAt))}</span>
                 ) : null}
               </div>
               <div className="flex flex-wrap items-center gap-2">
-                <Badge variant="outline">{brandRoleLabel[i.role]}</Badge>
-                <Badge variant={i.status === "pending" ? "default" : "secondary"}>{invitationStatusLabel[i.status]}</Badge>
+                <Badge variant="secondary">{brandRoleLabel[i.role]}</Badge>
+                <Badge variant={i.status === "pending" ? "warning" : "secondary"}>{invitationStatusLabel[i.status]}</Badge>
                 {i.status === "pending" ? <RevokeButton id={i.id} email={i.email} /> : null}
               </div>
             </li>
@@ -129,7 +134,7 @@ function RevokeButton({ id, email }: { id: number; email: string }) {
     <fetcher.Form method="post" className="flex flex-col gap-2">
       <input type="hidden" name="intent" value="revoke" />
       <input type="hidden" name="invitationId" value={id} />
-      <Button type="submit" variant="outline" size="sm" disabled={fetcher.state !== "idle"} aria-label={`Batalkan undangan untuk ${email}`} className="max-md:h-11">
+      <Button type="submit" variant="destructive" size="sm" disabled={fetcher.state !== "idle"} aria-label={`Batalkan undangan untuk ${email}`} className="max-md:h-11">
         {fetcher.state !== "idle" ? <Spinner data-icon="inline-start" /> : null}
         Batalkan
       </Button>

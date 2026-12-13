@@ -4,7 +4,7 @@ import { useFetcher } from "react-router";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Field, FieldError, FieldGroup, FieldLabel, FieldLegend, FieldSet } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
@@ -84,10 +84,13 @@ function InviteForm({ roles, brandName, onDone }: { roles: string[]; brandName: 
             {invalid?.field === "role" ? <FieldError>{invalid.error}</FieldError> : null}
           </FieldSet>
         </FieldGroup>
-        <Button type="submit" disabled={submitting} className="max-md:h-11">
-          {submitting ? <Spinner data-icon="inline-start" /> : null}
-          Buat undangan
-        </Button>
+        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          <DialogClose render={<Button variant="outline" className="max-md:h-11" />}>Batal</DialogClose>
+          <Button type="submit" disabled={submitting} className="max-md:h-11">
+            {submitting ? <Spinner data-icon="inline-start" /> : null}
+            Buat undangan
+          </Button>
+        </div>
       </fetcher.Form>
     </>
   );
@@ -112,8 +115,12 @@ function InviteLink({ email, role, link, brandName, onDone }: { email: string; r
         <Input id="invite-link" readOnly value={link} onFocus={(e) => e.currentTarget.select()} className="max-md:h-11" />
       </Field>
       <DialogFooter>
+        {/* The link shows once, so copying is the main action until it is done. */}
+        <Button variant={copied ? "default" : "outline"} className="max-md:h-11" onClick={onDone}>
+          Selesai
+        </Button>
         <Button
-          variant="outline"
+          variant={copied ? "outline" : "default"}
           className="max-md:h-11"
           onClick={() => {
             void navigator.clipboard.writeText(link).then(() => setCopied(true));
@@ -121,9 +128,6 @@ function InviteLink({ email, role, link, brandName, onDone }: { email: string; r
         >
           {copied ? <CheckIcon data-icon="inline-start" /> : <CopyIcon data-icon="inline-start" />}
           {copied ? "Tautan tersalin" : "Salin tautan"}
-        </Button>
-        <Button className="max-md:h-11" onClick={onDone}>
-          Selesai
         </Button>
       </DialogFooter>
     </>

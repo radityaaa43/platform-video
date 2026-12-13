@@ -2,10 +2,11 @@ import { useEffect, useState } from "react";
 import { useFetcher } from "react-router";
 
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
+import { toast } from "@/lib/toast";
 import { errorMessage } from "@/messages";
 
 /** What a route action answers a NameDialog with. */
@@ -33,6 +34,8 @@ type Props = {
   description: string;
   label: string;
   submitLabel: string;
+  /** Said aloud and on screen once the name is saved. */
+  savedMessage?: string;
   trigger: React.ReactElement;
   /** Extra form fields that tell the route action which request this is. */
   hidden?: Record<string, string>;
@@ -50,14 +53,20 @@ export function NameDialog({ trigger, ...form }: Props) {
           <DialogTitle>{form.title}</DialogTitle>
           <DialogDescription>{form.description}</DialogDescription>
         </DialogHeader>
-        <NameForm {...form} onDone={() => setOpen(false)} />
+        <NameForm
+          {...form}
+          onDone={() => {
+            setOpen(false);
+            if (form.savedMessage) toast(form.savedMessage);
+          }}
+        />
       </DialogContent>
     </Dialog>
   );
 }
 
 // Mounted only while the dialog is open, so each opening starts with a fresh fetcher and empty form.
-function NameForm({ label, submitLabel, hidden, defaultName, onDone }: Omit<Props, "trigger" | "title" | "description"> & { onDone: () => void }) {
+function NameForm({ label, submitLabel, hidden, defaultName, onDone }: Omit<Props, "trigger" | "title" | "description" | "savedMessage"> & { onDone: () => void }) {
   const fetcher = useFetcher<NameResult>();
   const submitting = fetcher.state !== "idle";
   const error = fetcher.data && "error" in fetcher.data ? fetcher.data.error : undefined;
@@ -85,10 +94,13 @@ function NameForm({ label, submitLabel, hidden, defaultName, onDone }: Omit<Prop
           {error ? <FieldError id="name-error">{error}</FieldError> : null}
         </Field>
       </FieldGroup>
-      <Button type="submit" disabled={submitting} className="max-md:h-11">
-        {submitting ? <Spinner data-icon="inline-start" /> : null}
-        {submitLabel}
-      </Button>
+      <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+        <DialogClose render={<Button variant="outline" className="max-md:h-11" />}>Batal</DialogClose>
+        <Button type="submit" disabled={submitting} className="max-md:h-11">
+          {submitting ? <Spinner data-icon="inline-start" /> : null}
+          {submitLabel}
+        </Button>
+      </div>
     </fetcher.Form>
   );
 }

@@ -36,6 +36,7 @@ export function ClientsPage() {
           description="Beri nama Client. Brand ditambahkan setelah Client tersimpan."
           label="Nama Client"
           submitLabel="Simpan Client"
+          savedMessage="Client tersimpan."
           trigger={
             <Button className="max-md:h-11">
               <PlusIcon data-icon="inline-start" />

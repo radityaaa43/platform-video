@@ -113,6 +113,7 @@ for (const theme of themes) {
             await dialog.getByLabel("Nama Client").fill(emptyClient);
             await dialog.getByRole("button", { name: "Simpan Client" }).click();
             await expect(dialog).toBeHidden();
+            await expect(page.getByRole("status")).toHaveText("Client tersimpan.");
           }
           await page.getByRole("link", { name: new RegExp(`^${emptyClient}`) }).click();
           await expect(page.getByText("Belum ada Brand")).toBeVisible();
@@ -122,6 +123,28 @@ for (const theme of themes) {
           await page.getByRole("link", { name: /^Kopi Lereng Nusantara/ }).click();
           await expect(page.getByRole("heading", { name: "Kopi Lereng Nusantara", level: 1 })).toBeVisible();
           await check(page, shot("client"));
+        });
+
+        await test.step("Brand members page, its invite dialog and a pending Invitation", async () => {
+          await page.getByRole("link", { name: /^Kopi Pagi/ }).click();
+          await expect(page.getByRole("heading", { name: "Kopi Pagi", level: 1 })).toBeVisible();
+          await check(page, shot("brand"));
+
+          await page.getByRole("button", { name: "Undang orang" }).click();
+          const dialog = page.getByRole("dialog");
+          await dialog.getByLabel("Email").fill("bukan-email");
+          await dialog.getByRole("button", { name: "Buat undangan" }).click();
+          await expect(dialog.getByLabel("Email")).toHaveAttribute("aria-invalid", "true");
+          await check(page, shot("brand-invite-error"));
+
+          await dialog.getByLabel("Email").fill(`tamu-${theme}-${screen.width}@mitra.test`);
+          await dialog.getByRole("button", { name: "Buat undangan" }).click();
+          await expect(dialog.getByLabel("Tautan undangan")).toBeVisible();
+          await check(page, shot("brand-invite-link"));
+          await page.keyboard.press("Escape");
+          await expect(dialog).toBeHidden();
+          await expect(page.getByRole("listitem").filter({ hasText: "Menunggu" }).first()).toBeVisible();
+          await check(page, shot("brand-invited"));
         });
 
         await test.step("not found", async () => {

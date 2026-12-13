@@ -1,8 +1,9 @@
 import { useEffect } from "react";
 import { LayoutDashboardIcon, LogOutIcon, MoonIcon, SunIcon, UsersIcon } from "lucide-react";
-import { Form, Link, NavLink, Outlet, redirect, useLoaderData, useLocation, useMatch, useMatches } from "react-router";
+import { Form, Link, NavLink, Outlet, redirect, useLoaderData, useLocation, useMatch, useMatches, useRouteLoaderData } from "react-router";
 
 import { api, setCsrfToken } from "@/api/client";
+import { Monogram } from "@/components/monogram";
 import { StudioMark } from "@/components/studio-mark";
 import { Button } from "@/components/ui/button";
 import {
@@ -20,7 +21,9 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar";
 import { toggleTheme, useTheme } from "@/lib/theme";
+import { useToast } from "@/lib/toast";
 import { roleLabel } from "@/messages";
+import type { clientLoader } from "@/routes/client";
 
 /** Every signed-in page loads the session first; without one the browser goes to the login page. */
 export async function appLoader() {
@@ -85,6 +88,9 @@ export function AppLayout() {
   const onDashboard = useMatch("/dashboard") !== null;
   const onClients = useMatch("/clients/*") !== null;
   const dark = useTheme() === "dark";
+  const saved = useToast();
+  const brand = (useMatches().find((m) => m.id === "brand")?.loaderData as { brand: { id: number; name: string } } | undefined)?.brand;
+  const client = useRouteLoaderData<typeof clientLoader>("client");
   return (
     <SidebarProvider className="h-svh overflow-hidden">
       <a
@@ -121,12 +127,22 @@ export function AppLayout() {
               </nav>
             </SidebarGroupContent>
           </SidebarGroup>
-          {/* Brand switcher: Brand pages put the open Brand and its menu here. */}
-          <section aria-labelledby="brand-scope" className="mx-2 mt-2 flex flex-col gap-1 border-t pt-3">
-            <p id="brand-scope" className="px-2 text-xs text-muted-foreground">
-              Brand terakhir dibuka
+          {/* Brand switcher: shows the open Brand; Brand pages add its menu here. */}
+          <section aria-labelledby="brand-scope" className="mx-2 mt-2 flex flex-col gap-1.5 border-t pt-3">
+            <p id="brand-scope" className="px-1 text-xs text-muted-foreground">
+              {brand ? "Brand" : "Brand terakhir dibuka"}
             </p>
-            <p className="px-2 text-meta text-muted-foreground">Brand yang dibuka tampil di sini.</p>
+            {brand ? (
+              <div className="flex items-center gap-2.5 rounded-lg border bg-card p-1.5">
+                <Monogram id={brand.id} name={brand.name} className="size-8 rounded-md text-xs" />
+                <span className="flex min-w-0 flex-col">
+                  <span className="truncate text-[0.8125rem] font-semibold">{brand.name}</span>
+                  <span className="truncate text-xs text-muted-foreground">{client?.name}</span>
+                </span>
+              </div>
+            ) : (
+              <p className="px-1 text-meta text-muted-foreground">Brand yang dibuka tampil di sini.</p>
+            )}
           </section>
         </SidebarContent>
         <SidebarFooter className="gap-2">
@@ -151,7 +167,7 @@ export function AppLayout() {
             </span>
           </div>
           <Form method="post" action="/logout">
-            <Button type="submit" variant="outline" className="w-full max-md:h-11">
+            <Button type="submit" variant="ghost" className="w-full justify-start max-md:h-11">
               <LogOutIcon aria-hidden="true" />
               Keluar
             </Button>
@@ -172,6 +188,11 @@ export function AppLayout() {
             <Outlet />
           </div>
         </main>
+      </div>
+      <div role="status" className="pointer-events-none fixed bottom-6 left-1/2 z-[60] -translate-x-1/2">
+        {saved ? (
+          <span className="block max-w-[calc(100vw-1.5rem)] rounded-[0.625rem] bg-foreground px-4 py-2.5 text-[0.84rem] font-semibold text-background shadow-overlay">{saved}</span>
+        ) : null}
       </div>
     </SidebarProvider>
   );
