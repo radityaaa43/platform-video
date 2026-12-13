@@ -21,10 +21,12 @@ type productJSON struct {
 	SKUs []skuJSON `json:"skus"`
 }
 
+func toSkuJSON(k catalog.SKU) skuJSON { return skuJSON{ID: k.ID, ProductID: k.ProductID, Name: k.Name} }
+
 func toProductJSON(p catalog.Product) productJSON {
 	out := productJSON{ID: p.ID, Name: p.Name, SKUs: []skuJSON{}}
 	for _, k := range p.SKUs {
-		out.SKUs = append(out.SKUs, skuJSON{ID: k.ID, ProductID: k.ProductID, Name: k.Name})
+		out.SKUs = append(out.SKUs, toSkuJSON(k))
 	}
 	return out
 }
@@ -104,7 +106,7 @@ func (s *server) createSKU(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, skuJSON{ID: k.ID, ProductID: k.ProductID, Name: k.Name})
+	writeJSON(w, http.StatusCreated, toSkuJSON(k))
 }
 
 func (s *server) getSKU(w http.ResponseWriter, r *http.Request) {
@@ -113,5 +115,5 @@ func (s *server) getSKU(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, skuJSON{ID: k.ID, ProductID: k.ProductID, Name: k.Name})
+	writeJSON(w, http.StatusOK, toSkuJSON(k))
 }

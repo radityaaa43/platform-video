@@ -81,8 +81,10 @@ func (s *Service) List(ctx context.Context, actor access.Actor, brandID int64) (
 		out.Products = append(out.Products, Product{ID: p.ID, Name: p.Name, SKUs: []SKU{}})
 	}
 	for _, k := range skus {
-		p := &out.Products[byID[k.ProductID]]
-		p.SKUs = append(p.SKUs, k)
+		// The two reads are not one snapshot: a SKU whose Product was created in between is left for the next read.
+		if i, ok := byID[k.ProductID]; ok {
+			out.Products[i].SKUs = append(out.Products[i].SKUs, k)
+		}
 	}
 	return out, nil
 }
