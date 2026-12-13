@@ -21,9 +21,14 @@ fi
 
 step "vendored skills match skills-lock.json"
 # Each "<copy>": "<tree>" pair under "copies"; checks the staged tree, so a hand edit fails pre-commit.
-grep -oE '"\.(claude|agents)/skills/[^"]+": "[0-9a-f]{40}"' skills-lock.json | tr -d '":' | while read -r copy tree; do
+locked=$(grep -oE '"\.(claude|agents)/skills/[^"]+": "[0-9a-f]{40}"' skills-lock.json | tr -d '":') ||
+	{ echo 'skills-lock.json lists no copies (expected "<copy>": "<tree>" lines).'; exit 1; }
+echo "$locked" | while read -r copy tree; do
 	actual=$(git write-tree --prefix="$copy/")
 	[ "$actual" = "$tree" ] || { echo "$copy is $actual, lock says $tree. Re-vendor and update the lock."; exit 1; }
+done
+for copy in $(git ls-files .claude/skills .agents/skills | cut -d/ -f1-3 | sort -u); do
+	echo "$locked" | grep -q "^$copy " || { echo "$copy is not in skills-lock.json. Review it, then lock it."; exit 1; }
 done
 
 step "go vet"

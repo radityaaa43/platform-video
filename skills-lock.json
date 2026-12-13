@@ -39,12 +39,12 @@
       "commit": "c666d3cf934de461faf5ebfb24717cf06ab3bbd5",
       "source": "skills/shadcn",
       "upstreamTree": "b43c780b77afe0c72eb7579295d52f388be29b88",
-      "license": "MIT (LICENSE.md in the copy)",
+      "license": "MIT (LICENSE.md copied from the repository root into each copy)",
       "copies": {
-        ".claude/skills/shadcn": "3e40ebf614a10b3aab0ceef8ad7485cc3f027a37",
-        ".agents/skills/shadcn": "3e40ebf614a10b3aab0ceef8ad7485cc3f027a37"
+        ".claude/skills/shadcn": "a853ea6aaa234d5a845debf50456ba8d12eb1ae3",
+        ".agents/skills/shadcn": "a853ea6aaa234d5a845debf50456ba8d12eb1ae3"
       },
-      "patches": ["Every `shadcn@latest` replaced by `shadcn@4.24.1` (10 files), so the CLI the skill runs is pinned."],
+      "patches": ["Every `shadcn@latest` replaced by `shadcn@4.24.1` (10 files), so the CLI the skill runs is pinned.", "Added LICENSE.md."],
       "policy": "The skill runs `npx shadcn@4.24.1 ...` (allowed tools and an auto-run `info --json`); scripts/showcase-coverage.mjs reads local files only."
     }
   ]
