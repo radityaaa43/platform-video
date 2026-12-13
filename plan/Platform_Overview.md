@@ -1,6 +1,6 @@
-# Platform Overview — AI Video Marketing Platform for Agency
+# Platform overview for a video marketing agency
 
-Product and implementation baseline · Go backend revision · 13 December 2026
+Product workflow and target architecture · 14 December 2026
 
 ## 1. Purpose and scope
 
@@ -11,19 +11,19 @@ Phased pilot M1–M4: one Agency, two Clients, three Brands, one language (Indon
 Companion documents:
 - [Video Marketing Platform Blueprint](Blueprint_Platform_Video_Marketing.md)
 - [Video Marketing Agency Platform Development Plan](Development_Plan_Video_Marketing_Agency_Platform.md)
-- End-to-End Realistic AI UGC Workflow V2 (production SOP document).
-- GLOSSARY.md and the ADRs in the repository are the reference for terminology and architecture decisions; this overview does not replace those documents.
-
-Use GLOSSARY.md for terms, ADRs for decisions and ENGINEERING.md for implementation.
+- [Production SOP V2](End_to_End_Realistic_AI_UGC_Workflow_V2.docx)
+- [Glossary](../GLOSSARY.md), [ADRs](../docs/adr/) and [engineering standards](../ENGINEERING.md)
+- [M1 benchmark](../docs/benchmarks/M1-provider-validation.md) for implemented behavior and live validation status
 
 ## 2. User roles
 
 - **Agency Admin**: configuration of the Agency, access, Clients, Brands, Categories, Providers, policies and budgets.
 - **Account Manager**: Client onboarding and briefs, assignments, Campaigns, deadlines, communication, comments and monitoring.
-- **Editor**: designs the storyboard, Characters, media, Shots, Takes, assembly and revisions; accesses only assigned Brands.
+- **Editor** imports licensed assets, builds storyboards, selects Takes and assembles Video Versions for assigned Brands.
 - **QC Reviewer**: Take QC and Final Video QC based on PASS/FAIL per critical aspect.
 - **Brand Approver**: approves or requests revision of a Publication Package according to the Brand Mandate and Brand Assignment. Login required.
-- **Publisher**: account connections, schedules, distribution, manual confirmation and Takedown Tasks.
+- **Client Viewer** reads shared material, Deliverable status and reports for assigned Brands.
+- **Publisher** manages account connections, schedules, distribution, manual confirmation and Takedown Tasks.
 - **Panel Rater**: independent rater in Naturalness Evaluation; is not told the source identity of the videos during the test.
 
 One user may hold several roles if authorized. An Editor may run QC on their own Takes if the Brand Mandate allows it; the maker and the checker are recorded. The Brand Mandate can require Segregation of Duties. The Account Manager has no separate approval by default.
@@ -42,12 +42,22 @@ flowchart TD
     H -->|FAIL| G
     H -->|PASS| I[Selected Take]
     I --> J[Auto Assembly or External Finish]
-    J --> K[Final Video QC]
+    J --> V[Video Version]
+    V --> K[Final Video QC]
     K -->|FAIL| F
-    K -->|PASS| L[Publication Package]
-    L --> M{Approval mandate met?}
-    M -->|Revision Request| F
-    M -->|Yes| N[Scheduling and Publishing]
+    K -->|PASS| L[Publication Package for one destination]
+    L --> Q[Check package fields and rights]
+    Q -->|FAIL| R{What needs revision?}
+    Q -->|PASS| M{Brand Approval required?}
+    M -->|Yes| A1[Await ANY or ALL]
+    M -->|No| T[Eligible for handoff or scheduling]
+    A1 -->|Revision Request| R
+    R -->|Video| F
+    R -->|Package only| L
+    A1 -->|Mandate satisfied| T
+    T --> U{Still eligible at dispatch?}
+    U -->|No| H1[Publication Hold]
+    U -->|Yes| N[Publish via API or confirm manual post]
     N --> O[Analytics and Client Reporting]
     O --> P[Creative Optimization]
     P --> D
@@ -55,7 +65,7 @@ flowchart TD
 
 ### 3.1 Client and Brand onboarding
 
-The Agency Admin or Account Manager creates the Agency → Client → Brand structure, invites members, grants Brand Assignments, and sets the Brand Mandate, Brand Budget and roles. Assets and jobs may only be accessed by authorized parties, including when executed by a background worker.
+Agency staff manage Clients, Brands and invitations under the Go access policy. The Account Manager needs an explicit Brand Assignment and may reallocate unused Brand funds to a Campaign. Only an Agency Admin can raise the Brand Budget. Recheck access in background jobs.
 
 The versioned Brand Mandate governs QC, Brand Approval (ANY or ALL; default ANY), the authorized Brand Approvers, Publishers, Segregation of Duties, usage rights and the Brand Budget reference. A Campaign may use an allocated cap under the Brand Budget without exceeding the applicable limit.
 
@@ -65,7 +75,7 @@ A Product is a product line. Each SKU has its own Product Reference Pack, includ
 
 An Approved Claim is owned by a Brand, scoped to the whole Brand or to one/several Products/SKUs. A Claim has versions, supporting sources, a status and a validity period. Scripts/Shots and Publication Packages must explicitly reference the Approved Claims used; they must not merely store free text.
 
-Product Category is managed by the Agency as a flat taxonomy. Exclusive Usage Grants are checked by the intersection of category IDs and periods, not by hierarchy or semantic guesses about competitors. A category that covers several Products can be owned by one Brand.
+The Agency manages a flat list of Product Categories. Multiple Brands can share a category. Reject conflicting exclusive grants for the same Character when the category IDs match and the periods overlap.
 
 ### 3.3 Character and Voice Studio
 
@@ -91,8 +101,8 @@ A Shot is owned by an Ad and can be referenced by several Variants. A change to 
 
 The Go worker uses the assets imported from Steps 01–04 and orchestrates production per Shot. Choose a Production Route per Shot:
 
-- Full-AI Generation: all Shot media from AI, if the result passes QC.
-- Hybrid Generation: a combination of AI and real footage.
+- Full-AI: all Shot media from AI, if the result passes QC.
+- Hybrid: a combination of AI and real footage.
 - Real Footage: import of licensed original media.
 - Motion Transfer: animation based on a licensed motion reference.
 
@@ -118,16 +128,16 @@ A Video Version is an immutable output together with its metadata, checksum, Sto
 
 The QC Reviewer checks the entire actual video: identity, continuity, product/color/scale, audio, lip-sync, subtitles, claims, usage rights, disclosure, framing and technical specifications. All critical aspects must PASS; an average score cannot cover a critical failure. Final Video QC PASS is the default internal acceptance gate. The Account Manager can view and comment. Additional internal approval is a future option.
 
-A Publication Package is an immutable snapshot of the Video Version, caption, cover, AI Disclosure, target accounts and channels, and Approved Claim/usage rights dependencies. Approval references the package version and the applicable mandate, not the Variant, which can change. The Brand Approver logs in, gives timestamped comments, and approves or requests revision; all decisions are recorded.
+A Publication Package is an immutable snapshot of the Video Version, caption, cover, AI Disclosure, one target account and channel, and Approved Claim/usage rights dependencies. Validate caption, cover, disclosure, account and claims on each package. Approval references the package version and the applicable mandate, not the Variant, which can change. The Brand Approver logs in, gives timestamped comments, and approves or requests revision; all decisions are recorded.
 
-ANY (default) means at least one authorized Brand Approver; ALL means every party must approve. A valid Revision Request from any approver blocks publication and returns the package to revision. A change to caption/cover/account can create a new package without re-rendering the video; a video change creates a new Video Version. Both require the applicable approval again.
+ANY (default) means at least one authorized Brand Approver; ALL requires every designated Brand Approver. If Approval is required and the authorized set is empty, block release. When Approval is optional, record eligibility under the mandate without fabricating a human decision. A valid Revision Request from any approver blocks publication and returns the package to revision. A change to caption/cover/account can create a new package without re-rendering the video; a video change creates a new Video Version. Both require the applicable approval again.
 
 ### 3.10 Scheduling and publishing
 
 The Publisher creates a Publication Intent per account, channel and time from a Publication Package that satisfies the Brand Mandate. The final check covers approval, face/voice/asset rights, Approved Claims, AI Disclosure, QC status, quota and account authorization.
 
 - Instagram Reels: account authorization, container, ready status, publish and actual media ID if permission is available.
-- TikTok: MP4 package, caption, cover, disclosure instructions, reminder and manual confirmation in the form of a link/air time. Does not rely on Direct Post in the MVP for the agency's internal use case.
+- TikTok: MP4 package, caption, cover, disclosure instructions, reminder and manual confirmation in the form of a post ID, link and actual publication time. Does not rely on Direct Post in the MVP for the agency's internal use case.
 
 Store intents and queue events atomically (transactional outbox), Publication Attempts and uncertain status; reconcile before retry. If an account is not yet available, the studio and manual package can still be used. Manual status is distinct from API confirmation.
 
@@ -145,13 +155,13 @@ One Campaign: Rose Lipstick Launch. One Ad; Character Nadia v1 and Voice Indones
 
 | Shot | Duration | Activity | Initial Production Route |
 | --- | --- | --- | --- |
-| S01 | 0–4 s | Presenter hook | AI talking Character |
+| S01 | 0–4 s | Presenter hook | Full-AI after validation, otherwise Real Footage |
 | S02 | 4–8 s | Product Reveal | Real Footage |
 | S03 | 8–15 s | One product swipe | Real Footage |
 | S04 | 15–20 s | Swatch/true color result | Real Footage |
-| S05 | 20–25 s | Presenter CTA | AI talking Character |
+| S05 | 20–25 s | Presenter CTA | Full-AI after validation, otherwise Real Footage |
 
-Variants A and B differ only in the hook. Variant B references the same S02–S05 media, so only the new hook needs Generate/Select Take. Re-rendering the hook does not change the already approved Video Version A. If S03 is critically invalid, a Hold applies to all affected materials. The revision records the additional cost, goes back to QC and approval, and is then scheduled.
+Fork S01 for the new hook. Variant B reuses the Selected Takes for S02–S05. Its new package goes through QC and the applicable Approval. Variant A retains its original media, decisions and schedule. A critical defect in shared S03 affects both Variants. Apply the action in §3.10 to each Publication Intent according to its delivery status.
 
 ## 5. Concise domain model and invariants
 
@@ -160,24 +170,22 @@ Variants A and B differ only in the hook. Variant B references the same S02–S0
 - Character/Voice and Asset have Versions and Usage Grants that can be revoked/expire.
 - Brand → Campaign → Ad → Variant → Storyboard Version. A Shot is owned by an Ad and can be shared across Variants; Shot → Take; the Selected Take is recorded per storyboard snapshot.
 - Storyboard Version → Video Version (internal assembly or external finish) → Publication Package → Approval / Publication Intent / Publication Attempt → Metric Snapshot.
-- Render Job, Budget Reservation and Cost Entry are linked to Campaign/Shot/Take. The cap must be reserved atomically before a job is submitted; store failed costs and reconciliation status.
+- Each Cost Entry has one owner. Character setup can belong to a Brand or Agency overhead before a Campaign exists. Reserve funds atomically for paid production and attribute shared costs only once.
 - Publication Hold and Takedown Task reference dependencies and the actual publication status.
 
 Invariant: no old media is overwritten; approval does not move automatically to a new version; no cost without a trace; no distribution to unauthorized accounts/Brands; a rights/claim change blocks affected materials; every ambiguous publish/retry is reconciled.
 
 ## 6. Naturalness Evaluation
 
-Operational QC is PASS/FAIL on Takes and the final video. Naturalness Evaluation is separate from QC/Approval and is done periodically on samples by independent Panel Raters with a 1–5 score. It does not hold back delivery of each video, but can serve as an acceptance gate for a pilot/provider/Production Route.
-
-The off-platform pilot protocol uses a form and spreadsheet with 24 AI videos + 8 licensed human videos as controls, randomized and blind, 3 valid Panel Raters per video, Natural if at least 2 give 4/5 or 5/5. The panel is valid if at least 6/8 control videos are Natural. A rater who gives ≤2 on more than half of the controls may be excluded only under rules locked before the session, and is replaced if there are fewer than three valid ratings. Report the sample, numerator, denominator, uncertainty, dimensions and failures. The pilot threshold is not proof of 99%; a 99% Human-like Rate is a population evaluation ambition that requires a representative sample and further study. CTR/CVR do not replace realism assessment.
+Use the [panel protocol in §6 of the development plan](Development_Plan_Video_Marketing_Agency_Platform.md#6-quality-marketing-and-production-economics-testing) to qualify a new Production Route or replacement Provider. Panel Raters score a periodic sample outside the platform. Take QC and Final Video QC use PASS/FAIL for each release.
 
 ## 7. Cost and operational capability
 
-The Cost Ledger accounts for Provider usage and tracked direct external production costs, from estimate, reservation, confirmed cost and failure through to correction. Report cost per Take, Video Version, Variant, Campaign, Brand and Client, including rejected attempts. The Brand Budget is the single source of truth referenced by the Brand Mandate; the Campaign Budget is limited by the Brand allocation/cap. The experiment cap of Rp2–5 million/month is a proposal, not an actual rate. Billing, selling price, margin, invoices and SaaS billing are outside the MVP. Also measure operator time, footage cost, hosting and labor cost separately during the pilot's economic evaluation. The Client dashboard does not show internal vendor breakdowns.
+The Cost Ledger accounts for Provider usage and tracked direct external production costs, from estimate, reservation, confirmed cost and failure through to correction. Report cost per Take, Video Version, Variant, Campaign, Brand and Client, including rejected attempts. The Brand Budget is the single source of truth referenced by the Brand Mandate; the Campaign Budget is limited by the Brand allocation/cap. The M1 monthly experiment target is Rp2 million and the maximum is Rp5 million. Each paid CLI operation has a US$5 estimate ceiling. Check monthly exposure manually. Billing, selling price, margin, invoices and SaaS billing are outside the MVP. Also measure operator time, footage cost, hosting and labor cost separately during the pilot's economic evaluation. The Client dashboard does not show internal vendor breakdowns.
 
 ## 8. Implementation architecture
 
-- Go modular monolith backend at the repo root. The HTTP JSON API and the CLI share application services with the Go workers. React 19 and strict TypeScript in web/ use Vite, React Router, Tailwind CSS 4 and shadcn/ui. OpenAPI defines the contract. PostgreSQL stores transactions, River handles the render and publish queues, private S3-compatible object storage stores media, and FFmpeg assembles videos.
+- Go modular monolith backend at the repo root. The HTTP JSON API and the CLI share application services with the Go workers. React 19 and strict TypeScript in web/ use Vite, React Router, Tailwind CSS 4 and shadcn/ui. OpenAPI defines the contract. PostgreSQL 18 stores transactions, River handles the render and publish queues, private S3-compatible object storage stores media, and FFmpeg assembles videos.
 - Modules for identity/authorization, Brand & assets, Campaign/storyboard, production, review, distribution, reporting and cost management; contracts between modules are clear.
 - Store River jobs and domain changes in a single PostgreSQL transaction. Separate the render and publish workers. Reconcile uncertain Provider results before retry.
 - Provider abstraction: proprietary API baseline → managed open-source inference → self-hosting once benchmarks prove economic, quality and operational benefit. Cloud CPU for orchestrator/encoding; on-demand GPU if experiments actually require it.
@@ -198,7 +206,7 @@ Channel access and collection of licensed assets start in M1. The 16-week plan i
 ## 10. Application navigation
 
 1. Agency Dashboard
-2. Clients & Brands (Brand Mandate, Team Assignment)
+2. Clients & Brands (Brand Mandate, Brand Assignment)
 3. Product Library (Product Category, Asset Version and Approved Claim)
 4. Character & Voice Studio (Usage Grant and Version)
 5. Campaign Manager (Ad and Variant)

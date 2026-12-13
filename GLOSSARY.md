@@ -21,7 +21,7 @@ A group of similar products in a flat list managed by the **Agency**; the basis 
 _Avoid_: niche, vertical, segmen
 
 **Brand Mandate**:
-Versioned governance rules per **Brand**: the QC requirement, optional internal approval, **Approval Policy**, who its **Brand Approvers** and **Publishers** are, **Segregation of Duties**, and a reference to the **Brand Budget**. A **Campaign** cannot override it.
+Versioned rules for a **Brand** covering whether Brand **Approval** is required, the **Approval Policy**, authorized **Brand Approvers** and **Publishers**, **Segregation of Duties**, **Generation Limit** and **Brand Budget**. A **Campaign** can set its own budget allocation within that limit.
 _Avoid_: kebijakan brand, SLA, kontrak
 
 **Approval Policy**:
@@ -129,7 +129,7 @@ A versioned set of photos, official labels, footage, swatches and specifications
 _Avoid_: aset produk, referensi
 
 **Usage Grant**:
-Permission for a specific **Brand** to use a **Character** for a specific **Product Category**, channel and validity period, together with its exclusivity policy.
+A permission for a **Brand** to use a **Character**, **Voice** or other licensed asset within a defined scope and period. Face and **Voice** permissions are independently revocable, and **Character** exclusivity applies by **Product Category**.
 _Avoid_: lisensi, kontrak karakter
 
 **Approved Claim**:
@@ -151,7 +151,7 @@ A variation of an **Ad** in hook, CTA or creative approach.
 _Avoid_: versi, A/B, turunan
 
 **Deliverable**:
-A **Variant** that has at least one approved **Publication Package**. One **Variant** that runs on several channels still counts as one.
+A **Variant** with at least one **Publication Package** that has passed QC and satisfied the applicable **Brand Mandate**, including any required **Approval**. One **Variant** that runs on several channels still counts as one.
 _Avoid_: video jadi, output, konten
 
 **Storyboard Version**:
@@ -163,7 +163,7 @@ A scene unit owned by an **Ad**, with its own duration, visuals, dialogue or voi
 _Avoid_: scene, klip, segmen
 
 **Talking Shot**:
-A **Shot** where a **Character** speaks to the camera. Its audio is always created first from a locked **Voice Version**, then used as the video input; a **Provider**'s built-in voice never replaces it.
+A **Shot** in which a presenter speaks to camera. An AI **Character** uses audio generated first from a locked **Voice Version**, while the Real Footage fallback uses the licensed actor’s own voice.
 _Avoid_: talking head, lip-sync shot, avatar shot
 
 **Take**:
@@ -183,7 +183,7 @@ How a **Shot** is produced: Full-AI, Hybrid, Real Footage or Motion Transfer. Ch
 _Avoid_: mode, pipeline, jalur render
 
 **Selective Regeneration**:
-Producing new **Takes** only for **Shots** that failed checks, without changing other **Shots** or existing **Video Versions**.
+Producing new **Takes** for selected **Shots** with unchanged creative specifications, without changing other **Shots** or existing **Video Versions**.
 _Avoid_: re-render, regenerate all
 
 **Provider**:
@@ -247,11 +247,11 @@ The status of a video that scores 4 or 5 from at least two **Panel Raters** and 
 _Avoid_: realistik, lolos realisme
 
 **Human-like Rate**:
-The percentage of videos that are **Natural** in a **Naturalness Evaluation**. The 99% target is a quality ambition, not a proven claim.
+The percentage of sampled AI videos rated **Natural** in a valid **Naturalness Evaluation**, excluding human controls. The 99% target is a quality ambition, not a proven claim.
 _Avoid_: "99% realistik", tingkat realisme
 
 **Cost per Accepted Second**:
-The total cost of attempts, including rejected **Takes**, divided by the duration of clips that pass. If no clip passes, it is reported as a failure, not a number.
+The total cost of attempts, including rejected **Takes**, divided by the unique duration of clips that pass. If no clip passes, it is reported as a failure, not a number.
 _Avoid_: biaya per video, biaya per output
 
 **AI Disclosure**:

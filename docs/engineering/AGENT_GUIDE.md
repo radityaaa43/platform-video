@@ -4,7 +4,7 @@ AGENTS.md is the primary source of project instructions. CLAUDE.md imports @AGEN
 
 ## Concise instructions for the repo
 
-Read GLOSSARY.md and the relevant ADRs, then match them against the active milestone. Read DESIGN.md for UI work. Check go.mod, go.sum, web/package.json and the frontend lockfile before choosing an API. If you find a conflict with the old overview, explain the difference and follow the latest agreed project decision. Limit each change to one demonstrable user behavior. Include failing and passing evidence for changed domain rules. Keep paid Provider calls and external publication explicit. Report changed files, actual tests, assumptions and verification gaps.
+Read GLOSSARY.md and the relevant ADRs, then match them against the active milestone. Read DESIGN.md for UI work. Check go.mod and go.sum, plus web/package.json and the frontend lockfile once M2 adds them before choosing an API. If you find a conflict with the old overview, explain the difference and follow the latest agreed project decision. Limit each change to one demonstrable user behavior. Include failing and passing evidence for changed domain rules. Keep paid Provider calls and external publication explicit. Report changed files, actual tests, assumptions and verification gaps.
 
 ## Skill selection by task
 
@@ -18,13 +18,13 @@ For UI work, use frontend-design, shadcn/ui skill and Impeccable according to th
 
 Choose only relevant skills. Do not grant access to production tokens. This package does not install skills, does not claim unverified SHAs, and does not provide a lockfile that appears to already lock skills.
 
-## Example first M1 task
+## Next M1 task
 
-Implement a Go CLI in cmd/provider-check to test the Voice Provider and Talking Video Provider through the application interface that cmd/worker also uses. Run go run ./cmd/provider-check once the CLI exists. Use licensed fixtures, fake testing by default and an explicit live mode with a ceiling. Try Indonesian sentences containing a Brand name, numbers and pauses. Store the Voice version ID, audio checksum, provider job ID, actual or pending cost, latency and private output location. Simulate a timeout after submit and a duplicate callback. Prove there is no second submit while the first result is still uncertain. Do not build UI or replace the audio with a built-in voice.
+Use the [benchmark](../benchmarks/M1-provider-validation.md) to reproduce the automated checks and choose one unresolved behavior. Start with the Provider mode mismatch on poll. Write a regression test with a pending live job and a fake adapter that would report success. Verify the service rejects that adapter before any external call or write. Exercise the CLI recovery path too. Use synthetic credentials and test doubles.
 
 ## Example first Studio M2 task
 
-Implement Take selection on S02 in two Variants. Both Variants refer to the same Shot. Previewing a candidate does not change the selection. Saving a Take PASS creates a new Storyboard Version for the active Variant. Reject a Take FAIL, a Take from another Shot, users without an assignment and changes from a stale draft. Aim for zero Provider calls. Show an additional cost of Rp0. Prove that the other Variant and old packages do not change. Attach PostgreSQL test results and desktop and mobile screenshots.
+Implement Take selection on S02 in two Variants. Both Variants refer to the same Shot. Previewing a candidate does not change the selection. Saving a Take PASS creates a new Storyboard Version for the active Variant. Reject a Take FAIL, a Take from another Shot, users without an assignment and changes from a stale draft. Assert zero Provider calls. Show an additional cost of Rp0. Prove that the other Variant and old packages do not change. Attach PostgreSQL test results and desktop and mobile screenshots.
 
 ## Short review format
 
