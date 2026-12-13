@@ -79,6 +79,12 @@ type Session struct {
 	LastSeenAt pgtype.Timestamptz
 }
 
+type SignInAttempt struct {
+	ID          int64
+	Subject     []byte
+	AttemptedAt pgtype.Timestamptz
+}
+
 type Take struct {
 	ID          int64
 	RenderJobID int64

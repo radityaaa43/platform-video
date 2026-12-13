@@ -62,6 +62,18 @@ paths:
         "400": { $ref: "#/components/responses/Error" }
         "401": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
+        "429":
+          description: |
+            Too many failed sign-ins for this email or from this address (error too_many_attempts).
+            The password is not checked until Retry-After has passed. The answer is the same
+            whether or not the email has an account.
+          headers:
+            Retry-After:
+              description: Seconds until another attempt is accepted.
+              schema: { type: integer }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
     get:
       operationId: getSession
       summary: The signed-in user and the CSRF token for mutations.
@@ -103,7 +115,7 @@ components:
       description: |
         Error code: unauthenticated, bad_credentials, bad_origin, bad_csrf_token, invalid_input,
         invitation_not_found, invitation_used, invitation_revoked, invitation_expired, email_taken,
-        forbidden, internal_error.
+        forbidden, too_many_attempts, internal_error.
       content:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }

@@ -102,6 +102,21 @@ func (q *Queries) DeleteSession(ctx context.Context, tokenHash []byte) (int64, e
 	return user_id, err
 }
 
+const forgetSignInAttempts = `-- name: ForgetSignInAttempts :exec
+DELETE FROM sign_in_attempts WHERE subject = $1 OR id = $2
+`
+
+type ForgetSignInAttemptsParams struct {
+	Subject []byte
+	ID      int64
+}
+
+// A successful sign-in clears the account's failures and its own attempt against the address.
+func (q *Queries) ForgetSignInAttempts(ctx context.Context, arg ForgetSignInAttemptsParams) error {
+	_, err := q.db.Exec(ctx, forgetSignInAttempts, arg.Subject, arg.ID)
+	return err
+}
+
 const getInvitationByTokenHash = `-- name: GetInvitationByTokenHash :one
 SELECT id, email, agency_role, token_hash, invited_by, expires_at, accepted_at, revoked_at, created_at FROM invitations WHERE token_hash = $1
 `
@@ -165,6 +180,28 @@ func (q *Queries) InsertAuditEvent(ctx context.Context, arg InsertAuditEventPara
 	return err
 }
 
+const limitingSignInAttempt = `-- name: LimitingSignInAttempt :one
+SELECT attempted_at FROM sign_in_attempts
+WHERE subject = $1 AND attempted_at > $2::timestamptz
+ORDER BY attempted_at DESC
+OFFSET $3::int LIMIT 1
+`
+
+type LimitingSignInAttemptParams struct {
+	Subject []byte
+	Since   pgtype.Timestamptz
+	Skip    int32
+}
+
+// The attempt that, while still inside the window, keeps the subject at its limit (the skip+1 most
+// recent one). No row: the subject is under its limit.
+func (q *Queries) LimitingSignInAttempt(ctx context.Context, arg LimitingSignInAttemptParams) (pgtype.Timestamptz, error) {
+	row := q.db.QueryRow(ctx, limitingSignInAttempt, arg.Subject, arg.Since, arg.Skip)
+	var attempted_at pgtype.Timestamptz
+	err := row.Scan(&attempted_at)
+	return attempted_at, err
+}
+
 const listClients = `-- name: ListClients :many
 SELECT id, name FROM clients ORDER BY name, id
 `
@@ -215,6 +252,17 @@ func (q *Queries) LockInvitationByTokenHash(ctx context.Context, tokenHash []byt
 	return i, err
 }
 
+const lockSignInSubject = `-- name: LockSignInSubject :exec
+SELECT pg_advisory_xact_lock($1::bigint)
+`
+
+// Serializes concurrent sign-ins of one account or address until the transaction ends, so parallel
+// requests cannot all pass the limit check before any of them is recorded.
+func (q *Queries) LockSignInSubject(ctx context.Context, key int64) error {
+	_, err := q.db.Exec(ctx, lockSignInSubject, key)
+	return err
+}
+
 const markInvitationAccepted = `-- name: MarkInvitationAccepted :execrows
 UPDATE invitations SET accepted_at = $2
 WHERE id = $1 AND accepted_at IS NULL AND revoked_at IS NULL
@@ -231,6 +279,31 @@ func (q *Queries) MarkInvitationAccepted(ctx context.Context, arg MarkInvitation
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const pruneSignInAttempts = `-- name: PruneSignInAttempts :exec
+DELETE FROM sign_in_attempts WHERE attempted_at <= $1::timestamptz
+`
+
+func (q *Queries) PruneSignInAttempts(ctx context.Context, cutoff pgtype.Timestamptz) error {
+	_, err := q.db.Exec(ctx, pruneSignInAttempts, cutoff)
+	return err
+}
+
+const recordSignInAttempt = `-- name: RecordSignInAttempt :one
+INSERT INTO sign_in_attempts (subject, attempted_at) VALUES ($1, $2) RETURNING id
+`
+
+type RecordSignInAttemptParams struct {
+	Subject     []byte
+	AttemptedAt pgtype.Timestamptz
+}
+
+func (q *Queries) RecordSignInAttempt(ctx context.Context, arg RecordSignInAttemptParams) (int64, error) {
+	row := q.db.QueryRow(ctx, recordSignInAttempt, arg.Subject, arg.AttemptedAt)
+	var id int64
+	err := row.Scan(&id)
+	return id, err
 }
 
 const revokePendingBootstrapInvitations = `-- name: RevokePendingBootstrapInvitations :exec

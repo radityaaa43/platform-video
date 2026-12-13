@@ -54,3 +54,26 @@ SELECT id, name FROM clients ORDER BY name, id;
 
 -- name: AgencyAdminExists :one
 SELECT EXISTS (SELECT 1 FROM users WHERE agency_role = 'agency_admin');
+
+-- name: LockSignInSubject :exec
+-- Serializes concurrent sign-ins of one account or address until the transaction ends, so parallel
+-- requests cannot all pass the limit check before any of them is recorded.
+SELECT pg_advisory_xact_lock(@key::bigint);
+
+-- name: PruneSignInAttempts :exec
+DELETE FROM sign_in_attempts WHERE attempted_at <= @cutoff::timestamptz;
+
+-- name: LimitingSignInAttempt :one
+-- The attempt that, while still inside the window, keeps the subject at its limit (the skip+1 most
+-- recent one). No row: the subject is under its limit.
+SELECT attempted_at FROM sign_in_attempts
+WHERE subject = @subject AND attempted_at > @since::timestamptz
+ORDER BY attempted_at DESC
+OFFSET @skip::int LIMIT 1;
+
+-- name: RecordSignInAttempt :one
+INSERT INTO sign_in_attempts (subject, attempted_at) VALUES ($1, $2) RETURNING id;
+
+-- name: ForgetSignInAttempts :exec
+-- A successful sign-in clears the account's failures and its own attempt against the address.
+DELETE FROM sign_in_attempts WHERE subject = $1 OR id = $2;

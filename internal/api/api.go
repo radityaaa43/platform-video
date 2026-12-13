@@ -8,9 +8,12 @@ import (
 	"errors"
 	"io/fs"
 	"log/slog"
+	"math"
+	"net"
 	"net/http"
 	"os"
 	"path"
+	"strconv"
 	"strings"
 
 	"github.com/go-chi/chi/v5"
@@ -23,6 +26,10 @@ import (
 type Config struct {
 	PublicURL string // the one origin serving the SPA and the API; mutations must come from it
 	WebDir    string // built web app (web/dist) served for every non-API path; empty in development
+	// ClientIPHeader names the request header in which the reverse proxy puts the client address
+	// (Nginx: X-Real-IP, which it overwrites). Empty means the connection's own address. Set it only
+	// behind a proxy that overwrites the header: otherwise clients can forge it to evade throttling.
+	ClientIPHeader string
 }
 
 // The __Host- prefix makes browsers refuse the cookie unless it is Secure, Path=/ and has no Domain.
@@ -164,7 +171,7 @@ func (s *server) signIn(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &in) {
 		return
 	}
-	sess, err := s.ids.SignIn(r.Context(), in.Email, in.Password, cookieValue(r))
+	sess, err := s.ids.SignIn(r.Context(), in.Email, in.Password, cookieValue(r), s.clientAddr(r))
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -172,6 +179,20 @@ func (s *server) signIn(w http.ResponseWriter, r *http.Request) {
 	// Session cookie (no Max-Age): the server enforces idle and absolute lifetimes.
 	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: sess.Token, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode})
 	writeJSON(w, http.StatusOK, sessionJSON(sess))
+}
+
+// clientAddr is the address sign-in attempts are throttled by.
+func (s *server) clientAddr(r *http.Request) string {
+	if s.cfg.ClientIPHeader != "" {
+		if v := strings.TrimSpace(r.Header.Get(s.cfg.ClientIPHeader)); v != "" {
+			return v
+		}
+	}
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return r.RemoteAddr
+	}
+	return host
 }
 
 func (s *server) currentSession(w http.ResponseWriter, r *http.Request) {
@@ -228,7 +249,11 @@ func decode(w http.ResponseWriter, r *http.Request, v any) bool {
 
 // fail maps domain errors to the ADR 0008 statuses; anything else is logged without request data.
 func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
+	var throttled *identity.ThrottledError
 	switch {
+	case errors.As(err, &throttled):
+		w.Header().Set("Retry-After", strconv.Itoa(int(math.Ceil(throttled.RetryAfter.Seconds()))))
+		writeError(w, http.StatusTooManyRequests, "too_many_attempts")
 	case errors.Is(err, identity.ErrNoSession):
 		writeError(w, http.StatusUnauthorized, "unauthenticated")
 	case errors.Is(err, identity.ErrBadCredentials):

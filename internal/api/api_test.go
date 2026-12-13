@@ -4,11 +4,13 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -34,14 +36,18 @@ type env struct {
 	invitationToken string // the raw token of the last bootstrapAdmin Invitation
 }
 
-func newEnv(t *testing.T) *env {
+func newEnv(t *testing.T, opts ...func(*api.Config)) *env {
 	t.Helper()
-	pool := testdb.Pool(t, "platform_test_api", "clients, audit_events, sessions, invitations, users")
+	pool := testdb.Pool(t, "platform_test_api", "clients, audit_events, sessions, invitations, users, sign_in_attempts")
 	e := &env{t: t, pool: pool, clock: time.Date(2026, 12, 14, 9, 0, 0, 0, time.UTC)}
 	e.srv = httptest.NewUnstartedServer(nil)
 	publicURL := "https://" + e.srv.Listener.Addr().String()
 	e.ids = &identity.Service{Pool: pool, PublicURL: publicURL, Now: func() time.Time { return e.clock }}
-	e.srv.Config.Handler = api.New(api.Config{PublicURL: publicURL}, e.ids)
+	cfg := api.Config{PublicURL: publicURL}
+	for _, opt := range opts {
+		opt(&cfg)
+	}
+	e.srv.Config.Handler = api.New(cfg, e.ids)
 	e.srv.StartTLS()
 	t.Cleanup(e.srv.Close)
 	return e
@@ -49,9 +55,12 @@ func newEnv(t *testing.T) *env {
 
 // browser is a same-origin client: it keeps cookies, sends Origin and echoes the CSRF token.
 type browser struct {
-	e    *env
-	c    *http.Client
-	csrf string
+	e      *env
+	c      *http.Client
+	csrf   string
+	addr   string      // sent as X-Real-IP, the way the reverse proxy reports the client address
+	header http.Header // headers of the last response
+	body   string      // body of the last response
 }
 
 func (e *env) browser() *browser {
@@ -75,15 +84,20 @@ func (b *browser) do(method, path string, body, out any) int {
 	if b.csrf != "" {
 		req.Header.Set("X-CSRF-Token", b.csrf)
 	}
+	if b.addr != "" {
+		req.Header.Set("X-Real-IP", b.addr)
+	}
 	res, err := b.c.Do(req)
 	if err != nil {
 		b.e.t.Fatal(err)
 	}
 	defer res.Body.Close()
+	b.header = res.Header
 	resBody, err := io.ReadAll(res.Body)
 	if err != nil {
 		b.e.t.Fatal(err)
 	}
+	b.body = string(resBody)
 	b.e.checkContract(req, res, resBody)
 	if out != nil && res.StatusCode < 300 {
 		if err := json.Unmarshal(resBody, out); err != nil {
@@ -310,25 +324,158 @@ func TestOnlyAgencyAdminsListClients(t *testing.T) {
 	}
 }
 
-func TestSignInFailureDoesNotRevealTheEmail(t *testing.T) {
+func TestSignInFailureLooksTheSameWhetherOrNotTheEmailExists(t *testing.T) {
 	e := newEnv(t)
 	e.bootstrapAdmin()
-	for _, email := range []string{adminEmail, "nobody@agency.test"} {
-		var body struct{ Error string }
+	if _, err := e.pool.Exec(context.Background(), `INSERT INTO users (email, password_hash, disabled_at)
+		SELECT 'gone@agency.test', password_hash, now() FROM users`); err != nil {
+		t.Fatal(err)
+	}
+	attempts := []struct{ email, password string }{
+		{adminEmail, "wrong password!"},       // known account, wrong password
+		{"nobody@agency.test", adminPassword}, // unknown account
+		{"gone@agency.test", adminPassword},   // disabled account with the right password
+	}
+	var want string
+	for _, a := range attempts {
 		b := e.browser()
-		req := map[string]string{"email": email, "password": "wrong password!"}
-		raw, _ := json.Marshal(req)
-		r, _ := http.NewRequest("POST", e.srv.URL+"/api/v1/session", bytes.NewReader(raw))
-		r.Header.Set("Origin", e.srv.URL)
-		res, err := b.c.Do(r)
-		if err != nil {
-			t.Fatal(err)
+		if st := b.signIn(a.email, a.password); st != http.StatusUnauthorized {
+			t.Fatalf("%s: status %d, want 401", a.email, st)
 		}
-		json.NewDecoder(res.Body).Decode(&body)
-		res.Body.Close()
-		if res.StatusCode != http.StatusUnauthorized || body.Error != "bad_credentials" {
-			t.Fatalf("%s: status %d error %q", email, res.StatusCode, body.Error)
+		if want == "" {
+			want = b.body
 		}
+		if b.body != want || len(b.c.Jar.Cookies(mustURL(t, e.srv.URL))) != 0 {
+			t.Fatalf("%s: body %q (want %q) or a cookie was set", a.email, b.body, want)
+		}
+	}
+}
+
+// Rejecting an unknown email must cost about as much as rejecting a wrong password.
+func TestSignInFailureTakesAsLongWhetherOrNotTheEmailExists(t *testing.T) {
+	e := newEnv(t)
+	e.bootstrapAdmin()
+	b := e.browser()
+	median := func(email func(i int) string) time.Duration {
+		var d []time.Duration
+		for i := range 3 {
+			start := time.Now()
+			b.signIn(email(i), "wrong password!")
+			d = append(d, time.Since(start))
+		}
+		slices.Sort(d)
+		return d[1]
+	}
+	known := median(func(int) string { return adminEmail })
+	unknown := median(func(i int) string { return fmt.Sprintf("nobody%d@agency.test", i) })
+	if unknown < known/2 {
+		t.Fatalf("unknown email answered in %v, known email in %v: the difference reveals which emails exist", unknown, known)
+	}
+}
+
+// failures signs in with a wrong password n times from b and returns the status of each.
+func (b *browser) failures(email string, n int) []int {
+	var got []int
+	for range n {
+		got = append(got, b.signIn(email, "wrong password!"))
+	}
+	return got
+}
+
+func TestRepeatedFailedSignInsAreThrottledPerAccount(t *testing.T) {
+	e := newEnv(t)
+	e.bootstrapAdmin()
+	b := e.browser()
+
+	// An unknown email is throttled exactly like a known one, so throttling does not reveal accounts.
+	for _, email := range []string{" Admin@Agency.Test ", "nobody@agency.test"} {
+		if got := b.failures(email, 5); !slices.Equal(got, []int{401, 401, 401, 401, 401}) {
+			t.Fatalf("%s: first failures answered %v", email, got)
+		}
+		if st := b.signIn(email, adminPassword); st != http.StatusTooManyRequests {
+			t.Fatalf("%s: sixth attempt (right password) status %d, want 429", email, st)
+		}
+		if got := b.header.Get("Retry-After"); got != "900" {
+			t.Fatalf("%s: Retry-After %q, want 900", email, got)
+		}
+	}
+	if st := b.signIn("other@agency.test", "wrong password!"); st != http.StatusUnauthorized {
+		t.Fatalf("another account is not throttled by these failures: status %d, want 401", st)
+	}
+
+	e.clock = e.clock.Add(identity.SignInThrottleWindow - time.Second)
+	if st := b.signIn(adminEmail, adminPassword); st != http.StatusTooManyRequests || b.header.Get("Retry-After") != "1" {
+		t.Fatalf("just before the window ends: status %d, Retry-After %q", st, b.header.Get("Retry-After"))
+	}
+	e.clock = e.clock.Add(time.Second)
+	if st := b.signIn(adminEmail, adminPassword); st != http.StatusOK {
+		t.Fatalf("after the window: status %d, want 200", st)
+	}
+}
+
+// Parallel guesses must not all slip past the limit before any of them is counted.
+func TestParallelFailedSignInsCannotExceedTheAccountLimit(t *testing.T) {
+	e := newEnv(t)
+	e.bootstrapAdmin()
+	statuses := make(chan int, 12)
+	for range cap(statuses) {
+		go func() { statuses <- e.browser().signIn(adminEmail, "wrong password!") }()
+	}
+	var tried, throttled int
+	for range cap(statuses) {
+		switch <-statuses {
+		case http.StatusUnauthorized:
+			tried++
+		case http.StatusTooManyRequests:
+			throttled++
+		}
+	}
+	if tried != 5 || throttled != 7 {
+		t.Fatalf("%d attempts reached the password check and %d were throttled, want 5 and 7", tried, throttled)
+	}
+}
+
+func TestSuccessfulSignInForgetsEarlierFailuresOfTheAccount(t *testing.T) {
+	e := newEnv(t)
+	e.bootstrapAdmin()
+	b := e.browser()
+	b.failures(adminEmail, 4)
+	if st := b.signIn(adminEmail, adminPassword); st != http.StatusOK {
+		t.Fatalf("sign in: status %d", st)
+	}
+	if got := b.failures(adminEmail, 4); slices.Contains(got, http.StatusTooManyRequests) {
+		t.Fatalf("failures after a success were throttled: %v", got)
+	}
+}
+
+func TestRepeatedFailedSignInsAreThrottledPerClientAddress(t *testing.T) {
+	e := newEnv(t, func(c *api.Config) { c.ClientIPHeader = "X-Real-IP" })
+	e.bootstrapAdmin()
+	attacker, other := e.browser(), e.browser()
+	attacker.addr, other.addr = "203.0.113.7", "203.0.113.8"
+
+	for i := range 20 { // each account stays under its own limit
+		attacker.signIn(fmt.Sprintf("guess%d@agency.test", i), "wrong password!")
+	}
+	if st := attacker.signIn(adminEmail, adminPassword); st != http.StatusTooManyRequests {
+		t.Fatalf("21st attempt from one address: status %d, want 429", st)
+	}
+	if st := other.signIn(adminEmail, adminPassword); st != http.StatusOK {
+		t.Fatalf("another address: status %d, want 200", st)
+	}
+}
+
+func TestClientAddressHeaderIsIgnoredUnlessConfigured(t *testing.T) {
+	e := newEnv(t)
+	e.bootstrapAdmin()
+	b := e.browser()
+	for i := range 20 {
+		b.addr = fmt.Sprintf("203.0.113.%d", i) // a forged address per attempt must not evade the limit
+		b.signIn(fmt.Sprintf("guess%d@agency.test", i), "wrong password!")
+	}
+	b.addr = "198.51.100.1"
+	if st := b.signIn(adminEmail, adminPassword); st != http.StatusTooManyRequests {
+		t.Fatalf("status %d, want 429", st)
 	}
 }
 

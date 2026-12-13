@@ -119,7 +119,7 @@ export interface components {
         /**
          * @description Error code: unauthenticated, bad_credentials, bad_origin, bad_csrf_token, invalid_input,
          *     invitation_not_found, invitation_used, invitation_revoked, invitation_expired, email_taken,
-         *     forbidden, internal_error.
+         *     forbidden, too_many_attempts, internal_error.
          */
         Error: {
             headers: {
@@ -236,6 +236,21 @@ export interface operations {
             400: components["responses"]["Error"];
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
+            /**
+             * @description Too many failed sign-ins for this email or from this address (error too_many_attempts).
+             *     The password is not checked until Retry-After has passed. The answer is the same
+             *     whether or not the email has an account.
+             */
+            429: {
+                headers: {
+                    /** @description Seconds until another attempt is accepted. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
         };
     };
     signOut: {
