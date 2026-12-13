@@ -1,6 +1,6 @@
 # TikTok uses manual publication in the MVP
 
-**Status:** Accepted · 13 December 2026
+**Status:** Accepted · 13 December 2026 · Amended by ADR-0012
 
 **Context.** Instagram Reels can be published via API after professional account authorization. TikTok Direct Post requires a dedicated consent UX and an app audit. Unaudited apps have restricted visibility, and TikTok names internal utilities that upload to team-managed accounts as an example of unacceptable use (Blueprint §6).
 

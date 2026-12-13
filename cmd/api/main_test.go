@@ -1,0 +1,79 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"regexp"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/radityaaa43/platform-video/internal/identity"
+	"github.com/radityaaa43/platform-video/internal/testdb"
+)
+
+func envOf(m map[string]string) func(string) string { return func(k string) string { return m[k] } }
+
+func TestBootstrapAdminPrintsOneInvitationLinkUntilAnAdminExists(t *testing.T) {
+	pool := testdb.Pool(t, "platform_test_cmd_api", "clients, audit_events, sessions, invitations, users")
+	env := envOf(map[string]string{
+		"APP_ENV":      "development",
+		"DATABASE_URL": testdb.URL(t, "platform_test_cmd_api"),
+		"PUBLIC_URL":   "https://studio.test",
+	})
+	ctx := context.Background()
+
+	var out bytes.Buffer
+	if err := run(ctx, []string{"bootstrap-admin", "-email", "admin@agency.test"}, env, &out); err != nil {
+		t.Fatal(err)
+	}
+	links := regexp.MustCompile(`https://studio\.test/invitation#[A-Za-z0-9_-]{43}`).FindAllString(out.String(), -1)
+	if len(links) != 1 {
+		t.Fatalf("want exactly one Invitation link, got output:\n%s", out.String())
+	}
+
+	ids := &identity.Service{Pool: pool, PublicURL: "https://studio.test", Now: time.Now}
+	_, token, _ := strings.Cut(links[0], "#")
+	if err := ids.AcceptInvitation(ctx, token, "correct horse battery"); err != nil {
+		t.Fatal(err)
+	}
+	if err := run(ctx, []string{"bootstrap-admin", "-email", "second@agency.test"}, env, &out); err == nil {
+		t.Fatal("bootstrap must refuse once an Agency Admin exists")
+	}
+}
+
+func TestProductionConfigHasNoDevelopmentDefaults(t *testing.T) {
+	full := map[string]string{
+		"APP_ENV":      "production",
+		"DATABASE_URL": "postgres://app@db.internal/platform",
+		"PUBLIC_URL":   "https://studio.example",
+		"ADDR":         "127.0.0.1:8080",
+		"WEB_DIR":      "/srv/web",
+	}
+	if _, err := loadConfig(envOf(full)); err != nil {
+		t.Fatalf("complete production config: %v", err)
+	}
+	for _, key := range []string{"APP_ENV", "DATABASE_URL", "PUBLIC_URL", "ADDR", "WEB_DIR"} {
+		m := map[string]string{}
+		for k, v := range full {
+			m[k] = v
+		}
+		delete(m, key)
+		if _, err := loadConfig(envOf(m)); err == nil || !strings.Contains(err.Error(), key) {
+			t.Errorf("without %s: err %v, want it named", key, err)
+		}
+	}
+	insecure := map[string]string{}
+	for k, v := range full {
+		insecure[k] = v
+	}
+	insecure["PUBLIC_URL"] = "http://studio.example"
+	if _, err := loadConfig(envOf(insecure)); err == nil {
+		t.Error("production must refuse a non-https PUBLIC_URL")
+	}
+
+	dev, err := loadConfig(envOf(map[string]string{"APP_ENV": "development"}))
+	if err != nil || dev.PublicURL != "http://localhost:5173" || dev.DatabaseURL == "" {
+		t.Errorf("development defaults: %+v, %v", dev, err)
+	}
+}
