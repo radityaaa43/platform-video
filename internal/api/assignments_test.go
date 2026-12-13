@@ -235,8 +235,15 @@ func TestRevokedAssignmentIsRefusedOnTheNextRequest(t *testing.T) {
 	if _, st := editor.members(brand.ID); st != http.StatusForbidden {
 		t.Fatalf("Editor lists members: status %d, want 403", st)
 	}
+	products := fmt.Sprintf("/api/v1/brands/%d/products", brand.ID)
+	if st := editor.do("GET", products, nil, nil); st != http.StatusOK {
+		t.Fatalf("Editor lists Products: status %d, want 200", st)
+	}
 	if st := admin.unassign(brand.ID, e.userID("editor@agency.test"), "editor"); st != http.StatusNoContent {
 		t.Fatalf("revoke: status %d", st)
+	}
+	if st := editor.do("GET", products, nil, nil); st != http.StatusNotFound {
+		t.Errorf("revoked Editor lists Products: status %d, want 404", st)
 	}
 	if _, st := editor.members(brand.ID); st != http.StatusNotFound {
 		t.Errorf("revoked Editor lists members: status %d, want 404 (the Brand does not exist for them)", st)
