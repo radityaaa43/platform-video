@@ -3,6 +3,132 @@
   "checksum": "git tree object id; verify a copy with `git rev-parse HEAD:<copy>` and upstream with `git rev-parse <commit>:<source>`",
   "skills": [
     {
+      "name": "golang-security",
+      "repo": "https://github.com/samber/cc-skills-golang",
+      "commit": "545e9d9aaf00df6a5ac8ff6c7bb3f977a6621bbf",
+      "source": "skills/golang-security",
+      "upstreamTree": "07087f49965f376cfccc21c763cb5b1504023c8b",
+      "license": "MIT (LICENSE copied from the repository root into each copy)",
+      "copies": {
+        ".claude/skills/golang-security": "356a8d8cfcd6acc026623a92085143dd18174422",
+        ".agents/skills/golang-security": "356a8d8cfcd6acc026623a92085143dd18174422"
+      },
+      "patches": ["Added LICENSE."],
+      "policy": "Instructions only. allowed-tools: Read, Edit, Write, Glob, Grep, Bash(go/golangci-lint/git), Agent."
+    },
+    {
+      "name": "golang-database",
+      "repo": "https://github.com/samber/cc-skills-golang",
+      "commit": "545e9d9aaf00df6a5ac8ff6c7bb3f977a6621bbf",
+      "source": "skills/golang-database",
+      "upstreamTree": "c59d7c349403d0e1d32155b2db6463710d2e9994",
+      "license": "MIT (LICENSE copied from the repository root into each copy)",
+      "copies": {
+        ".claude/skills/golang-database": "2fab8e5f05d9949e2d6429d02ef5293c9b50f7e2",
+        ".agents/skills/golang-database": "2fab8e5f05d9949e2d6429d02ef5293c9b50f7e2"
+      },
+      "patches": ["Added LICENSE."],
+      "policy": "Instructions only. allowed-tools: Read, Edit, Write, Glob, Grep, Bash(go/golangci-lint/git), Agent, AskUserQuestion. Library-neutral; repo uses pgx + sqlc."
+    },
+    {
+      "name": "supabase-postgres-best-practices",
+      "repo": "https://github.com/supabase/agent-skills",
+      "commit": "c9be0e931b7930f7d02126d04774d904c381e7d7",
+      "source": "skills/supabase-postgres-best-practices",
+      "upstreamTree": "27bde25111c4cd5e6f803fc9db5fbffe27bb26cf",
+      "license": "MIT (LICENSE copied from the repository root into each copy)",
+      "copies": {
+        ".claude/skills/supabase-postgres-best-practices": "75cc4bd7470b356b6458096bbfd249ca2565741b",
+        ".agents/skills/supabase-postgres-best-practices": "75cc4bd7470b356b6458096bbfd249ca2565741b"
+      },
+      "patches": ["Added LICENSE."],
+      "policy": "Instructions only. Supabase-specific notes (auth.uid(), RLS) do not apply: authorization is in the API (ADR 0008)."
+    },
+    {
+      "name": "react-router",
+      "repo": "https://github.com/remix-run/react-router",
+      "commit": "954972db6b9c329b705e49d0f178470383a45cdf",
+      "source": ".agents/skills/react-router",
+      "upstreamTree": "1afd7e37861604ee55c12a534d6ff50739bd2439",
+      "license": "MIT (LICENSE.md copied from the repository root into each copy)",
+      "copies": {
+        ".claude/skills/react-router": "0696b6973db29bffbb97b2c852bb07112eb6c881",
+        ".agents/skills/react-router": "0696b6973db29bffbb97b2c852bb07112eb6c881"
+      },
+      "patches": ["Added LICENSE.md."],
+      "policy": "Instructions only."
+    },
+    {
+      "name": "vite",
+      "repo": "https://github.com/antfu/skills",
+      "commit": "816b8d1a39fb785ebfc3a4f37fa0f3eab759e2eb",
+      "source": "skills/vite",
+      "upstreamTree": "f2d5f1becc102792babc2d4cc986ab2194c1d654",
+      "license": "MIT (LICENSE.md copied from the repository root into each copy)",
+      "copies": {
+        ".claude/skills/vite": "3102e6658d724d49a9a18617949f5962b98c4520",
+        ".agents/skills/vite": "3102e6658d724d49a9a18617949f5962b98c4520"
+      },
+      "patches": ["Added LICENSE.md."],
+      "policy": "Instructions only, generated from the vitejs/vite docs."
+    },
+    {
+      "name": "vitest",
+      "repo": "https://github.com/antfu/skills",
+      "commit": "816b8d1a39fb785ebfc3a4f37fa0f3eab759e2eb",
+      "source": "skills/vitest",
+      "upstreamTree": "be4e34bc66369fd35b4de2ed50d9f3e8af5b133a",
+      "license": "MIT (LICENSE.md copied from the repository root into each copy)",
+      "copies": {
+        ".claude/skills/vitest": "dabdbc0125462d2149c96776f38e9b4d6946a31d",
+        ".agents/skills/vitest": "dabdbc0125462d2149c96776f38e9b4d6946a31d"
+      },
+      "patches": ["Added LICENSE.md."],
+      "policy": "Instructions only, generated from the vitest-dev/vitest docs."
+    },
+    {
+      "name": "playwright-best-practices",
+      "repo": "https://github.com/currents-dev/playwright-best-practices-skill",
+      "commit": "0b75b5835a87de1fdd202ba965f3bc5a27738fdf",
+      "source": "playwright-best-practices",
+      "upstreamTree": "65ed9f36bf8b264bbf825533120c72cfc0931571",
+      "license": "MIT (LICENSE.md copied from the repository root into each copy)",
+      "copies": {
+        ".claude/skills/playwright-best-practices": "d62fe7b0dab559d3b1fcfde8e22a49be16ce794c",
+        ".agents/skills/playwright-best-practices": "d62fe7b0dab559d3b1fcfde8e22a49be16ce794c"
+      },
+      "patches": ["Added LICENSE.md."],
+      "policy": "Instructions only; examples run npx playwright."
+    },
+    {
+      "name": "accessibility",
+      "repo": "https://github.com/addyosmani/web-quality-skills",
+      "commit": "afa8da942115f2961fdbfa80807ea0b232ff6c00",
+      "source": "skills/accessibility",
+      "upstreamTree": "90b7b38a892c625d19408df411e46cca7ff3819d",
+      "license": "MIT (LICENSE copied from the repository root into each copy)",
+      "copies": {
+        ".claude/skills/accessibility": "8b0edeca88504b4659624cd2425d0c2b071351ea",
+        ".agents/skills/accessibility": "8b0edeca88504b4659624cd2425d0c2b071351ea"
+      },
+      "patches": ["Added LICENSE."],
+      "policy": "Instructions only."
+    },
+    {
+      "name": "docker-compose-patterns",
+      "repo": "https://github.com/docker/skills",
+      "commit": "8dda0341f9789928a2bc94d76b5fa822500ad830",
+      "source": "skills/docker-compose-patterns",
+      "upstreamTree": "de5f4cea35bebf1f85c456eaa8c3cdbad7dbb375",
+      "license": "Apache-2.0 (LICENSE copied from the repository root into each copy)",
+      "copies": {
+        ".claude/skills/docker-compose-patterns": "173bf7da49520785e29c5c94708efea1e0ff8082",
+        ".agents/skills/docker-compose-patterns": "173bf7da49520785e29c5c94708efea1e0ff8082"
+      },
+      "patches": ["Added LICENSE."],
+      "policy": "scripts/verify-compose.sh runs only `docker compose config --quiet`."
+    },
+    {
       "name": "frontend-design",
       "repo": "https://github.com/anthropics/skills",
       "commit": "c82f95bc9d46711013adb11f692bcd915f559ce0",

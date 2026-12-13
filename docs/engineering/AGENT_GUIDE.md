@@ -16,7 +16,7 @@ Read GLOSSARY.md and the relevant ADRs, then match them against the active miles
 
 For UI work, use frontend-design, shadcn/ui skill and Impeccable according to the relevant stage. All three skills are project dependencies, not personal plugin requirements. After reviewing the license and source (including SKILL.md and scripts), vendor the version that may be copied, and record the repository, source path, full commit SHA, checksum and license in skills-lock.json. Use consistent copies from the same source revision in .claude/skills/ (Claude Code) and .agents/skills/ (Codex); do not maintain differing manual versions. Commit the skill and lock files after review. If the license does not permit redistribution, use a setup script that fetches the locked version lawfully. Matt Pocock Skills and Superpowers are optional and personal.
 
-Choose only relevant skills. Do not grant access to production tokens. This package does not install skills, does not claim unverified SHAs, and does not provide a lockfile that appears to already lock skills.
+The same rule covers every project skill listed in CLAUDE.md §5. vercel-labs/agent-skills (React best practices, web design guidelines) has no license, so those skills stay personal. Choose only relevant skills. Do not grant access to production tokens.
 
 ## Next M1 task
 

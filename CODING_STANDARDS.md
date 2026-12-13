@@ -1,6 +1,6 @@
 # Coding standards
 
-Judgement calls a reviewer enforces on Go changes. Mechanical rules live in [scripts/check.sh](scripts/check.sh); domain invariants live in [AGENTS.md](AGENTS.md).
+Judgement calls a reviewer enforces on Go changes. Mechanical rules live in [scripts/check.sh](scripts/check.sh); domain invariants live in [AGENTS.md](AGENTS.md). Reviewers also apply the project skills that the changed files map to in [CLAUDE.md](CLAUDE.md) §5; where a skill disagrees with this file or the repo docs, the repo wins.
 
 ## Provider calls
 

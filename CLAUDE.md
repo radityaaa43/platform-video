@@ -66,21 +66,25 @@ Strong success criteria let you loop independently. Weak criteria ("make it work
 
 Stack, domain invariants and quality gates live in `AGENTS.md`; do not restate them here.
 
-**Project UI skills** (`frontend-design`, `impeccable`, shadcn/ui) are reviewed, revision-locked copies in
-`.claude/skills/`, mirrored in `.agents/skills/` and pinned in `skills-lock.json`. Pick them per
-`docs/engineering/AGENT_GUIDE.md`.
-
-**Personal skills**, when installed, help in these areas. Load only the ones the change touches:
+**Project skills** are reviewed, revision-locked copies in `.claude/skills/`, mirrored in
+`.agents/skills/` and pinned in `skills-lock.json` (`scripts/check.sh` fails on drift; add or update
+one per `docs/engineering/AGENT_GUIDE.md`). Load only the ones the change touches:
 
 | When you touch | Load |
 |---|---|
-| React components and hooks | `vercel-react-best-practices` |
-| Frontend tests (`*.test.ts`, `*.test.tsx`) | `vitest` |
-| New or reshaped UI: layout, colour, type, spacing | `ui-ux-pro-max`, `frontend-design` |
-| Reviewing a UI change before the PR | `web-design-guidelines`, `accessibility` |
-| New Go behavior (`*.go`) | `tdd`, then `code-review` before pushing |
+| Go HTTP handlers, auth, sessions, cookies, files, secrets | `golang-security` |
+| Go code that queries PostgreSQL: transactions, locks, pools | `golang-database` |
+| `db/migrations/`, `db/queries/`: schema, indexes, constraints | `supabase-postgres-best-practices` |
+| Routes, loaders, actions, navigation in `web/` | `react-router` |
+| `vite.config.*` and the frontend build | `vite` |
+| Frontend unit tests (`*.test.ts`, `*.test.tsx`) | `vitest` |
+| Playwright and axe tests | `playwright-best-practices`, `accessibility` |
+| New or reshaped UI | `frontend-design`, `shadcn` for components, `impeccable` to review the render |
 | `compose.yaml` | `docker-compose-patterns` |
-| `.github/workflows/` | `github-actions-hardening` |
+
+**Personal skills**, when installed, add: `tdd` then `code-review` for new Go behavior;
+`vercel-react-best-practices`, `web-design-guidelines`, `ui-ux-pro-max` for UI;
+`github-actions-hardening` for `.github/workflows/`.
 
 - Repo docs beat skills. Where a skill disagrees with `AGENTS.md`, `GLOSSARY.md`, `docs/adr/`,
   `ENGINEERING.md`, `DESIGN.md` or the code, follow the repo.

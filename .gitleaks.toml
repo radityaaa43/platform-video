@@ -1,0 +1,10 @@
+# Default rules, plus an allowlist for placeholder keys in vendored skill docs (pinned in skills-lock.json).
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Documentation examples in vendored skills"
+paths = [
+  '''\.(claude|agents)/skills/golang-security/references/secrets\.md$''',
+  '''\.(claude|agents)/skills/playwright-best-practices/advanced/authentication-flows\.md$''',
+]
