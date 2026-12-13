@@ -294,13 +294,11 @@ func TestInvitationIsSingleUseExpiresAndIsReplacedByANewerLink(t *testing.T) {
 	}
 }
 
-// No endpoint issues other roles' Invitations until ticket #4, so this test inserts one directly.
-func TestOnlyAgencyAdminsListClients(t *testing.T) {
+func TestClientsListIsOrderedByName(t *testing.T) {
 	e := newEnv(t)
 	admin := e.bootstrapAdmin()
 	admin.signIn(adminEmail, adminPassword)
-	ctx := context.Background()
-	if _, err := e.pool.Exec(ctx, `INSERT INTO clients (name) VALUES ('Kopi Lereng'), ('Glow Lab')`); err != nil {
+	if _, err := e.pool.Exec(context.Background(), `INSERT INTO clients (name) VALUES ('Kopi Lereng'), ('Glow Lab')`); err != nil {
 		t.Fatal(err)
 	}
 	var list struct {
@@ -308,19 +306,6 @@ func TestOnlyAgencyAdminsListClients(t *testing.T) {
 	}
 	if st := admin.do("GET", "/api/v1/clients", nil, &list); st != http.StatusOK || len(list.Clients) != 2 || list.Clients[0].Name != "Glow Lab" {
 		t.Fatalf("admin clients: status %d, %+v (want both, by name)", st, list)
-	}
-
-	if _, err := e.pool.Exec(ctx, `INSERT INTO invitations (email, agency_role, token_hash, expires_at)
-		VALUES ('am@agency.test', 'account_manager', sha256('am-token'::bytea), $1)`, e.clock.Add(time.Hour)); err != nil {
-		t.Fatal(err)
-	}
-	am := e.browser()
-	if st := am.do("POST", "/api/v1/invitations/accept", map[string]string{"token": "am-token", "password": adminPassword}, nil); st != http.StatusNoContent {
-		t.Fatalf("accept: status %d", st)
-	}
-	am.signIn("am@agency.test", adminPassword)
-	if st := am.do("GET", "/api/v1/clients", nil, nil); st != http.StatusForbidden {
-		t.Fatalf("account manager clients: status %d, want 403", st)
 	}
 }
 

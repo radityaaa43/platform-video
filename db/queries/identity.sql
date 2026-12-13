@@ -46,11 +46,8 @@ WHERE s.token_hash = @token_hash
 RETURNING u.id, u.email, u.agency_role, s.csrf_token;
 
 -- name: InsertAuditEvent :exec
-INSERT INTO audit_events (actor_user_id, action, subject_type, subject_id, metadata)
-VALUES ($1, $2, $3, $4, $5);
-
--- name: ListClients :many
-SELECT id, name FROM clients ORDER BY name, id;
+INSERT INTO audit_events (actor_user_id, action, subject_type, subject_id, metadata, brand_id)
+VALUES ($1, $2, $3, $4, $5, $6);
 
 -- name: AgencyAdminExists :one
 SELECT EXISTS (SELECT 1 FROM users WHERE agency_role = 'agency_admin');
