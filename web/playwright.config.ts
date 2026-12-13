@@ -4,8 +4,8 @@ import { defineConfig, devices } from "@playwright/test";
 // fresh platform_e2e database. Run `npm run build` first; scripts/check.sh does.
 const base = process.env.TEST_DATABASE_URL ?? "postgres://platform:platform@127.0.0.1:5432/platform_test?sslmode=disable";
 const databaseURL = new URL(base);
-databaseURL.pathname = "/platform_e2e";
-export const port = 8091;
+databaseURL.pathname = "/platform_e2e" + (process.env.TEST_DB_SUFFIX ?? ""); // parallel worktrees
+export const port = Number(process.env.E2E_PORT ?? 8091);
 export const serverEnv = {
   APP_ENV: "development",
   TEST_DATABASE_URL: base,

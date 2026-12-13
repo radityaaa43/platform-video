@@ -8,6 +8,8 @@ import (
 	"os"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/radityaaa43/platform-video/internal/testdb"
 )
 
 func main() {
@@ -26,7 +28,8 @@ func run(ctx context.Context, url string) error {
 		return err
 	}
 	defer conn.Close(ctx)
-	for _, sql := range []string{"DROP DATABASE IF EXISTS platform_e2e WITH (FORCE)", "CREATE DATABASE platform_e2e"} {
+	db := "platform_e2e" + testdb.Suffix() // Suffix allows only [a-z0-9_]
+	for _, sql := range []string{"DROP DATABASE IF EXISTS " + db + " WITH (FORCE)", "CREATE DATABASE " + db} {
 		if _, err := conn.Exec(ctx, sql); err != nil {
 			return err
 		}

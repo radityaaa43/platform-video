@@ -19,6 +19,7 @@ import (
 // URL returns the connection URL of database name on the TEST_DATABASE_URL server, creating and migrating it.
 func URL(t *testing.T, name string) string {
 	t.Helper()
+	name += Suffix() // parallel worktrees share one server
 	base := os.Getenv("TEST_DATABASE_URL")
 	if base == "" {
 		t.Fatal("TEST_DATABASE_URL is required: tests run against real PostgreSQL (see .env.example)")
@@ -45,6 +46,18 @@ func URL(t *testing.T, name string) string {
 		t.Fatal(err)
 	}
 	return u.String()
+}
+
+// Suffix is TEST_DB_SUFFIX, appended to every test database name so parallel worktrees on one
+// PostgreSQL server never share a database. Only lowercase letters, digits and underscores pass.
+func Suffix() string {
+	s := os.Getenv("TEST_DB_SUFFIX")
+	for _, r := range s {
+		if !(r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '_') {
+			panic("TEST_DB_SUFFIX may contain only a-z, 0-9 and _")
+		}
+	}
+	return s
 }
 
 // Pool opens database name (see URL), empties the given tables and closes the pool when the test ends.
