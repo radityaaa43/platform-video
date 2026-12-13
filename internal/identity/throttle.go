@@ -36,7 +36,7 @@ func (s *Service) admit(ctx context.Context, account, address []byte) (addressAt
 		q := db.New(tx)
 		now := s.now()
 		since := ts(now.Add(-SignInThrottleWindow))
-		// Always lock the account before the address, so two sign-ins never wait on each other.
+		// Locks are taken in one fixed order (account, then address) so concurrent sign-ins cannot deadlock.
 		for _, k := range keys {
 			if err := q.LockSignInSubject(ctx, int64(binary.BigEndian.Uint64(k.subject))); err != nil {
 				return err

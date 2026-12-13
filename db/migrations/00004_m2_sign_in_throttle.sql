@@ -1,6 +1,6 @@
 -- +goose Up
 -- M2 step 1: failed sign-in attempts, kept to throttle sign-in per account and per client address.
--- subject is a SHA-256 digest of the throttled key, so neither emails nor addresses are stored.
+-- subject is a SHA-256 digest of the throttled key (email or client address), not the raw value.
 
 CREATE TABLE sign_in_attempts (
     id           bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,

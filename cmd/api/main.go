@@ -127,6 +127,9 @@ func serve(ctx context.Context, cfg config, ids *identity.Service) error {
 		ReadTimeout:       30 * time.Second,
 		IdleTimeout:       2 * time.Minute,
 	}
+	if cfg.Env == "production" && cfg.ClientIPHeader == "" {
+		slog.Warn("CLIENT_IP_HEADER is unset: sign-in throttling counts the connection address, which behind a reverse proxy is the proxy's")
+	}
 	errc := make(chan error, 1)
 	go func() { errc <- srv.ListenAndServe() }()
 	slog.Info("api listening", "addr", cfg.Addr, "env", cfg.Env)
