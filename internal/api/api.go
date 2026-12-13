@@ -20,6 +20,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/radityaaa43/platform-video/internal/access"
+	"github.com/radityaaa43/platform-video/internal/catalog"
 	"github.com/radityaaa43/platform-video/internal/identity"
 	"github.com/radityaaa43/platform-video/internal/organization"
 )
@@ -42,11 +43,12 @@ type server struct {
 	origin string
 	ids    *identity.Service
 	org    *organization.Service
+	cat    *catalog.Service
 }
 
 // New returns the HTTP handler for /api/v1.
 func New(cfg Config, ids *identity.Service) http.Handler {
-	s := &server{cfg: cfg, origin: strings.TrimRight(cfg.PublicURL, "/"), ids: ids, org: &organization.Service{Pool: ids.Pool}}
+	s := &server{cfg: cfg, origin: strings.TrimRight(cfg.PublicURL, "/"), ids: ids, org: &organization.Service{Pool: ids.Pool}, cat: &catalog.Service{Pool: ids.Pool}}
 	r := chi.NewRouter()
 	r.Use(securityHeaders, s.sameOrigin)
 	r.Route("/api/v1", func(r chi.Router) {
@@ -67,6 +69,12 @@ func New(cfg Config, ids *identity.Service) http.Handler {
 			r.Get("/brands/{brandID}/members", s.listBrandMembers)
 			r.Post("/brands/{brandID}/invitations", s.createInvitation)
 			r.Delete("/brands/{brandID}/invitations/{invitationID}", s.revokeInvitation)
+			r.Get("/brands", s.listMyBrands)
+			r.Get("/brands/{brandID}/products", s.listProducts)
+			r.Post("/brands/{brandID}/products", s.createProduct)
+			r.Get("/brands/{brandID}/products/{productID}", s.getProduct)
+			r.Post("/brands/{brandID}/products/{productID}/skus", s.createSKU)
+			r.Get("/brands/{brandID}/skus/{skuID}", s.getSKU)
 		})
 	})
 	if cfg.WebDir != "" {
@@ -345,9 +353,9 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 		writeError(w, http.StatusForbidden, "forbidden")
 	case errors.Is(err, organization.ErrNotFound):
 		writeError(w, http.StatusNotFound, "not_found")
-	case errors.Is(err, organization.ErrNameTaken):
+	case errors.Is(err, organization.ErrNameTaken), errors.Is(err, catalog.ErrNameTaken):
 		writeError(w, http.StatusConflict, "name_taken")
-	case errors.Is(err, organization.ErrInvalidInput):
+	case errors.Is(err, organization.ErrInvalidInput), errors.Is(err, catalog.ErrInvalidInput):
 		writeError(w, http.StatusBadRequest, "invalid_input")
 	case errors.Is(err, identity.ErrNoSession):
 		writeError(w, http.StatusUnauthorized, "unauthenticated")

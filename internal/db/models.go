@@ -54,6 +54,13 @@ type Invitation struct {
 	Role       pgtype.Text
 }
 
+type Product struct {
+	ID        int64
+	BrandID   int64
+	Name      string
+	CreatedAt pgtype.Timestamptz
+}
+
 type RenderJob struct {
 	ID                  int64
 	OperationID         string
@@ -101,6 +108,14 @@ type SignInAttempt struct {
 	ID          int64
 	Subject     []byte
 	AttemptedAt pgtype.Timestamptz
+}
+
+type Sku struct {
+	ID        int64
+	BrandID   int64
+	ProductID int64
+	Name      string
+	CreatedAt pgtype.Timestamptz
 }
 
 type Take struct {
