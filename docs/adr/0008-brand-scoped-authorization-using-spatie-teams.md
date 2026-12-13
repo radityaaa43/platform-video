@@ -14,4 +14,4 @@
 
 **Trade-offs.** Team context Spatie bersifat per request/proses. Worker, ekspor, dan pembuatan signed URL harus menetapkan Brand context secara eksplisit, dan context harus di-reset saat pengguna berpindah Brand. Kalau lupa, izin bisa terbaca dari Brand yang salah.
 
-**Consequences.** Spatie hanya mengelola peran dan izin, bukan isolasi data. Isolasi tetap ditegakkan oleh Laravel Policy yang memeriksa kepemilikan resource, query scoping per Brand, dan pemeriksaan Brand context di request, background worker, ekspor, serta akses object storage. Test isolasi lintas Brand wajib ada sejak M2.
+**Consequences.** Spatie hanya mengelola peran dan izin, bukan isolasi data. Isolasi tetap ditegakkan oleh Laravel Policy yang memeriksa kepemilikan resource, query scoping per Brand, dan pemeriksaan Brand context di request, background worker, ekspor, serta akses object storage. Test isolasi lintas Brand wajib ada sejak M2. Registrasi publik dari starter kit tidak pernah memberi akses ke Agency atau Brand; pengguna produksi masuk lewat undangan dan Brand Assignment.

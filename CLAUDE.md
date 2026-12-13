@@ -77,16 +77,18 @@ inside an AGENTS.md workflow step and never replace one.
 | Migrations, indexes, slow queries, locking (PostgreSQL) | none yet: the `mysql` skill does not apply (ADR 0006) |
 | Inertia pages, `useForm`, shared props, layouts | `laravel-inertia-react` |
 | React components and hooks | `vercel-react-best-practices` |
-| Frontend tests (`*.test.js`, `*.test.jsx`) | `vitest` |
+| Frontend tests (`*.test.ts`, `*.test.tsx`) | `vitest` |
 | New or reshaped UI: layout, colour, type, spacing | `ui-ux-pro-max`, `frontend-design` |
 | Reviewing a UI change before the PR | `web-design-guidelines`, `accessibility` |
 | `docker-compose.yml` | `docker-compose-patterns` |
 | `.github/workflows/` | `github-actions-hardening` |
 
 - Repo docs beat skills. Where a skill disagrees with `CODING_STANDARDS.md`, `docs/agents/project-guide.md`
-  or the code, follow the repo. The stack is Laravel 13 + Inertia React (no Livewire, no Pest, no
-  Horizon: queue is `database` as a baseline, kept swappable to Redis), PostgreSQL (ADR 0006),
-  Tailwind **v3** (`tailwind.config.js`, not v4 `@theme`). Tests that touch transactions,
+  or the code, follow the repo. The stack is the official Laravel 13 React starter kit: Inertia 3, React 19,
+  TypeScript, Tailwind **4**, shadcn/ui, Fortify auth, Vite (no Livewire, no Pest, no Horizon: queue
+  is `database` as a baseline, kept swappable to Redis), PostgreSQL (ADR 0006), Spatie Permission
+  teams with Brand as team (ADR 0008). Pin actual dependency versions at install. Public
+  registration never grants Agency or Brand access: users arrive by invitation + Brand Assignment. Tests that touch transactions,
   concurrency, JSONB or constraints run on PostgreSQL; SQLite is not a substitute for them.
 - Load only the skills the change touches, not the whole table.
 - Personal plugins (`superpowers`, `impeccable`, `ponytail`, mattpocock skills) are optional helpers

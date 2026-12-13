@@ -44,6 +44,18 @@ _Avoid_: pagu brand, limit
 Alokasi dari **Brand Budget** untuk satu **Campaign**; tidak dapat melampaui sisa **Brand Budget**.
 _Avoid_: pagu kampanye
 
+**Budget Override**:
+Persetujuan tercatat untuk menambah **Campaign Budget** dengan realokasi dari sisa **Brand Budget**, diberikan **Account Manager**; bila **Brand Budget** tidak cukup, hanya **Agency Admin** yang dapat menaikkannya dan job tertahan sampai itu terjadi.
+_Avoid_: top-up, tambah pagu
+
+**Generation Limit**:
+Batas jumlah percobaan generasi per **Shot** menurut jenis langkah, dikonfigurasi di **Brand Mandate** (default: 2–4 still, 2 take untuk **Talking Shot**, 2 putaran koreksi aksi). Percobaan gagal ikut dihitung; pergantian **Production Route** tidak meresetnya.
+_Avoid_: kuota take, retry limit
+
+**Generation Limit Override**:
+Persetujuan tercatat untuk percobaan tambahan setelah **Generation Limit** tercapai; terpisah dari **Budget Override** walau memakai alur persetujuan yang sama.
+_Avoid_: extra take, bypass
+
 **Agency Overhead Budget**:
 Anggaran **Agency** untuk biaya yang bukan milik satu **Brand**: **Character** milik Agency, eksperimen **Provider**, dan aset bersama.
 _Avoid_: biaya umum, overhead
