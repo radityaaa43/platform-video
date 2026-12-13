@@ -45,6 +45,7 @@ for (const theme of themes) {
       test.use({ colorScheme: theme, viewport: { width: screen.width, height: screen.height } });
 
       test("every page passes axe and fits the screen", async ({ page }) => {
+        test.setTimeout(90_000); // one long walk through every page, with screenshots when SHOTS_DIR is set
         const shot = (name: string) => `${name}-${theme}-${screen.width}`;
 
         await test.step("signed-out pages", async () => {
@@ -113,7 +114,7 @@ for (const theme of themes) {
             await dialog.getByLabel("Nama Client").fill(emptyClient);
             await dialog.getByRole("button", { name: "Simpan Client" }).click();
             await expect(dialog).toBeHidden();
-            await expect(page.getByRole("status")).toHaveText("Client tersimpan.");
+            await expect(page.getByText("Client tersimpan.")).toBeVisible();
           }
           await page.getByRole("link", { name: new RegExp(`^${emptyClient}`) }).click();
           await expect(page.getByText("Belum ada Brand")).toBeVisible();

@@ -5,7 +5,7 @@ import { Button } from "@/design-system/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/design-system/ui/dialog";
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/design-system/ui/field";
 import { Input } from "@/design-system/ui/input";
-import { toast } from "@/lib/toast";
+import { toast } from "sonner";
 import { errorMessage } from "@/messages";
 
 /** What a route action answers a NameDialog with. */
@@ -56,7 +56,7 @@ export function NameDialog({ trigger, ...form }: Props) {
           {...form}
           onDone={() => {
             setOpen(false);
-            if (form.savedMessage) toast(form.savedMessage);
+            if (form.savedMessage) toast(form.savedMessage, { id: form.savedMessage }); // the effect may call onDone twice; one id keeps one toast
           }}
         />
       </DialogContent>

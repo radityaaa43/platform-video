@@ -10,7 +10,7 @@ import { StatusBadge, type Tone } from "@/design-system/components/status-badge"
 import { Alert, AlertDescription } from "@/design-system/ui/alert";
 import { Badge } from "@/design-system/ui/badge";
 import { Button } from "@/design-system/ui/button";
-import { toast } from "@/lib/toast";
+import { toast } from "sonner";
 import { brandRoleLabel, errorMessage, invitationStatusLabel } from "@/messages";
 import type { clientLoader } from "@/routes/client";
 import { InviteDialog, type InviteResult } from "@/routes/invite-dialog";

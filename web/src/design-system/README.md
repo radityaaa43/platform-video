@@ -188,6 +188,8 @@ web/src/design-system/
   showcase/        the living page at /design-system (signed in, not in the navigation)
 ```
 
+`inventory.test.ts` (run by `npm test`, so by `scripts/check.sh`) fails when a file in `ui/` or `components/` is missing from this README or from the showcase page. Components are reusable: variants and props, never page-specific styling or data.
+
 Pages in `web/src/routes/` import only from `@/design-system/...` for UI. `web/components.json` points the shadcn CLI at `ui/` and `tokens.css`, so `npx shadcn@latest add <name>` lands in the right folder. After adding one, replace any `dark:` class and raw colour with tokens, then add it to the showcase and to this inventory.
 
 ## Component inventory
@@ -217,16 +219,21 @@ Every component uses semantic tokens only, works in both themes, and is covered 
 | **Skeleton** | Layout placeholder while data loads. | `className` sets the size. | Don't leave one on screen without a loading state that ends. |
 | **Spinner** | An unknown wait inside a control or a page. | Size by `className`. | Prefer Button `loading` inside buttons. |
 | **Tooltip** | A short name for an icon-only control. | Wrap an area in `TooltipProvider`; `Tooltip`, `TooltipTrigger`, `TooltipContent`. | Don't put essential information or links in it; touch users never see it. |
+| **Breadcrumb** | The trail to the current page (via the Breadcrumbs composite). | `Breadcrumb`, `BreadcrumbList`, `BreadcrumbItem`, `BreadcrumbLink` (`render` for a router link), `BreadcrumbPage`, `BreadcrumbSeparator`. | Don't render a link to the current page. |
+| **Popover** | Small extra content or a mini form anchored to a control. | `Popover`, `PopoverTrigger`, `PopoverContent`, `PopoverHeader`, `PopoverTitle`, `PopoverDescription`. | Don't use for confirmations; use a Dialog. |
+| **Progress** | A known fraction of a task. | `value` (0 to 100), plus an accessible name. | Never show an invented percentage; for an unknown wait use Spinner. |
+| **Pagination** | Paging through a long list. | `Pagination`, `PaginationContent`, `PaginationItem`, `PaginationLink` (`isActive`), `PaginationPrevious`, `PaginationNext`. | Do prefer search and filters on long lists. |
+| **Toaster** (sonner) | Mounted once by AppShell; call `toast("...")` from `sonner` for a one-line confirmation after a save. | Bottom centre, inverted colours, 4 s, announced politely. | Don't use for errors; they stay inline. |
 | **Sidebar** | Only inside AppShell. | Shadcn sidebar parts. | Don't build a second navigation frame. |
 
 ### Composites (`components/`)
 
 | Component | Use it when | Props | Do / Don't |
 |---|---|---|---|
-| **AppShell** | Wrapping every signed-in page (once, in the layout route). | `user` (`email`, `roleLabel`), `brand` (open Brand with `clientName`), `crumbs`, `children`. Includes skip link, sidebar, theme toggle, breadcrumb, toast region. | Don't render it twice. |
+| **AppShell** | Wrapping every signed-in page (once, in the layout route). | `user` (`email`, `roleLabel`), `brand` (open Brand with `clientName`), `crumbs`, `children`. Includes skip link, sidebar, theme toggle, breadcrumb, toaster. | Don't render it twice. |
 | **AuthShell** | Signed-out pages: sign-in, Invitation, errors outside the shell. | `title`, `description`, `children`. | Keep to one task per page. |
 | **PageHeader** | The top of every page. | `title` (the page's only `h1`), `description`, `leading`, `actions`, `back` (`to`, `label`; phones only). | Do put the primary action first in `actions`. Don't add a second `h1`. |
-| **Breadcrumbs** | Shown by AppShell from route `handle.crumb`. | `crumbs` from `buildCrumbs(useMatches())` in `lib/crumbs.ts`. | Add a `crumb` to the route handle rather than rendering it by hand. |
+| **Breadcrumbs** | Built on the shadcn Breadcrumb; shown by AppShell from route `handle.crumb`. | `crumbs` from `buildCrumbs(useMatches())` in `lib/crumbs.ts`. | Add a `crumb` to the route handle rather than rendering it by hand. |
 | **Section** | A titled block of a page. | `title` (an `h2`), `action`, `children`. | Don't nest Sections. |
 | **DataList / DataListRow** | A list of rows of one kind (members, Invitations, Clients). | Row: `title`, `meta`, `leading`, `trailing`, `to` (the whole row becomes one link with a chevron). | Don't put another link or button inside a link row. |
 | **EntityGrid / EntityCard** | Objects with a picture, such as Brands. | Card: `to`, `name`, `mark`. | Don't add more facts than a name; use a DataList for facts. |
@@ -235,8 +242,13 @@ Every component uses semantic tokens only, works in both themes, and is covered 
 | **StatTile / StatGrid** | One figure with its label; a tint on the panel, no border, so it never reads as a card inside a card. | Tile: `label`, `value`, `hint`. A missing `value` shows "Data belum tersedia" (data not yet available). | Never show a made-up number. |
 | **EmptyState** | A page or list with nothing yet. | `title`, `description` (say what will appear), `action`. | Don't add a border; it sits on a panel. |
 | **ThemeToggle** | Switching the theme. | `variant`: sidebar (default, inside the sidebar), button. | The label names the target theme ("Mode terang" or "Mode gelap"). |
-| **ToastRegion** and `toast(message)` | A one-line confirmation after a save. | `toast("...")` from `lib/toast` anywhere; ToastRegion is mounted once by AppShell. | Don't use for errors; they stay inline. |
 | **StudioMark** | The product mark. | `className`. Takes the text colour. | Don't recolour it per page. |
+
+### Where each component comes from
+
+- **From shadcn/ui** (added with `npx shadcn@4.24.1 add <name>`, base-nova on Base UI, then restyled to the tokens and reviewed): everything in `ui/` (Alert, Avatar, Badge, Breadcrumb, Button, Card, Dialog, DropdownMenu, Empty, Field, Input, Label, Pagination, Popover, Progress, RadioGroup, Select, Separator, Sheet, Sidebar, Skeleton, Sonner, Spinner, Table, Tabs, Tooltip). Local changes: no `dark:` overrides, token colours, shadows `shadow-overlay`, Button gains `loading`, Breadcrumb's current page is plain text, Sonner reads our theme store instead of `next-themes`.
+- **Composites** (hand-written in `components/`, built only from the primitives above): AppShell (on the shadcn Sidebar), AuthShell, PageHeader, Breadcrumbs (on Breadcrumb), Section, DataList, EntityCard, Monogram, StatusBadge (on Badge), StatTile, EmptyState (on Empty), ThemeToggle, StudioMark. None of these exists in shadcn; they carry Studio vocabulary such as the workflow tones.
+- **Not added yet:** Command and Chart (Recharts). Nothing searches or plots data before M4; add them with the CLI when a ticket needs them, restyle, then list them here.
 
 ### Logic that has tests
 

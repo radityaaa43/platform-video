@@ -1,6 +1,8 @@
 import { useId } from "react";
 import { MoreHorizontalIcon, PlusIcon } from "lucide-react";
+import { toast } from "sonner";
 
+import { Breadcrumbs } from "@/design-system/components/breadcrumbs";
 import { DataList, DataListRow } from "@/design-system/components/data-list";
 import { EmptyState } from "@/design-system/components/empty-state";
 import { EntityCard, EntityGrid } from "@/design-system/components/entity-card";
@@ -9,10 +11,12 @@ import { PageHeader } from "@/design-system/components/page-header";
 import { Section } from "@/design-system/components/section";
 import { StatGrid, StatTile } from "@/design-system/components/stat-tile";
 import { StatusBadge } from "@/design-system/components/status-badge";
+import { StudioMark } from "@/design-system/components/studio-mark";
 import { ThemeToggle } from "@/design-system/components/theme-toggle";
 import { Alert, AlertDescription, AlertTitle } from "@/design-system/ui/alert";
 import { Avatar, AvatarFallback } from "@/design-system/ui/avatar";
 import { Badge } from "@/design-system/ui/badge";
+import { Breadcrumb, BreadcrumbEllipsis, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from "@/design-system/ui/breadcrumb";
 import { Button } from "@/design-system/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/design-system/ui/card";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/design-system/ui/dialog";
@@ -20,10 +24,16 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem,
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/design-system/ui/empty";
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/design-system/ui/field";
 import { Input } from "@/design-system/ui/input";
+import { Label } from "@/design-system/ui/label";
+import { Pagination, PaginationContent, PaginationItem, PaginationLink, PaginationNext, PaginationPrevious } from "@/design-system/ui/pagination";
+import { Popover, PopoverContent, PopoverDescription, PopoverHeader, PopoverTitle, PopoverTrigger } from "@/design-system/ui/popover";
+import { Progress } from "@/design-system/ui/progress";
+import { RadioGroup, RadioGroupItem } from "@/design-system/ui/radio-group";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/design-system/ui/select";
 import { Separator } from "@/design-system/ui/separator";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/design-system/ui/sheet";
 import { Skeleton } from "@/design-system/ui/skeleton";
+import { Spinner } from "@/design-system/ui/spinner";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/design-system/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/design-system/ui/tabs";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/design-system/ui/tooltip";
@@ -108,6 +118,19 @@ function ThemePanel({ theme, label }: { theme: "light" | "dark"; label: string }
             <Input id={`${uid}-off`} disabled defaultValue="Tidak bisa diubah" />
           </Field>
         </FieldGroup>
+      </Section>
+
+      <Section title="RadioGroup and Label">
+        <RadioGroup defaultValue="a" aria-label="Pilihan">
+          {["a", "b"].map((value) => (
+            <Field key={value} orientation="horizontal">
+              <RadioGroupItem id={`${uid}-radio-${value}`} value={value} />
+              <Label htmlFor={`${uid}-radio-${value}`} className="font-normal">
+                Pilihan {value.toUpperCase()}
+              </Label>
+            </Field>
+          ))}
+        </RadioGroup>
       </Section>
 
       <Section title="Select">
@@ -206,6 +229,10 @@ function ThemePanel({ theme, label }: { theme: "light" | "dark"; label: string }
           <Skeleton className="h-4 w-2/3" />
           <Skeleton className="h-4 w-1/2" />
         </div>
+        <div className="flex items-center gap-3">
+          <Spinner />
+          <StudioMark className="size-6" />
+        </div>
         <Empty>
           <EmptyHeader>
             <EmptyTitle>Kosong</EmptyTitle>
@@ -251,12 +278,67 @@ function ThemePanel({ theme, label }: { theme: "light" | "dark"; label: string }
                 </DropdownMenuGroup>
               </DropdownMenuContent>
             </DropdownMenu>
+            <Popover>
+              <PopoverTrigger render={<Button variant="outline" />}>Popover</PopoverTrigger>
+              <PopoverContent>
+                <PopoverHeader>
+                  <PopoverTitle>Judul popover</PopoverTitle>
+                  <PopoverDescription>Isi kecil yang muncul di samping pemicunya.</PopoverDescription>
+                </PopoverHeader>
+              </PopoverContent>
+            </Popover>
+            <Button variant="outline" onClick={() => toast("Tersimpan.")}>
+              Toast
+            </Button>
             <Tooltip>
               <TooltipTrigger render={<Button variant="outline" />}>Tooltip</TooltipTrigger>
               <TooltipContent>Petunjuk singkat</TooltipContent>
             </Tooltip>
           </div>
         </TooltipProvider>
+      </Section>
+
+      <Section title="Breadcrumbs, Progress and Pagination">
+        <Breadcrumbs
+          crumbs={[
+            { to: "/clients", label: "Client" },
+            { to: "/design-system", label: "Kopi Lereng Nusantara" },
+          ]}
+        />
+        <Breadcrumb>
+          <BreadcrumbList>
+            <BreadcrumbItem>
+              <BreadcrumbLink href="#">Client</BreadcrumbLink>
+            </BreadcrumbItem>
+            <BreadcrumbSeparator />
+            <BreadcrumbItem>
+              <BreadcrumbEllipsis />
+            </BreadcrumbItem>
+            <BreadcrumbSeparator />
+            <BreadcrumbItem>
+              <BreadcrumbPage>Brand</BreadcrumbPage>
+            </BreadcrumbItem>
+          </BreadcrumbList>
+        </Breadcrumb>
+        <Progress value={60} aria-label="Kemajuan" />
+        <Pagination>
+          <PaginationContent>
+            <PaginationItem>
+              <PaginationPrevious href="#" />
+            </PaginationItem>
+            <PaginationItem>
+              <PaginationLink href="#" isActive>
+                1
+              </PaginationLink>
+            </PaginationItem>
+            <PaginationItem>
+              <PaginationLink href="#">2</PaginationLink>
+            </PaginationItem>
+            <PaginationItem>
+              <PaginationNext href="#" />
+            </PaginationItem>
+          </PaginationContent>
+        </Pagination>
       </Section>
 
       <Section title="StatTile">

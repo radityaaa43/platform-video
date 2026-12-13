@@ -6,7 +6,7 @@ import { Breadcrumbs } from "@/design-system/components/breadcrumbs";
 import { Monogram } from "@/design-system/components/monogram";
 import { StudioMark } from "@/design-system/components/studio-mark";
 import { ThemeToggle } from "@/design-system/components/theme-toggle";
-import { ToastRegion } from "@/design-system/components/toast-region";
+import { Toaster } from "@/design-system/ui/sonner";
 import { Button } from "@/design-system/ui/button";
 import {
   Sidebar,
@@ -133,7 +133,7 @@ export function AppShell({ user, brand, crumbs, children }: Props) {
           <div className="mx-auto flex w-full max-w-[85rem] flex-col gap-6 px-4 py-6 md:px-8 md:py-8">{children}</div>
         </main>
       </div>
-      <ToastRegion />
+      <Toaster />
     </SidebarProvider>
   );
 }
