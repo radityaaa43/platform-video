@@ -36,6 +36,10 @@ _Avoid_: four-eyes, maker-checker
 The assignment of a user to one **Brand** with a specific role; the sole basis for access to that **Brand**'s materials.
 _Avoid_: membership, akses brand
 
+**Invitation**:
+A single-use, expiring offer for one email address to join with a specific **Brand Assignment**; the only way a person gains access. It can be revoked before it is accepted.
+_Avoid_: signup, registration, undangan terbuka
+
 **Brand Budget**:
 The cost limit for **Provider** and external production costs for one **Brand**; the single source of truth referenced by the **Brand Mandate**.
 _Avoid_: pagu brand, limit
@@ -67,11 +71,11 @@ _Avoid_: transaksi, tagihan, charge
 ## Roles
 
 **Agency Admin**:
-**Agency** staff who configure the **Client** and **Brand** structure, users, **Product Categories**, **Providers**, policies and budgets.
+**Agency** staff who configure the **Client** and **Brand** structure, users, **Invitations**, **Brand Assignments**, **Product Categories**, **Providers**, policies and budgets across the **Agency**. Opening a **Brand**'s production material still requires their own **Brand Assignment**.
 _Avoid_: superadmin, owner
 
 **Account Manager**:
-**Agency** staff who create **Clients**, **Brands** and **Campaigns**, and own the brief, the budget cap and the number of promised **Deliverables**.
+**Agency** staff who create **Clients**, **Brands** and **Campaigns**, and own the brief, the budget cap and the number of promised **Deliverables**. They work only in **Brands** where they hold a **Brand Assignment**; creating a **Brand** gives them one.
 _Avoid_: AM, PIC, project manager
 
 **Editor**:
