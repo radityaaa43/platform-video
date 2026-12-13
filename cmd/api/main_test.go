@@ -49,11 +49,12 @@ func TestProductionConfigHasNoDevelopmentDefaults(t *testing.T) {
 		"PUBLIC_URL":   "https://studio.example",
 		"ADDR":         "127.0.0.1:8080",
 		"WEB_DIR":      "/srv/web",
+		"STORAGE_DIR":  "/srv/storage",
 	}
 	if _, err := loadConfig(envOf(full)); err != nil {
 		t.Fatalf("complete production config: %v", err)
 	}
-	for _, key := range []string{"APP_ENV", "DATABASE_URL", "PUBLIC_URL", "ADDR", "WEB_DIR"} {
+	for _, key := range []string{"APP_ENV", "DATABASE_URL", "PUBLIC_URL", "ADDR", "WEB_DIR", "STORAGE_DIR"} {
 		m := map[string]string{}
 		for k, v := range full {
 			m[k] = v
@@ -73,7 +74,7 @@ func TestProductionConfigHasNoDevelopmentDefaults(t *testing.T) {
 	}
 
 	dev, err := loadConfig(envOf(map[string]string{"APP_ENV": "development"}))
-	if err != nil || dev.PublicURL != "http://localhost:5173" || dev.DatabaseURL == "" {
+	if err != nil || dev.PublicURL != "http://localhost:5173" || dev.DatabaseURL == "" || dev.StorageDir == "" {
 		t.Errorf("development defaults: %+v, %v", dev, err)
 	}
 }

@@ -24,6 +24,7 @@ import (
 	"github.com/radityaaa43/platform-video/db/migrations"
 	"github.com/radityaaa43/platform-video/internal/api"
 	"github.com/radityaaa43/platform-video/internal/identity"
+	"github.com/radityaaa43/platform-video/internal/storage"
 )
 
 func main() {
@@ -42,6 +43,7 @@ type config struct {
 	Addr           string
 	WebDir         string
 	ClientIPHeader string
+	StorageDir     string // the filesystem Storage; Cloudflare R2 replaces it before the pilot holds real Client material
 }
 
 // loadConfig reads the environment. Development has local defaults; production has none, so a
@@ -54,6 +56,7 @@ func loadConfig(getenv func(string) string) (config, error) {
 		Addr:           getenv("ADDR"),
 		WebDir:         getenv("WEB_DIR"),
 		ClientIPHeader: getenv("CLIENT_IP_HEADER"),
+		StorageDir:     getenv("STORAGE_DIR"),
 	}
 	switch c.Env {
 	case "development":
@@ -66,9 +69,12 @@ func loadConfig(getenv func(string) string) (config, error) {
 		if c.Addr == "" {
 			c.Addr = "127.0.0.1:8080"
 		}
+		if c.StorageDir == "" {
+			c.StorageDir = "var/storage"
+		}
 		return c, nil
 	case "production":
-		for _, kv := range [][2]string{{"DATABASE_URL", c.DatabaseURL}, {"PUBLIC_URL", c.PublicURL}, {"ADDR", c.Addr}, {"WEB_DIR", c.WebDir}} {
+		for _, kv := range [][2]string{{"DATABASE_URL", c.DatabaseURL}, {"PUBLIC_URL", c.PublicURL}, {"ADDR", c.Addr}, {"WEB_DIR", c.WebDir}, {"STORAGE_DIR", c.StorageDir}} {
 			if kv[1] == "" {
 				return c, fmt.Errorf("%s is required when APP_ENV=production", kv[0])
 			}
@@ -114,15 +120,20 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdout 
 			strings.ToLower(strings.TrimSpace(*email)), identity.InvitationTTL, link)
 		return nil
 	case "serve":
-		return serve(ctx, cfg, ids)
+		store, err := storage.NewFilesystem(cfg.StorageDir)
+		if err != nil {
+			return fmt.Errorf("storage: %w", err)
+		}
+		defer store.Close()
+		return serve(ctx, cfg, ids, store)
 	}
 	return fmt.Errorf("unknown command %q", args[0])
 }
 
-func serve(ctx context.Context, cfg config, ids *identity.Service) error {
+func serve(ctx context.Context, cfg config, ids *identity.Service, store storage.Storage) error {
 	srv := &http.Server{
 		Addr:              cfg.Addr,
-		Handler:           api.New(api.Config{PublicURL: cfg.PublicURL, WebDir: cfg.WebDir, ClientIPHeader: cfg.ClientIPHeader}, ids),
+		Handler:           api.New(api.Config{PublicURL: cfg.PublicURL, WebDir: cfg.WebDir, ClientIPHeader: cfg.ClientIPHeader, Storage: store}, ids),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       30 * time.Second,
 		IdleTimeout:       2 * time.Minute,

@@ -106,13 +106,13 @@ func AuthorizeInvitation(actor Actor, held []string, role string) error {
 	return nil
 }
 
-// BrandAction is something an actor asks to do with a Brand's production material (Products and SKUs now;
+// BrandAction is something an actor asks to do with a Brand's production material (Products, SKUs and their reference files now;
 // Campaigns, Characters and the rest later).
 type BrandAction int
 
 const (
-	ReadCatalog   BrandAction = iota // see Products and SKUs
-	ManageCatalog                    // create Products and SKUs
+	ReadCatalog   BrandAction = iota // see Products and SKUs; preview and download their reference files
+	ManageCatalog                    // create Products and SKUs; import reference files
 )
 
 // AuthorizeBrand checks action on a Brand where the actor holds the roles in held. Production material needs a

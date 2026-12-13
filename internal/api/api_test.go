@@ -22,6 +22,7 @@ import (
 
 	"github.com/radityaaa43/platform-video/internal/api"
 	"github.com/radityaaa43/platform-video/internal/identity"
+	"github.com/radityaaa43/platform-video/internal/storage"
 	"github.com/radityaaa43/platform-video/internal/testdb"
 )
 
@@ -32,6 +33,7 @@ type env struct {
 	ids   *identity.Service
 	pool  *pgxpool.Pool
 	clock time.Time
+	files string // the directory behind the filesystem Storage
 
 	invitationToken string // the raw token of the last bootstrapAdmin Invitation
 }
@@ -43,7 +45,13 @@ func newEnv(t *testing.T, opts ...func(*api.Config)) *env {
 	e.srv = httptest.NewUnstartedServer(nil)
 	publicURL := "https://" + e.srv.Listener.Addr().String()
 	e.ids = &identity.Service{Pool: pool, PublicURL: publicURL, Now: func() time.Time { return e.clock }}
-	cfg := api.Config{PublicURL: publicURL}
+	e.files = t.TempDir()
+	store, err := storage.NewFilesystem(e.files)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { store.Close() }) // before TempDir's removal: Windows cannot delete an open directory
+	cfg := api.Config{PublicURL: publicURL, Storage: store}
 	for _, opt := range opts {
 		opt(&cfg)
 	}
@@ -61,6 +69,7 @@ type browser struct {
 	addr   string      // sent as X-Real-IP, the way the reverse proxy reports the client address
 	header http.Header // headers of the last response
 	body   string      // body of the last response
+	raw    []byte      // the same, as bytes (set by send)
 }
 
 func (e *env) browser() *browser {

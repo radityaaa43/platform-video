@@ -23,6 +23,7 @@ import (
 	"github.com/radityaaa43/platform-video/internal/catalog"
 	"github.com/radityaaa43/platform-video/internal/identity"
 	"github.com/radityaaa43/platform-video/internal/organization"
+	"github.com/radityaaa43/platform-video/internal/storage"
 )
 
 // Config holds what the HTTP layer needs from the environment.
@@ -33,6 +34,8 @@ type Config struct {
 	// (Nginx: X-Real-IP, which it overwrites). Empty means the connection's own address. Set it only
 	// behind a proxy that overwrites the header: otherwise clients can forge it to evade throttling.
 	ClientIPHeader string
+	// Storage holds Product Reference Pack files. Handlers and the Catalog use only the interface.
+	Storage storage.Storage
 }
 
 // The __Host- prefix makes browsers refuse the cookie unless it is Secure, Path=/ and has no Domain.
@@ -48,7 +51,7 @@ type server struct {
 
 // New returns the HTTP handler for /api/v1.
 func New(cfg Config, ids *identity.Service) http.Handler {
-	s := &server{cfg: cfg, origin: strings.TrimRight(cfg.PublicURL, "/"), ids: ids, org: &organization.Service{Pool: ids.Pool}, cat: &catalog.Service{Pool: ids.Pool}}
+	s := &server{cfg: cfg, origin: strings.TrimRight(cfg.PublicURL, "/"), ids: ids, org: &organization.Service{Pool: ids.Pool}, cat: &catalog.Service{Pool: ids.Pool, Storage: cfg.Storage}}
 	r := chi.NewRouter()
 	r.Use(securityHeaders, s.sameOrigin)
 	r.Route("/api/v1", func(r chi.Router) {
@@ -79,6 +82,10 @@ func New(cfg Config, ids *identity.Service) http.Handler {
 			r.Delete("/brands/{brandID}/assignments/{userID}/{role}", s.revokeAssignment)
 			r.Get("/users", s.listUsers)
 			r.Post("/users/{userID}/disable", s.disableUser)
+			r.Get("/brands/{brandID}/skus/{skuID}/references", s.listReferences)
+			r.Post("/brands/{brandID}/skus/{skuID}/references", s.importReference)
+			r.Get("/brands/{brandID}/skus/{skuID}/references/{version}/preview", s.serveReference(false))
+			r.Get("/brands/{brandID}/skus/{skuID}/references/{version}/download", s.serveReference(true))
 		})
 	})
 	if cfg.WebDir != "" {
@@ -347,6 +354,8 @@ func decode(w http.ResponseWriter, r *http.Request, v any) bool {
 // fail maps domain errors to the ADR 0008 statuses; anything else is logged without request data.
 func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 	var throttled *identity.ThrottledError
+	var rejection catalog.Rejection
+	var tooBig *http.MaxBytesError
 	switch {
 	case errors.As(err, &throttled):
 		w.Header().Set("Retry-After", strconv.Itoa(int(math.Ceil(throttled.RetryAfter.Seconds()))))
@@ -361,6 +370,10 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 		writeError(w, http.StatusConflict, "name_taken")
 	case errors.Is(err, organization.ErrInvalidInput), errors.Is(err, catalog.ErrInvalidInput):
 		writeError(w, http.StatusBadRequest, "invalid_input")
+	case errors.As(err, &rejection):
+		writeError(w, http.StatusBadRequest, string(rejection))
+	case errors.As(err, &tooBig):
+		writeError(w, http.StatusBadRequest, string(catalog.FileTooLarge))
 	case errors.Is(err, identity.ErrNoSession):
 		writeError(w, http.StatusUnauthorized, "unauthenticated")
 	case errors.Is(err, identity.ErrBadCredentials):
