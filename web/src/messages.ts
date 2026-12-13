@@ -1,0 +1,21 @@
+// Indonesian copy for API error codes (api/openapi.yaml). Each message says what happened and what to do next.
+const messages: Record<string, string> = {
+  bad_credentials: "Email atau kata sandi salah. Periksa lagi, lalu masuk kembali.",
+  invalid_input: "Data belum lengkap atau formatnya salah. Periksa isian yang ditandai.",
+  invitation_not_found: "Tautan undangan tidak dikenali. Salin ulang tautan lengkapnya, atau minta undangan baru.",
+  invitation_used: "Undangan ini sudah dipakai. Masuk dengan akun Anda, atau minta undangan baru.",
+  invitation_revoked: "Undangan ini sudah dibatalkan. Minta undangan baru kepada pengundang Anda.",
+  invitation_expired: "Undangan ini sudah kedaluwarsa. Minta undangan baru kepada pengundang Anda.",
+  email_taken: "Email ini sudah punya akun. Masuk dengan akun tersebut.",
+  bad_origin: "Permintaan ditolak karena tidak berasal dari Studio. Muat ulang halaman, lalu coba lagi.",
+  bad_csrf_token: "Sesi halaman ini sudah tidak berlaku. Muat ulang halaman, lalu coba lagi.",
+};
+
+export function errorMessage(code: string | undefined): string {
+  return (code && messages[code]) || "Permintaan gagal diproses. Coba lagi beberapa saat lagi.";
+}
+
+export const roleLabel: Record<string, string> = {
+  agency_admin: "Agency Admin",
+  account_manager: "Account Manager",
+};
