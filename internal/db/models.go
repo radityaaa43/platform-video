@@ -16,6 +16,22 @@ type AuditEvent struct {
 	SubjectID   pgtype.Int8
 	Metadata    []byte
 	CreatedAt   pgtype.Timestamptz
+	BrandID     pgtype.Int8
+}
+
+type Brand struct {
+	ID        int64
+	ClientID  int64
+	Name      string
+	CreatedAt pgtype.Timestamptz
+}
+
+type BrandAssignment struct {
+	ID        int64
+	UserID    int64
+	BrandID   int64
+	Role      string
+	CreatedAt pgtype.Timestamptz
 }
 
 type Client struct {

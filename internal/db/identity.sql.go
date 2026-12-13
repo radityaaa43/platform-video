@@ -157,8 +157,8 @@ func (q *Queries) GetUserByEmail(ctx context.Context, email string) (User, error
 }
 
 const insertAuditEvent = `-- name: InsertAuditEvent :exec
-INSERT INTO audit_events (actor_user_id, action, subject_type, subject_id, metadata)
-VALUES ($1, $2, $3, $4, $5)
+INSERT INTO audit_events (actor_user_id, action, subject_type, subject_id, metadata, brand_id)
+VALUES ($1, $2, $3, $4, $5, $6)
 `
 
 type InsertAuditEventParams struct {
@@ -167,6 +167,7 @@ type InsertAuditEventParams struct {
 	SubjectType string
 	SubjectID   pgtype.Int8
 	Metadata    []byte
+	BrandID     pgtype.Int8
 }
 
 func (q *Queries) InsertAuditEvent(ctx context.Context, arg InsertAuditEventParams) error {
@@ -176,6 +177,7 @@ func (q *Queries) InsertAuditEvent(ctx context.Context, arg InsertAuditEventPara
 		arg.SubjectType,
 		arg.SubjectID,
 		arg.Metadata,
+		arg.BrandID,
 	)
 	return err
 }
@@ -200,35 +202,6 @@ func (q *Queries) LimitingSignInAttempt(ctx context.Context, arg LimitingSignInA
 	var attempted_at pgtype.Timestamptz
 	err := row.Scan(&attempted_at)
 	return attempted_at, err
-}
-
-const listClients = `-- name: ListClients :many
-SELECT id, name FROM clients ORDER BY name, id
-`
-
-type ListClientsRow struct {
-	ID   int64
-	Name string
-}
-
-func (q *Queries) ListClients(ctx context.Context) ([]ListClientsRow, error) {
-	rows, err := q.db.Query(ctx, listClients)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []ListClientsRow
-	for rows.Next() {
-		var i ListClientsRow
-		if err := rows.Scan(&i.ID, &i.Name); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
 }
 
 const lockInvitationByTokenHash = `-- name: LockInvitationByTokenHash :one

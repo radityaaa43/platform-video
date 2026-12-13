@@ -38,7 +38,7 @@ export async function signOutAction() {
 
 export function AppLayout() {
   const { user } = useLoaderData<typeof appLoader>();
-  const onClients = useMatch("/clients") !== null;
+  const onClients = useMatch("/clients/*") !== null;
   return (
     <SidebarProvider>
       <Sidebar>

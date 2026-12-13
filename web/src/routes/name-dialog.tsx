@@ -1,0 +1,94 @@
+import { useEffect, useState } from "react";
+import { useFetcher } from "react-router";
+
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import { Spinner } from "@/components/ui/spinner";
+import { errorMessage } from "@/messages";
+
+/** What a route action answers a NameDialog with. */
+export type NameResult = { ok: true } | { error: string };
+
+const maxName = 100;
+const invalidName = `Isi nama, paling banyak ${maxName} karakter.`;
+
+/** The trimmed name in the form, or null when it is empty or too long (the server checks again). */
+export function readName(form: FormData): string | null {
+  const name = String(form.get("name") ?? "").trim();
+  const length = [...name].length; // code points, as the server counts them
+  return length > 0 && length <= maxName ? name : null;
+}
+
+export const invalidNameResult: NameResult = { error: invalidName };
+
+/** Indonesian message for a failed Client or Brand request. */
+export function nameFailure(code: string | undefined): NameResult {
+  return { error: code === "invalid_input" ? invalidName : errorMessage(code) };
+}
+
+type Props = {
+  title: string;
+  description: string;
+  label: string;
+  submitLabel: string;
+  trigger: React.ReactElement;
+  /** Extra form fields that tell the route action which request this is. */
+  hidden?: Record<string, string>;
+  defaultName?: string;
+};
+
+/** A button that opens a one-field form posting to the current route's action. */
+export function NameDialog({ trigger, ...form }: Props) {
+  const [open, setOpen] = useState(false);
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger render={trigger} />
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{form.title}</DialogTitle>
+          <DialogDescription>{form.description}</DialogDescription>
+        </DialogHeader>
+        <NameForm {...form} onDone={() => setOpen(false)} />
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// Mounted only while the dialog is open, so each opening starts with a fresh fetcher and empty form.
+function NameForm({ label, submitLabel, hidden, defaultName, onDone }: Omit<Props, "trigger" | "title" | "description"> & { onDone: () => void }) {
+  const fetcher = useFetcher<NameResult>();
+  const submitting = fetcher.state !== "idle";
+  const error = fetcher.data && "error" in fetcher.data ? fetcher.data.error : undefined;
+  const done = fetcher.state === "idle" && fetcher.data && "ok" in fetcher.data;
+  useEffect(() => {
+    if (done) onDone();
+  }, [done, onDone]);
+  return (
+    <fetcher.Form method="post" noValidate className="flex flex-col gap-6">
+      {Object.entries(hidden ?? {}).map(([name, value]) => (
+        <input key={name} type="hidden" name={name} value={value} />
+      ))}
+      <FieldGroup>
+        <Field data-invalid={error ? true : undefined}>
+          <FieldLabel htmlFor="name">{label}</FieldLabel>
+          <Input
+            id="name"
+            name="name"
+            autoComplete="off"
+            defaultValue={defaultName}
+            autoFocus
+            className="max-md:h-11"
+            {...(error ? { "aria-invalid": true, "aria-describedby": "name-error" } : {})}
+          />
+          {error ? <FieldError id="name-error">{error}</FieldError> : null}
+        </Field>
+      </FieldGroup>
+      <Button type="submit" disabled={submitting} className="max-md:h-11">
+        {submitting ? <Spinner data-icon="inline-start" /> : null}
+        {submitLabel}
+      </Button>
+    </fetcher.Form>
+  );
+}

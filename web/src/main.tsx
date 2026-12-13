@@ -4,7 +4,8 @@ import { createBrowserRouter, redirect } from "react-router";
 import { RouterProvider } from "react-router/dom";
 
 import { AppLayout, appLoader, signOutAction } from "@/routes/app-layout";
-import { ClientsPage, clientsLoader } from "@/routes/clients";
+import { ClientPage, clientAction, clientLoader } from "@/routes/client";
+import { ClientsPage, clientsAction, clientsLoader } from "@/routes/clients";
 import { InvitationPage, invitationAction, invitationLoader } from "@/routes/invitation";
 import { LoginPage, loginAction } from "@/routes/login";
 import { PageError, RouteError } from "@/routes/route-error";
@@ -16,6 +17,7 @@ const router = createBrowserRouter([
   { path: "/invitation", Component: InvitationPage, loader: invitationLoader, action: invitationAction, ErrorBoundary: RouteError },
   { path: "/logout", action: signOutAction, ErrorBoundary: RouteError },
   {
+    id: "app",
     path: "/",
     Component: AppLayout,
     loader: appLoader,
@@ -27,7 +29,8 @@ const router = createBrowserRouter([
     ),
     children: [
       { index: true, loader: () => redirect("/clients") },
-      { path: "clients", Component: ClientsPage, loader: clientsLoader, ErrorBoundary: PageError },
+      { path: "clients", Component: ClientsPage, loader: clientsLoader, action: clientsAction, ErrorBoundary: PageError },
+      { path: "clients/:clientId", Component: ClientPage, loader: clientLoader, action: clientAction, ErrorBoundary: PageError },
     ],
   },
 ]);

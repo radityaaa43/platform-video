@@ -18,8 +18,9 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"github.com/radityaaa43/platform-video/internal/db"
+	"github.com/radityaaa43/platform-video/internal/access"
 	"github.com/radityaaa43/platform-video/internal/identity"
+	"github.com/radityaaa43/platform-video/internal/organization"
 )
 
 // Config holds what the HTTP layer needs from the environment.
@@ -39,11 +40,12 @@ type server struct {
 	cfg    Config
 	origin string
 	ids    *identity.Service
+	org    *organization.Service
 }
 
 // New returns the HTTP handler for /api/v1.
 func New(cfg Config, ids *identity.Service) http.Handler {
-	s := &server{cfg: cfg, origin: strings.TrimRight(cfg.PublicURL, "/"), ids: ids}
+	s := &server{cfg: cfg, origin: strings.TrimRight(cfg.PublicURL, "/"), ids: ids, org: &organization.Service{Pool: ids.Pool}}
 	r := chi.NewRouter()
 	r.Use(securityHeaders, s.sameOrigin)
 	r.Route("/api/v1", func(r chi.Router) {
@@ -56,6 +58,10 @@ func New(cfg Config, ids *identity.Service) http.Handler {
 			r.Get("/session", s.currentSession)
 			r.Delete("/session", s.signOut)
 			r.Get("/clients", s.listClients)
+			r.Post("/clients", s.createClient)
+			r.Get("/clients/{clientID}", s.getClient)
+			r.Patch("/clients/{clientID}", s.renameClient)
+			r.Post("/clients/{clientID}/brands", s.createBrand)
 		})
 	})
 	if cfg.WebDir != "" {
@@ -208,26 +214,100 @@ func (s *server) signOut(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+func actor(r *http.Request) access.Actor {
+	u := session(r).User
+	return access.Actor{UserID: u.ID, AgencyRole: u.AgencyRole}
+}
+
+// clientID reads the {clientID} path segment; an unparsable one names no Client, so it is a 404.
+func clientID(r *http.Request) int64 {
+	id, _ := strconv.ParseInt(chi.URLParam(r, "clientID"), 10, 64)
+	return id
+}
+
+type nameBody struct {
+	Name string `json:"name"`
+}
+
+type clientJSON struct {
+	ID   int64  `json:"id"`
+	Name string `json:"name"`
+}
+
+type brandJSON struct {
+	ID       int64  `json:"id"`
+	ClientID int64  `json:"clientId"`
+	Name     string `json:"name"`
+}
+
 func (s *server) listClients(w http.ResponseWriter, r *http.Request) {
-	type client struct {
-		ID   int64  `json:"id"`
-		Name string `json:"name"`
+	type summary struct {
+		ID         int64  `json:"id"`
+		Name       string `json:"name"`
+		BrandCount int64  `json:"brandCount"`
 	}
-	// shortcut: the role rule lives in this handler until ticket #4 adds the Access policy package.
-	if session(r).User.AgencyRole != "agency_admin" {
-		writeError(w, http.StatusForbidden, "forbidden")
-		return
-	}
-	rows, err := db.New(s.ids.Pool).ListClients(r.Context())
+	rows, err := s.org.ListClients(r.Context(), actor(r))
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	out := []client{}
+	out := []summary{}
 	for _, c := range rows {
-		out = append(out, client{ID: c.ID, Name: c.Name})
+		out = append(out, summary{ID: c.ID, Name: c.Name, BrandCount: c.BrandCount})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"clients": out})
+}
+
+func (s *server) getClient(w http.ResponseWriter, r *http.Request) {
+	c, err := s.org.GetClient(r.Context(), actor(r), clientID(r))
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	brands := []brandJSON{}
+	for _, b := range c.Brands {
+		brands = append(brands, brandJSON{ID: b.ID, ClientID: b.ClientID, Name: b.Name})
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"id": c.ID, "name": c.Name, "brands": brands})
+}
+
+func (s *server) createClient(w http.ResponseWriter, r *http.Request) {
+	var in nameBody
+	if !decode(w, r, &in) {
+		return
+	}
+	c, err := s.org.CreateClient(r.Context(), actor(r), in.Name)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, clientJSON{ID: c.ID, Name: c.Name})
+}
+
+func (s *server) renameClient(w http.ResponseWriter, r *http.Request) {
+	var in nameBody
+	if !decode(w, r, &in) {
+		return
+	}
+	c, err := s.org.RenameClient(r.Context(), actor(r), clientID(r), in.Name)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, clientJSON{ID: c.ID, Name: c.Name})
+}
+
+func (s *server) createBrand(w http.ResponseWriter, r *http.Request) {
+	var in nameBody
+	if !decode(w, r, &in) {
+		return
+	}
+	b, err := s.org.CreateBrand(r.Context(), actor(r), clientID(r), in.Name)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, brandJSON{ID: b.ID, ClientID: b.ClientID, Name: b.Name})
 }
 
 func sessionJSON(s identity.Session) map[string]any {
@@ -254,6 +334,14 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.As(err, &throttled):
 		w.Header().Set("Retry-After", strconv.Itoa(int(math.Ceil(throttled.RetryAfter.Seconds()))))
 		writeError(w, http.StatusTooManyRequests, "too_many_attempts")
+	case errors.Is(err, access.ErrForbidden):
+		writeError(w, http.StatusForbidden, "forbidden")
+	case errors.Is(err, organization.ErrNotFound):
+		writeError(w, http.StatusNotFound, "not_found")
+	case errors.Is(err, organization.ErrNameTaken):
+		writeError(w, http.StatusConflict, "name_taken")
+	case errors.Is(err, organization.ErrInvalidInput):
+		writeError(w, http.StatusBadRequest, "invalid_input")
 	case errors.Is(err, identity.ErrNoSession):
 		writeError(w, http.StatusUnauthorized, "unauthenticated")
 	case errors.Is(err, identity.ErrBadCredentials):
