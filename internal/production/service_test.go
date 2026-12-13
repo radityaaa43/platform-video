@@ -8,30 +8,13 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/jackc/pgx/v5/pgxpool"
-
-	"github.com/radityaaa43/platform-video/db/migrations"
 	"github.com/radityaaa43/platform-video/internal/provider"
+	"github.com/radityaaa43/platform-video/internal/testdb"
 )
 
 func newService(t *testing.T) *Service {
 	t.Helper()
-	url := os.Getenv("TEST_DATABASE_URL")
-	if url == "" {
-		t.Fatal("TEST_DATABASE_URL is required: tests run against real PostgreSQL (see .env.example)")
-	}
-	ctx := context.Background()
-	if err := migrations.Up(ctx, url); err != nil {
-		t.Fatal(err)
-	}
-	pool, err := pgxpool.New(ctx, url)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(pool.Close)
-	if _, err := pool.Exec(ctx, `TRUNCATE take_qc_checks, takes, render_job_attempts, render_jobs RESTART IDENTITY`); err != nil {
-		t.Fatal(err)
-	}
+	pool := testdb.Pool(t, "platform_test_production", "take_qc_checks, takes, render_job_attempts, render_jobs")
 	return &Service{Pool: pool, MediaDir: t.TempDir()}
 }
 
