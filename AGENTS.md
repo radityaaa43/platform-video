@@ -14,9 +14,9 @@
 - Pin Character/Voice and asset versions. Use locked external audio for AI Talking Shots.
 - Fork Shot when its creative specification changes; regenerate the same Shot into new Takes.
 - Storyboard Version, Take, Video Version and Publication Package are immutable once used; authorized Purge follows retention rules.
-- Only Take PASS may be selected for assembly. QC and approval remain separate.
+- Only Take PASS (from a QC Reviewer or Automated QC, ADR-0011) may be selected for assembly. QC and approval remain separate.
 - A new package requires the applicable approval; revalidate rights and claims before publication.
-- Reserve and reconcile cost atomically; shared Shots are charged once. Never blindly retry paid or publish operations.
+- Record estimated and actual cost and reconcile it atomically; costs are information, never a gate (ADR-0013); shared Shots are charged once. Never blindly retry paid or publish operations.
 
 ## Read relevant guidance
 - Read GLOSSARY.md for domain definitions, then relevant docs/adr/ decisions.

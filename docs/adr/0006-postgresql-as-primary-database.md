@@ -1,6 +1,6 @@
 # PostgreSQL 18 as the primary database
 
-**Status:** Accepted · 13 December 2026
+**Status:** Accepted · 13 December 2026 · Amended by ADR-0013
 
 **Context.** This domain needs Provider configuration and version snapshots with varied schemas, a cost ledger, an audit trail, a job queue, and publication state that stays consistent under parallel jobs (Blueprint §5).
 

@@ -17,7 +17,7 @@ Companion documents:
 
 ## 2. User roles
 
-- **Agency Admin**: configuration of the Agency, access, Clients, Brands, Categories, Providers, policies and budgets.
+- **Agency Admin**: configuration of the Agency, access, Clients, Brands, Categories, Providers and policies.
 - **Account Manager**: Client onboarding and briefs, assignments, Campaigns, deadlines, communication, comments and monitoring.
 - **Editor** imports licensed assets, builds storyboards, selects Takes and assembles Video Versions for assigned Brands.
 - **QC Reviewer**: Take QC and Final Video QC based on PASS/FAIL per critical aspect.
@@ -65,9 +65,9 @@ flowchart TD
 
 ### 3.1 Client and Brand onboarding
 
-Agency staff manage Clients, Brands and invitations under the Go access policy. The Account Manager needs an explicit Brand Assignment and may reallocate unused Brand funds to a Campaign. Only an Agency Admin can raise the Brand Budget. Recheck access in background jobs.
+Agency staff manage Clients, Brands and invitations under the Go access policy. The Account Manager needs an explicit Brand Assignment. Recheck access in background jobs.
 
-The versioned Brand Mandate governs QC, Brand Approval (ANY or ALL; default ANY), the authorized Brand Approvers, Publishers, Segregation of Duties, usage rights and the Brand Budget reference. A Campaign may use an allocated cap under the Brand Budget without exceeding the applicable limit.
+The versioned Brand Mandate governs QC, Brand Approval (ANY or ALL; default ANY), the authorized Brand Approvers, Publishers, Segregation of Duties, usage rights, the Generation Limit and Auto Publication. It can waive Brand Approval and human QC together, in which case Automated QC decides (ADR-0011) and packages publish without a Brand Approver (ADR-0012).
 
 ### 3.2 Brand Kit and Product onboarding
 
@@ -89,7 +89,7 @@ A Character Version has one default Voice Version per language. Face rights and 
 
 ### 3.4 Campaign and Ad
 
-The Account Manager creates the brief: objective, audience, Product/SKU, Approved Claims, target deliverables, language, channels, deadline and Campaign Budget. The Editor uses the brief to build the Ad, that is, one creative concept and base script. A Variant changes the hook, CTA or creative approach; additional formats and languages are post-MVP expansion.
+The Account Manager creates the brief: objective, audience, SKUs, Approved Claims, target deliverables, target duration, language, tone, CTA, channels, deadline and the default Character Version. The Editor writes the storyboard or edits an AI draft built from the brief: the Ad holds the core message and the shared Shots (product reveal, demonstration, result detail), and each Variant changes only its hook and CTA Shots. The Editor locks the Storyboard Version; production then runs automatically; additional formats and languages are post-MVP expansion.
 
 ### 3.5 Storyboard and Shot
 
@@ -108,7 +108,7 @@ The Go worker uses the assets imported from Steps 01–04 and orchestrates produ
 
 The baseline chooses an AI talking Character for the presenter, and real footage for packshots, hand/lip contact, demonstrations or difficult color proof. Full-AI for complex interactions is used only after benchmarks and QC prove it.
 
-A Render Job stores the input snapshot, Provider/AI Model version, parameters, external job ID, status, cost/reservation, output and failures. Use a Provider Adapter for image, voice, talking clip and animation; test the actual API capabilities (do not assume UI and API parity). Audio is created first to lock timing; run independent Shots in parallel according to quota/cap. Controlled import is available when the API does not yet meet the need. Retries are limited, and an uncertain external status must be reconciled before a paid retry.
+A Render Job stores the input snapshot, Provider/AI Model version, parameters, external job ID, status, cost estimate and actual cost, output and failures. Use a Provider Adapter for image, voice, talking clip and animation; test the actual API capabilities (do not assume UI and API parity). Audio is created first to lock timing; run independent Shots in parallel according to Provider quota. Controlled import is available when the API does not yet meet the need. Retries are limited, and an uncertain external status must be reconciled before a paid retry.
 
 ### 3.7 Take QC, selection and Selective Regeneration
 
@@ -166,11 +166,11 @@ Fork S01 for the new hook. Variant B reuses the Selected Takes for S02–S05. It
 ## 5. Concise domain model and invariants
 
 - Agency → Client → Brand; Brand Assignment binds access per Brand.
-- Brand → Product/SKU, Approved Claim, Product Category, Brand Mandate, Brand Budget, Social Account.
+- Brand → Product/SKU, Approved Claim, Product Category, Brand Mandate, Scene, Social Account.
 - Character/Voice and Asset have Versions and Usage Grants that can be revoked/expire.
 - Brand → Campaign → Ad → Variant → Storyboard Version. A Shot is owned by an Ad and can be shared across Variants; Shot → Take; the Selected Take is recorded per storyboard snapshot.
 - Storyboard Version → Video Version (internal assembly or external finish) → Publication Package → Approval / Publication Intent / Publication Attempt → Metric Snapshot.
-- Each Cost Entry has one owner. Character setup can belong to a Brand or Agency overhead before a Campaign exists. Reserve funds atomically for paid production and attribute shared costs only once.
+- Each Cost Entry has one owner. Character setup can belong to a Brand or Agency overhead before a Campaign exists. Costs are information, never a gate (ADR-0013); attribute shared costs only once.
 - Publication Hold and Takedown Task reference dependencies and the actual publication status.
 
 Invariant: no old media is overwritten; approval does not move automatically to a new version; no cost without a trace; no distribution to unauthorized accounts/Brands; a rights/claim change blocks affected materials; every ambiguous publish/retry is reconciled.
@@ -181,7 +181,7 @@ Use the [panel protocol in §6 of the development plan](Development_Plan_Video_M
 
 ## 7. Cost and operational capability
 
-The Cost Ledger accounts for Provider usage and tracked direct external production costs, from estimate, reservation, confirmed cost and failure through to correction. Report cost per Take, Video Version, Variant, Campaign, Brand and Client, including rejected attempts. The Brand Budget is the single source of truth referenced by the Brand Mandate; the Campaign Budget is limited by the Brand allocation/cap. The M1 monthly experiment target is Rp2 million and the maximum is Rp5 million. Each paid CLI operation has a US$5 estimate ceiling. Check monthly exposure manually. Billing, selling price, margin, invoices and SaaS billing are outside the MVP. Also measure operator time, footage cost, hosting and labor cost separately during the pilot's economic evaluation. The Client dashboard does not show internal vendor breakdowns.
+The Cost Ledger accounts for Provider usage and tracked direct external production costs, from estimate, confirmed cost and failure through to correction. Report cost per Take, Video Version, Variant, Campaign, Brand and Client, including rejected attempts. Totals are shown to Agency staff only and never block work. The M1 monthly experiment target is Rp2 million and the maximum is Rp5 million. Each paid CLI operation has a US$5 estimate ceiling. Check monthly exposure manually. Billing, selling price, margin, invoices and SaaS billing are outside the MVP. Also measure operator time, footage cost, hosting and labor cost separately during the pilot's economic evaluation. The Client dashboard does not show internal vendor breakdowns.
 
 ## 8. Implementation architecture
 
@@ -194,7 +194,7 @@ The Cost Ledger accounts for Provider usage and tracked direct external producti
 
 ## 9. MVP scope and milestones
 
-All 14 features: Agency Dashboard; Client/Brand/Team; Brand Kit & SKU; Campaign/Brief; Character/Voice; Storyboard; AI Engine & Import; Take/Selective Regeneration; Finishing/QC; Client Portal/Approval; Social Account; Calendar/Publishing; Analytics/Reporting; Budget/Cost.
+All 14 features: Agency Dashboard; Client/Brand/Team; Brand Kit & SKU; Campaign/Brief; Character/Voice; Storyboard; AI Engine & Import; Take/Selective Regeneration; Finishing/QC; Client Portal/Approval; Social Account; Calendar/Publishing; Analytics/Reporting; Cost.
 
 - **M1 · Two weeks.** Validate Go adapters for Voice and Talking Video through cmd/provider-check. Store the audio checksum, Take, cost, latency, rights and Take QC results for Indonesian. Start the Meta access application. If no external audio adapter has passed QC yet, M2 uses Real Footage of a licensed actor with their own voice.
 - **M2 · Features 2–10 and 14.** Studio and Agency operations. Evidence of completion: two Variants sharing four Shots, one traceable hook revision, a matching cost ledger, Approval and package export. Test isolation of two Clients and three Brands. The Studio can be released on its own.
@@ -215,7 +215,7 @@ Channel access and collection of licensed assets start in M1. The 16-week plan i
 8. Quality & Approval (QC, Publication Package, revision)
 9. Publishing Calendar (Publication Hold and Takedown Task)
 10. Analytics & Reports (Metric Snapshot and Variant)
-11. Cost Management (Budget Reservation and Cost Entry)
+11. Cost Management (Cost Entry)
 12. Administration (roles, policy, Provider, audit)
 
 Principle: Brief → Create → Generate → Validate → Approve → Publish → Measure → Optimize. Decisions and audit are preserved throughout the flow; the choice of model, media, rights, quality and cost is traceable.

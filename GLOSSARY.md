@@ -21,7 +21,7 @@ A group of similar products in a flat list managed by the **Agency**; the basis 
 _Avoid_: niche, vertical, segmen
 
 **Brand Mandate**:
-Versioned rules for a **Brand** covering whether Brand **Approval** is required, the **Approval Policy**, authorized **Brand Approvers** and **Publishers**, **Segregation of Duties**, **Generation Limit** and **Brand Budget**. A **Campaign** can set its own budget allocation within that limit.
+Versioned rules for a **Brand** covering whether Brand **Approval** and human QC are required (when waived, **Automated QC** decides and packages publish without a **Brand Approver**), the **Approval Policy**, authorized **Brand Approvers** and **Publishers**, **Segregation of Duties**, **Generation Limit** and **Auto Publication**.
 _Avoid_: kebijakan brand, SLA, kontrak
 
 **Approval Policy**:
@@ -40,42 +40,30 @@ _Avoid_: membership, akses brand
 A single-use, expiring offer for one email address to join with a specific **Brand Assignment**; the only way a person gains access. It can be revoked before it is accepted.
 _Avoid_: signup, registration, undangan terbuka
 
-**Brand Budget**:
-The cost limit for **Provider** and external production costs for one **Brand**; the single source of truth referenced by the **Brand Mandate**.
-_Avoid_: pagu brand, limit
-
-**Campaign Budget**:
-An allocation from the **Brand Budget** for one **Campaign**; it cannot exceed the remaining **Brand Budget**.
-_Avoid_: pagu kampanye
-
-**Budget Override**:
-A recorded approval to increase a **Campaign Budget** by reallocating from the remaining **Brand Budget**, granted by the **Account Manager**; if the **Brand Budget** is insufficient, only the **Agency Admin** can raise it, and the job is held until that happens.
-_Avoid_: top-up, tambah pagu
-
 **Generation Limit**:
-The limit on the number of generation attempts per **Shot** by step type, configured in the **Brand Mandate** (default: 2–4 stills, 2 takes for a **Talking Shot**, 2 rounds of action correction). Failed attempts count; changing the **Production Route** does not reset it.
+The limit on the number of generation attempts per **Shot** by step type, configured in the **Brand Mandate** (default: 2–4 stills, 2 takes for a **Talking Shot**, 2 rounds of action correction). Failed attempts count; changing the **Production Route** does not reset it. When it is reached the **Shot** stops and the **Editor** is notified.
 _Avoid_: kuota take, retry limit
 
 **Generation Limit Override**:
-A recorded approval for additional attempts after the **Generation Limit** is reached; separate from **Budget Override** even though it uses the same approval flow.
+Additional attempts granted by an **Editor** after the **Generation Limit** is reached; recorded in the audit trail, with no approval step.
 _Avoid_: extra take, bypass
 
-**Agency Overhead Budget**:
-The **Agency** budget for costs that do not belong to one **Brand**: Agency-owned **Characters**, **Provider** experiments, and shared assets.
-_Avoid_: biaya umum, overhead
+**Agency Overhead**:
+Costs that do not belong to one **Brand**: Agency-owned **Characters**, **Provider** experiments, and shared assets.
+_Avoid_: biaya umum
 
 **Cost Entry**:
-One record of actual cost with exactly one cost owner (**Agency Overhead Budget**, **Brand Budget** or **Campaign Budget**). The cost of a shared **Shot** is recorded once; allocation per **Variant** is only a report view.
-_Avoid_: transaksi, tagihan, charge
+One record of actual cost, attributed either to **Agency Overhead** or to one **Brand** (and, where it applies, one **Campaign** and **Variant**). Costs are information only: they are totalled per **Client**, **Brand**, **Campaign** and video for **Agency** staff, never shown to **Brand Approvers** or **Client Viewers**, and never block work or require approval. The cost of a shared **Shot** is recorded once; allocation per **Variant** is only a report view.
+_Avoid_: transaksi, tagihan, charge, budget, pagu
 
 ## Roles
 
 **Agency Admin**:
-**Agency** staff who configure the **Client** and **Brand** structure, users, **Invitations**, **Brand Assignments**, **Product Categories**, **Providers**, policies and budgets across the **Agency**. Opening a **Brand**'s production material still requires their own **Brand Assignment**.
+**Agency** staff who configure the **Client** and **Brand** structure, users, **Invitations**, **Brand Assignments**, **Product Categories**, **Providers** and policies across the **Agency**. Opening a **Brand**'s production material still requires their own **Brand Assignment**.
 _Avoid_: superadmin, owner
 
 **Account Manager**:
-**Agency** staff who create **Clients**, **Brands** and **Campaigns**, and own the brief, the budget cap and the number of promised **Deliverables**. They work only in **Brands** where they hold a **Brand Assignment**; creating a **Brand** gives them one.
+**Agency** staff who create **Clients**, **Brands** and **Campaigns**, and own the brief and the number of promised **Deliverables**. They work only in **Brands** where they hold a **Brand Assignment**; creating a **Brand** gives them one.
 _Avoid_: AM, PIC, project manager
 
 **Editor**:
@@ -106,10 +94,10 @@ _Avoid_: social media admin, poster
 
 **Character**:
 A synthetic persona (face and voice) that appears as the presenter in videos. Owned exclusively by one **Brand**, or owned by the **Agency** and used through a **Usage Grant**.
-_Avoid_: avatar, model, AI influencer
+_Avoid_: avatar, model, AI influencer, persona (persona is the description field of a Character, not a separate concept)
 
 **Character Version**:
-A locked snapshot of a **Character**'s master portrait and angle references. A **Campaign** pins one Character Version; updates happen only explicitly.
+A locked snapshot of a **Character**'s master portrait and angle references, locked only after the Character acceptance gate passes: realistic skin texture, reference angles, a test in at least two **Scenes**, a saved **Voice Version** and a lip-sync test. A **Campaign** pins one Character Version as its default; a **Variant** may override it with another Character Version available to the same **Brand**. Updates happen only explicitly.
 _Avoid_: revisi karakter, karakter terbaru
 
 **Voice**:
@@ -119,6 +107,10 @@ _Avoid_: TTS, voice ID, speaker
 **Voice Version**:
 A locked snapshot of a **Voice**. One **Character Version** has one default Voice Version per language; Voice usage rights are managed separately from face rights.
 _Avoid_: suara terbaru
+
+**Scene**:
+A versioned background reference owned by a **Brand** (for example a café, a podcast set or a street) used to compose the keyframes of a **Shot**. Each **Shot** references one Scene version.
+_Avoid_: background, set, lokasi
 
 **Product**:
 A product line owned by a **Brand** (for example Rose Lipstick) consisting of one or more **SKUs**.
@@ -143,15 +135,15 @@ _Avoid_: klaim, testimoni, tagline
 ## Creative structure
 
 **Campaign**:
-A **Brand**'s marketing objective with a brief, audience, channels, deadline and cost cap.
+A **Brand**'s marketing objective with a brief (goal, audience, channels, target duration, language, tone and CTA) and a deadline. It pins a default **Character Version** and a set of **SKUs** that its **Variants** inherit.
 _Avoid_: proyek, job, order
 
 **Ad**:
-One creative concept and base script within a **Campaign**.
+One core message within a **Campaign**, with the **Shots** its **Variants** share: product reveal, demonstration and result detail.
 _Avoid_: concept, creative, konten
 
 **Variant**:
-A variation of an **Ad** in hook, CTA or creative approach.
+A variation of an **Ad** in its hook and CTA **Shots**. Several Variants of one **Ad** can be generated at once; they share the **Campaign**'s default **Character Version** and **SKUs**, and their common **Shots** are charged once.
 _Avoid_: versi, A/B, turunan
 
 **Deliverable**:
@@ -159,7 +151,7 @@ A **Variant** with at least one **Publication Package** that has passed QC and s
 _Avoid_: video jadi, output, konten
 
 **Storyboard Version**:
-A snapshot of a **Variant**'s **Shot** order, script and configuration. A draft may be changed; a snapshot already used for rendering may not be changed.
+A snapshot of a **Variant**'s **Shot** order, script and configuration. A draft is written by an **Editor** or drafted by AI from the **Campaign** brief and **Approved Claims**; an **Editor** always locks it before any **Render Job**, and only when the total timeline meets the target duration, every **Shot** has its purpose, source assets, duration, audio mode and **Production Route**, and the script uses only **Approved Claims**. **Shot** durations are targets: the actual durations measured from the generated audio are recorded in the **Video Version** manifest without a new Storyboard Version. A draft may be changed; a snapshot already used for rendering may not be changed.
 _Avoid_: storyboard final, shot list
 
 **Shot**:
@@ -179,7 +171,7 @@ The **Take** chosen for a **Shot** in one **Storyboard Version**. During product
 _Avoid_: take final, pemenang
 
 **Render Job**:
-One paid generation request to a **Provider** to produce one **Take**, with an input snapshot, budget reservation, external job ID, status and actual cost. An uncertain status is reconciled before the next attempt.
+One paid generation request to a **Provider** to produce one **Take**, with an input snapshot, cost estimate, external job ID, status and actual cost. An uncertain status is reconciled before the next attempt.
 _Avoid_: task, request, generation
 
 **Production Route**:
@@ -209,7 +201,7 @@ A **Video Version** together with caption, cover, **AI Disclosure**, account and
 _Avoid_: post, konten, paket upload
 
 **Approval**:
-A recorded decision on one **Publication Package** according to the **Brand Mandate** in force at that time. A material change to the package requires a new Approval.
+A recorded decision on one **Publication Package** according to the **Brand Mandate** in force at that time. The **Brand Approver** sees the script and **Approved Claims** inside the package; scripts are not approved separately. A material change to the package requires a new Approval.
 _Avoid_: sign-off, ACC
 
 **Revision Request**:
@@ -217,8 +209,12 @@ A **Brand Approver** decision that returns a **Publication Package** for revisio
 _Avoid_: reject, tolak, changes requested
 
 **Publication Intent**:
-A plan to publish one **Publication Package** to one account and channel at a specific time. Published via API or manually by the **Publisher**; the two statuses are distinguished.
+A plan to publish one **Publication Package** to one account and channel at a specific time. Created by a **Publisher**, or automatically under **Auto Publication**. Published via API or manually by the **Publisher**; the two statuses are distinguished.
 _Avoid_: post, jadwal, upload, tayang
+
+**Auto Publication**:
+A **Brand Mandate** setting under which every **Publication Package** that has passed QC and any required **Approval** gets a **Publication Intent** and is sent without a person. Rights and **Approved Claims** are still revalidated before sending. A channel whose API is not yet available to the **Agency** (TikTok until its Direct Post audit is approved) receives an upload-ready package instead.
+_Avoid_: auto post, autopilot
 
 **Publication Hold**:
 A block on a **Publication Intent** not yet sent because one of its dependencies is no longer valid: an **Approved Claim** is revoked, a **Usage Grant** expires, an **Approval** is withdrawn, or a critical QC failure is found.
@@ -235,12 +231,16 @@ _Avoid_: delete, unpublish, auto-takedown
 ## Quality and compliance
 
 **Take QC**:
-A PASS/FAIL check of one **Take**: identity, motion, lip-sync, product accuracy and artifacts.
+A PASS/FAIL check of one **Take**: identity, motion, lip-sync, product accuracy and artifacts. Made by a **QC Reviewer**, or by **Automated QC** when the **Brand Mandate** waives human QC.
 _Avoid_: review, cek kualitas
 
 **Final Video QC**:
-A PASS/FAIL check of a **Video Version** and **Publication Package**: continuity, audio, subtitles, CTA, **AI Disclosure**, claims and export specifications.
+A PASS/FAIL check of a **Video Version** and **Publication Package**: continuity, audio, subtitles, CTA, **AI Disclosure**, claims and export specifications. Made by a **QC Reviewer**, or by **Automated QC** when the **Brand Mandate** waives human QC.
 _Avoid_: review akhir, final check
+
+**Automated QC**:
+A **Provider** that gives the PASS/FAIL of **Take QC** and **Final Video QC** when the **Brand Mandate** waives human QC. Only a PASS, human or automated, makes a **Take** eligible for assembly.
+_Avoid_: AI QC, skip QC, auto-pass
 
 **Naturalness Evaluation**:
 A periodic, blind assessment of a sample of videos by **Panel Raters**, at least three per video, on a 1–5 scale, mixed with consented human recordings as a control. Not a gate for every video; it becomes a gate when replacing a **Provider** or enabling a new **Production Route**.
