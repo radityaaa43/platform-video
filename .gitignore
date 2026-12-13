@@ -15,6 +15,7 @@ node_modules/
 /web/dist/
 /bin/
 /tmp/
+/var/
 coverage.out
 
 # Client media and generated assets never live in git

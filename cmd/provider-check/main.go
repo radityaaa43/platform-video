@@ -1,0 +1,312 @@
+// Command provider-check validates Voice and Talking Video Providers for M1.
+// It uses the Fake Provider unless --live is given; live runs need --max-cost <= 5 USD
+// and stop before submit when the estimate is higher.
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"math"
+	"net/http"
+	"os"
+	"os/signal"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/radityaaa43/platform-video/db/migrations"
+	"github.com/radityaaa43/platform-video/internal/db"
+	"github.com/radityaaa43/platform-video/internal/production"
+	"github.com/radityaaa43/platform-video/internal/provider"
+)
+
+const runCapUSD = 5.0
+
+const usage = `usage: provider-check <command> [flags]
+
+commands:
+  voice    --op ID --voice-id V --text "..." [--model eleven_v3] [--lang id]
+  talking  --op ID --audio-take N --image path [--wait 20m]
+  poll     --op ID [--wait 20m]
+  qc       --take N --aspect pronunciation|identity|lip_sync|artifacts --result PASS|FAIL --reviewer NAME [--notes "..."]
+  resolve  --op ID (--external-id X | --failed [--cost-usd N]) --notes "what the vendor shows"
+  report
+
+Paid calls: add --live --max-cost <USD> (at most 5). Without --live the Fake Provider is used.`
+
+func main() {
+	if len(os.Args) < 2 {
+		fmt.Fprintln(os.Stderr, usage)
+		os.Exit(2)
+	}
+	loadDotEnv(".env")
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+	if err := run(ctx, os.Args[1], os.Args[2:]); err != nil {
+		fmt.Fprintln(os.Stderr, "error:", err)
+		os.Exit(1)
+	}
+}
+
+func run(ctx context.Context, cmd string, args []string) error {
+	fs := flag.NewFlagSet(cmd, flag.ExitOnError)
+	fs.Usage = func() { fmt.Fprintln(os.Stderr, usage) }
+	live := fs.Bool("live", false, "call the real Provider (paid)")
+	maxCost := fs.Float64("max-cost", 0, "USD cap for this run, required with --live")
+	op := fs.String("op", "", "operation ID, stable for one intent")
+	voiceID := fs.String("voice-id", "", "Provider voice ID (the locked Voice Version)")
+	model := fs.String("model", "eleven_v3", "voice model")
+	lang := fs.String("lang", "id", "language code")
+	text := fs.String("text", "", "script line")
+	audioTake := fs.Int64("audio-take", 0, "audio Take ID with pronunciation QC PASS")
+	image := fs.String("image", "", "Character still (png/jpeg)")
+	wait := fs.Duration("wait", 20*time.Minute, "how long to poll a talking video")
+	take := fs.Int64("take", 0, "Take ID")
+	aspect := fs.String("aspect", "", "QC aspect")
+	result := fs.String("result", "", "PASS or FAIL")
+	reviewer := fs.String("reviewer", "", "QC reviewer")
+	notes := fs.String("notes", "", "notes")
+	externalID := fs.String("external-id", "", "vendor job ID found during reconciliation")
+	failed := fs.Bool("failed", false, "close an ambiguous job as failed")
+	costUSD := fs.Float64("cost-usd", -1, "what the vendor charged for a failed job, if known")
+	fs.Parse(args)
+
+	if *live && (*maxCost <= 0 || *maxCost > runCapUSD) {
+		return fmt.Errorf("--live needs --max-cost greater than 0 and at most %.0f USD", runCapUSD)
+	}
+	capUSD := *maxCost
+	if capUSD <= 0 {
+		capUSD = runCapUSD
+	}
+	maxMicros := usdToMicros(capUSD)
+
+	url := os.Getenv("DATABASE_URL")
+	if url == "" {
+		return errors.New("DATABASE_URL is not set (copy .env.example to .env)")
+	}
+	if err := migrations.Up(ctx, url); err != nil {
+		return fmt.Errorf("migrate: %w", err)
+	}
+	pool, err := pgxpool.New(ctx, url)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+	svc := &production.Service{Pool: pool, MediaDir: envOr("MEDIA_DIR", "var/media")}
+	q := db.New(pool)
+
+	voice, talking, err := providers(*live)
+	if err != nil {
+		return err
+	}
+
+	switch cmd {
+	case "voice":
+		job, err := svc.EnqueueVoice(ctx, *op, voice, *live, maxMicros, provider.Speech{
+			VoiceID: *voiceID, Model: *model, Language: *lang, Text: *text})
+		if err != nil {
+			return err
+		}
+		if err := refuseOverCap(job); err != nil {
+			return err
+		}
+		job, err = svc.RunVoice(ctx, job.ID, voice)
+		printJob(ctx, q, job)
+		return err
+	case "talking":
+		job, err := svc.EnqueueTalking(ctx, *op, talking, *live, maxMicros, *audioTake, *image)
+		if err != nil {
+			return err
+		}
+		if err := refuseOverCap(job); err != nil {
+			return err
+		}
+		if job, err = svc.SubmitTalking(ctx, job.ID, talking); err != nil {
+			printJob(ctx, q, job)
+			return err
+		}
+		return pollUntilDone(ctx, svc, q, job, talking, *wait)
+	case "poll":
+		job, err := q.GetRenderJobByOperation(ctx, *op)
+		if err != nil {
+			return err
+		}
+		return pollUntilDone(ctx, svc, q, job, talking, *wait)
+	case "qc":
+		if err := svc.RecordQC(ctx, *take, *aspect, *result, *reviewer, *notes); err != nil {
+			return err
+		}
+		fmt.Printf("take %d %s=%s recorded\n", *take, *aspect, *result)
+		return nil
+	case "resolve":
+		job, err := q.GetRenderJobByOperation(ctx, *op)
+		if err != nil {
+			return err
+		}
+		switch {
+		case *externalID != "":
+			job, err = svc.AttachExternalID(ctx, job.ID, *externalID)
+		case *failed:
+			var cost *int64
+			if *costUSD >= 0 {
+				c := usdToMicros(*costUSD)
+				cost = &c
+			}
+			job, err = svc.ResolveFailed(ctx, job.ID, cost, *notes)
+		default:
+			return errors.New("resolve needs --external-id or --failed")
+		}
+		printJob(ctx, q, job)
+		return err
+	case "report":
+		return report(ctx, q)
+	default:
+		fs.Usage()
+		return fmt.Errorf("unknown command %q", cmd)
+	}
+}
+
+func providers(live bool) (production.VoiceProvider, production.TalkingVideoProvider, error) {
+	if !live {
+		f := &provider.Fake{}
+		return f, f, nil
+	}
+	httpc := &http.Client{Timeout: 2 * time.Minute}
+	voiceRate, err := envUSDMicros("ELEVENLABS_USD_PER_1K_CHARS")
+	if err != nil {
+		return nil, nil, err
+	}
+	videoRate, err := envUSDMicros("HEYGEN_USD_PER_SECOND")
+	if err != nil {
+		return nil, nil, err
+	}
+	keyEL, keyHG := os.Getenv("ELEVENLABS_API_KEY"), os.Getenv("HEYGEN_API_KEY")
+	if keyEL == "" || keyHG == "" {
+		return nil, nil, errors.New("--live needs ELEVENLABS_API_KEY and HEYGEN_API_KEY in .env")
+	}
+	return &provider.ElevenLabs{APIKey: keyEL, HTTP: httpc, MicrosPerKChars: voiceRate},
+		&provider.HeyGen{APIKey: keyHG, HTTP: httpc, MicrosPerSecond: videoRate}, nil
+}
+
+func refuseOverCap(job db.RenderJob) error {
+	if job.Status != "awaiting_budget_override" {
+		return nil
+	}
+	return fmt.Errorf("estimate $%.4f exceeds --max-cost $%.4f; nothing was submitted",
+		usd(job.EstimatedCostMicros), usd(job.MaxCostMicros))
+}
+
+// pollUntilDone polls with backoff (10s doubling to 60s) until a terminal state or the deadline.
+func pollUntilDone(ctx context.Context, svc *production.Service, q *db.Queries, job db.RenderJob, p production.TalkingVideoProvider, wait time.Duration) error {
+	deadline, delay := time.Now().Add(wait), 10*time.Second
+	for {
+		var err error
+		if job, err = svc.PollTalking(ctx, job.ID, p); err != nil {
+			fmt.Fprintln(os.Stderr, "poll:", err)
+		}
+		if job.Status != "pending_provider" && job.Status != "processing" {
+			printJob(ctx, q, job)
+			return nil
+		}
+		if time.Now().Add(delay).After(deadline) {
+			printJob(ctx, q, job)
+			return fmt.Errorf("still %s after %s; run `provider-check poll --op %s` later", job.Status, wait, job.OperationID)
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(delay):
+		}
+		delay = min(delay*2, time.Minute)
+	}
+}
+
+func printJob(ctx context.Context, q *db.Queries, job db.RenderJob) {
+	if job.ID == 0 {
+		return
+	}
+	fmt.Printf("job %d op=%s step=%s provider=%s status=%s estimate=$%.4f", job.ID, job.OperationID,
+		job.Step, job.Provider, job.Status, usd(job.EstimatedCostMicros))
+	if job.ActualCostMicros.Valid {
+		fmt.Printf(" actual=$%.4f (%s)", usd(job.ActualCostMicros.Int64), job.CostSource.String)
+	}
+	if job.ExternalJobID.Valid {
+		fmt.Printf(" external=%s", job.ExternalJobID.String)
+	}
+	if job.FailureCode.Valid {
+		fmt.Printf(" failure=%s: %s", job.FailureCode.String, job.FailureMessage.String)
+	}
+	if t, err := q.GetTakeByRenderJob(ctx, job.ID); err == nil {
+		fmt.Printf("\ntake %d %s %dms %s", t.ID, t.Kind, t.DurationMs, t.Uri)
+	}
+	fmt.Println()
+	if job.Status == "needs_reconciliation" {
+		fmt.Println("outcome unknown: check the vendor dashboard, then `provider-check resolve --op " +
+			job.OperationID + " --external-id ...` or `--failed --cost-usd ...`. Do not resubmit.")
+	}
+}
+
+func report(ctx context.Context, q *db.Queries) error {
+	rows, err := q.ReportRenderJobs(ctx)
+	if err != nil {
+		return err
+	}
+	fmt.Println("| Operation | Step | Provider / model | Live | Status | Estimate USD | Actual USD | Attempts | Latency s | Take | QC | Failure |")
+	fmt.Println("|---|---|---|---|---|---|---|---|---|---|---|---|")
+	var liveTotal int64
+	for _, r := range rows {
+		actual, take := "-", "-"
+		if r.ActualCostMicros.Valid {
+			actual = fmt.Sprintf("%.4f (%s)", usd(r.ActualCostMicros.Int64), r.CostSource.String)
+			if r.Live {
+				liveTotal += r.ActualCostMicros.Int64
+			}
+		}
+		if r.TakeID.Valid {
+			take = strconv.FormatInt(r.TakeID.Int64, 10)
+		}
+		fmt.Printf("| %s | %s | %s %s | %t | %s | %.4f | %s | %d | %.1f | %s | %s | %s |\n",
+			r.OperationID, r.Step, r.Provider, r.Model, r.Live, r.Status, usd(r.EstimatedCostMicros), actual,
+			r.Attempts, float64(r.LatencyMs)/1000, take, r.Qc, r.FailureCode.String)
+	}
+	fmt.Printf("\nLive actual cost recorded: US$%.4f\n", usd(liveTotal))
+	return nil
+}
+
+func usd(micros int64) float64    { return float64(micros) / 1e6 }
+func usdToMicros(v float64) int64 { return int64(math.Round(v * 1e6)) }
+func envOr(k, def string) string {
+	if v := os.Getenv(k); v != "" {
+		return v
+	}
+	return def
+}
+
+func envUSDMicros(k string) (int64, error) {
+	v, err := strconv.ParseFloat(os.Getenv(k), 64)
+	if err != nil || v <= 0 {
+		return 0, fmt.Errorf("%s must be a positive USD price in .env (it drives the pre-submit estimate)", k)
+	}
+	return usdToMicros(v), nil
+}
+
+// loadDotEnv sets KEY=VALUE lines from path without overriding the real environment.
+func loadDotEnv(path string) {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return
+	}
+	for _, line := range strings.Split(string(b), "\n") {
+		k, v, ok := strings.Cut(strings.TrimSpace(line), "=")
+		if !ok || strings.HasPrefix(k, "#") {
+			continue
+		}
+		if _, set := os.LookupEnv(strings.TrimSpace(k)); !set {
+			os.Setenv(strings.TrimSpace(k), strings.Trim(strings.TrimSpace(v), `"`))
+		}
+	}
+}

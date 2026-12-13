@@ -1,0 +1,338 @@
+// Package production runs Render Jobs against Providers: idempotent by
+// operation ID, capped before submit, audio-first, and never retried blindly.
+package production
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/radityaaa43/platform-video/internal/db"
+	"github.com/radityaaa43/platform-video/internal/provider"
+)
+
+// VoiceProvider produces locked speech.
+type VoiceProvider interface {
+	Name() string
+	EstimateVoiceMicros(provider.Speech) int64
+	Synthesize(context.Context, provider.Speech) (provider.Audio, error)
+}
+
+// TalkingVideoProvider animates a still from external audio.
+type TalkingVideoProvider interface {
+	Name() string
+	EstimateVideoMicros(provider.TalkingVideo) int64
+	Submit(context.Context, provider.TalkingVideo) (string, error)
+	Status(context.Context, string) (provider.VideoStatus, error)
+	Download(context.Context, string) ([]byte, error)
+}
+
+var (
+	ErrOperationConflict  = errors.New("operation ID already used with different input")
+	ErrInvalidOperationID = errors.New("operation ID must be 1-255 characters of [A-Za-z0-9_:.-]")
+	ErrAudioNotApproved   = errors.New("talking video needs an audio Take from a succeeded voice job with pronunciation QC PASS")
+)
+
+// Operation IDs double as vendor idempotency keys, so use the strictest vendor charset.
+var operationID = regexp.MustCompile(`^[A-Za-z0-9_:.-]{1,255}$`)
+
+type Service struct {
+	Pool     *pgxpool.Pool
+	MediaDir string
+}
+
+func (s *Service) q() *db.Queries { return db.New(s.Pool) }
+
+// TalkingInput is what a talking_video Render Job is idempotent over.
+type TalkingInput struct {
+	AudioTakeID   int64  `json:"audio_take_id"`
+	ImagePath     string `json:"image_path"`
+	ImageChecksum string `json:"image_sha256"`
+}
+
+func (s *Service) EnqueueVoice(ctx context.Context, op string, p VoiceProvider, live bool, maxMicros int64, sp provider.Speech) (db.RenderJob, error) {
+	return s.enqueue(ctx, op, "voice", p.Name(), sp.Model, live, p.EstimateVoiceMicros(sp), maxMicros, sp)
+}
+
+func (s *Service) EnqueueTalking(ctx context.Context, op string, p TalkingVideoProvider, live bool, maxMicros, audioTakeID int64, imagePath string) (db.RenderJob, error) {
+	take, err := s.approvedAudio(ctx, audioTakeID)
+	if err != nil {
+		return db.RenderJob{}, err
+	}
+	img, err := os.ReadFile(imagePath)
+	if err != nil {
+		return db.RenderJob{}, err
+	}
+	in := TalkingInput{AudioTakeID: take.ID, ImagePath: imagePath, ImageChecksum: checksum(img)}
+	est := p.EstimateVideoMicros(provider.TalkingVideo{AudioDurationMs: take.DurationMs})
+	return s.enqueue(ctx, op, "talking_video", p.Name(), "", live, est, maxMicros, in)
+}
+
+// approvedAudio enforces audio-first: only locked speech that passed pronunciation QC drives video.
+func (s *Service) approvedAudio(ctx context.Context, takeID int64) (db.Take, error) {
+	q := s.q()
+	take, err := q.GetTake(ctx, takeID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return take, ErrAudioNotApproved
+	} else if err != nil {
+		return take, err
+	}
+	job, err := q.GetRenderJob(ctx, take.RenderJobID)
+	if err != nil {
+		return take, err
+	}
+	pass, err := q.TakeHasQCPass(ctx, db.TakeHasQCPassParams{TakeID: take.ID, Aspect: "pronunciation"})
+	if err != nil {
+		return take, err
+	}
+	if take.Kind != "audio" || job.Step != "voice" || job.Status != "succeeded" || !pass {
+		return take, ErrAudioNotApproved
+	}
+	return take, nil
+}
+
+func (s *Service) enqueue(ctx context.Context, op, step, prov, model string, live bool, est, maxMicros int64, input any) (db.RenderJob, error) {
+	if !operationID.MatchString(op) {
+		return db.RenderJob{}, ErrInvalidOperationID
+	}
+	raw, err := json.Marshal(input)
+	if err != nil {
+		return db.RenderJob{}, err
+	}
+	sum := checksum(raw)
+	status := "queued"
+	if est > maxMicros {
+		status = "awaiting_budget_override" // stop before submit
+	}
+	q := s.q()
+	job, err := q.CreateRenderJob(ctx, db.CreateRenderJobParams{
+		OperationID: op, Step: step, Provider: prov, Model: model, Status: status, Input: raw,
+		InputChecksum: sum, Live: live, EstimatedCostMicros: est, MaxCostMicros: maxMicros,
+	})
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return job, err
+	}
+	job, err = q.GetRenderJobByOperation(ctx, op)
+	if err == nil && (job.InputChecksum != sum || job.Step != step || job.Provider != prov) {
+		return job, ErrOperationConflict
+	}
+	return job, err
+}
+
+// RunVoice submits a queued voice job once. Anything not queued is returned unchanged.
+func (s *Service) RunVoice(ctx context.Context, jobID int64, p VoiceProvider) (db.RenderJob, error) {
+	q := s.q()
+	job, err := q.ClaimRenderJob(ctx, jobID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return q.GetRenderJob(ctx, jobID)
+	} else if err != nil {
+		return job, err
+	}
+	var sp provider.Speech
+	if err := json.Unmarshal(job.Input, &sp); err != nil {
+		return job, err
+	}
+	start := time.Now()
+	a, err := p.Synthesize(ctx, sp)
+	if err != nil {
+		return s.submitFailed(ctx, job, start, err)
+	}
+	if err := s.attempt(ctx, job.ID, "submit", "ok", "", start); err != nil {
+		return job, err
+	}
+	return s.Complete(context.WithoutCancel(ctx), job.ID, "audio", ".wav", a.WAV, a.DurationMs, a.CostMicros, a.CostSource)
+}
+
+// SubmitTalking submits a queued talking_video job once and records the external ID.
+func (s *Service) SubmitTalking(ctx context.Context, jobID int64, p TalkingVideoProvider) (db.RenderJob, error) {
+	q := s.q()
+	job, err := q.ClaimRenderJob(ctx, jobID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return q.GetRenderJob(ctx, jobID)
+	} else if err != nil {
+		return job, err
+	}
+	var in TalkingInput
+	if err := json.Unmarshal(job.Input, &in); err != nil {
+		return job, err
+	}
+	take, err := q.GetTake(ctx, in.AudioTakeID)
+	if err != nil {
+		return job, err
+	}
+	start := time.Now()
+	id, err := p.Submit(ctx, provider.TalkingVideo{ImagePath: in.ImagePath, AudioPath: take.Uri,
+		AudioDurationMs: take.DurationMs, IdempotencyKey: job.OperationID})
+	if err != nil {
+		return s.submitFailed(ctx, job, start, err)
+	}
+	ctx = context.WithoutCancel(ctx)
+	if err := s.attempt(ctx, job.ID, "submit", "ok", "", start); err != nil {
+		return job, err
+	}
+	if _, err := q.MarkRenderJobSubmitted(ctx, db.MarkRenderJobSubmittedParams{ID: job.ID, ExternalJobID: text(id)}); err != nil {
+		return job, err
+	}
+	return q.GetRenderJob(ctx, job.ID)
+}
+
+// PollTalking checks a submitted job once and stores the video when it is ready.
+func (s *Service) PollTalking(ctx context.Context, jobID int64, p TalkingVideoProvider) (db.RenderJob, error) {
+	q := s.q()
+	job, err := q.GetRenderJob(ctx, jobID)
+	if err != nil || !job.ExternalJobID.Valid || (job.Status != "pending_provider" && job.Status != "processing") {
+		return job, err
+	}
+	start := time.Now()
+	st, err := p.Status(ctx, job.ExternalJobID.String)
+	if err != nil {
+		return job, errors.Join(err, s.attempt(ctx, job.ID, "poll", "error", err.Error(), start))
+	}
+	if err := s.attempt(ctx, job.ID, "poll", "ok", "", start); err != nil {
+		return job, err
+	}
+	switch st.State {
+	case provider.VideoCompleted:
+		data, err := p.Download(ctx, st.VideoURL)
+		if err != nil {
+			return job, err // status unchanged; the next poll gets a fresh signed URL
+		}
+		return s.Complete(context.WithoutCancel(ctx), job.ID, "video", ".mp4", data, st.DurationMs, st.CostMicros, st.CostSource)
+	case provider.VideoFailed:
+		_, err := q.FailRenderJob(ctx, db.FailRenderJobParams{ID: job.ID, FailureCode: text(st.FailureCode),
+			FailureMessage: text(st.FailureMessage)})
+		if err != nil {
+			return job, err
+		}
+	case provider.VideoProcessing:
+		if _, err := q.TransitionRenderJob(ctx, db.TransitionRenderJobParams{ID: job.ID, ToStatus: "processing",
+			FromStatuses: []string{"pending_provider"}}); err != nil {
+			return job, err
+		}
+	}
+	return q.GetRenderJob(ctx, job.ID)
+}
+
+// Complete stores the result and its cost exactly once. A duplicate or late
+// completion (e.g. a repeated callback) leaves the job and its cost untouched.
+func (s *Service) Complete(ctx context.Context, jobID int64, kind, ext string, data []byte, durationMs, costMicros int64, costSource string) (db.RenderJob, error) {
+	q := s.q()
+	job, err := q.GetRenderJob(ctx, jobID)
+	if err != nil {
+		return job, err
+	}
+	sum := checksum(data)
+	// Content-addressed name: a duplicate never overwrites the file a Take points to.
+	path := filepath.Join(s.MediaDir, job.OperationID+"-"+sum[:12]+ext)
+	if err := os.MkdirAll(s.MediaDir, 0o750); err != nil {
+		return job, err
+	}
+	if err := os.WriteFile(path, data, 0o640); err != nil {
+		return job, err
+	}
+	err = pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
+		qt := q.WithTx(tx)
+		n, err := qt.CompleteRenderJob(ctx, db.CompleteRenderJobParams{ID: jobID,
+			ActualCostMicros: pgtype.Int8{Int64: costMicros, Valid: true}, CostSource: text(costSource)})
+		if err != nil || n == 0 {
+			return err
+		}
+		_, err = qt.InsertTake(ctx, db.InsertTakeParams{RenderJobID: jobID, Kind: kind, Uri: path,
+			Checksum: sum, DurationMs: durationMs})
+		return err
+	})
+	if err != nil {
+		return job, err
+	}
+	return q.GetRenderJob(ctx, jobID)
+}
+
+// AttachExternalID is manual reconciliation: an operator found the vendor job
+// for an ambiguous submit, so polling can resume without a second submit.
+func (s *Service) AttachExternalID(ctx context.Context, jobID int64, externalID string) (db.RenderJob, error) {
+	q := s.q()
+	n, err := q.MarkRenderJobSubmitted(ctx, db.MarkRenderJobSubmittedParams{ID: jobID, ExternalJobID: text(externalID)})
+	if err == nil && n == 0 {
+		err = fmt.Errorf("render job %d is not awaiting reconciliation", jobID)
+	}
+	if err == nil {
+		err = s.attempt(ctx, jobID, "reconcile", "ok", "external id "+externalID, time.Now())
+	}
+	if err != nil {
+		return db.RenderJob{}, err
+	}
+	return q.GetRenderJob(ctx, jobID)
+}
+
+// ResolveFailed is manual reconciliation when the vendor shows no usable result;
+// costMicros records what the vendor charged anyway (nil when unknown).
+func (s *Service) ResolveFailed(ctx context.Context, jobID int64, costMicros *int64, note string) (db.RenderJob, error) {
+	q := s.q()
+	params := db.FailRenderJobParams{ID: jobID, FailureCode: text("manual_reconciliation"), FailureMessage: text(note)}
+	if costMicros != nil {
+		params.ActualCostMicros, params.CostSource = pgtype.Int8{Int64: *costMicros, Valid: true}, text("provider")
+	}
+	job, err := q.GetRenderJob(ctx, jobID)
+	if err != nil {
+		return job, err
+	}
+	if job.Status != "needs_reconciliation" {
+		return job, fmt.Errorf("render job %d is %s, not needs_reconciliation", jobID, job.Status)
+	}
+	if _, err := q.FailRenderJob(ctx, params); err != nil {
+		return job, err
+	}
+	if err := s.attempt(ctx, jobID, "reconcile", "ok", note, time.Now()); err != nil {
+		return job, err
+	}
+	return q.GetRenderJob(ctx, jobID)
+}
+
+// RecordQC stores one Take QC decision; a second decision on the same aspect is refused.
+func (s *Service) RecordQC(ctx context.Context, takeID int64, aspect, result, reviewer, notes string) error {
+	_, err := s.q().InsertTakeQCCheck(ctx, db.InsertTakeQCCheckParams{TakeID: takeID, Aspect: aspect,
+		Result: result, Reviewer: reviewer, Notes: notes})
+	return err
+}
+
+// submitFailed records a failed submit. Ambiguous outcomes wait for reconciliation;
+// only definitive refusals fail the job.
+func (s *Service) submitFailed(ctx context.Context, job db.RenderJob, start time.Time, cause error) (db.RenderJob, error) {
+	ctx = context.WithoutCancel(ctx) // a timed-out call must still be recorded
+	q := s.q()
+	outcome, err := "rejected", error(nil)
+	if errors.Is(cause, provider.ErrAmbiguous) || errors.Is(cause, context.DeadlineExceeded) {
+		outcome = "ambiguous"
+		_, err = q.TransitionRenderJob(ctx, db.TransitionRenderJobParams{ID: job.ID, ToStatus: "needs_reconciliation",
+			FromStatuses: []string{"submitting"}})
+	} else {
+		_, err = q.FailRenderJob(ctx, db.FailRenderJobParams{ID: job.ID, FailureCode: text("rejected"),
+			FailureMessage: text(cause.Error())})
+	}
+	err = errors.Join(err, s.attempt(ctx, job.ID, "submit", outcome, cause.Error(), start))
+	if err != nil {
+		return job, err
+	}
+	return q.GetRenderJob(ctx, job.ID)
+}
+
+func (s *Service) attempt(ctx context.Context, jobID int64, action, outcome, msg string, start time.Time) error {
+	return s.q().InsertRenderJobAttempt(context.WithoutCancel(ctx), db.InsertRenderJobAttemptParams{
+		RenderJobID: jobID, Action: action, Outcome: outcome, Error: msg,
+		StartedAt: pgtype.Timestamptz{Time: start, Valid: true}, FinishedAt: pgtype.Timestamptz{Time: time.Now(), Valid: true}})
+}
+
+func checksum(b []byte) string { s := sha256.Sum256(b); return hex.EncodeToString(s[:]) }
+
+func text(s string) pgtype.Text { return pgtype.Text{String: s, Valid: s != ""} }
