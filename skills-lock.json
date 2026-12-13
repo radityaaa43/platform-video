@@ -1,0 +1,51 @@
+{
+  "version": 1,
+  "checksum": "git tree object id; verify a copy with `git rev-parse HEAD:<copy>` and upstream with `git rev-parse <commit>:<source>`",
+  "skills": [
+    {
+      "name": "frontend-design",
+      "repo": "https://github.com/anthropics/skills",
+      "commit": "c82f95bc9d46711013adb11f692bcd915f559ce0",
+      "source": "skills/frontend-design",
+      "upstreamTree": "d79e2a5bb4df4a386c2adcdd9ab8709bba28c3f6",
+      "license": "Apache-2.0 (LICENSE.txt in the copy)",
+      "copies": {
+        ".claude/skills/frontend-design": "d79e2a5bb4df4a386c2adcdd9ab8709bba28c3f6",
+        ".agents/skills/frontend-design": "d79e2a5bb4df4a386c2adcdd9ab8709bba28c3f6"
+      },
+      "patches": [],
+      "policy": "Instructions only; nothing executes or fetches."
+    },
+    {
+      "name": "impeccable",
+      "repo": "https://github.com/pbakaus/impeccable",
+      "commit": "6a5c946804d4429fbc04662917b5f1d1cd276be9",
+      "source": ".claude/skills/impeccable (Claude Code build), .agents/skills/impeccable (Codex build)",
+      "upstreamTree": {
+        "claude build": "8d1c208e5dbb61d215d6b48861b9d4b813213cc1",
+        "agents build": "c245a6074e9487be0b672a7590c62a27d3e132b8"
+      },
+      "license": "Apache-2.0 (LICENSE and NOTICE.md copied from the repository root into each copy)",
+      "copies": {
+        ".claude/skills/impeccable": "96f4526cd14504c32a62b3d317bdfa6ce1d0263e",
+        ".agents/skills/impeccable": "aba3ca0ff062bda7956c8bc6f09fe4b4d980eff4"
+      },
+      "patches": ["Added LICENSE and NOTICE.md; no upstream file changed."],
+      "policy": "Upstream publishes a different build per harness from the same commit, so the two copies differ by design. The scripts/impeccable launcher may download engine v0.1.42 into ~/.impeccable only after its SHA-256 matches scripts/engine-checksums.txt (allowed). The launcher's offer to install Codex hooks (npx ... hooks install-codex) is declined: answer it with `scripts/impeccable hooks decline-codex-offer`, never the install."
+    },
+    {
+      "name": "shadcn",
+      "repo": "https://github.com/shadcn-ui/ui",
+      "commit": "c666d3cf934de461faf5ebfb24717cf06ab3bbd5",
+      "source": "skills/shadcn",
+      "upstreamTree": "b43c780b77afe0c72eb7579295d52f388be29b88",
+      "license": "MIT (LICENSE.md in the copy)",
+      "copies": {
+        ".claude/skills/shadcn": "3e40ebf614a10b3aab0ceef8ad7485cc3f027a37",
+        ".agents/skills/shadcn": "3e40ebf614a10b3aab0ceef8ad7485cc3f027a37"
+      },
+      "patches": ["Every `shadcn@latest` replaced by `shadcn@4.24.1` (10 files), so the CLI the skill runs is pinned."],
+      "policy": "The skill runs `npx shadcn@4.24.1 ...` (allowed tools and an auto-run `info --json`); scripts/showcase-coverage.mjs reads local files only."
+    }
+  ]
+}

@@ -19,6 +19,13 @@ if git ls-files -z '*.md' | xargs -0 grep -nwiE 'yang|dan|untuk|dengan|tidak|ada
 	exit 1
 fi
 
+step "vendored skills match skills-lock.json"
+# Each "<copy>": "<tree>" pair under "copies"; checks the staged tree, so a hand edit fails pre-commit.
+grep -oE '"\.(claude|agents)/skills/[^"]+": "[0-9a-f]{40}"' skills-lock.json | tr -d '":' | while read -r copy tree; do
+	actual=$(git write-tree --prefix="$copy/")
+	[ "$actual" = "$tree" ] || { echo "$copy is $actual, lock says $tree. Re-vendor and update the lock."; exit 1; }
+done
+
 step "go vet"
 go vet ./...
 

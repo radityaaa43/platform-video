@@ -68,7 +68,7 @@ Stack, domain invariants and quality gates live in `AGENTS.md`; do not restate t
 
 **Project UI skills** (`frontend-design`, `impeccable`, shadcn/ui) are reviewed, revision-locked copies in
 `.claude/skills/`, mirrored in `.agents/skills/` and pinned in `skills-lock.json`. Pick them per
-`docs/engineering/AGENT_GUIDE.md`. Until a skill is vendored there, it is not a project requirement.
+`docs/engineering/AGENT_GUIDE.md`.
 
 **Personal skills**, when installed, help in these areas. Load only the ones the change touches:
 
