@@ -13,6 +13,8 @@ auth.json
 # Dependencies and build output
 node_modules/
 /web/dist/
+/web/playwright-report/
+/web/test-results/
 /bin/
 /tmp/
 /var/

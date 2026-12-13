@@ -63,7 +63,7 @@
     --muted-foreground: #566173;
     --accent: #eceef2;
     --accent-foreground: #1d2433;
-    --destructive: oklch(0.577 0.245 27.325);
+    --destructive: #b42318; /* 6.5:1 on white; the shadcn default was 4.49:1 */
     --border: #dce0e7;
     --input: #8a93a3;
     --ring: #4144aa;

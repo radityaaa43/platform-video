@@ -54,6 +54,13 @@ step "generated API client matches api/openapi.yaml"
 git diff --exit-code -- web/src/api/schema.d.ts ||
 	{ echo "web/src/api/schema.d.ts drifted from api/openapi.yaml: commit the regenerated file."; exit 1; }
 
+step "web: TypeScript strict, ESLint, Vitest, Vite build"
+(cd web && npm run --silent typecheck && npm run --silent lint && npm run --silent test && npm run --silent build)
+
 step "go test"
 export TEST_DATABASE_URL="${TEST_DATABASE_URL:-postgres://platform:platform@127.0.0.1:5432/platform_test?sslmode=disable}"
 go test ${GOTESTFLAGS:-} ./...
+
+step "Playwright and axe (web/e2e against the Go API serving web/dist)"
+# CI sets PLAYWRIGHT_INSTALL_FLAGS=--with-deps to add the system libraries Chromium needs.
+(cd web && npx playwright install ${PLAYWRIGHT_INSTALL_FLAGS:-} chromium && npm run --silent e2e)
