@@ -1,0 +1,30 @@
+# Secrets and credentials
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+credentials*.json
+auth.json
+
+# Local tool settings
+.claude/settings.local.json
+
+# Dependencies and build output
+/vendor/
+/node_modules/
+/public/build/
+/public/hot
+
+# Client media and generated assets never live in git
+/client-assets/
+*.mp4
+*.mov
+*.wav
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+~$*
