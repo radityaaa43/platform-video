@@ -1,5 +1,5 @@
 import { ChevronLeftIcon } from "lucide-react";
-import { Link, redirect, useFetcher, useLoaderData, type ActionFunctionArgs, type LoaderFunctionArgs } from "react-router";
+import { Link, redirect, useFetcher, useLoaderData, useRouteLoaderData, type ActionFunctionArgs, type LoaderFunctionArgs } from "react-router";
 
 import { api, type BrandRole } from "@/api/client";
 import { Monogram } from "@/components/monogram";
@@ -9,6 +9,8 @@ import { Button } from "@/components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { Spinner } from "@/components/ui/spinner";
 import { brandRoleLabel, errorMessage, invitationStatusLabel } from "@/messages";
+import { AssignmentDialog, RoleChip, type AssignResult } from "@/routes/assignment-dialog";
+import type { appLoader } from "@/routes/app-layout";
 import { InviteDialog, type InviteResult } from "@/routes/invite-dialog";
 
 export async function brandLoader({ params }: LoaderFunctionArgs) {
@@ -18,8 +20,8 @@ export async function brandLoader({ params }: LoaderFunctionArgs) {
   return data;
 }
 
-/** The form's `intent` says which request this is: invite someone, or revoke a pending Invitation. */
-export async function brandAction({ params, request }: ActionFunctionArgs): Promise<InviteResult | { ok: true } | { error: string }> {
+/** The form's `intent` says which request this is: invite, revoke an Invitation, grant a role or take one away. */
+export async function brandAction({ params, request }: ActionFunctionArgs): Promise<InviteResult | AssignResult> {
   const form = await request.formData();
   const brandId = Number(params.brandId);
   if (form.get("intent") === "revoke") {
@@ -29,10 +31,22 @@ export async function brandAction({ params, request }: ActionFunctionArgs): Prom
     if (response.status === 401) throw redirect("/login");
     return error ? { error: errorMessage(error.error) } : { ok: true };
   }
+  if (form.get("intent") === "unassign") {
+    const { error, response } = await api.DELETE("/brands/{brandId}/assignments/{userId}/{role}", {
+      params: { path: { brandId, userId: Number(form.get("userId")), role: String(form.get("role")) as BrandRole } },
+    });
+    if (response.status === 401) throw redirect("/login");
+    return error ? { error: errorMessage(error.error) } : { ok: true };
+  }
   const email = String(form.get("email") ?? "").trim();
   const role = String(form.get("role") ?? "");
   if (!/^[^\s@]+@[^\s@]+$/.test(email)) return { error: "Isi alamat email yang valid, misalnya nama@perusahaan.com.", field: "email" };
   if (!(role in brandRoleLabel)) return { error: "Pilih satu peran.", field: "role" };
+  if (form.get("intent") === "grant") {
+    const { error, response } = await api.POST("/brands/{brandId}/assignments", { params: { path: { brandId } }, body: { email, role: role as BrandRole } });
+    if (response.status === 401) throw redirect("/login");
+    return error ? { error: errorMessage(error.error), ...(error.error === "user_not_found" ? { field: "email" as const } : {}) } : { ok: true };
+  }
   const { data, error, response } = await api.POST("/brands/{brandId}/invitations", {
     params: { path: { brandId } },
     body: { email, role: role as BrandRole },
@@ -46,6 +60,7 @@ const dateTime = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeSty
 
 export function BrandPage() {
   const { brand, invitableRoles, members, invitations } = useLoaderData<typeof brandLoader>();
+  const me = useRouteLoaderData<typeof appLoader>("app")?.user;
   return (
     <div className="flex w-full max-w-5xl flex-col gap-6">
       <Link
@@ -63,7 +78,13 @@ export function BrandPage() {
             <p className="text-muted-foreground">Siapa yang punya akses ke Brand ini, dan undangan yang masih berjalan.</p>
           </div>
         </div>
-        <InviteDialog roles={invitableRoles} brandName={brand.name} />
+        <div className="flex flex-wrap items-center gap-2">
+          {me?.agencyRole === "agency_admin" ? (
+            <AssignmentDialog roles={invitableRoles.filter((r) => r !== "account_manager")} brandName={brand.name} self={{ email: me.email }} />
+          ) : null}
+          <AssignmentDialog roles={invitableRoles} brandName={brand.name} />
+          <InviteDialog roles={invitableRoles} brandName={brand.name} />
+        </div>
       </div>
 
       <h2 className="text-lg font-semibold">Anggota</h2>
@@ -79,11 +100,9 @@ export function BrandPage() {
           {members.map((m) => (
             <li key={m.userId} className="flex flex-wrap items-center justify-between gap-2 p-4">
               <span className="font-medium break-all">{m.email}</span>
-              <span className="flex flex-wrap gap-1">
+              <span className="flex flex-wrap items-start gap-1">
                 {m.roles.map((r) => (
-                  <Badge key={r} variant="secondary">
-                    {brandRoleLabel[r]}
-                  </Badge>
+                  <RoleChip key={r} userId={m.userId} email={m.email} role={r} revocable={invitableRoles.includes(r)} />
                 ))}
               </span>
             </li>

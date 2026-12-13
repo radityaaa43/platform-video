@@ -1,4 +1,4 @@
-import { PackageIcon, UsersIcon } from "lucide-react";
+import { PackageIcon, UserCogIcon, UsersIcon } from "lucide-react";
 import { Form, NavLink, Outlet, redirect, useLoaderData, useMatch } from "react-router";
 
 import { api, setCsrfToken } from "@/api/client";
@@ -40,6 +40,7 @@ export function AppLayout() {
   const { user } = useLoaderData<typeof appLoader>();
   const onClients = useMatch("/clients/*") !== null;
   const onBrands = useMatch("/brands/*") !== null;
+  const onUsers = useMatch("/users") !== null;
   return (
     <SidebarProvider>
       <Sidebar>
@@ -65,6 +66,14 @@ export function AppLayout() {
                       Brand saya
                     </SidebarMenuButton>
                   </SidebarMenuItem>
+                  {user.agencyRole === "agency_admin" ? (
+                    <SidebarMenuItem>
+                      <SidebarMenuButton isActive={onUsers} render={<NavLink to="/users" />}>
+                        <UserCogIcon />
+                        Pengguna
+                      </SidebarMenuButton>
+                    </SidebarMenuItem>
+                  ) : null}
                 </SidebarMenu>
               </nav>
             </SidebarGroupContent>

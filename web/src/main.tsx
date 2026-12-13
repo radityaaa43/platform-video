@@ -12,6 +12,7 @@ import { InvitationPage, invitationAction, invitationLoader } from "@/routes/inv
 import { LoginPage, loginAction } from "@/routes/login";
 import { ProductsPage, productsAction, productsLoader } from "@/routes/products";
 import { PageError, RouteError } from "@/routes/route-error";
+import { UsersPage, usersAction, usersLoader } from "@/routes/users";
 import { Spinner } from "@/components/ui/spinner";
 import "./index.css";
 
@@ -37,6 +38,7 @@ const router = createBrowserRouter([
       { path: "clients/:clientId/brands/:brandId", Component: BrandPage, loader: brandLoader, action: brandAction, ErrorBoundary: PageError },
       { path: "brands", Component: BrandsPage, loader: brandsLoader, ErrorBoundary: PageError },
       { path: "brands/:brandId/products", Component: ProductsPage, loader: productsLoader, action: productsAction, ErrorBoundary: PageError },
+      { path: "users", Component: UsersPage, loader: usersLoader, action: usersAction, ErrorBoundary: PageError },
     ],
   },
 ]);

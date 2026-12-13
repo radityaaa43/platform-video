@@ -14,6 +14,9 @@ const messages: Record<string, string> = {
   name_taken: "Nama ini sudah dipakai. Gunakan nama lain.",
   bad_origin: "Permintaan ditolak karena tidak berasal dari Studio. Muat ulang halaman, lalu coba lagi.",
   forbidden: "Akun Anda tidak punya akses ke halaman ini. Minta akses kepada Agency Admin.",
+  already_assigned: "Orang ini sudah punya peran tersebut di Brand ini.",
+  user_not_found: "Tidak ada akun dengan email ini. Gunakan tombol Undang orang untuk orang yang belum punya akun.",
+  cannot_disable_self: "Anda tidak bisa menonaktifkan akun Anda sendiri.",
   bad_csrf_token: "Sesi halaman ini sudah tidak berlaku. Muat ulang halaman, lalu coba lagi.",
 };
 
