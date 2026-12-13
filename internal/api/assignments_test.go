@@ -143,6 +143,7 @@ func TestGrantAndRevokeRefuseWhatInvitationsRefuse(t *testing.T) {
 		"AM grants account_manager to themself":    {am, func(b *browser) int { return b.grant(mine.ID, "am@agency.test", "account_manager") }, http.StatusForbidden},
 		"AM grants on a Brand they do not manage":  {am, func(b *browser) int { return b.grant(others.ID, "editor@agency.test", "editor") }, http.StatusNotFound},
 		"AM grants themself on another Brand":      {am, func(b *browser) int { return b.grant(others.ID, "am@agency.test", "editor") }, http.StatusNotFound},
+		"AM grants themself another role":          {am, func(b *browser) int { return b.grant(mine.ID, "am@agency.test", "qc_reviewer") }, http.StatusForbidden},
 		"AM revokes account_manager":               {am, func(b *browser) int { return b.unassign(mine.ID, bossID, "account_manager") }, http.StatusForbidden},
 		"AM revokes on a Brand they do not manage": {am, func(b *browser) int { return b.unassign(others.ID, e.userID("viewer@client.test"), "client_viewer") }, http.StatusNotFound},
 		"Editor grants":                            {editor, func(b *browser) int { return b.grant(mine.ID, "viewer@client.test", "client_viewer") }, http.StatusForbidden},

@@ -20,7 +20,7 @@ var (
 )
 
 // GrantAssignment gives the existing account email one more role on the Brand, under the same authority rules as
-// an Invitation. An Agency Admin naming their own email self-assigns, which is audited as such.
+// an Invitation. Only an Agency Admin may name their own email: that self-assignment is audited as such.
 func (s *Service) GrantAssignment(ctx context.Context, actor access.Actor, brandID int64, email, role string) error {
 	email = normalizeEmail(email)
 	if !validEmail(email) || !slices.Contains(access.BrandRoles, role) {
@@ -40,6 +40,9 @@ func (s *Service) GrantAssignment(ctx context.Context, actor access.Actor, brand
 			return ErrUserNotFound
 		}
 		if err != nil {
+			return err
+		}
+		if err := access.AuthorizeGrant(actor, brand.HeldRoles, role, target.ID); err != nil {
 			return err
 		}
 		if !access.CanHoldAssignment(target.AgencyRole.String, role) {
@@ -92,6 +95,7 @@ func (s *Service) RevokeAssignment(ctx context.Context, actor access.Actor, bran
 }
 
 // ListUsers returns every account, for the Agency Admin's administration view.
+// shortcut: unpaged, fine for an Agency-sized team; page it when accounts reach the thousands.
 func (s *Service) ListUsers(ctx context.Context, actor access.Actor) ([]db.ListUsersRow, error) {
 	if err := access.Authorize(actor, access.ManageUsers); err != nil {
 		return nil, err
@@ -125,7 +129,7 @@ func (s *Service) DisableUser(ctx context.Context, actor access.Actor, userID in
 		if err := q.DeleteUserSessions(ctx, userID); err != nil {
 			return err
 		}
-		return audit(ctx, q, actor.UserID, "user.disabled", "user", userID, nil)
+		return auditlog.Record(ctx, q, auditlog.Event{Actor: actor.UserID, Action: "user.disabled", SubjectType: "user", SubjectID: userID})
 	})
 }
 
