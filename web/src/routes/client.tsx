@@ -94,10 +94,12 @@ export function ClientPage() {
         <ul className="grid grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] gap-4">
           {client.brands.map((b) => (
             <li key={b.id} className="flex flex-col overflow-hidden rounded-container border bg-card">
-              <div className="flex h-28 items-center justify-center border-b bg-muted">
-                <Monogram id={b.id} name={b.name} className="size-16 rounded-xl text-xl" />
-              </div>
-              <span className="p-4 font-medium break-words">{b.name}</span>
+              <Link to={`/clients/${client.id}/brands/${b.id}`} className="flex flex-1 flex-col">
+                <div className="flex h-28 items-center justify-center border-b bg-muted">
+                  <Monogram id={b.id} name={b.name} className="size-16 rounded-xl text-xl" />
+                </div>
+                <span className="p-4 font-medium break-words">{b.name}</span>
+              </Link>
             </li>
           ))}
         </ul>

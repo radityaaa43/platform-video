@@ -16,6 +16,13 @@ export async function loginAction({ request }: ActionFunctionArgs) {
   });
   if (error || !data) return { error: errorMessage(error?.error) };
   setCsrfToken(data.csrfToken);
+  // `next` lets a page send the person to sign in and come back (an Invitation link, for one); only paths in this app qualify.
+  const next = new URL(request.url).searchParams.get("next");
+  if (next && /^\/[^/\\]/.test(next)) {
+    // A full page load, not a client-side redirect: an Invitation link's #token must reach the next page's loader.
+    window.location.assign(next);
+    return null;
+  }
   return redirect("/clients");
 }
 

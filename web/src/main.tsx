@@ -4,6 +4,7 @@ import { createBrowserRouter, redirect } from "react-router";
 import { RouterProvider } from "react-router/dom";
 
 import { AppLayout, appLoader, signOutAction } from "@/routes/app-layout";
+import { BrandPage, brandAction, brandLoader } from "@/routes/brand";
 import { ClientPage, clientAction, clientLoader } from "@/routes/client";
 import { ClientsPage, clientsAction, clientsLoader } from "@/routes/clients";
 import { InvitationPage, invitationAction, invitationLoader } from "@/routes/invitation";
@@ -31,6 +32,7 @@ const router = createBrowserRouter([
       { index: true, loader: () => redirect("/clients") },
       { path: "clients", Component: ClientsPage, loader: clientsLoader, action: clientsAction, ErrorBoundary: PageError },
       { path: "clients/:clientId", Component: ClientPage, loader: clientLoader, action: clientAction, ErrorBoundary: PageError },
+      { path: "clients/:clientId/brands/:brandId", Component: BrandPage, loader: brandLoader, action: brandAction, ErrorBoundary: PageError },
     ],
   },
 ]);
