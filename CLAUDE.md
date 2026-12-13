@@ -96,6 +96,20 @@ plans, benchmarks, READMEs), code comments, commit messages, PR descriptions, CL
 - Replies to the user in chat may follow the user's language; files may not.
 - When you edit a file that still has Indonesian prose, translate the part you touch.
 
+## Agent skills
+
+### Issue tracker
+
+Issues, specs and tickets live in GitHub Issues for radityaaa43/platform-video, via the `gh` CLI. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Default vocabulary: needs-triage, needs-info, ready-for-agent, ready-for-human, wontfix. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.
+
 ---
 
 **These guidelines are working if:** fewer unnecessary changes in diffs, fewer rewrites due to overcomplication, and clarifying questions come before implementation rather than after mistakes.
