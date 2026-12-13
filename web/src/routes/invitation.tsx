@@ -76,7 +76,7 @@ export function InvitationPage() {
         <Alert variant="destructive" role="alert">
           <AlertDescription>{error}</AlertDescription>
         </Alert>
-        <Link to="/login" className="text-sm font-medium text-primary underline underline-offset-4">
+        <Link to="/login" className="text-sm font-semibold text-primary underline-offset-4 hover:underline">
           Ke halaman masuk
         </Link>
       </AuthShell>

@@ -1,135 +1,196 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
-@import "@fontsource-variable/inter";
+@import "@fontsource-variable/plus-jakarta-sans";
 
-@custom-variant dark (&:is(.dark *));
+/* DESIGN.md is the source of every value here. Components use these semantic tokens only; the
+   theme switches by the `dark` class on <html>, set before first paint by public/theme-init.js. */
 
 @theme inline {
     --font-heading: var(--font-sans);
-    --font-sans: "Inter Variable", Inter, system-ui, sans-serif;
-    --text-title: 1.625rem; /* DESIGN.md page title 26/34 px */
-    --text-title--line-height: 2.125rem;
-    --radius-container: 0.625rem; /* DESIGN.md main containers */
-    --color-sidebar-ring: var(--sidebar-ring);
-    --color-sidebar-border: var(--sidebar-border);
-    --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
-    --color-sidebar-accent: var(--sidebar-accent);
-    --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
-    --color-sidebar-primary: var(--sidebar-primary);
-    --color-sidebar-foreground: var(--sidebar-foreground);
-    --color-sidebar: var(--sidebar);
-    --color-chart-5: var(--chart-5);
-    --color-chart-4: var(--chart-4);
-    --color-chart-3: var(--chart-3);
-    --color-chart-2: var(--chart-2);
-    --color-chart-1: var(--chart-1);
-    --color-ring: var(--ring);
-    --color-input: var(--input);
-    --color-border: var(--border);
-    --color-destructive: var(--destructive);
-    --color-accent-foreground: var(--accent-foreground);
-    --color-accent: var(--accent);
-    --color-muted-foreground: var(--muted-foreground);
-    --color-muted: var(--muted);
-    --color-secondary-foreground: var(--secondary-foreground);
-    --color-secondary: var(--secondary);
-    --color-primary-foreground: var(--primary-foreground);
-    --color-primary: var(--primary);
-    --color-popover-foreground: var(--popover-foreground);
-    --color-popover: var(--popover);
-    --color-card-foreground: var(--card-foreground);
-    --color-card: var(--card);
-    --color-foreground: var(--foreground);
+    --font-sans: "Plus Jakarta Sans Variable", system-ui, sans-serif;
+
+    --text-title: 1.75rem;
+    --text-title--line-height: 1.25;
+    --text-title--letter-spacing: -0.03em;
+    --text-title--font-weight: 700;
+    --text-section: 0.9375rem;
+    --text-section--line-height: 1.25;
+    --text-section--letter-spacing: -0.02em;
+    --text-section--font-weight: 650;
+    --text-meta: 0.8125rem;
+    --text-meta--line-height: 1.25rem;
+
+    --radius-sm: 0.375rem;
+    --radius-md: 0.5rem;
+    --radius-lg: 0.5rem;
+    --radius-xl: 0.75rem;
+    --radius-2xl: 0.875rem;
+    --radius-container: 0.75rem;
+
+    --shadow-lift: var(--lift);
+    --shadow-overlay: var(--overlay);
+    --ease-studio: cubic-bezier(0.16, 1, 0.3, 1);
+
     --color-background: var(--background);
-    --radius-sm: calc(var(--radius) * 0.6);
-    --radius-md: calc(var(--radius) * 0.8);
-    --radius-lg: var(--radius);
-    --radius-xl: calc(var(--radius) * 1.4);
-    --radius-2xl: calc(var(--radius) * 1.8);
-    --radius-3xl: calc(var(--radius) * 2.2);
-    --radius-4xl: calc(var(--radius) * 2.6);
+    --color-foreground: var(--foreground);
+    --color-card: var(--card);
+    --color-card-foreground: var(--card-foreground);
+    --color-popover: var(--popover);
+    --color-popover-foreground: var(--popover-foreground);
+    --color-primary: var(--primary);
+    --color-primary-foreground: var(--primary-foreground);
+    --color-primary-soft: var(--primary-soft);
+    --color-secondary: var(--secondary);
+    --color-secondary-foreground: var(--secondary-foreground);
+    --color-muted: var(--muted);
+    --color-muted-foreground: var(--muted-foreground);
+    --color-accent: var(--accent);
+    --color-accent-foreground: var(--accent-foreground);
+    --color-destructive: var(--destructive);
+    --color-destructive-soft: var(--destructive-soft);
+    --color-warning: var(--warning);
+    --color-warning-soft: var(--warning-soft);
+    --color-success: var(--success);
+    --color-success-soft: var(--success-soft);
+    --color-border: var(--border);
+    --color-border-strong: var(--border-strong);
+    --color-input: var(--input);
+    --color-ring: var(--ring);
+    --color-scrim: var(--scrim);
+    --color-sidebar: var(--sidebar);
+    --color-sidebar-foreground: var(--sidebar-foreground);
+    --color-sidebar-primary: var(--sidebar-primary);
+    --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+    --color-sidebar-accent: var(--sidebar-accent);
+    --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+    --color-sidebar-border: var(--sidebar-border);
+    --color-sidebar-ring: var(--sidebar-ring);
 }
 
+/* Light theme. Contrast of each pair is listed in DESIGN.md. */
 :root {
-    --background: #f6f7f9;
-    --foreground: #1d2433;
+    color-scheme: light;
+    --sidebar: #e7e7e5; /* chrome: the frame around the working panel */
+    --background: #f5f5f4; /* the working panel */
     --card: #ffffff;
-    --card-foreground: #1d2433;
     --popover: #ffffff;
-    --popover-foreground: #1d2433;
-    --primary: #4144aa;
+    --secondary: #efefed;
+    --muted: #efefed;
+    --accent: #efefed; /* hover and selected rows; the brand accent is --primary */
+    --border: #e0e0dd; /* decorative lines */
+    --border-strong: #c9c9c5; /* button outlines, scrollbars */
+    --input: #85857f; /* control borders: 3:1 or better on --card */
+    --foreground: #141414;
+    --card-foreground: #141414;
+    --popover-foreground: #141414;
+    --secondary-foreground: #141414;
+    --accent-foreground: #141414;
+    --muted-foreground: #5b5b57;
+    --primary: #0a6e7f;
     --primary-foreground: #ffffff;
-    --secondary: #eceef2;
-    --secondary-foreground: #1d2433;
-    --muted: #eceef2;
-    --muted-foreground: #566173;
-    --accent: #eceef2;
-    --accent-foreground: #1d2433;
-    --destructive: #b42318; /* 6.5:1 on white; the shadcn default was 4.49:1 */
-    --border: #dce0e7;
-    --input: #8a93a3;
-    --ring: #4144aa;
-    --chart-1: oklch(0.87 0 0);
-    --chart-2: oklch(0.556 0 0);
-    --chart-3: oklch(0.439 0 0);
-    --chart-4: oklch(0.371 0 0);
-    --chart-5: oklch(0.269 0 0);
-    --radius: 0.5rem;
-    --sidebar: #ffffff;
-    --sidebar-foreground: #1d2433;
-    --sidebar-primary: #4144aa;
+    --primary-soft: #e2eff1;
+    --ring: #0a6e7f;
+    --warning: #865000;
+    --warning-soft: #f6eddc;
+    --success: #126b42;
+    --success-soft: #e1f0e8;
+    --destructive: #b3261e;
+    --destructive-soft: #f8e3e1;
+    --scrim: rgb(20 20 20 / 0.35);
+    --lift: 0 1px 2px rgb(20 20 20 / 0.05), 0 6px 16px -10px rgb(20 20 20 / 0.14);
+    --overlay: 0 24px 64px -24px rgb(20 20 20 / 0.35);
+    /* Stand-in logo tiles. Each keeps 5:1 with white text, in both themes. */
+    --identity-1: #3e7a5c;
+    --identity-2: #8a5028;
+    --identity-3: #a84a76;
+    --identity-4: #8a6a2c;
+    --identity-5: #a83a4e;
+    --identity-6: #9a5e2a;
+    --sidebar-foreground: #141414;
+    --sidebar-primary: #0a6e7f;
     --sidebar-primary-foreground: #ffffff;
-    --sidebar-accent: #eceef2;
-    --sidebar-accent-foreground: #1d2433;
-    --sidebar-border: #dce0e7;
-    --sidebar-ring: #4144aa;
-    /* DESIGN.md: canvas, surface, text, secondary text, action, decorative line; --input is darker for 3:1 control contrast. */
-    --studio-stage: #20222a;
+    --sidebar-accent: #efefed;
+    --sidebar-accent-foreground: #141414;
+    --sidebar-border: #e0e0dd;
+    --sidebar-ring: #0a6e7f;
 }
 
+/* Dark studio theme: neutral graphite so footage colour reads true. */
 .dark {
-    --background: oklch(0.145 0 0);
-    --foreground: oklch(0.985 0 0);
-    --card: oklch(0.205 0 0);
-    --card-foreground: oklch(0.985 0 0);
-    --popover: oklch(0.205 0 0);
-    --popover-foreground: oklch(0.985 0 0);
-    --primary: oklch(0.922 0 0);
-    --primary-foreground: oklch(0.205 0 0);
-    --secondary: oklch(0.269 0 0);
-    --secondary-foreground: oklch(0.985 0 0);
-    --muted: oklch(0.269 0 0);
-    --muted-foreground: oklch(0.708 0 0);
-    --accent: oklch(0.269 0 0);
-    --accent-foreground: oklch(0.985 0 0);
-    --destructive: oklch(0.704 0.191 22.216);
-    --border: oklch(1 0 0 / 10%);
-    --input: oklch(1 0 0 / 15%);
-    --ring: oklch(0.556 0 0);
-    --chart-1: oklch(0.87 0 0);
-    --chart-2: oklch(0.556 0 0);
-    --chart-3: oklch(0.439 0 0);
-    --chart-4: oklch(0.371 0 0);
-    --chart-5: oklch(0.269 0 0);
-    --sidebar: oklch(0.205 0 0);
-    --sidebar-foreground: oklch(0.985 0 0);
-    --sidebar-primary: oklch(0.488 0.243 264.376);
-    --sidebar-primary-foreground: oklch(0.985 0 0);
-    --sidebar-accent: oklch(0.269 0 0);
-    --sidebar-accent-foreground: oklch(0.985 0 0);
-    --sidebar-border: oklch(1 0 0 / 10%);
-    --sidebar-ring: oklch(0.556 0 0);
+    color-scheme: dark;
+    --sidebar: #0f0f0f;
+    --background: #151515;
+    --card: #1c1c1c;
+    --popover: #1c1c1c;
+    --secondary: #262626;
+    --muted: #262626;
+    --accent: #262626;
+    --border: #2b2b2b;
+    --border-strong: #3d3d3d;
+    --input: #6b6b6b;
+    --foreground: #ededed;
+    --card-foreground: #ededed;
+    --popover-foreground: #ededed;
+    --secondary-foreground: #ededed;
+    --accent-foreground: #ededed;
+    --muted-foreground: #a3a3a3;
+    --primary: #5cd3e6;
+    --primary-foreground: #03191d;
+    --primary-soft: rgb(92 211 230 / 0.13);
+    --ring: #5cd3e6;
+    --warning: #f2b84b;
+    --warning-soft: rgb(242 184 75 / 0.13);
+    --success: #4cc38a;
+    --success-soft: rgb(76 195 138 / 0.13);
+    --destructive: #f27a7c;
+    --destructive-soft: rgb(242 122 124 / 0.13);
+    --scrim: rgb(0 0 0 / 0.6);
+    --lift: 0 0 #0000; /* surfaces separate by tone and line, not shadow */
+    --overlay: 0 24px 64px -24px rgb(0 0 0 / 0.6);
+    --sidebar-foreground: #ededed;
+    --sidebar-primary: #5cd3e6;
+    --sidebar-primary-foreground: #03191d;
+    --sidebar-accent: #262626;
+    --sidebar-accent-foreground: #ededed;
+    --sidebar-border: #2b2b2b;
+    --sidebar-ring: #5cd3e6;
 }
 
 @layer base {
   * {
-    @apply border-border outline-ring;
-    }
-  body {
-    @apply bg-background text-foreground;
-    }
+    @apply border-border;
+  }
   html {
     @apply font-sans;
-    }
+    font-variant-numeric: tabular-nums;
+    -webkit-font-smoothing: antialiased;
+    scrollbar-color: var(--border-strong) transparent;
+  }
+  body {
+    @apply bg-sidebar text-foreground text-sm;
+  }
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+  ::selection {
+    background: var(--primary);
+    color: var(--primary-foreground);
+  }
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }

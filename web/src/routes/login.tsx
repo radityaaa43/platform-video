@@ -1,6 +1,7 @@
 import { Form, redirect, useActionData, useNavigation, useSearchParams, type ActionFunctionArgs } from "react-router";
 
 import { api, setCsrfToken } from "@/api/client";
+import { StudioMark } from "@/components/studio-mark";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -65,11 +66,12 @@ export function LoginPage() {
 /** Centered single-card frame shared by the signed-out pages. */
 export function AuthShell(props: { title: string; description?: string; children: React.ReactNode }) {
   return (
-    <main className="flex min-h-svh items-center justify-center p-4">
+    <main className="flex min-h-svh flex-col items-center justify-center gap-8 p-4">
+      <StudioMark />
       <Card className="w-full max-w-sm">
         <CardHeader>
           <CardTitle>
-            <h1 className="text-xl font-semibold">{props.title}</h1>
+            <h1 className="text-xl font-bold tracking-tight">{props.title}</h1>
           </CardTitle>
           {props.description ? <CardDescription>{props.description}</CardDescription> : null}
         </CardHeader>

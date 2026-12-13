@@ -1,4 +1,4 @@
-import { ChevronLeftIcon, PencilIcon, PlusIcon } from "lucide-react";
+import { ChevronLeftIcon, ChevronRightIcon, PencilIcon, PlusIcon } from "lucide-react";
 import { Link, redirect, useLoaderData, useRouteLoaderData, type ActionFunctionArgs, type LoaderFunctionArgs } from "react-router";
 
 import { api } from "@/api/client";
@@ -33,16 +33,16 @@ export function ClientPage() {
   const client = useLoaderData<typeof clientLoader>();
   const isAdmin = useRouteLoaderData<typeof appLoader>("app")?.user.agencyRole === "agency_admin";
   return (
-    <div className="flex w-full max-w-5xl flex-col gap-6">
-      <Link to="/clients" className="flex items-center gap-1 self-start text-sm font-medium text-primary underline-offset-4 hover:underline max-md:min-h-11">
+    <div className="flex w-full flex-col gap-6">
+      <Link to="/clients" className="flex items-center gap-1.5 self-start text-sm font-medium text-muted-foreground hover:text-foreground max-md:min-h-11">
         <ChevronLeftIcon className="size-4" aria-hidden="true" />
         Client
       </Link>
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex min-w-0 items-center gap-4">
-          <Monogram id={client.id} name={client.name} className="size-14 rounded-xl text-lg" />
-          <div className="flex min-w-0 flex-col gap-1">
-            <h1 className="text-title font-semibold break-words">{client.name}</h1>
+          <Monogram id={client.id} name={client.name} className="size-16 rounded-[0.875rem] text-[1.375rem]" />
+          <div className="flex min-w-0 flex-col gap-1.5">
+            <h1 className="text-title break-words">{client.name}</h1>
             <p className="text-muted-foreground">
               {isAdmin ? "Semua Brand milik Client ini." : "Brand milik Client ini yang ditugaskan kepada Anda."}
             </p>
@@ -78,9 +78,9 @@ export function ClientPage() {
           />
         </div>
       </div>
-      <h2 className="text-lg font-semibold">Brand</h2>
+      <h2 className="-mb-2 text-section">Brand</h2>
       {client.brands.length === 0 ? (
-        <Empty className="border">
+        <Empty>
           <EmptyHeader>
             <EmptyTitle>Belum ada Brand</EmptyTitle>
             <EmptyDescription>
@@ -93,12 +93,15 @@ export function ClientPage() {
       ) : (
         <ul className="grid grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] gap-4">
           {client.brands.map((b) => (
-            <li key={b.id} className="flex flex-col overflow-hidden rounded-container border bg-card">
-              <Link to={`/clients/${client.id}/brands/${b.id}`} className="flex flex-1 flex-col">
+            <li key={b.id} className="flex flex-col overflow-hidden rounded-container border bg-card shadow-lift transition-colors hover:border-border-strong">
+              <Link to={`/clients/${client.id}/brands/${b.id}`} className="flex flex-1 flex-col focus-visible:outline-offset-[-2px]">
                 <div className="flex h-28 items-center justify-center border-b bg-muted">
-                  <Monogram id={b.id} name={b.name} className="size-16 rounded-xl text-xl" />
+                  <Monogram id={b.id} name={b.name} className="size-16 rounded-[1rem] text-xl" />
                 </div>
-                <span className="p-4 font-medium break-words">{b.name}</span>
+                <span className="flex items-center justify-between gap-2 p-4 text-section break-words">
+                  {b.name}
+                  <ChevronRightIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                </span>
               </Link>
             </li>
           ))}

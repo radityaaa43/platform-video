@@ -25,11 +25,11 @@ export async function clientsAction({ request }: ActionFunctionArgs): Promise<Na
 export function ClientsPage() {
   const clients = useLoaderData<typeof clientsLoader>();
   return (
-    <div className="flex w-full max-w-5xl flex-col gap-6">
+    <div className="flex w-full flex-col gap-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
-        <div className="flex flex-col gap-1">
-          <h1 className="text-title font-semibold">Client</h1>
-          <p className="text-muted-foreground">Setiap Client punya satu atau beberapa Brand. Material produksi tersimpan di Brand, bukan di Client.</p>
+        <div className="flex flex-col gap-1.5">
+          <h1 className="text-title">Client</h1>
+          <p className="max-w-[70ch] text-muted-foreground">Setiap Client punya satu atau beberapa Brand. Material produksi tersimpan di Brand, bukan di Client.</p>
         </div>
         <NameDialog
           title="Tambah Client"
@@ -45,20 +45,20 @@ export function ClientsPage() {
         />
       </div>
       {clients.length === 0 ? (
-        <Empty className="border">
+        <Empty>
           <EmptyHeader>
             <EmptyTitle>Belum ada Client</EmptyTitle>
             <EmptyDescription>Client yang Anda tambahkan akan tampil di sini.</EmptyDescription>
           </EmptyHeader>
         </Empty>
       ) : (
-        <ul className="flex flex-col divide-y rounded-container border bg-card">
+        <ul className="flex flex-col divide-y border-y">
           {clients.map((c) => (
             <li key={c.id}>
-              <Link to={`/clients/${c.id}`} className="flex min-h-14 items-center gap-3 px-4 py-3 hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset">
+              <Link to={`/clients/${c.id}`} className="-mx-3 flex min-h-16 items-center gap-3.5 rounded-lg px-3 py-3 transition-colors hover:bg-muted">
                 <Monogram id={c.id} name={c.name} />
-                <span className="min-w-0 flex-1 truncate font-medium">{c.name}</span>
-                <span className="text-sm text-muted-foreground tabular-nums">{c.brandCount} Brand</span>
+                <span className="min-w-0 flex-1 truncate font-semibold">{c.name}</span>
+                <span className="text-meta text-muted-foreground">{c.brandCount} Brand</span>
                 <ChevronRightIcon className="size-4 text-muted-foreground" aria-hidden="true" />
               </Link>
             </li>

@@ -3,14 +3,16 @@ import { createRoot } from "react-dom/client";
 import { createBrowserRouter, redirect } from "react-router";
 import { RouterProvider } from "react-router/dom";
 
-import { AppLayout, appLoader, signOutAction } from "@/routes/app-layout";
+import { AppLayout, appLoader, signOutAction, type CrumbHandle } from "@/routes/app-layout";
 import { BrandPage, brandAction, brandLoader } from "@/routes/brand";
 import { ClientPage, clientAction, clientLoader } from "@/routes/client";
 import { ClientsPage, clientsAction, clientsLoader } from "@/routes/clients";
+import { DashboardPage } from "@/routes/dashboard";
 import { InvitationPage, invitationAction, invitationLoader } from "@/routes/invitation";
 import { LoginPage, loginAction } from "@/routes/login";
 import { PageError, RouteError } from "@/routes/route-error";
 import { Spinner } from "@/components/ui/spinner";
+import { followSystemTheme } from "@/lib/theme";
 import "./index.css";
 
 const router = createBrowserRouter([
@@ -30,12 +32,35 @@ const router = createBrowserRouter([
     ),
     children: [
       { index: true, loader: () => redirect("/clients") },
-      { path: "clients", Component: ClientsPage, loader: clientsLoader, action: clientsAction, ErrorBoundary: PageError },
-      { path: "clients/:clientId", Component: ClientPage, loader: clientLoader, action: clientAction, ErrorBoundary: PageError },
-      { path: "clients/:clientId/brands/:brandId", Component: BrandPage, loader: brandLoader, action: brandAction, ErrorBoundary: PageError },
+      { path: "dashboard", Component: DashboardPage, handle: { crumb: () => "Dashboard" } satisfies CrumbHandle, ErrorBoundary: PageError },
+      {
+        path: "clients",
+        handle: { crumb: () => "Client" } satisfies CrumbHandle,
+        children: [
+          { index: true, Component: ClientsPage, loader: clientsLoader, action: clientsAction, ErrorBoundary: PageError },
+          {
+            path: ":clientId",
+            Component: ClientPage,
+            loader: clientLoader,
+            action: clientAction,
+            handle: { crumb: (client) => (client as { name: string } | undefined)?.name } satisfies CrumbHandle,
+            ErrorBoundary: PageError,
+          },
+          {
+            path: ":clientId/brands/:brandId",
+            Component: BrandPage,
+            loader: brandLoader,
+            action: brandAction,
+            handle: { crumb: (members) => (members as { brand: { name: string } } | undefined)?.brand.name } satisfies CrumbHandle,
+            ErrorBoundary: PageError,
+          },
+        ],
+      },
     ],
   },
 ]);
+
+followSystemTheme();
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
