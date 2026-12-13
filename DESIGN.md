@@ -14,13 +14,13 @@ Editor tahu Brand, Variant, Shot aktif, Take yang tersimpan, dan tindakan yang m
 
 ## Fondasi visual
 
-- [shadcn/ui Sidebar](https://ui.shadcn.com/blocks/sidebar) sebagai kerangka. Ambil satu pola navigasi, sesuaikan routing ke Inertia, hapus contoh data dan menu yang belum ada. Tambahkan dialog, sheet, tooltip dan tombol seperlunya. [Linear](https://linear.app/) sebagai referensi keterbacaan daftar kerja dan [Frame.io](https://frame.io/) untuk komentar berbasis waktu. Bentuk identitas visual sendiri.
+- [shadcn/ui Sidebar](https://ui.shadcn.com/blocks/sidebar) sebagai kerangka. Ambil satu pola navigasi, sesuaikan navigasi ke React Router di web/, hapus contoh data dan menu yang belum ada. Tambahkan dialog, sheet, tooltip dan tombol seperlunya. [Linear](https://linear.app/) sebagai referensi keterbacaan daftar kerja dan [Frame.io](https://frame.io/) untuk komentar berbasis waktu. Bentuk identitas visual sendiri.
 - [Inter Variable](https://github.com/rsms/inter), WOFF2 lokal dengan lisensi, fallback system-ui. Gunakan 400 untuk isi, 500 untuk kontrol dan 600 untuk heading. Judul halaman 26/34 px, bagian 18/26, isi 14/22 desktop atau 16/24 mobile, metadata 13/18. Gunakan rem agar mengikuti preferensi ukuran pengguna. Angka biaya dan timecode memakai tabular-nums. Font iklan diatur lewat Brand Kit terpisah.
 - Grid jarak 4 px. Jarak antarkontrol 8–12, antarkelompok 20–24. Radius 6–8 untuk kontrol dan 10 untuk wadah utama. Utamakan alignment, jarak dan pemisah. Gunakan bayangan untuk overlay yang benar-benar mengambang.
 - Canvas #F6F7F9, permukaan #FFFFFF, teks #1D2433, teks sekunder #566173, aksi #4144AA, panggung media #20222A. Garis #DCE0E7 hanya untuk pemisah dekoratif. Gunakan batas yang cukup kontras bila penting untuk mengenali kontrol. Warna produk dan footage asli tetap apa adanya. Sediakan tema gelap penuh setelah kebutuhan diperiksa.
 - Target WCAG 2.2 AA. Teks biasa 4,5:1, teks besar 3:1, kontras penanda kontrol penting 3:1. Fokus keyboard terlihat, tombol ikon diberi nama, urutan tab logis, label status berbentuk teks, dialog mengembalikan fokus. Target internal area sentuh utama 44 px. Sediakan subtitle, alternatif keyboard untuk drag, dukung reduced motion dan zoom 200%.
 
-Contoh pemetaan token CSS. Satukan dengan token yang sudah ada pada starter kit. Sesuaikan juga token untuk mode gelap jika mode tersebut diaktifkan.
+Contoh pemetaan token CSS. Satukan dengan token yang sudah ada pada tema shadcn/ui. Sesuaikan juga token untuk mode gelap jika mode tersebut diaktifkan.
 
 ```css
 :root {

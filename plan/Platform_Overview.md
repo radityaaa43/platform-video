@@ -1,12 +1,12 @@
 # Platform Overview — AI Video Marketing Platform for Agency
 
-Status: baseline pengenalan produk dan keputusan domain hasil ronde 1–4 · 13 Desember 2026
+Baseline produk dan implementasi · Revisi backend Go · 13 Desember 2026
 
 ## 1. Tujuan dan cakupan
 
 Platform web end-to-end untuk satu Agency yang mengelola video marketing bagi banyak Client dan Brand. Platform menghubungkan AI Creative Studio, Agency Management, dan Marketing Operations dari brief sampai pengukuran hasil. Workflow V2 menjadi baseline kualitas produksi; aplikasi mengorkestrasi langkah yang telah terbukti melalui API Provider dan menyediakan impor terkontrol bila diperlukan.
 
-Pilot 16 minggu: satu Agency, dua Client, tiga Brand, satu bahasa (Indonesia), video vertikal 9:16, distribusi organik, dan keempat pilot produksi, operasi agensi, distribusi, serta pemasaran. Pilot awal menggunakan satu SKU lipstik, satu Character, video 25 detik, dan dua Variant hook. Cakupan tidak terbatas pada kosmetik.
+Pilot bertahap M1–M4: satu Agency, dua Client, tiga Brand, satu bahasa (Indonesia), video vertikal 9:16, distribusi organik, dan keempat pilot produksi, operasi agensi, distribusi, serta pemasaran. Pilot awal menggunakan satu SKU lipstik, satu Character, video 25 detik, dan dua Variant hook. Cakupan tidak terbatas pada kosmetik.
 
 Dokumen pendamping:
 - [Blueprint Platform Video Marketing](Blueprint_Platform_Video_Marketing.md)
@@ -14,7 +14,7 @@ Dokumen pendamping:
 - End-to-End Realistic AI UGC Workflow V2 (dokumen SOP produksi).
 - GLOSSARY.md dan ADR pada repository menjadi acuan istilah dan keputusan arsitektur; overview ini tidak menggantikan dokumen tersebut.
 
-Keputusan domain pada dokumen ini memperjelas blueprint; apabila pilihan stack awal atau istilah pada blueprint berbeda, gunakan keputusan eksplisit ronde 1–4 (terutama PostgreSQL, Laravel, Ad, Storyboard Version, Video Version, Publication Package). Perubahan scope bisnis memerlukan keputusan perubahan yang eksplisit.
+Gunakan GLOSSARY.md untuk istilah, ADR untuk keputusan dan ENGINEERING.md untuk implementasi.
 
 ## 2. Peran pengguna
 
@@ -57,11 +57,11 @@ flowchart TD
 
 Agency Admin atau Account Manager membuat struktur Agency → Client → Brand, mengundang anggota, memberikan Brand Assignment, mengatur Brand Mandate, Brand Budget dan peran. Asset dan job hanya boleh diakses oleh pihak yang berwenang, termasuk ketika dieksekusi oleh background worker.
 
-Brand Mandate berversi mengatur QC, kebutuhan internal approval opsional, Brand Approval (ANY atau ALL; default ANY), Brand Approver yang berwenang, Publisher, Segregation of Duties, hak penggunaan serta referensi Brand Budget. Campaign dapat menggunakan pagu teralokasi di bawah Brand Budget tanpa melewati batas yang berlaku.
+Brand Mandate berversi mengatur QC, Brand Approval (ANY atau ALL; default ANY), Brand Approver yang berwenang, Publisher, Segregation of Duties, hak penggunaan serta referensi Brand Budget. Campaign dapat menggunakan pagu teralokasi di bawah Brand Budget tanpa melewati batas yang berlaku.
 
 ### 3.2 Brand Kit dan Product onboarding
 
-Editor menyiapkan identitas Brand, gaya bahasa, logo, CTA dan Product/SKU, berikut product reference pack: foto kemasan dan label, kondisi terbuka/tertutup, sudut berbeda, warna/swatch asli, ukuran, serta footage produk berizin.
+Product adalah lini produk. Setiap SKU memiliki Product Reference Pack sendiri, termasuk label, swatch dan footage berizin. Brand Kit menyimpan identitas Brand, gaya bahasa, logo dan CTA.
 
 Approved Claim dimiliki Brand dengan cakupan seluruh Brand atau satu/beberapa Product/SKU. Claim memiliki versi, sumber pendukung, status dan masa berlaku. Naskah/Shot dan Publication Package harus mereferensikan Approved Claim yang digunakan secara eksplisit; tidak hanya menyimpan teks bebas.
 
@@ -71,12 +71,7 @@ Product Category dikelola Agency sebagai taksonomi datar. Usage Grant yang ekskl
 
 Gunakan Character sebagai istilah domain, bukan Avatar, Model, atau Influencer sebagai sinonim. AI Model dan nama produk Provider tetap dapat memakai istilah teknis resminya.
 
-1. Buat atau pilih Character.
-2. Generate master portrait dan pilih referensi utama.
-3. Siapkan multi-angle reference dan uji kontinuitas di beberapa scene.
-4. Buat atau pilih Voice dan uji pelafalan bahasa Indonesia.
-5. Terbitkan Character Version dan Voice Version.
-6. Dokumentasikan ownership, Usage Grant, cakupan Brand/Category/channel, eksklusivitas dan masa berlaku.
+Operator membuat master, referensi sudut dan suara di luar platform mengikuti SOP Step 01–04. Editor mengimpor Character Version, Voice Version, hasil uji pelafalan dan Usage Grant untuk pemakaian di Campaign.
 
 Default Character adalah Brand-exclusive; Agency-owned Character dapat dilisensikan dengan Usage Grant. Sistem menolak tumpang tindih eksklusivitas kategori dan periode yang dilarang. Tidak ada penggunaan lintas Brand secara otomatis.
 
@@ -90,11 +85,11 @@ Account Manager membuat brief: tujuan, audiens, Product/SKU, Approved Claim, tar
 
 Editor menyusun storyboard dalam draft yang dapat diedit. Storyboard Version adalah snapshot immutable yang digunakan Render Job/assembly dan mencegah perubahan bersamaan menimpa hasil. Snapshot mencakup urutan Shot, naskah, panjang adegan, referensi, Production Route, versi aset, Selected Take (jika tersedia), trim dan kriteria penerimaan.
 
-Shot dimiliki Ad dan dapat dirujuk oleh Storyboard Version beberapa Variant. Perubahan substansial konsep/dialog/aksi dapat membuat Shot baru atau revisi/fork Shot; perubahan trim, urutan atau Selected Take hanya membuat Storyboard Version baru. Regenerasi berdasarkan Shot yang sama menghasilkan Take baru, bukan menimpa Take atau selalu membuat Shot baru.
+Shot dimiliki Ad dan dapat dirujuk beberapa Variant. Perubahan dialog atau instruksi visual membuat Shot baru dengan forked_from_shot_id. Take lama tetap milik Shot asal. Trim, urutan dan pilihan Take disimpan pada Storyboard Version.
 
 ### 3.6 AI Production Engine
 
-Orchestrator menjalankan Step 01–12 Workflow V2 sesuai input yang tervalidasi. Pilih Production Route per Shot:
+Worker Go memakai aset hasil impor Step 01–04 dan mengorkestrasi produksi per Shot. Pilih Production Route per Shot:
 
 - Full-AI Generation: seluruh media Shot dari AI, bila hasil lolos QC.
 - Hybrid Generation: kombinasi AI dan real footage.
@@ -121,7 +116,7 @@ Video Version adalah immutable output beserta metadata, checksum, Storyboard Ver
 
 ### 3.9 Final Video QC dan Approval
 
-QC Reviewer memeriksa seluruh video aktual: identitas, kontinuitas, produk/warna/skala, audio, lip-sync, subtitle, klaim, hak penggunaan, disclosure, framing dan spesifikasi teknis. Seluruh aspek kritis harus PASS; skor rata-rata tidak dapat menutupi kegagalan kritis. Final Video QC PASS merupakan gerbang penerimaan internal default. Internal approval tambahan dapat diwajibkan melalui Brand Mandate, terpisah dari QC.
+QC Reviewer memeriksa seluruh video aktual: identitas, kontinuitas, produk/warna/skala, audio, lip-sync, subtitle, klaim, hak penggunaan, disclosure, framing dan spesifikasi teknis. Seluruh aspek kritis harus PASS; skor rata-rata tidak dapat menutupi kegagalan kritis. Final Video QC PASS merupakan gerbang penerimaan internal default. Account Manager dapat melihat dan berkomentar. Persetujuan internal tambahan masuk opsi masa depan.
 
 Publication Package adalah snapshot immutable dari Video Version, caption, cover, AI Disclosure, akun dan kanal tujuan, serta dependensi Approved Claim/hak penggunaan. Approval mereferensikan versi paket dan mandat yang berlaku, bukan Variant yang bisa berubah. Brand Approver login, memberi komentar bertimestamp, menyetujui atau meminta revisi; semua keputusan tercatat.
 
@@ -174,7 +169,7 @@ Invariant: tidak ada media lama yang ditimpa; approval tidak berpindah otomatis 
 
 QC operasional adalah PASS/FAIL pada Take dan video final. Naturalness Evaluation terpisah dari QC/Approval, dilakukan berkala terhadap sampel oleh Panel Rater independen dengan skor 1–5. Tidak menahan pengiriman setiap video, tetapi dapat menjadi gate penerimaan pilot/provider/Production Route.
 
-Protokol pilot usulan yang disepakati ronde 4: 24 video AI + 8 video manusia berizin sebagai kontrol, acak dan blind, 3 Panel Rater valid per video, Natural bila minimal 2 memberi 4/5 atau 5/5. Panel valid bila minimal 6/8 video kontrol Natural. Rater yang memberi ≤2 pada lebih dari separuh kontrol dapat dikeluarkan hanya berdasarkan aturan terkunci sebelum sesi, dan digantikan bila penilaian valid kurang dari tiga. Laporkan sampel, numerator, denominator, ketidakpastian, dimensi dan kegagalan. Threshold pilot bukan bukti 99%; 99% Human-like Rate adalah ambisi evaluasi populasi yang membutuhkan sampel representatif dan studi lanjutan. CTR/CVR tidak menggantikan penilaian realisme.
+Protokol pilot di luar platform memakai form dan spreadsheet dengan 24 video AI + 8 video manusia berizin sebagai kontrol, acak dan blind, 3 Panel Rater valid per video, Natural bila minimal 2 memberi 4/5 atau 5/5. Panel valid bila minimal 6/8 video kontrol Natural. Rater yang memberi ≤2 pada lebih dari separuh kontrol dapat dikeluarkan hanya berdasarkan aturan terkunci sebelum sesi, dan digantikan bila penilaian valid kurang dari tiga. Laporkan sampel, numerator, denominator, ketidakpastian, dimensi dan kegagalan. Threshold pilot bukan bukti 99%; 99% Human-like Rate adalah ambisi evaluasi populasi yang membutuhkan sampel representatif dan studi lanjutan. CTR/CVR tidak menggantikan penilaian realisme.
 
 ## 7. Biaya dan kemampuan operasional
 
@@ -182,29 +177,23 @@ Cost Ledger menghitung penggunaan Provider dan biaya produksi eksternal langsung
 
 ## 8. Arsitektur implementasi
 
-- Aplikasi modular monolith: Laravel 13 + Inertia React; PostgreSQL untuk metadata/transaksi, object storage privat kompatibel S3 untuk media, FFmpeg untuk pemrosesan; Python worker jika adapter memerlukan.
+- Backend modular monolith Go di root repo. API HTTP JSON dan CLI berbagi layanan aplikasi dengan worker Go. React 19 dan TypeScript strict di web/ memakai Vite, React Router, Tailwind CSS 4 dan shadcn/ui. OpenAPI mendefinisikan kontrak. PostgreSQL menyimpan transaksi, River menangani antrean render dan publish, object storage privat kompatibel S3 menyimpan media, dan FFmpeg merakit video.
 - Modul identitas/otorisasi, Brand & assets, Campaign/storyboard, produksi, review, distribusi, laporan dan cost management; kontrak antar modul jelas.
-- Queue persistent dengan render dan publish worker terpisah; baseline database queue bisa berkembang ke broker lain. Retry terbatas, deduplication, idempotency, transactional outbox, rekonsiliasi Provider, concurrency control, reservasi anggaran, audit trail dan restore.
+- Simpan job River dan perubahan domain melalui satu transaksi PostgreSQL. Pisahkan worker render dan publish. Rekonsiliasi hasil Provider yang belum pasti sebelum retry.
 - Provider abstraction: proprietary API baseline → managed open-source inference → self-hosting bila benchmark manfaat ekonomi, kualitas dan operasi terbukti. Cloud CPU untuk orchestrator/encoding; GPU on-demand jika eksperimen memang memerlukan.
 - Integration test PostgreSQL untuk perilaku transaksi, constraint, JSONB dan concurrency; SQLite tidak menggantikan uji tersebut.
 - Preview privat dan akses file terbatas; akses diperiksa juga pada worker/ekspor. Backup metadata dan media berversi, uji restore dan checksum; observability dan runbook.
 
-## 9. Cakupan MVP dan 16 minggu
+## 9. Cakupan MVP dan milestone
 
 Seluruh 14 fitur: Agency Dashboard; Client/Brand/Team; Brand Kit & SKU; Campaign/Brief; Character/Voice; Storyboard; AI Engine & Import; Take/Selective Regeneration; Finishing/QC; Client Portal/Approval; Social Account; Calendar/Publishing; Analytics/Reporting; Budget/Cost.
 
-| Sprint | Minggu | Hasil minimum |
-| --- | --- | --- |
-| 1 | 1–2 | Baseline klip presenter/interaksi, akses Provider dan kanal, rubrik, hak aset dan pagu |
-| 2 | 3–4 | Fondasi multi-Client/Brand, identitas, akses, private asset dan media job awal |
-| 3 | 5–6 | Brand Kit, Character, Campaign, storyboard dan Variant |
-| 4 | 7–8 | Integrasi AI engine, Take, selective regeneration dan biaya |
-| 5 | 9–10 | Assembly, final QC, Client portal, revision dan Approval |
-| 6 | 11–12 | Social account, kalender, Instagram API jika tersedia, paket manual TikTok |
-| 7 | 13–14 | Analytics, cost ledger, laporan dan kesiapan operasi/restore |
-| 8 | 15–16 | UAT dua Client/tiga Brand, pilot terbatas, hasil kualitas dan keputusan rilis |
+- **M1 · Dua minggu.** Validasi adapter Go untuk Voice dan Talking Video lewat cmd/provider-check. Simpan checksum audio, Take, biaya, latensi, hak dan hasil Take QC untuk Bahasa Indonesia. Mulai permohonan akses Meta. Jika belum ada adapter audio eksternal yang lolos QC, M2 menggunakan Real Footage aktor berizin dengan suara aslinya.
+- **M2 · Fitur 2–10 dan 14.** Studio dan operasi Agency. Bukti selesai berupa dua Variant berbagi empat Shot, satu revisi hook yang dapat ditelusuri, cost ledger yang cocok, Approval dan ekspor paket. Uji isolasi dua Client dan tiga Brand. Studio dapat dirilis sendiri.
+- **M3 · Fitur 11–12.** Demonstrasikan Instagram Reels pada akun berizin dan konfirmasi manual paket TikTok. Catat status live secara terpisah jika izin masih tertunda.
+- **M4 · Fitur 1 dan 13.** Dashboard dan laporan menyambungkan bukti tayang ke Variant dan sumber metrik. Tetapkan tanggal M2–M4 setelah mengukur kecepatan aktual selama empat minggu pertama M2.
 
-Akses kanal dan aset berizin sudah dimulai Sprint 1; tahapan berjalan paralel sesuai dependensi. Jika otorisasi eksternal menahan publikasi, studio dapat dirilis terpisah sambil menandai status integrasi terbuka. Tidak menghapus fitur distribusi/reporting dari target 16 minggu. Paid ads, multi-agency SaaS, billing, timeline editor kompleks dan format/bahasa tambahan merupakan ekspansi.
+Akses kanal dan pengumpulan aset berizin dimulai pada M1. Rencana 16 minggu merupakan pembanding historis.
 
 ## 10. Navigasi aplikasi
 

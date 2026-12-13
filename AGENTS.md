@@ -1,9 +1,9 @@
 # Platform-video — project instructions
 
 ## Stack and scope
-- Laravel 13 modular monolith at repo root; React 19, TypeScript, Inertia 3, Tailwind CSS 4, shadcn/ui.
-- PostgreSQL, private S3-compatible object storage, database queue, separate render/publish workers and FFmpeg.
-- Use PHPUnit for backend tests. Develop vertically by evidence-based milestones M1–M4.
+- Go module at repo root. React 19, TypeScript, Vite, React Router, Tailwind CSS 4 and shadcn/ui in web/. Use the OpenAPI contract for HTTP JSON.
+- PostgreSQL, private S3-compatible object storage, River queue in PostgreSQL, separate render/publish workers and FFmpeg.
+- Use Go testing for backend tests. Develop vertically by evidence-based milestones M1–M4.
 - UI in Indonesian; domain terminology, source code and identifiers in English.
 - MFA/2FA implementation is deferred. Preserve invitation-based login, Brand-scoped authorization and audit controls.
 
@@ -24,8 +24,8 @@
 - Use reviewed, revision-locked project UI skills; keep Claude/Codex copies aligned.
 
 ## Definition of done
-- Implement one testable behavior at a time; prefer existing components and Laravel conventions.
-- M1: Pint, Larastan and PHPUnit/PostgreSQL. M2 adds TS strict, ESLint, Vitest, critical Playwright and axe.
+- Implement one testable behavior at a time; prefer existing components and Go package conventions.
+- M1: gofmt, go vet and go test against real PostgreSQL, including race detection in Linux CI. M2 adds TS strict, ESLint, Vitest, critical Playwright and axe.
 - Enable visual regression after the Studio baseline stabilizes; test applicable domain invariants from day one.
 - Report actual test results, relevant UI evidence, unresolved gaps, and changed files.
 - Never commit secrets, confidential Client assets, or unreviewed skill executables.

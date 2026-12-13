@@ -1,6 +1,6 @@
 # Otorisasi per Brand dengan Spatie Permission Teams
 
-**Status:** Accepted · 13 Desember 2026
+**Status:** Aturan Brand Assignment berlaku. Implementasi Spatie digantikan oleh [ADR 0010](0010-go-backend.md). · 13 Desember 2026
 
 **Context.** Brand Assignment adalah satu-satunya dasar akses operasional ke materi sebuah Brand. Satu pengguna bisa punya peran berbeda di Brand berbeda, misalnya Editor di Brand A dan Client Viewer di Brand B. Kebocoran lintas Brand memblokir pilot (Rencana §8).
 

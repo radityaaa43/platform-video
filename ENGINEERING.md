@@ -1,49 +1,49 @@
 # Standar teknis platform-video
 
-Panduan implementasi untuk satu Agency dengan beberapa Client dan Brand. Dokumen ini menggabungkan keputusan ronde 1–8 dengan usulan teknis yang dapat ditinjau saat implementasi. Asumsi kapasitas satu pengembang berbantuan AI belum dikonfirmasi. Rekomendasi layout, nama folder, batas awal concurrency dan tooling pengujian dapat diubah sesuai bukti. Tidak ada perubahan otomatis pada repo.
+Baseline teknis untuk satu Agency dan satu pengembang. Milestone dan aturan domain mengikuti keputusan proyek. Pilihan pustaka berikut menjadi baseline implementasi yang diuji saat M1.
 
 ## 1. Urutan kerja
 
-- **M1, dua minggu.** Uji Provider lewat Artisan dan kode Laravel yang akan dipakai worker. Siapkan satu SKU, Character dan Voice Version berizin, fixture kontrol manusia, dua kalimat Indonesia serta satu interaksi produk. Catat hasil, biaya, jumlah percobaan, latensi dan alasan gagal. Mulai akses Meta. Bila tidak ada AI Talking Shot dengan audio eksternal yang lolos QC, tandai kemampuan belum tervalidasi. M2 dapat memakai Real Footage berizin dengan identitas konsisten.
+- **M1, dua minggu.** Uji Provider lewat CLI Go cmd/provider-check dan adapter Go yang akan dipakai worker. Siapkan satu SKU, Character dan Voice Version berizin, fixture kontrol manusia, dua kalimat Indonesia serta satu interaksi produk. Catat hasil, biaya, jumlah percobaan, latensi dan alasan gagal. Mulai akses Meta. Bila tidak ada AI Talking Shot dengan audio eksternal yang lolos QC, tandai kemampuan belum tervalidasi. M2 dapat memakai Real Footage berizin dengan identitas konsisten.
 - **M2, fitur 2–10 dan 14.** Kerjakan per alur yang bisa didemonstrasikan. Minggu pertama ukur login undangan, dua Client dan tiga Brand, akses privat serta impor aset. Berikutnya uji satu job sampai Take dan biaya, kemudian pemilihan dan revisi antar-Variant. Ukur waktu aktual empat minggu pertama untuk memperkirakan sisa M2, M3 dan M4. Target akhir M2 ialah satu SKU, satu Ad, video 25 detik, dua Variant berbagi empat Shot, QC, Approval dan ekspor. Studio boleh dirilis sendiri.
 - **M3, fitur 11–12.** Jadwal, akun, pemeriksaan hak, Instagram sesuai izin dan TikTok manual dengan bukti. Jika izin eksternal tertahan laporkan statusnya. Uji simulasi tidak sama dengan keberhasilan live.
 - **M4, fitur 1 dan 13.** Dashboard dan laporan Client. Hubungkan Metric Snapshot ke ID post, periode, kanal dan Variant yang tepat. Metrik belum tersedia ditampilkan sebagai belum tersedia. Keempat pilot dan 14 fitur tetap dalam target. Rencana 16 minggu lama hanya pembanding.
 
 ## 2. Stack dan batas aplikasi
 
-Gunakan Laravel 13 di root, starter kit React 19, Inertia 3, TypeScript strict, Tailwind CSS 4, shadcn/ui, Lucide, Vite dan PostgreSQL. Gunakan versi PHP dan Node yang memenuhi constraint aktual. Simpan composer.lock dan satu lockfile JavaScript. CI dan produksi menggunakan dependency terkunci. Konvensi kode dan tes berbahasa Inggris, antarmuka Bahasa Indonesia.
+Gunakan Go sebagai backend modular monolith di root repo. React 19, TypeScript strict, Vite, React Router, Tailwind CSS 4 dan shadcn/ui membentuk frontend di web/. HTTP JSON di /api/v1 menghubungkan keduanya. Simpan kontrak OpenAPI di api/openapi.yaml dan hasilkan tipe klien TypeScript dari kontrak tersebut. CI memeriksa perubahan kontrak dan build frontend mulai M2.
 
-Gunakan satu Laravel modular monolith. Ikuti konvensi repo dahulu. Contoh arah struktur ketika modul bertambah:
+Satu modul Go memuat entry point yang berbagi layanan aplikasi dan adapter. Struktur target:
 
 ```text
-app/
-  Actions/Production/SelectTake.php
-  Actions/Budget/ReserveRenderBudget.php
-  Actions/Review/ApprovePackage.php
-  Contracts/Media/TalkingVideoProvider.php
-  Integrations/Media/
-  Jobs/Render/
-  Jobs/Publish/
-  Models/
-  Policies/
-resources/js/
-  components/ui/
-  features/studio/
-  features/review/
-  pages/
-tests/Feature/
-tests/Unit/
+go.mod
+go.sum
+cmd/api/
+cmd/worker/
+cmd/provider-check/
+internal/production/
+internal/budget/
+internal/review/
+internal/access/
+internal/provider/
+internal/db/
+db/migrations/
+db/queries/
+api/openapi.yaml
+web/src/components/ui/
+web/src/features/studio/
+web/src/features/review/
 ```
 
-HTTP/Artisan/Job menerjemahkan input ke aksi aplikasi yang sama. Form Request memvalidasi bentuk data, Policy memeriksa tindakan pada resource, Action mengatur transaksi dan aturan bisnis. Gunakan Eloquent langsung untuk operasi biasa. Buat interface pada batas nyata seperti Provider atau layanan kanal. Hindari class pembungkus yang hanya meneruskan panggilan. Pisahkan kemampuan Voice, Talking Video dan Motion agar setiap adapter hanya menjanjikan fungsi yang telah terbukti.
+HTTP memakai net/http dan chi. Handler, CLI dan worker memanggil layanan aplikasi yang sama. Teruskan context.Context untuk timeout dan pembatalan. pgx/v5 dan sqlc menjalankan kueri PostgreSQL. Goose mengelola migrasi domain, sementara skema antrean mengikuti migrasi resmi River. Gunakan transaksi pgx yang sama untuk reservasi dan enqueue. Pisahkan interface kemampuan Voice, Talking Video dan Motion di sisi pemakai.
 
-Inertia menangani navigasi, form dan data server. Kirim props eksplisit sesuai role. Gunakan state React lokal untuk kandidat yang sedang dipratinjau, titik putar dan panel terbuka. URL menyimpan filter dan paginasi yang aman dibagikan. Backend menentukan Selected Take, biaya, hak dan keputusan. Mulai dengan polling yang berhenti pada status terminal, jeda saat tab tersembunyi dan backoff bila koneksi gagal. Tambah realtime bila hasil pengukuran membenarkan.
+React Router menangani navigasi. Klien API bertipe mengambil data sesuai peran. Simpan pilihan preview dan posisi pemutar di state lokal. URL memuat filter dan paginasi. Server menentukan Selected Take, izin, biaya dan approval. Gunakan polling untuk job aktif, hentikan pada status terminal. Konflik expected_version mengembalikan HTTP 409 agar Editor dapat memuat draf terbaru.
 
 ## 3. Data dan konsistensi PostgreSQL
 
 Gunakan foreign key dan constraint untuk aturan yang harus bertahan meski dua request bersamaan. Data penting untuk pencarian, izin, biaya, hak dan hubungan versi disimpan relasional. JSONB dipakai untuk parameter Provider, snapshot terstruktur dan metadata yang bervariasi, dengan schema_version. File biner masuk private object storage.
 
-- **Akses.** Agency → Client → Brand. Spatie Teams memakai Brand sebagai konteks untuk role operasional. Identitas global Account Manager tetap membutuhkan penugasan. Brand baru tidak otomatis terlihat oleh Client Viewer. Terapkan scope pada daftar, pencarian, hitungan, download, komentar, export, signed URL dan worker. Validasi konteks dari assignment pengguna, bersihkan konteks worker dan relasi permission setelah tiap job. Policy untuk pengecualian admin harus eksplisit.
+- **Akses.** Simpan peran Agency global dan tabel brand_assignments untuk peran per Brand. Gunakan satu policy Go pada handler, kueri terlingkup Brand, unduhan, ekspor dan worker. Account Manager dan Client Viewer hanya mendapat akses data pada Brand yang ditugaskan. Hak administratif lintas Brand harus dinyatakan eksplisit. Baca ulang assignment sebelum job menimbulkan efek eksternal.
 - **Aset.** Product adalah lini produk dalam Brand; SKU adalah varian jual yang berada di dalam Product. Gunakan products dan product_skus dengan foreign key SKU ke Product. Product Reference Pack dan referensi warna, swatch, footage serta versi aset dimiliki SKU. Campaign/Shot yang menampilkan produk harus merujuk SKU yang dipakai beserta Asset Version. Approved Claim Version dimiliki Brand dan dapat memiliki cakupan Brand, Product atau SKU; validasi SKU benar-benar berada dalam cakupan klaim yang disetujui. SKU, Approved Claim Version, Character Version, Voice Version per bahasa dan Usage Grant dicatat terpisah. Validasi masa izin dan irisan kategori eksklusif ketika memilih, merender, menjadwalkan dan mengirim. Untuk perubahan lisensi serentak, kunci Character secara konsisten dan ulangi pemeriksaan konflik di dalam transaksi.
 - **Kreatif.** Campaign → Ad → Variant → Storyboard Version. Shot milik Ad. Perubahan dialog atau instruksi visual substansial membuat Shot baru dengan forked_from_shot_id. Regenerasi spesifikasi sama menghasilkan Take baru. Satu baris storyboard menghubungkan urutan, Shot, trim dan Selected Take. Simpan pilihan pada snapshot masing-masing Variant. Kombinasi FK (shot_id, selected_take_id) ke Take (shot_id, id) mencegah salah Shot bila pasangan target dibuat UNIQUE. Verifikasi kecocokan Ad dan Brand, hasil QC serta kelengkapan semua slot sebelum assembly.
 - **Versi.** Gunakan UNIQUE(variant_id, version_number), UNIQUE(storyboard_version_id, position), dan pemeriksaan expected_version pada penyimpanan draf. Kembalikan konflik jika versi lama diajukan. Snapshot yang sudah digunakan tidak ditimpa. Video Version menyimpan manifest dan checksum. External Finish menyimpan provenance dasar dan deklarasi aset/klaim tambahan, diikuti QC file aktual.
@@ -57,7 +57,7 @@ Gunakan satu sumber jumlah teralokasi. Misalnya Brand menyediakan Rp500.000, Rp3
 
 1. Terima operation ID yang stabil untuk satu maksud pengguna. Validasi bahwa ID yang sama tidak dipakai pada input berbeda. Gunakan unique constraint per scope dan operation ID.
 2. Mulai transaksi singkat. Kunci pemilik pagu yang relevan secara konsisten dari induk ke anak. Periksa ulang akses, batas percobaan, saldo dan override di dalam transaksi.
-3. Jika saldo cukup, catat Budget Reservation, Render Job dan outbox dalam transaksi yang sama. Jika dua request masing-masing Rp15.000 memperebutkan Rp20.000, hanya satu yang lolos. Lepaskan lock sebelum memanggil vendor.
+3. Jika saldo cukup, catat Budget Reservation, Render Job dan job River dalam transaksi yang sama. Jika dua request masing-masing Rp15.000 memperebutkan Rp20.000, hanya satu yang lolos. Lepaskan lock sebelum memanggil vendor.
 4. Account Manager berwenang dapat merealokasi kekurangan dari sisa Brand. Jika Brand kurang, tunggu Agency Admin. Generation Limit Override terpisah dari Budget Override. Simpan alasan dan pelaku keduanya.
 5. Ketika tagihan pasti, selesaikan reservasi dan buat entri biaya satu kali. Bila biaya aktual melampaui estimasi, catat selisih, tahan pekerjaan lanjutan yang melampaui pagu dan eskalasi. Jangan membuang biaya yang sudah terjadi. Pertahankan reservasi pada hasil belum pasti.
 
@@ -65,19 +65,19 @@ Satu Cost Entry hanya memiliki satu pemilik biaya utama. Character eksklusif mas
 
 ## 4. Worker, Provider dan pipeline media
 
-Gunakan database queue dahulu. Pisahkan worker render dan publish beserta timeout dan kuotanya. Aktifkan after_commit untuk pekerjaan biasa yang membaca data baru. Untuk operasi kritis berbayar dan publikasi, simpan transactional outbox agar job tetap dapat ditemukan setelah proses mati di antara commit dan dispatch. Relay bisa menyerahkan pesan dua kali, sehingga konsumen harus idempoten.
+Gunakan River di PostgreSQL. Tulis reservasi, Render Job dan job River melalui InsertTx dalam transaksi yang sama. Gunakan pola yang sama untuk Publication Intent terjadwal dan pekerjaan publish. Baris job yang ikut commit menjalankan fungsi transactional outbox untuk pekerjaan ini. Pisahkan proses worker render dan publish serta batas konkurensinya. Status bisnis disimpan terpisah dari percobaan worker. Setiap retry memakai operation ID yang sama dan memeriksa efek eksternal sebelumnya.
 
 - Status Render Job mencakup queued, submitting, pending_provider, processing, awaiting_budget_override, awaiting_limit_override, needs_reconciliation, succeeded, failed dan cancelled. Jika lebih dari satu persetujuan diperlukan, simpan semua alasan tertahan dan periksa kembali kedua syarat sebelum lanjut. succeeded menyatakan keberhasilan teknis render; QC tetap terpisah. Istilah Hold dikhususkan untuk Publication Hold dalam domain ini. Catat setiap attempt. Callback yang sama atau terlambat tidak boleh menggandakan biaya atau mengembalikan status terminal ke pending. Pastikan signature dan identitas akun eksternal sesuai protokol Provider.
-- Gunakan idempotency key vendor bila tersedia. Timeout sesudah submit dapat berarti job diterima. Cek external ID, webhook, status dan biaya. Jika tidak tersedia mekanisme pemeriksaan, tahan untuk peninjauan manual. Jangan retry buta. Terapkan batas dan backoff pada polling. Jaga timeout worker lebih pendek daripada retry_after. Pecah proses submit, polling dan pengambilan hasil agar worker tidak tidur menunggu vendor.
+- Gunakan idempotency key vendor bila tersedia. Timeout sesudah submit dapat berarti job diterima. Cek external ID, webhook, status dan biaya. Jika tidak tersedia mekanisme pemeriksaan, tahan untuk peninjauan manual. Jangan retry buta. Terapkan batas dan backoff pada polling. Tetapkan deadline per panggilan Provider dan batas waktu per job. Pecah proses submit, polling dan pengambilan hasil agar worker tidak tidur menunggu vendor.
 - **M1.** Impor Character, referensi, Voice Version dan bukti izin. Untuk AI Talking Shot, buat speech terkunci lebih dahulu. Simpan checksum audio, durasi, input dan hasil uji pelafalan. Gunakan hanya adapter yang menerima audio itu dan lolos QC. Batas awal SOP adalah 2–4 kandidat still, 2 kandidat talking dan maksimal 2 putaran koreksi aksi. Bedakan kandidat awal dari putaran koreksi.
-- **M2.** Assembly FFmpeg dari Selected Take PASS. Jalankan binary melalui argumen yang terpisah dan filter terkontrol. Batasi CPU, memori, durasi dan ruang sementara. Jangan interpolasi input pengguna ke shell. Gunakan FFprobe untuk stream, codec, resolusi dan durasi. Periksa juga hasil visual, loudness dan sinkronisasi. Target awal MP4 H.264 1080×1920 CFR 30 fps dan audio AAC. Buat poster dan preview ringan, satu pemutar aktif, jangan memuat seluruh master untuk grid. Master final tetap dasar QC.
+- **M2.** Assembly FFmpeg dari Selected Take PASS. Gunakan exec.CommandContext untuk menjalankan binary melalui argumen yang terpisah dan filter terkontrol. Batasi CPU, memori, durasi dan ruang sementara. Jangan interpolasi input pengguna ke shell. Gunakan FFprobe untuk stream, codec, resolusi dan durasi. Periksa juga hasil visual, loudness dan sinkronisasi. Target awal MP4 H.264 1080×1920 CFR 30 fps dan audio AAC. Buat poster dan preview ringan, satu pemutar aktif, jangan memuat seluruh master untuk grid. Master final tetap dasar QC.
 - **M3.** Cek approval, izin, hak, hold dan akun kembali sebelum efek eksternal. Satu Publication Intent per tujuan dan jadwal. Simpan external post ID sebelum menyatakan publikasi API berhasil. Status manual harus memiliki bukti dan waktu aktual.
 
 ## 5. Keamanan dan deployment
 
-Mulai dengan satu VPS CPU, HTTPS melalui Nginx, PHP-FPM, PostgreSQL pada jaringan privat, Laravel Scheduler dan proses worker terawasi. Jalankan satu encode berat bersamaan sebagai titik awal lalu ukur CPU, memori, I/O, disk sementara dan waktu tunggu. Sisakan kapasitas untuk web dan publish. R2 privat menyimpan media. Single VPS memiliki risiko downtime ketika host gagal. Gunakan backup di luar host dan uji restore sebelum pilot.
+Di Windows gunakan Go SDK native dan PostgreSQL di Docker Compose, dengan database dev dan test terpisah. Node digunakan untuk Vite di M2. Pin toolchain Go di go.mod dan CI, commit go.sum, lockfile frontend dan versi alat generator. Untuk pilot, satu VPS menjalankan Nginx, aset statis dari web/dist, API Go pada /api/v1 serta worker Go terawasi. Jadwal persisten berasal dari PostgreSQL. R2 privat menyimpan media. Pasang FFmpeg dan FFprobe pada worker render. Mulai dari satu encode berat bersamaan, ukur beban, dan uji restore dari backup di luar host.
 
-- Login berbasis undangan, assignment eksplisit, rate limiting, session dan CSRF Laravel. MFA/2FA ditunda dan menjadi backlog keamanan; jangan memasang enrollment wajib, challenge tambahan atau gate MFA dalam scope implementasi saat ini. Tinjau ulang rencana MFA sebelum ekspansi akses sensitif. Default tolak akses tanpa izin. Jangan mengirim informasi vendor dalam props halaman Client walaupun tersembunyi di UI.
+- Login berbasis undangan dengan sesi server-side di PostgreSQL, cookie Secure/HttpOnly/SameSite, rotasi sesi saat login dan pencabutan saat logout. Lindungi mutasi browser dengan token CSRF dan validasi Origin. Sajikan SPA dan API satu origin, gunakan proxy Vite saat pengembangan. Batasi percobaan login dan keluarkan rincian vendor dari respons Client. MFA ditunda sesuai keputusan proyek.
 - Unggah ke lokasi karantina dengan object key unik. Validasi ukuran, tipe aktual, codec, dimensi, durasi dan kepemilikan sebelum promosi. Batasi URL masukan Provider ke tujuan yang diizinkan. Link preview ditandatangani, singkat dan hanya diterbitkan setelah Policy lolos. Untuk pencabutan seketika gunakan jalur akses yang memeriksa otorisasi tiap permintaan karena URL yang sudah terbit dapat bertahan sampai kedaluwarsa.
 - Simpan secret terpisah antar lingkungan. Enkripsi token integrasi saat disimpan. Log hanya ID korelasi, durasi, status, kode kesalahan dan biaya yang relevan. Hilangkan token, signed URL, data suara dan payload sensitif.
 - Purge terotorisasi memeriksa aset bersama, dependensi, retensi dan backup. Simpan jejak minimum yang diizinkan. Saat restore, terapkan ulang catatan purge dan hold sebelum akses dibuka.
@@ -85,9 +85,9 @@ Mulai dengan satu VPS CPU, HTTPS melalui Nginx, PHP-FPM, PostgreSQL pada jaringa
 
 ## 6. Pengujian dan kriteria selesai
 
-Terapkan quality gates bertahap. Gunakan PHPUnit sebagai satu framework pengujian backend sejak instalasi starter kit; jangan instal Pest. CI menginstal dependency dari lockfile.
+Gunakan paket testing dan net/http/httptest. Uji migrasi pada database kosong dan jalankan pengujian integrasi pada PostgreSQL dengan versi mayor yang sama seperti pilot.
 
-- M1: Pint, Larastan/PHPStan dan PHPUnit dengan PostgreSQL sungguhan untuk transaksi, JSONB, constraint dan race condition. Jika scaffold frontend sudah tersedia, build dasar tetap harus berhasil.
+- M1 memeriksa format dengan gofmt, menjalankan go vet ./... dan go test ./... dengan PostgreSQL nyata. CI Linux menjalankan go test -race ./... untuk perilaku konkuren dalam proses. Uji transaksi database yang bersaing melalui dua koneksi. Uji rollback setelah reservasi, sebelum commit, dan pastikan worker tidak mendapat job.
 - M2: pertahankan gate M1 dan tambahkan TypeScript strict, ESLint, Vitest, build Vite, Playwright untuk alur kritis (Take selection, Approval, isolasi Brand), axe serta pemeriksaan aksesibilitas dengan keyboard.
 - Akhir M2: aktifkan visual regression setelah layout Studio stabil dan baseline screenshot telah diperiksa.
 - M3–M4: perluas pengujian sesuai fitur distribusi dan analytics. Pisahkan smoke test berbayar dari CI harian. Test integrasi palsu memakai respons sanitasi yang mewakili kontrak aktual.
@@ -107,6 +107,6 @@ Skenario penerimaan prioritas:
 
 ## Referensi teknis
 
-[Laravel Starter Kit](https://laravel.com/starter-kits) · [Laravel Queue](https://laravel.com/docs/13.x/queues) · [Laravel Filesystem](https://laravel.com/docs/13.x/filesystem) · [Spatie Teams](https://github.com/spatie/laravel-permission/blob/main/docs/basic-usage/teams-permissions.md) · [PostgreSQL locking](https://www.postgresql.org/docs/current/explicit-locking.html) · [OWASP Authorization](https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html) · [OWASP File Upload](https://cheatsheetseries.owasp.org/cheatsheets/File_Upload_Cheat_Sheet.html) · [Playwright](https://playwright.dev/docs/test-snapshots) · [R2](https://developers.cloudflare.com/r2/pricing/)
+[chi](https://github.com/go-chi/chi) · [pgx dan sqlc](https://docs.sqlc.dev/en/latest/guides/using-go-and-pgx.html) · [Goose](https://github.com/pressly/goose) · [River transactional enqueueing](https://riverqueue.com/docs/transactional-enqueueing) · [Migrasi River](https://riverqueue.com/docs/migrations) · [Klien TypeScript](https://openapi-ts.dev/openapi-fetch/) · [Session Management](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html) · [Go race detector](https://go.dev/doc/articles/race_detector)
 
 Lihat [panduan visual](DESIGN.md), [panduan agent](docs/engineering/AGENT_GUIDE.md) dan [demo lokal](examples/Studio.html). Rekomendasi ini belum menguji Provider live, konfigurasi VPS maupun aplikasi produksi.

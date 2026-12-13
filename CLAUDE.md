@@ -74,12 +74,7 @@ Stack, domain invariants and quality gates live in `AGENTS.md`; do not restate t
 
 | When you touch | Load |
 |---|---|
-| Controllers, models, services, Form Requests, jobs, Eloquent queries | `laravel-best-practices`, `laravel-specialist` |
-| Auth, Sanctum tokens, input handling, file uploads, webhooks | `laravel-security` |
-| Roles, permissions, policies (Spatie) | `laravel-permission-development` |
-| PHP tests (`tests/`) | `laravel-tdd` |
 | Migrations, indexes, slow queries, locking (PostgreSQL) | none yet: the `mysql` skill does not apply (ADR 0006) |
-| Inertia pages, `useForm`, shared props, layouts | `laravel-inertia-react` |
 | React components and hooks | `vercel-react-best-practices` |
 | Frontend tests (`*.test.ts`, `*.test.tsx`) | `vitest` |
 | New or reshaped UI: layout, colour, type, spacing | `ui-ux-pro-max`, `frontend-design` |
