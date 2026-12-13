@@ -45,6 +45,12 @@ test("first Agency Admin accepts the Invitation, signs in, sees Clients and sign
     await expectNoAxeViolations(page);
 
     await page.getByLabel("Kata sandi baru").fill(password);
+    await page.getByLabel("Ulangi kata sandi").fill("a different password");
+    await page.getByRole("button", { name: "Simpan kata sandi" }).click();
+    await expect(page.getByLabel("Ulangi kata sandi")).toHaveAccessibleDescription(/Kedua kata sandi belum sama/);
+    await expect(page.getByLabel("Kata sandi baru")).not.toHaveAttribute("aria-invalid", "true");
+    await expectNoAxeViolations(page);
+
     await page.getByLabel("Ulangi kata sandi").fill(password);
     await page.getByRole("button", { name: "Simpan kata sandi" }).click();
     await expect(page).toHaveURL(/\/login\?accepted=1$/);
@@ -56,6 +62,8 @@ test("first Agency Admin accepts the Invitation, signs in, sees Clients and sign
     await page.goto(link);
     await expect(page.getByRole("heading", { name: "Undangan tidak bisa dipakai" })).toBeVisible();
     await expectNoAxeViolations(page);
+    await page.getByRole("link", { name: "Ke halaman masuk" }).click();
+    await expect(page).toHaveURL(/\/login$/);
   });
 
   await test.step("a wrong password is refused", async () => {

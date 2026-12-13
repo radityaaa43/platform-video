@@ -215,8 +215,9 @@ func (q *Queries) LockInvitationByTokenHash(ctx context.Context, tokenHash []byt
 	return i, err
 }
 
-const markInvitationAccepted = `-- name: MarkInvitationAccepted :exec
-UPDATE invitations SET accepted_at = $2 WHERE id = $1
+const markInvitationAccepted = `-- name: MarkInvitationAccepted :execrows
+UPDATE invitations SET accepted_at = $2
+WHERE id = $1 AND accepted_at IS NULL AND revoked_at IS NULL
 `
 
 type MarkInvitationAcceptedParams struct {
@@ -224,8 +225,22 @@ type MarkInvitationAcceptedParams struct {
 	AcceptedAt pgtype.Timestamptz
 }
 
-func (q *Queries) MarkInvitationAccepted(ctx context.Context, arg MarkInvitationAcceptedParams) error {
-	_, err := q.db.Exec(ctx, markInvitationAccepted, arg.ID, arg.AcceptedAt)
+func (q *Queries) MarkInvitationAccepted(ctx context.Context, arg MarkInvitationAcceptedParams) (int64, error) {
+	result, err := q.db.Exec(ctx, markInvitationAccepted, arg.ID, arg.AcceptedAt)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const revokePendingBootstrapInvitations = `-- name: RevokePendingBootstrapInvitations :exec
+UPDATE invitations SET revoked_at = $1
+WHERE invited_by IS NULL AND accepted_at IS NULL AND revoked_at IS NULL
+`
+
+// A new bootstrap link replaces any earlier one, so at most one can create the first Agency Admin.
+func (q *Queries) RevokePendingBootstrapInvitations(ctx context.Context, revokedAt pgtype.Timestamptz) error {
+	_, err := q.db.Exec(ctx, revokePendingBootstrapInvitations, revokedAt)
 	return err
 }
 

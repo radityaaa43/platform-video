@@ -82,7 +82,7 @@ paths:
   /clients:
     get:
       operationId: listClients
-      summary: Clients the signed-in user may see.
+      summary: Every Client. Agency Admin only; other roles get 403 (forbidden).
       responses:
         "200":
           description: The Clients, ordered by name.
@@ -96,13 +96,14 @@ paths:
                     type: array
                     items: { $ref: "#/components/schemas/Client" }
         "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
 components:
   responses:
     Error:
       description: |
         Error code: unauthenticated, bad_credentials, bad_origin, bad_csrf_token, invalid_input,
         invitation_not_found, invitation_used, invitation_revoked, invitation_expired, email_taken,
-        internal_error.
+        forbidden, internal_error.
       content:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }

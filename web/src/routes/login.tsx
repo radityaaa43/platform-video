@@ -24,9 +24,9 @@ export function LoginPage() {
   const submitting = useNavigation().state === "submitting";
   const [params] = useSearchParams();
   return (
-    <AuthShell title="Masuk ke Studio" description="Gunakan email dan kata sandi akun Anda.">
+    <AuthShell title="Masuk ke Studio">
       {params.get("accepted") ? (
-        <Alert>
+        <Alert role="status">
           <AlertDescription>Kata sandi tersimpan. Masuk dengan email dan kata sandi baru Anda.</AlertDescription>
         </Alert>
       ) : null}
@@ -35,18 +35,18 @@ export function LoginPage() {
           <AlertDescription>{result.error}</AlertDescription>
         </Alert>
       ) : null}
-      <Form method="post" className="flex flex-col gap-6">
+      <Form method="post" noValidate className="flex flex-col gap-6">
         <FieldGroup>
           <Field>
             <FieldLabel htmlFor="email">Email</FieldLabel>
-            <Input id="email" name="email" type="email" autoComplete="username" required />
+            <Input id="email" name="email" type="email" autoComplete="username" required className="max-md:h-11" />
           </Field>
           <Field>
             <FieldLabel htmlFor="password">Kata sandi</FieldLabel>
-            <Input id="password" name="password" type="password" autoComplete="current-password" required />
+            <Input id="password" name="password" type="password" autoComplete="current-password" required className="max-md:h-11" />
           </Field>
         </FieldGroup>
-        <Button type="submit" disabled={submitting}>
+        <Button type="submit" disabled={submitting} className="max-md:h-11">
           {submitting ? <Spinner data-icon="inline-start" /> : null}
           Masuk
         </Button>
@@ -56,7 +56,7 @@ export function LoginPage() {
 }
 
 /** Centered single-card frame shared by the signed-out pages. */
-export function AuthShell(props: { title: string; description: string; children: React.ReactNode }) {
+export function AuthShell(props: { title: string; description?: string; children: React.ReactNode }) {
   return (
     <main className="flex min-h-svh items-center justify-center p-4">
       <Card className="w-full max-w-sm">
@@ -64,7 +64,7 @@ export function AuthShell(props: { title: string; description: string; children:
           <CardTitle>
             <h1 className="text-xl font-semibold">{props.title}</h1>
           </CardTitle>
-          <CardDescription>{props.description}</CardDescription>
+          {props.description ? <CardDescription>{props.description}</CardDescription> : null}
         </CardHeader>
         <CardContent className="flex flex-col gap-4">{props.children}</CardContent>
       </Card>

@@ -71,6 +71,7 @@ type Invitation struct {
 func (s *Service) now() time.Time { return s.Now().UTC() }
 
 // IssueAdminInvitation creates the bootstrap Agency Admin Invitation and returns its one-time link.
+// It revokes any earlier bootstrap link that is still pending.
 // The token travels in the URL fragment, so it never reaches server or proxy access logs.
 func (s *Service) IssueAdminInvitation(ctx context.Context, email string) (string, error) {
 	email = normalizeEmail(email)
@@ -83,6 +84,9 @@ func (s *Service) IssueAdminInvitation(ctx context.Context, email string) (strin
 		// Bootstrap only creates the first Agency Admin; later admins are invited by an admin.
 		if exists, err := q.AgencyAdminExists(ctx); err != nil || exists {
 			return cmp.Or(err, ErrAdminExists)
+		}
+		if err := q.RevokePendingBootstrapInvitations(ctx, ts(s.now())); err != nil {
+			return err
 		}
 		id, err := q.CreateInvitation(ctx, db.CreateInvitationParams{
 			Email:      email,
@@ -154,8 +158,8 @@ func (s *Service) AcceptInvitation(ctx context.Context, token, password string) 
 		if err != nil {
 			return err
 		}
-		if err := q.MarkInvitationAccepted(ctx, db.MarkInvitationAcceptedParams{ID: inv.ID, AcceptedAt: ts(s.now())}); err != nil {
-			return err
+		if n, err := q.MarkInvitationAccepted(ctx, db.MarkInvitationAcceptedParams{ID: inv.ID, AcceptedAt: ts(s.now())}); err != nil || n != 1 {
+			return cmp.Or(err, ErrInvitationUsed)
 		}
 		return audit(ctx, q, userID, "invitation.accepted", "invitation", inv.ID, nil)
 	})
@@ -163,6 +167,7 @@ func (s *Service) AcceptInvitation(ctx context.Context, token, password string) 
 
 // SignIn checks the password and starts a new session, ending the session the browser held before (rotation).
 func (s *Service) SignIn(ctx context.Context, email, password, previousToken string) (Session, error) {
+	// shortcut: no attempt limit yet; ticket #10 throttles failed sign-ins per account and per client address.
 	q := db.New(s.Pool)
 	u, err := q.GetUserByEmail(ctx, normalizeEmail(email))
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -233,9 +238,12 @@ func (s *Service) SignOut(ctx context.Context, token string) error {
 
 // audit appends an event. Callers pass metadata without secrets: never tokens, passwords or session IDs.
 func audit(ctx context.Context, q *db.Queries, actor int64, action, subjectType string, subjectID int64, metadata map[string]string) error {
+	if metadata == nil {
+		metadata = map[string]string{}
+	}
 	meta, err := json.Marshal(metadata)
-	if err != nil || metadata == nil {
-		meta = []byte("{}")
+	if err != nil {
+		return err
 	}
 	return q.InsertAuditEvent(ctx, db.InsertAuditEventParams{
 		ActorUserID: pgtype.Int8{Int64: actor, Valid: actor != 0},

@@ -64,7 +64,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Clients the signed-in user may see. */
+        /** Every Client. Agency Admin only; other roles get 403 (forbidden). */
         get: operations["listClients"];
         put?: never;
         post?: never;
@@ -119,7 +119,7 @@ export interface components {
         /**
          * @description Error code: unauthenticated, bad_credentials, bad_origin, bad_csrf_token, invalid_input,
          *     invitation_not_found, invitation_used, invitation_revoked, invitation_expired, email_taken,
-         *     internal_error.
+         *     forbidden, internal_error.
          */
         Error: {
             headers: {
@@ -279,6 +279,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
         };
     };
 }

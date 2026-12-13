@@ -9,8 +9,14 @@ SELECT * FROM invitations WHERE token_hash = $1;
 -- name: LockInvitationByTokenHash :one
 SELECT * FROM invitations WHERE token_hash = $1 FOR UPDATE;
 
--- name: MarkInvitationAccepted :exec
-UPDATE invitations SET accepted_at = $2 WHERE id = $1;
+-- name: MarkInvitationAccepted :execrows
+UPDATE invitations SET accepted_at = $2
+WHERE id = $1 AND accepted_at IS NULL AND revoked_at IS NULL;
+
+-- name: RevokePendingBootstrapInvitations :exec
+-- A new bootstrap link replaces any earlier one, so at most one can create the first Agency Admin.
+UPDATE invitations SET revoked_at = $1
+WHERE invited_by IS NULL AND accepted_at IS NULL AND revoked_at IS NULL;
 
 -- name: CreateUser :one
 INSERT INTO users (email, password_hash, agency_role)

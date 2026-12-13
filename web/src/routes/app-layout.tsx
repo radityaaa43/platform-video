@@ -1,5 +1,5 @@
 import { UsersIcon } from "lucide-react";
-import { Form, NavLink, Outlet, redirect, useLoaderData } from "react-router";
+import { Form, NavLink, Outlet, redirect, useLoaderData, useMatch } from "react-router";
 
 import { api, setCsrfToken } from "@/api/client";
 import { Button } from "@/components/ui/button";
@@ -21,20 +21,24 @@ import { roleLabel } from "@/messages";
 
 /** Every signed-in page loads the session first; without one the browser goes to the login page. */
 export async function appLoader() {
-  const { data } = await api.GET("/session");
-  if (!data) throw redirect("/login");
+  const { data, response } = await api.GET("/session");
+  if (response.status === 401) throw redirect("/login");
+  if (!data) throw new Response(null, { status: response.status });
   setCsrfToken(data.csrfToken);
   return data;
 }
 
 export async function signOutAction() {
-  await api.DELETE("/session");
+  const { response } = await api.DELETE("/session");
+  // 401: the session had already ended. Anything else leaves it live, so say so instead of pretending.
+  if (!response.ok && response.status !== 401) throw new Response(null, { status: response.status });
   setCsrfToken("");
   return redirect("/login");
 }
 
 export function AppLayout() {
   const { user } = useLoaderData<typeof appLoader>();
+  const onClients = useMatch("/clients") !== null;
   return (
     <SidebarProvider>
       <Sidebar>
@@ -47,14 +51,10 @@ export function AppLayout() {
               <nav aria-label="Navigasi utama">
                 <SidebarMenu>
                   <SidebarMenuItem>
-                    <NavLink to="/clients">
-                      {({ isActive }) => (
-                        <SidebarMenuButton isActive={isActive} render={<span />}>
-                          <UsersIcon />
-                          Client
-                        </SidebarMenuButton>
-                      )}
-                    </NavLink>
+                    <SidebarMenuButton isActive={onClients} render={<NavLink to="/clients" />}>
+                      <UsersIcon />
+                      Client
+                    </SidebarMenuButton>
                   </SidebarMenuItem>
                 </SidebarMenu>
               </nav>
@@ -67,7 +67,7 @@ export function AppLayout() {
             {user.agencyRole ? <span className="text-muted-foreground">{roleLabel[user.agencyRole]}</span> : null}
           </div>
           <Form method="post" action="/logout">
-            <Button type="submit" variant="outline" className="w-full">
+            <Button type="submit" variant="outline" className="w-full max-md:h-11">
               Keluar
             </Button>
           </Form>
@@ -75,7 +75,7 @@ export function AppLayout() {
       </Sidebar>
       <SidebarInset>
         <header className="flex h-14 items-center gap-2 border-b px-4">
-          <SidebarTrigger aria-label="Buka atau tutup navigasi" />
+          <SidebarTrigger className="max-md:size-11" />
         </header>
         <div className="flex flex-col gap-6 p-4 md:p-6">
           <Outlet />

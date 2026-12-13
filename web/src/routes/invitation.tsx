@@ -1,4 +1,4 @@
-import { Form, redirect, useActionData, useLoaderData, useNavigation, type ActionFunctionArgs } from "react-router";
+import { Link, redirect, useFetcher, useLoaderData, type ActionFunctionArgs } from "react-router";
 
 import { api } from "@/api/client";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -13,16 +13,21 @@ import { AuthShell } from "@/routes/login";
 const tokenFromHash = () => window.location.hash.slice(1);
 
 export async function invitationLoader() {
-  const { data, error } = await api.POST("/invitations/lookup", { body: { token: tokenFromHash() } });
-  if (error || !data) return { invitation: null, error: errorMessage(error?.error) };
-  return { invitation: data, error: null };
+  const { data, error, response } = await api.POST("/invitations/lookup", { body: { token: tokenFromHash() } });
+  if (data) return { invitation: data, error: null };
+  // 404 and 409 describe the Invitation; anything else is a failure to check it, so it can be retried.
+  if (response.status !== 404 && response.status !== 409) throw new Response(null, { status: response.status });
+  return { invitation: null, error: errorMessage(error?.error) };
 }
 
 export async function invitationAction({ request }: ActionFunctionArgs) {
   const form = await request.formData();
   const password = String(form.get("password") ?? "");
-  if (password.length < 12) return { field: "Kata sandi minimal 12 karakter." };
-  if (password !== form.get("confirm")) return { field: "Kedua kata sandi belum sama. Ketik ulang kata sandi yang sama." };
+  // Count code points, as the server does, so an emoji counts as one character.
+  if ([...password].length < 12) return { field: "password", message: "Kata sandi minimal 12 karakter." } as const;
+  if (password !== form.get("confirm")) {
+    return { field: "confirm", message: "Kedua kata sandi belum sama. Ketik ulang kata sandi yang sama." } as const;
+  }
   const { error } = await api.POST("/invitations/accept", { body: { token: tokenFromHash(), password } });
   if (error) return { error: errorMessage(error.error) };
   return redirect("/login?accepted=1");
@@ -30,20 +35,27 @@ export async function invitationAction({ request }: ActionFunctionArgs) {
 
 export function InvitationPage() {
   const { invitation, error } = useLoaderData<typeof invitationLoader>();
-  const result = useActionData<typeof invitationAction>();
-  const submitting = useNavigation().state === "submitting";
+  // A fetcher posts without navigating, so the #token stays in the URL for a second attempt.
+  const fetcher = useFetcher<typeof invitationAction>();
+  const result = fetcher.data;
+  const submitting = fetcher.state !== "idle";
 
   if (!invitation) {
     return (
-      <AuthShell title="Undangan tidak bisa dipakai" description="Tautan ini tidak bisa membuat akun.">
+      <AuthShell title="Undangan tidak bisa dipakai">
         <Alert variant="destructive" role="alert">
           <AlertDescription>{error}</AlertDescription>
         </Alert>
+        <Link to="/login" className="text-sm font-medium text-primary underline underline-offset-4">
+          Ke halaman masuk
+        </Link>
       </AuthShell>
     );
   }
   const role = roleLabel[invitation.agencyRole] ?? invitation.agencyRole;
-  const fieldError = result && "field" in result ? result.field : undefined;
+  const invalid = result && "field" in result ? result : undefined;
+  const fieldProps = (name: "password" | "confirm") =>
+    invalid?.field === name ? { "aria-invalid": true, "aria-describedby": `${name}-error` } : { "aria-describedby": name === "password" ? "password-help" : undefined };
   return (
     <AuthShell title="Terima undangan" description={`Undangan untuk ${invitation.email} sebagai ${role}. Buat kata sandi untuk akun ini.`}>
       {result && "error" in result ? (
@@ -51,24 +63,30 @@ export function InvitationPage() {
           <AlertDescription>{result.error}</AlertDescription>
         </Alert>
       ) : null}
-      <Form method="post" className="flex flex-col gap-6">
+      <fetcher.Form method="post" noValidate className="flex flex-col gap-6">
+        {/* Lets a password manager save the new password under the right account. */}
+        <input type="email" name="username" autoComplete="username" value={invitation.email} readOnly hidden />
         <FieldGroup>
-          <Field data-invalid={fieldError ? true : undefined}>
+          <Field data-invalid={invalid?.field === "password" || undefined}>
             <FieldLabel htmlFor="password">Kata sandi baru</FieldLabel>
-            <Input id="password" name="password" type="password" autoComplete="new-password" minLength={12} maxLength={128} required aria-invalid={fieldError ? true : undefined} aria-describedby="password-help" />
-            <FieldDescription id="password-help">Minimal 12 karakter.</FieldDescription>
+            <Input id="password" name="password" type="password" autoComplete="new-password" maxLength={128} className="max-md:h-11" {...fieldProps("password")} />
+            {invalid?.field === "password" ? (
+              <FieldError id="password-error">{invalid.message}</FieldError>
+            ) : (
+              <FieldDescription id="password-help">Minimal 12 karakter.</FieldDescription>
+            )}
           </Field>
-          <Field data-invalid={fieldError ? true : undefined}>
+          <Field data-invalid={invalid?.field === "confirm" || undefined}>
             <FieldLabel htmlFor="confirm">Ulangi kata sandi</FieldLabel>
-            <Input id="confirm" name="confirm" type="password" autoComplete="new-password" required aria-invalid={fieldError ? true : undefined} />
-            {fieldError ? <FieldError>{fieldError}</FieldError> : null}
+            <Input id="confirm" name="confirm" type="password" autoComplete="new-password" className="max-md:h-11" {...fieldProps("confirm")} />
+            {invalid?.field === "confirm" ? <FieldError id="confirm-error">{invalid.message}</FieldError> : null}
           </Field>
         </FieldGroup>
-        <Button type="submit" disabled={submitting}>
+        <Button type="submit" disabled={submitting} className="max-md:h-11">
           {submitting ? <Spinner data-icon="inline-start" /> : null}
           Simpan kata sandi
         </Button>
-      </Form>
+      </fetcher.Form>
     </AuthShell>
   );
 }

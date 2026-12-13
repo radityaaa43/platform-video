@@ -8,6 +8,7 @@ const messages: Record<string, string> = {
   invitation_expired: "Undangan ini sudah kedaluwarsa. Minta undangan baru kepada pengundang Anda.",
   email_taken: "Email ini sudah punya akun. Masuk dengan akun tersebut.",
   bad_origin: "Permintaan ditolak karena tidak berasal dari Studio. Muat ulang halaman, lalu coba lagi.",
+  forbidden: "Akun Anda tidak punya akses ke halaman ini. Minta akses kepada Agency Admin.",
   bad_csrf_token: "Sesi halaman ini sudah tidak berlaku. Muat ulang halaman, lalu coba lagi.",
 };
 

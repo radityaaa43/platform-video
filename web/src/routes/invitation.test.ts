@@ -13,12 +13,18 @@ function submit(password: string, confirm: string) {
 // Both checks run before the API call, so a weak or mistyped password never leaves the browser.
 describe("invitationAction", () => {
   it("asks for at least 12 characters", async () => {
-    expect(await submit("short", "short")).toEqual({ field: "Kata sandi minimal 12 karakter." });
+    expect(await submit("short", "short")).toEqual({ field: "password", message: "Kata sandi minimal 12 karakter." });
+  });
+
+  it("counts characters as the server does, not UTF-16 units", async () => {
+    const elevenEmoji = "😀".repeat(11); // 22 UTF-16 units, 11 characters
+    expect(await submit(elevenEmoji, elevenEmoji)).toEqual({ field: "password", message: "Kata sandi minimal 12 karakter." });
   });
 
   it("asks for the same password twice", async () => {
     expect(await submit("correct horse battery", "correct horse batteyr")).toEqual({
-      field: "Kedua kata sandi belum sama. Ketik ulang kata sandi yang sama.",
+      field: "confirm",
+      message: "Kedua kata sandi belum sama. Ketik ulang kata sandi yang sama.",
     });
   });
 });

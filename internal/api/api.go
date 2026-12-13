@@ -25,7 +25,8 @@ type Config struct {
 	WebDir    string // built web app (web/dist) served for every non-API path; empty in development
 }
 
-const sessionCookie = "session"
+// The __Host- prefix makes browsers refuse the cookie unless it is Secure, Path=/ and has no Domain.
+const sessionCookie = "__Host-session"
 
 type server struct {
 	cfg    Config
@@ -39,6 +40,7 @@ func New(cfg Config, ids *identity.Service) http.Handler {
 	r := chi.NewRouter()
 	r.Use(securityHeaders, s.sameOrigin)
 	r.Route("/api/v1", func(r chi.Router) {
+		// No session exists yet, so these mutations have no CSRF token: sameOrigin and SameSite=Lax guard them.
 		r.Post("/invitations/lookup", s.lookupInvitation)
 		r.Post("/invitations/accept", s.acceptInvitation)
 		r.Post("/session", s.signIn)
@@ -190,17 +192,19 @@ func (s *server) listClients(w http.ResponseWriter, r *http.Request) {
 		ID   int64  `json:"id"`
 		Name string `json:"name"`
 	}
+	// shortcut: the role rule lives in this handler until ticket #4 adds the Access policy package.
+	if session(r).User.AgencyRole != "agency_admin" {
+		writeError(w, http.StatusForbidden, "forbidden")
+		return
+	}
+	rows, err := db.New(s.ids.Pool).ListClients(r.Context())
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	out := []client{}
-	// shortcut: only Agency Admins list Clients until ticket #4 scopes the list by Brand Assignments.
-	if session(r).User.AgencyRole == "agency_admin" {
-		rows, err := db.New(s.ids.Pool).ListClients(r.Context())
-		if err != nil {
-			s.fail(w, r, err)
-			return
-		}
-		for _, c := range rows {
-			out = append(out, client{ID: c.ID, Name: c.Name})
-		}
+	for _, c := range rows {
+		out = append(out, client{ID: c.ID, Name: c.Name})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"clients": out})
 }
