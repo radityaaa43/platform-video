@@ -8,6 +8,34 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type AuditEvent struct {
+	ID          int64
+	ActorUserID pgtype.Int8
+	Action      string
+	SubjectType string
+	SubjectID   pgtype.Int8
+	Metadata    []byte
+	CreatedAt   pgtype.Timestamptz
+}
+
+type Client struct {
+	ID        int64
+	Name      string
+	CreatedAt pgtype.Timestamptz
+}
+
+type Invitation struct {
+	ID         int64
+	Email      string
+	AgencyRole pgtype.Text
+	TokenHash  []byte
+	InvitedBy  pgtype.Int8
+	ExpiresAt  pgtype.Timestamptz
+	AcceptedAt pgtype.Timestamptz
+	RevokedAt  pgtype.Timestamptz
+	CreatedAt  pgtype.Timestamptz
+}
+
 type RenderJob struct {
 	ID                  int64
 	OperationID         string
@@ -42,6 +70,15 @@ type RenderJobAttempt struct {
 	FinishedAt  pgtype.Timestamptz
 }
 
+type Session struct {
+	ID         int64
+	TokenHash  []byte
+	UserID     int64
+	CsrfToken  string
+	CreatedAt  pgtype.Timestamptz
+	LastSeenAt pgtype.Timestamptz
+}
+
 type Take struct {
 	ID          int64
 	RenderJobID int64
@@ -60,4 +97,13 @@ type TakeQcCheck struct {
 	Reviewer  string
 	Notes     string
 	CreatedAt pgtype.Timestamptz
+}
+
+type User struct {
+	ID           int64
+	Email        string
+	PasswordHash string
+	AgencyRole   pgtype.Text
+	DisabledAt   pgtype.Timestamptz
+	CreatedAt    pgtype.Timestamptz
 }

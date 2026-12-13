@@ -1,0 +1,139 @@
+// Command api serves the /api/v1 HTTP API and the built web app from one origin, and bootstraps
+// the first Agency Admin.
+//
+//	api serve
+//	api bootstrap-admin -email admin@agency.example
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"log/slog"
+	"net/http"
+	"os"
+	"os/signal"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/radityaaa43/platform-video/db/migrations"
+	"github.com/radityaaa43/platform-video/internal/api"
+	"github.com/radityaaa43/platform-video/internal/identity"
+)
+
+func main() {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	if err := run(ctx, os.Args[1:], os.Getenv, os.Stdout); err != nil {
+		fmt.Fprintln(os.Stderr, "api:", err)
+		os.Exit(1)
+	}
+}
+
+type config struct {
+	Env         string
+	DatabaseURL string
+	PublicURL   string
+	Addr        string
+	WebDir      string
+}
+
+// loadConfig reads the environment. Development has local defaults; production has none, so a
+// missing value fails at start instead of quietly running with a development setting.
+func loadConfig(getenv func(string) string) (config, error) {
+	c := config{
+		Env:         getenv("APP_ENV"),
+		DatabaseURL: getenv("DATABASE_URL"),
+		PublicURL:   strings.TrimRight(getenv("PUBLIC_URL"), "/"),
+		Addr:        getenv("ADDR"),
+		WebDir:      getenv("WEB_DIR"),
+	}
+	switch c.Env {
+	case "development":
+		if c.DatabaseURL == "" {
+			c.DatabaseURL = "postgres://platform:platform@127.0.0.1:5432/platform?sslmode=disable"
+		}
+		if c.PublicURL == "" {
+			c.PublicURL = "http://localhost:5173" // the Vite dev server, which proxies /api
+		}
+		if c.Addr == "" {
+			c.Addr = "127.0.0.1:8080"
+		}
+		return c, nil
+	case "production":
+		for _, kv := range [][2]string{{"DATABASE_URL", c.DatabaseURL}, {"PUBLIC_URL", c.PublicURL}, {"ADDR", c.Addr}, {"WEB_DIR", c.WebDir}} {
+			if kv[1] == "" {
+				return c, fmt.Errorf("%s is required when APP_ENV=production", kv[0])
+			}
+		}
+		if !strings.HasPrefix(c.PublicURL, "https://") {
+			return c, errors.New("PUBLIC_URL must be https:// when APP_ENV=production")
+		}
+		return c, nil
+	}
+	return c, errors.New(`APP_ENV must be "development" or "production"`)
+}
+
+func run(ctx context.Context, args []string, getenv func(string) string, stdout io.Writer) error {
+	if len(args) == 0 {
+		return errors.New("usage: api serve | api bootstrap-admin -email <address>")
+	}
+	cfg, err := loadConfig(getenv)
+	if err != nil {
+		return err
+	}
+	if err := migrations.Up(ctx, cfg.DatabaseURL); err != nil {
+		return fmt.Errorf("migrate: %w", err)
+	}
+	pool, err := pgxpool.New(ctx, cfg.DatabaseURL)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+	ids := &identity.Service{Pool: pool, PublicURL: cfg.PublicURL, Now: time.Now}
+
+	switch args[0] {
+	case "bootstrap-admin":
+		fs := flag.NewFlagSet("bootstrap-admin", flag.ContinueOnError)
+		email := fs.String("email", "", "email address of the first Agency Admin")
+		if err := fs.Parse(args[1:]); err != nil {
+			return err
+		}
+		link, err := ids.IssueAdminInvitation(ctx, *email)
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(stdout, "Agency Admin Invitation for %s. It is shown once and expires in %s:\n%s\n",
+			strings.ToLower(strings.TrimSpace(*email)), identity.InvitationTTL, link)
+		return nil
+	case "serve":
+		return serve(ctx, cfg, ids)
+	}
+	return fmt.Errorf("unknown command %q", args[0])
+}
+
+func serve(ctx context.Context, cfg config, ids *identity.Service) error {
+	srv := &http.Server{
+		Addr:              cfg.Addr,
+		Handler:           api.New(api.Config{PublicURL: cfg.PublicURL, WebDir: cfg.WebDir}, ids),
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       30 * time.Second,
+		IdleTimeout:       2 * time.Minute,
+	}
+	errc := make(chan error, 1)
+	go func() { errc <- srv.ListenAndServe() }()
+	slog.Info("api listening", "addr", cfg.Addr, "env", cfg.Env)
+	select {
+	case err := <-errc:
+		return err
+	case <-ctx.Done():
+		shutdown, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+		defer cancel()
+		return srv.Shutdown(shutdown)
+	}
+}
