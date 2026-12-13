@@ -87,7 +87,14 @@ func (s *Service) ImportReference(ctx context.Context, actor access.Actor, brand
 		return ReferenceFile{}, err
 	}
 	checksum := hex.EncodeToString(digest.Sum(nil))
+	// Content-addressed within the Brand: identical bytes share one object, so Purge must count the versions that
+	// use an object_key before deleting it.
 	objectKey := fmt.Sprintf("brands/%d/references/%s", brandID, checksum)
+	// Promoted before the transaction, so the copy does not hold the SKU lock. shortcut: if the transaction then
+	// fails, the object stays as an unreferenced orphan; sweeping those belongs with Purge.
+	if err := s.promote(ctx, quarantine, objectKey); err != nil {
+		return ReferenceFile{}, err
+	}
 
 	var out ReferenceFile
 	err = pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
@@ -99,11 +106,6 @@ func (s *Service) ImportReference(ctx context.Context, actor access.Actor, brand
 		if _, err := q.LockSKU(ctx, db.LockSKUParams{ID: skuID, BrandID: brandID}); errors.Is(err, pgx.ErrNoRows) {
 			return access.ErrNotVisible
 		} else if err != nil {
-			return err
-		}
-		// shortcut: if the commit fails after promotion, the content-addressed object stays as an orphan; a sweep
-		// of unreferenced objects belongs with Purge.
-		if err := s.promote(ctx, quarantine, objectKey); err != nil {
 			return err
 		}
 		ins, err := q.InsertReferenceFile(ctx, db.InsertReferenceFileParams{

@@ -17,6 +17,7 @@ const messages: Record<string, string> = {
   already_assigned: "Orang ini sudah punya peran tersebut di Brand ini.",
   user_not_found: "Tidak ada akun dengan email ini. Gunakan tombol Undang orang untuk orang yang belum punya akun.",
   cannot_disable_self: "Anda tidak bisa menonaktifkan akun Anda sendiri.",
+  no_file: "Pilih berkas gambar atau video terlebih dahulu.",
   file_too_large: "Berkas terlalu besar. Batasnya 50 MB; kecilkan berkas, lalu impor lagi.",
   unsupported_type: "Jenis berkas tidak didukung. Gunakan gambar PNG atau JPEG, atau video MP4.",
   invalid_image: "Gambar ditolak: berkas rusak, atau sisinya kurang dari 256 px atau lebih dari 8192 px. Perbaiki gambar, lalu impor lagi.",

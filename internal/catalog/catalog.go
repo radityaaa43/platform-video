@@ -27,7 +27,6 @@ var (
 type Service struct {
 	Pool    *pgxpool.Pool
 	Storage storage.Storage // Product Reference Pack files
-	FFprobe string          // path of the ffprobe binary; empty means "ffprobe" on PATH
 }
 
 type SKU = db.ListBrandSKUsRow

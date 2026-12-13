@@ -123,12 +123,8 @@ func (s *Service) inspectVideo(ctx context.Context, key string) (media, error) {
 
 	ctx, cancel := context.WithTimeout(ctx, probeTimeout)
 	defer cancel()
-	bin := s.FFprobe
-	if bin == "" {
-		bin = "ffprobe"
-	}
 	// Arguments are separate, never a shell string; protocol_whitelist keeps a crafted file from reaching the network.
-	cmd := exec.CommandContext(ctx, bin, "-v", "error", "-protocol_whitelist", "file", "-print_format", "json", "-show_format", "-show_streams", "-i", tmp.Name())
+	cmd := exec.CommandContext(ctx, "ffprobe", "-v", "error", "-protocol_whitelist", "file", "-print_format", "json", "-show_format", "-show_streams", "-i", tmp.Name())
 	var stdout bytes.Buffer
 	cmd.Stdout = &stdout
 	if err := cmd.Run(); err != nil {

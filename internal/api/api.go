@@ -355,7 +355,6 @@ func decode(w http.ResponseWriter, r *http.Request, v any) bool {
 func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 	var throttled *identity.ThrottledError
 	var rejection catalog.Rejection
-	var tooBig *http.MaxBytesError
 	switch {
 	case errors.As(err, &throttled):
 		w.Header().Set("Retry-After", strconv.Itoa(int(math.Ceil(throttled.RetryAfter.Seconds()))))
@@ -372,8 +371,6 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 		writeError(w, http.StatusBadRequest, "invalid_input")
 	case errors.As(err, &rejection):
 		writeError(w, http.StatusBadRequest, string(rejection))
-	case errors.As(err, &tooBig):
-		writeError(w, http.StatusBadRequest, string(catalog.FileTooLarge))
 	case errors.Is(err, identity.ErrNoSession):
 		writeError(w, http.StatusUnauthorized, "unauthenticated")
 	case errors.Is(err, identity.ErrBadCredentials):

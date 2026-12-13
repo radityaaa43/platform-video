@@ -16,14 +16,17 @@ export async function skuLoader({ params }: LoaderFunctionArgs) {
   const path = { brandId: Number(params.brandId), skuId: Number(params.skuId) };
   const [sku, refs] = await Promise.all([api.GET("/brands/{brandId}/skus/{skuId}", { params: { path } }), api.GET("/brands/{brandId}/skus/{skuId}/references", { params: { path } })]);
   if (sku.response.status === 401 || refs.response.status === 401) throw redirect("/login");
-  if (!sku.data || !refs.data) throw new Response(null, { status: (sku.data ? refs : sku).response.status });
+  if (!sku.data || !refs.data) {
+    const failed = sku.data ? refs : sku;
+    throw new Response(null, { status: failed.response.status });
+  }
   return { brandId: path.brandId, sku: sku.data, ...refs.data };
 }
 
 /** Sends the chosen file to the API as the SKU's next reference version. */
 export async function skuAction({ params, request }: ActionFunctionArgs): Promise<ImportResult> {
   const file = (await request.formData()).get("file");
-  if (!(file instanceof File) || file.size === 0) return { error: "Pilih berkas gambar atau video terlebih dahulu." };
+  if (!(file instanceof File) || file.size === 0) return { error: errorMessage("no_file") };
   if (file.size > maxBytes) return { error: errorMessage("file_too_large") };
   const upload = new FormData();
   upload.set("file", file);
