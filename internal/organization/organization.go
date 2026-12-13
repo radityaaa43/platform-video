@@ -136,13 +136,14 @@ func (s *Service) CreateBrand(ctx context.Context, actor access.Actor, clientID 
 		if err := audit.Record(ctx, q, audit.Event{Actor: actor.UserID, Action: "brand.created", Brand: b.ID, SubjectType: "brand", SubjectID: b.ID, Metadata: map[string]string{"name": b.Name}}); err != nil {
 			return err
 		}
-		if !access.GetsAssignmentOnBrandCreate(actor) {
+		role, assigned := access.AssignmentOnBrandCreate(actor)
+		if !assigned {
 			return nil
 		}
-		if err := q.CreateBrandAssignment(ctx, db.CreateBrandAssignmentParams{UserID: actor.UserID, BrandID: b.ID, Role: "account_manager"}); err != nil {
+		if err := q.CreateBrandAssignment(ctx, db.CreateBrandAssignmentParams{UserID: actor.UserID, BrandID: b.ID, Role: role}); err != nil {
 			return err
 		}
-		return audit.Record(ctx, q, audit.Event{Actor: actor.UserID, Action: "brand_assignment.granted", Brand: b.ID, SubjectType: "brand", SubjectID: b.ID, Metadata: map[string]string{"userId": strconv.FormatInt(actor.UserID, 10), "role": "account_manager"}})
+		return audit.Record(ctx, q, audit.Event{Actor: actor.UserID, Action: "brand_assignment.granted", Brand: b.ID, SubjectType: "brand", SubjectID: b.ID, Metadata: map[string]string{"userId": strconv.FormatInt(actor.UserID, 10), "role": role}})
 	})
 	return b, err
 }

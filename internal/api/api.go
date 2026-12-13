@@ -229,6 +229,11 @@ type nameBody struct {
 	Name string `json:"name"`
 }
 
+type clientJSON struct {
+	ID   int64  `json:"id"`
+	Name string `json:"name"`
+}
+
 type brandJSON struct {
 	ID       int64  `json:"id"`
 	ClientID int64  `json:"clientId"`
@@ -276,7 +281,7 @@ func (s *server) createClient(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, map[string]any{"id": c.ID, "name": c.Name})
+	writeJSON(w, http.StatusCreated, clientJSON{ID: c.ID, Name: c.Name})
 }
 
 func (s *server) renameClient(w http.ResponseWriter, r *http.Request) {
@@ -289,7 +294,7 @@ func (s *server) renameClient(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"id": c.ID, "name": c.Name})
+	writeJSON(w, http.StatusOK, clientJSON{ID: c.ID, Name: c.Name})
 }
 
 func (s *server) createBrand(w http.ResponseWriter, r *http.Request) {

@@ -38,5 +38,10 @@ func Authorize(actor Actor, action Action) error {
 // material is never covered: it needs a Brand Assignment even for an Agency Admin.
 func SeesEveryBrand(actor Actor) bool { return actor.AgencyRole == "agency_admin" }
 
-// GetsAssignmentOnBrandCreate reports whether creating a Brand also assigns the creator to it.
-func GetsAssignmentOnBrandCreate(actor Actor) bool { return actor.AgencyRole == "account_manager" }
+// AssignmentOnBrandCreate returns the Brand Assignment role the creator of a Brand receives, if any.
+func AssignmentOnBrandCreate(actor Actor) (role string, ok bool) {
+	if actor.AgencyRole == "account_manager" {
+		return "account_manager", true
+	}
+	return "", false
+}
