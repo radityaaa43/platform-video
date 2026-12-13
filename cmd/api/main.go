@@ -36,22 +36,24 @@ func main() {
 }
 
 type config struct {
-	Env         string
-	DatabaseURL string
-	PublicURL   string
-	Addr        string
-	WebDir      string
+	Env            string
+	DatabaseURL    string
+	PublicURL      string
+	Addr           string
+	WebDir         string
+	ClientIPHeader string
 }
 
 // loadConfig reads the environment. Development has local defaults; production has none, so a
 // missing value fails at start instead of quietly running with a development setting.
 func loadConfig(getenv func(string) string) (config, error) {
 	c := config{
-		Env:         getenv("APP_ENV"),
-		DatabaseURL: getenv("DATABASE_URL"),
-		PublicURL:   strings.TrimRight(getenv("PUBLIC_URL"), "/"),
-		Addr:        getenv("ADDR"),
-		WebDir:      getenv("WEB_DIR"),
+		Env:            getenv("APP_ENV"),
+		DatabaseURL:    getenv("DATABASE_URL"),
+		PublicURL:      strings.TrimRight(getenv("PUBLIC_URL"), "/"),
+		Addr:           getenv("ADDR"),
+		WebDir:         getenv("WEB_DIR"),
+		ClientIPHeader: getenv("CLIENT_IP_HEADER"),
 	}
 	switch c.Env {
 	case "development":
@@ -120,10 +122,13 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdout 
 func serve(ctx context.Context, cfg config, ids *identity.Service) error {
 	srv := &http.Server{
 		Addr:              cfg.Addr,
-		Handler:           api.New(api.Config{PublicURL: cfg.PublicURL, WebDir: cfg.WebDir}, ids),
+		Handler:           api.New(api.Config{PublicURL: cfg.PublicURL, WebDir: cfg.WebDir, ClientIPHeader: cfg.ClientIPHeader}, ids),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       30 * time.Second,
 		IdleTimeout:       2 * time.Minute,
+	}
+	if cfg.Env == "production" && cfg.ClientIPHeader == "" {
+		slog.Warn("CLIENT_IP_HEADER is unset: sign-in throttling counts the connection address, which behind a reverse proxy is the proxy's")
 	}
 	errc := make(chan error, 1)
 	go func() { errc <- srv.ListenAndServe() }()

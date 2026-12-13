@@ -166,10 +166,16 @@ func (s *Service) AcceptInvitation(ctx context.Context, token, password string) 
 }
 
 // SignIn checks the password and starts a new session, ending the session the browser held before (rotation).
-func (s *Service) SignIn(ctx context.Context, email, password, previousToken string) (Session, error) {
-	// shortcut: no attempt limit yet; ticket #10 throttles failed sign-ins per account and per client address.
+// addr is the client address. A throttled attempt returns *ThrottledError without checking the password.
+func (s *Service) SignIn(ctx context.Context, email, password, previousToken, addr string) (Session, error) {
+	email = normalizeEmail(email)
+	account := digest("account:" + email) // unknown emails are throttled too, so throttling reveals nothing
+	attempt, err := s.admit(ctx, account, digest("address:"+addr))
+	if err != nil {
+		return Session{}, err
+	}
 	q := db.New(s.Pool)
-	u, err := q.GetUserByEmail(ctx, normalizeEmail(email))
+	u, err := q.GetUserByEmail(ctx, email)
 	if errors.Is(err, pgx.ErrNoRows) {
 		verifyPassword(dummyHash, password)
 		return Session{}, ErrBadCredentials
@@ -190,6 +196,9 @@ func (s *Service) SignIn(ctx context.Context, email, password, previousToken str
 			}
 		}
 		if err := q.CreateSession(ctx, db.CreateSessionParams{TokenHash: hash, UserID: u.ID, CsrfToken: csrf, CreatedAt: ts(s.now())}); err != nil {
+			return err
+		}
+		if err := q.ForgetSignInAttempts(ctx, db.ForgetSignInAttemptsParams{Subject: account, ID: attempt}); err != nil {
 			return err
 		}
 		return audit(ctx, q, u.ID, "auth.sign_in", "user", u.ID, nil)

@@ -91,3 +91,17 @@ test("first Agency Admin accepts the Invitation, signs in, sees Clients and sign
     await expect(page).toHaveURL(/\/login$/);
   });
 });
+
+test("repeated failed sign-ins are throttled, whether or not the email has an account", async ({ page }) => {
+  await page.goto("/login");
+  const wrong = "Email atau kata sandi salah. Periksa lagi, lalu masuk kembali.";
+  const attempt = async (alert: string) => {
+    await page.getByLabel("Email").fill("ghost@agency.test");
+    await page.getByLabel("Kata sandi", { exact: true }).fill("wrong password!");
+    await page.getByRole("button", { name: "Masuk" }).click();
+    await expect(page.getByRole("alert")).toHaveText(alert);
+  };
+  for (let i = 0; i < 5; i++) await attempt(wrong);
+  await attempt("Terlalu banyak percobaan masuk yang gagal. Tunggu sekitar 15 menit, lalu coba lagi.");
+  await expectNoAxeViolations(page);
+});
