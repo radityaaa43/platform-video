@@ -1,6 +1,7 @@
 // Indonesian copy for API error codes (api/openapi.yaml). Each message says what happened and what to do next.
 const messages: Record<string, string> = {
   bad_credentials: "Email atau kata sandi salah. Periksa lagi, lalu masuk kembali.",
+  too_many_attempts: "Terlalu banyak percobaan masuk yang gagal. Tunggu sekitar 15 menit, lalu coba lagi.",
   invalid_input: "Data belum lengkap atau formatnya salah. Periksa isian yang ditandai.",
   invitation_not_found: "Tautan undangan tidak dikenali. Salin ulang tautan lengkapnya, atau minta undangan baru.",
   invitation_used: "Undangan ini sudah dipakai. Masuk dengan akun Anda, atau minta undangan baru.",
