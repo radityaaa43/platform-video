@@ -5,10 +5,12 @@ import { RouterProvider } from "react-router/dom";
 
 import { AppLayout, appLoader, signOutAction } from "@/routes/app-layout";
 import { BrandPage, brandAction, brandLoader } from "@/routes/brand";
+import { BrandsPage, brandsLoader } from "@/routes/brands";
 import { ClientPage, clientAction, clientLoader } from "@/routes/client";
 import { ClientsPage, clientsAction, clientsLoader } from "@/routes/clients";
 import { InvitationPage, invitationAction, invitationLoader } from "@/routes/invitation";
 import { LoginPage, loginAction } from "@/routes/login";
+import { ProductsPage, productsAction, productsLoader } from "@/routes/products";
 import { PageError, RouteError } from "@/routes/route-error";
 import { Spinner } from "@/components/ui/spinner";
 import "./index.css";
@@ -33,6 +35,8 @@ const router = createBrowserRouter([
       { path: "clients", Component: ClientsPage, loader: clientsLoader, action: clientsAction, ErrorBoundary: PageError },
       { path: "clients/:clientId", Component: ClientPage, loader: clientLoader, action: clientAction, ErrorBoundary: PageError },
       { path: "clients/:clientId/brands/:brandId", Component: BrandPage, loader: brandLoader, action: brandAction, ErrorBoundary: PageError },
+      { path: "brands", Component: BrandsPage, loader: brandsLoader, ErrorBoundary: PageError },
+      { path: "brands/:brandId/products", Component: ProductsPage, loader: productsLoader, action: productsAction, ErrorBoundary: PageError },
     ],
   },
 ]);

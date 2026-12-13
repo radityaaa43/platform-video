@@ -205,6 +205,116 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/brands": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The Brands the user holds a Brand Assignment on, with their roles there. Nothing else: an
+         *     Agency Admin without assignments gets an empty list, and a Brand created under the user's
+         *     Client stays out of it until they are assigned.
+         */
+        get: operations["listMyBrands"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/brands/{brandId}/products": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+            };
+            cookie?: never;
+        };
+        /**
+         * The Brand's Products with their SKUs. Every role assigned on the Brand may read. A Brand the
+         *     user is not assigned to, or that does not exist, gets 404 (an Agency Admin needs an assignment too).
+         */
+        get: operations["listProducts"];
+        put?: never;
+        /**
+         * Create a Product in the Brand. Editor and Account Manager (assigned on the Brand) only; the other
+         *     roles get 403. Names are unique in a Brand, ignoring case. Needs X-CSRF-Token.
+         */
+        post: operations["createProduct"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/brands/{brandId}/products/{productId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                productId: number;
+            };
+            cookie?: never;
+        };
+        /** A Product of the Brand with its SKUs. A Product of another Brand answers 404, like a missing one. */
+        get: operations["getProduct"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/brands/{brandId}/products/{productId}/skus": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                productId: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create a SKU under a Product of the Brand. Editor and Account Manager (assigned on the Brand) only.
+         *     Names are unique within a Product, ignoring case. Needs X-CSRF-Token.
+         */
+        post: operations["createSku"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/brands/{brandId}/skus/{skuId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                skuId: number;
+            };
+            cookie?: never;
+        };
+        /** A SKU of the Brand. A SKU of another Brand answers 404, like a missing one. */
+        get: operations["getSku"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -301,6 +411,35 @@ export interface components {
             /** Format: int64 */
             clientId: number;
             name: string;
+        };
+        MyBrand: {
+            /** Format: int64 */
+            id: number;
+            /** Format: int64 */
+            clientId: number;
+            clientName: string;
+            name: string;
+            roles: components["schemas"]["BrandRole"][];
+        };
+        Sku: {
+            /** Format: int64 */
+            id: number;
+            /** Format: int64 */
+            productId: number;
+            name: string;
+        };
+        Product: {
+            /** Format: int64 */
+            id: number;
+            name: string;
+            skus: components["schemas"]["Sku"][];
+        };
+        BrandCatalog: {
+            brand: components["schemas"]["Brand"];
+            /** @description The user may create Products and SKUs in this Brand. */
+            canManage: boolean;
+            /** @description By name. */
+            products: components["schemas"]["Product"][];
         };
         ClientDetail: {
             /** Format: int64 */
@@ -711,6 +850,166 @@ export interface operations {
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
+        };
+    };
+    listMyBrands: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The user's Brands, by Client name then Brand name. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        brands: components["schemas"]["MyBrand"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+        };
+    };
+    listProducts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The Brand's catalog. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrandCatalog"];
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    createProduct: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Name"];
+            };
+        };
+        responses: {
+            /** @description Created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Product"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    getProduct: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                productId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The Product. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Product"];
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    createSku: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                productId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Name"];
+            };
+        };
+        responses: {
+            /** @description Created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Sku"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    getSku: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                skuId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The SKU. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Sku"];
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
         };
     };
 }

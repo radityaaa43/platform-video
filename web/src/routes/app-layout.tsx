@@ -1,4 +1,4 @@
-import { UsersIcon } from "lucide-react";
+import { PackageIcon, UsersIcon } from "lucide-react";
 import { Form, NavLink, Outlet, redirect, useLoaderData, useMatch } from "react-router";
 
 import { api, setCsrfToken } from "@/api/client";
@@ -39,6 +39,7 @@ export async function signOutAction() {
 export function AppLayout() {
   const { user } = useLoaderData<typeof appLoader>();
   const onClients = useMatch("/clients/*") !== null;
+  const onBrands = useMatch("/brands/*") !== null;
   return (
     <SidebarProvider>
       <Sidebar>
@@ -50,10 +51,18 @@ export function AppLayout() {
             <SidebarGroupContent>
               <nav aria-label="Navigasi utama">
                 <SidebarMenu>
+                  {user.agencyRole ? (
+                    <SidebarMenuItem>
+                      <SidebarMenuButton isActive={onClients} render={<NavLink to="/clients" />}>
+                        <UsersIcon />
+                        Client
+                      </SidebarMenuButton>
+                    </SidebarMenuItem>
+                  ) : null}
                   <SidebarMenuItem>
-                    <SidebarMenuButton isActive={onClients} render={<NavLink to="/clients" />}>
-                      <UsersIcon />
-                      Client
+                    <SidebarMenuButton isActive={onBrands} render={<NavLink to="/brands" />}>
+                      <PackageIcon />
+                      Brand saya
                     </SidebarMenuButton>
                   </SidebarMenuItem>
                 </SidebarMenu>
