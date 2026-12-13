@@ -1,15 +1,15 @@
-# Keputusan arsitektur · Backend Go untuk platform-video
+# Architecture decision · Go backend for platform-video
 
-Ditetapkan 13 Desember 2026. Berlaku mulai M1. Keputusan pemilik proyek mengganti backend Laravel dengan Go.
+Decided 13 December 2026. Effective from M1. A project owner decision replacing the Laravel backend with Go.
 
-## Keputusan
+## Decision
 
-Gunakan satu modul Go di root. CLI validasi Provider, HTTP API, dan worker menjalankan layanan aplikasi yang sama. React dan TypeScript berkomunikasi lewat API JSON dengan kontrak OpenAPI. PostgreSQL menyimpan metadata, hak, pencatatan biaya dan antrean River. FFmpeg memproses media dari worker render.
+Use a single Go module at the root. The Provider validation CLI, the HTTP API and the workers run the same application services. React and TypeScript communicate through a JSON API with an OpenAPI contract. PostgreSQL stores metadata, rights, cost records and the River queue. FFmpeg processes media from the render worker.
 
-## Dampak pada keputusan terdahulu
+## Impact on earlier decisions
 
-Ketentuan Laravel, Inertia, Artisan, Spatie Teams, PHPUnit, Pint, Larastan, dan Laravel Boost pada catatan terdahulu digantikan oleh implementasi di ENGINEERING.md. Aturan akses per Brand mengikuti ADR 0008 dengan implementasi Go di atas PostgreSQL.
+The Laravel, Inertia, Artisan, Spatie Teams, PHPUnit, Pint, Larastan and Laravel Boost provisions in earlier records are superseded by the implementation in ENGINEERING.md. Per-Brand access rules follow ADR 0008 with a Go implementation on top of PostgreSQL.
 
-Brand Assignment di PostgreSQL menjadi sumber otorisasi bagi policy Go. Login undangan, pemisahan per Brand, audit keputusan, dan penundaan MFA mengikuti mandat proyek. Tim perlu menyediakan alur undangan, sesi, proteksi CSRF, dan pengujian akses ketika membangun portal M2.
+Brand Assignment in PostgreSQL becomes the authorization source for the Go policy. Invitation login, per-Brand separation, decision auditing and the MFA deferral follow the project mandate. The team needs to provide the invitation flow, sessions, CSRF protection and access testing when building the M2 portal.
 
-M1 menguji dua adapter dari CLI. Keberhasilan teknis dilaporkan bersama bukti audio eksternal, Take QC, biaya dan status Provider aktual. Gunakan tes dengan adapter simulasi di CI. Jadwal dan kriteria penerimaan mengikuti rencana M1–M4.
+M1 tests two adapters from the CLI. Technical success is reported together with evidence of external audio, Take QC, and actual Provider costs and statuses. Use tests with simulated adapters in CI. The schedule and acceptance criteria follow the M1–M4 plan.

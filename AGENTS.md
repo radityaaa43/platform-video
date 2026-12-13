@@ -5,6 +5,7 @@
 - PostgreSQL 18, private S3-compatible object storage, River queue in PostgreSQL, separate render/publish workers and FFmpeg.
 - Use Go testing for backend tests. Develop vertically by evidence-based milestones M1–M4.
 - UI in Indonesian; domain terminology, source code and identifiers in English.
+- Everything written into the repo is English: docs (`*.md`, ADRs, plans, benchmarks), code comments, commit messages, PR descriptions and CLI/log text. Only product UI copy is Indonesian; quote it verbatim with an English gloss.
 - MFA/2FA implementation is deferred. Preserve invitation-based login, Brand-scoped authorization and audit controls.
 
 ## Domain invariants

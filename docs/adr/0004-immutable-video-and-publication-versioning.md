@@ -1,22 +1,22 @@
-# Storyboard Version, Video Version, dan Publication Package yang terpisah dan immutable
+# Separate, immutable Storyboard Version, Video Version and Publication Package
 
-**Status:** Accepted · 13 Desember 2026
+**Status:** Accepted · 13 December 2026
 
-**Context.** Shot dipakai ulang antar-Variant, Take bisa diganti, dan caption atau akun tujuan bisa berubah setelah persetujuan. Approval, jadwal, dan metrik harus selalu menunjuk materi yang persis sama dengan yang disetujui.
+**Context.** Shots are reused across Variants, Takes can be replaced, and the caption or target account can change after approval. Approval, schedules and metrics must always point to exactly the same material that was approved.
 
-**Decision.** Tiga snapshot berlapis:
-- **Storyboard Version**: urutan Shot, naskah, dan konfigurasi. Draf bisa diubah, tetapi immutable setelah dipakai untuk render.
-- **Video Version**: video hasil rakitan + manifest aset (Selected Take, audio, subtitle). Selalu immutable.
-- **Publication Package**: Video Version + caption, cover, AI Disclosure, akun, dan kanal. Inilah unit Approval dan penjadwalan.
+**Decision.** Three layered snapshots:
+- **Storyboard Version**: Shot order, script and configuration. A draft can be changed, but it is immutable once used for rendering.
+- **Video Version**: the assembled video + asset manifest (Selected Take, audio, subtitles). Always immutable.
+- **Publication Package**: Video Version + caption, cover, AI Disclosure, account and channel. This is the unit of Approval and scheduling.
 
-Take baru tidak pernah mengubah versi yang ada. Penerapannya eksplisit: editor memilih Variant yang memakai Take baru, sistem membuat Storyboard Version dan Video Version baru, lalu Publication Package baru melewati QC dan Approval lagi.
+A new Take never changes an existing version. Applying it is explicit: the editor chooses the Variants that use the new Take, the system creates a new Storyboard Version and Video Version, and the new Publication Package then goes through QC and Approval again.
 
 **Alternatives considered.**
-- Satu objek "video" yang bisa diubah dengan status approval: perubahan diam-diam mematahkan audit trail dan atribusi metrik.
-- Menyatukan Video Version dan Publication Package: mengganti caption atau akun memaksa render ulang.
+- One mutable "video" object with an approval status: silent changes break the audit trail and metric attribution.
+- Merging Video Version and Publication Package: changing the caption or account forces a re-render.
 
-**Rationale.** Approval dan metrik hanya bermakna bila objeknya tidak berubah. Dengan pemisahan ini, perubahan caption cukup memicu Approval ulang tanpa biaya render.
+**Rationale.** Approval and metrics are only meaningful if the object does not change. With this separation, a caption change only triggers a new Approval with no render cost.
 
-**Trade-offs.** Jumlah record dan storage bertambah, dan UI harus menjelaskan versi mana yang aktif dan mengapa ada Take lebih baru yang belum dipakai.
+**Trade-offs.** The number of records and storage grows, and the UI must explain which version is active and why a newer Take exists that is not yet used.
 
-**Consequences.** Immutable tidak berarti tidak bisa diblokir: Publication Hold tetap berlaku bila klaim dicabut, Usage Grant kedaluwarsa, Approval ditarik, atau Take lama ternyata gagal QC kritis. Dependensi (Approved Claim, Character Version, Usage Grant, Brand Mandate version) dicatat per versi agar dampaknya bisa ditelusuri.
+**Consequences.** Immutable does not mean it cannot be blocked: a Publication Hold still applies if a claim is revoked, a Usage Grant expires, an Approval is withdrawn, or an old Take turns out to fail critical QC. Dependencies (Approved Claim, Character Version, Usage Grant, Brand Mandate version) are recorded per version so their impact can be traced.

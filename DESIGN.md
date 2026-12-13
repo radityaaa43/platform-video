@@ -1,26 +1,26 @@
-# Panduan desain platform-video
+# platform-video design guide
 
-Rekomendasi awal untuk M2. Nama Ruang Potong dan Brand Rona dalam contoh hanya data demonstrasi. Gunakan istilah GLOSSARY.md dan aturan ADR yang disetujui di repo. Contoh visual ada di [Studio](examples/Studio.html).
+Initial recommendations for M2. The names Ruang Potong and Brand Rona in the examples are demonstration data only. Use the GLOSSARY.md terms and the approved ADR rules in the repo. A visual example is in [Studio](examples/Studio.html).
 
-## Apa yang harus jelas dalam lima detik
+## What must be clear in five seconds
 
-Editor tahu Brand, Variant, Shot aktif, Take yang tersimpan, dan tindakan yang mengeluarkan biaya. Brand Approver tahu versi mana yang akan tayang, di akun mana, serta apa yang berubah. Publisher tahu jika sebuah publikasi tertahan dan siapa yang harus bertindak.
+The Editor knows the Brand, the Variant, the active Shot, the saved Take, and which actions incur cost. The Brand Approver knows which version will go live, on which account, and what changed. The Publisher knows if a publication is held and who must act.
 
-## Tiga tata letak
+## Three layouts
 
-1. **Studio produksi**. Header ringkas untuk Brand, Campaign dan Variant. Pada desktop, kiri 220–280 px untuk daftar Shot terurut, tengah fleksibel untuk preview 9:16 dengan latar arang netral, kanan 320–380 px untuk naskah, kandidat dan QC. Gunakan strip durasi untuk navigasi. Bedakan Take yang sedang dilihat dan Selected Take yang tersimpan. Jangan menampilkan skor QC. Pada lebar sedang pindahkan daftar Shot ke atas. Di ponsel tempatkan preview di atas kontrol dan pertahankan konteks saat mengganti Shot.
-2. **Persetujuan**. Utamakan ponsel. Tampilkan video dengan caption, identitas Brand, versi paket, akun tujuan, cover, disclosure, perubahan sejak versi lalu dan komentar bertimestamp. Tombol “Minta revisi” dan “Setujui paket” tidak boleh menutupi video atau subtitle. Jika versi berubah saat halaman terbuka, hentikan submit dan tampilkan versi terbaru untuk diperiksa. Client tidak menerima harga vendor, prompt internal atau catatan produksi privat.
-3. **Operasi**. Daftar Campaign dengan pencarian, filter Brand, status, tenggat dan penanggung jawab. Gunakan tabel ringkas untuk data berulang, galeri hanya untuk aset visual, dan halaman detail untuk investigasi. M4 menambahkan dashboard berdasarkan antrean kerja dan metrik yang dapat diverifikasi. Tampilkan “Data belum tersedia” untuk nilai yang belum masuk.
+1. **Production Studio**. A compact header for Brand, Campaign and Variant. On desktop, 220–280 px on the left for the ordered Shot list, a flexible center for the 9:16 preview on a neutral charcoal background, and 320–380 px on the right for the script, candidates and QC. Use a duration strip for navigation. Distinguish the Take being viewed from the saved Selected Take. Do not show QC scores. At medium widths, move the Shot list to the top. On phones, place the preview above the controls and keep context when switching Shots.
+2. **Approval**. Mobile first. Show the video with the caption, Brand identity, package version, target account, cover, disclosure, changes since the previous version and timestamped comments. The “Minta revisi” (Request revision) and “Setujui paket” (Approve package) buttons must not cover the video or subtitles. If the version changes while the page is open, stop the submit and show the latest version for review. The Client does not receive vendor prices, internal prompts or private production notes.
+3. **Operations**. A Campaign list with search and filters for Brand, status, deadline and owner. Use compact tables for repeated data, galleries only for visual assets, and detail pages for investigation. M4 adds dashboards based on work queues and verifiable metrics. Show “Data belum tersedia” (Data not yet available) for values that have not arrived yet.
 
-## Fondasi visual
+## Visual foundation
 
-- [shadcn/ui Sidebar](https://ui.shadcn.com/blocks/sidebar) sebagai kerangka. Ambil satu pola navigasi, sesuaikan navigasi ke React Router di web/, hapus contoh data dan menu yang belum ada. Tambahkan dialog, sheet, tooltip dan tombol seperlunya. [Linear](https://linear.app/) sebagai referensi keterbacaan daftar kerja dan [Frame.io](https://frame.io/) untuk komentar berbasis waktu. Bentuk identitas visual sendiri.
-- [Inter Variable](https://github.com/rsms/inter), WOFF2 lokal dengan lisensi, fallback system-ui. Gunakan 400 untuk isi, 500 untuk kontrol dan 600 untuk heading. Judul halaman 26/34 px, bagian 18/26, isi 14/22 desktop atau 16/24 mobile, metadata 13/18. Gunakan rem agar mengikuti preferensi ukuran pengguna. Angka biaya dan timecode memakai tabular-nums. Font iklan diatur lewat Brand Kit terpisah.
-- Grid jarak 4 px. Jarak antarkontrol 8–12, antarkelompok 20–24. Radius 6–8 untuk kontrol dan 10 untuk wadah utama. Utamakan alignment, jarak dan pemisah. Gunakan bayangan untuk overlay yang benar-benar mengambang.
-- Canvas #F6F7F9, permukaan #FFFFFF, teks #1D2433, teks sekunder #566173, aksi #4144AA, panggung media #20222A. Garis #DCE0E7 hanya untuk pemisah dekoratif. Gunakan batas yang cukup kontras bila penting untuk mengenali kontrol. Warna produk dan footage asli tetap apa adanya. Sediakan tema gelap penuh setelah kebutuhan diperiksa.
-- Target WCAG 2.2 AA. Teks biasa 4,5:1, teks besar 3:1, kontras penanda kontrol penting 3:1. Fokus keyboard terlihat, tombol ikon diberi nama, urutan tab logis, label status berbentuk teks, dialog mengembalikan fokus. Target internal area sentuh utama 44 px. Sediakan subtitle, alternatif keyboard untuk drag, dukung reduced motion dan zoom 200%.
+- [shadcn/ui Sidebar](https://ui.shadcn.com/blocks/sidebar) as the frame. Take one navigation pattern, adapt the navigation to React Router in web/, and remove example data and menus that do not exist yet. Add dialogs, sheets, tooltips and buttons as needed. [Linear](https://linear.app/) as the reference for work-list readability and [Frame.io](https://frame.io/) for time-based comments. Build our own visual identity.
+- [Inter Variable](https://github.com/rsms/inter), local WOFF2 with a license, system-ui fallback. Use 400 for body text, 500 for controls and 600 for headings. Page title 26/34 px, section 18/26, body 14/22 on desktop or 16/24 on mobile, metadata 13/18. Use rem so sizes follow the user's size preference. Cost figures and timecodes use tabular-nums. Ad fonts are set through a separate Brand Kit.
+- 4 px spacing grid. Spacing between controls 8–12, between groups 20–24. Radius 6–8 for controls and 10 for main containers. Prioritize alignment, spacing and dividers. Use shadows for overlays that truly float.
+- Canvas #F6F7F9, surface #FFFFFF, text #1D2433, secondary text #566173, action #4144AA, media stage #20222A. Line #DCE0E7 only for decorative dividers. Use borders with sufficient contrast where they matter for recognizing controls. Product colors and original footage stay as they are. Provide a full dark theme after the need has been assessed.
+- Target WCAG 2.2 AA. Normal text 4.5:1, large text 3:1, contrast of important control indicators 3:1. Keyboard focus is visible, icon buttons have names, tab order is logical, status labels are text, dialogs return focus. Internal target for primary touch areas is 44 px. Provide subtitles and keyboard alternatives for drag, support reduced motion and 200% zoom.
 
-Contoh pemetaan token CSS. Satukan dengan token yang sudah ada pada tema shadcn/ui. Sesuaikan juga token untuk mode gelap jika mode tersebut diaktifkan.
+Example CSS token mapping. Merge it with the tokens that already exist in the shadcn/ui theme. Also adjust the tokens for dark mode if that mode is enabled.
 
 ```css
 :root {
@@ -39,19 +39,19 @@ Contoh pemetaan token CSS. Satukan dengan token yang sudah ada pada tema shadcn/
 }
 ```
 
-## Bahasa dan perilaku
+## Language and behavior
 
-Gunakan Bahasa Indonesia, istilah domain asli, dan verba yang menerangkan akibat tindakan. Contoh untuk tiga kondisi berbeda:
+Use Bahasa Indonesia, the original domain terms, and verbs that state the consequence of the action. Examples for three different states:
 
-- “Pilih Take 02” mengubah pilihan pada draf. Biaya tambahan Rp0.
-- “Buat Take baru · estimasi Rp15.000” mengirim job berbayar setelah validasi. Tampilkan jumlah percobaan dan sisa pagu. Bila keduanya terlampaui, jelaskan kedua persetujuan yang belum ada.
-- “Menunggu konfirmasi Provider. Biaya masih dicadangkan.” Sembunyikan opsi kirim ulang sampai status diketahui. Beri waktu pembaruan terakhir. Jangan menampilkan persentase progres buatan.
+- “Pilih Take 02” (Select Take 02) changes the selection in the draft. Additional cost Rp0.
+- “Buat Take baru · estimasi Rp15.000” (Create new Take · estimate Rp15.000) sends a paid job after validation. Show the number of attempts and the remaining cap. If both are exceeded, explain both approvals that are still missing.
+- “Menunggu konfirmasi Provider. Biaya masih dicadangkan.” (Waiting for Provider confirmation. Cost is still reserved.) Hide the resend option until the status is known. Show the time of the last update. Do not show artificial progress percentages.
 
-Hindari hero pemasaran di halaman kerja, statistik dekoratif, gradient pada seluruh panel, kartu di dalam kartu, badge untuk setiap atribut, tombol tanpa aksi dan ikon dekoratif berulang. Sebuah komponen layak dipakai jika membantu pengguna memilih, memeriksa, membandingkan atau mengambil tindakan.
+Avoid marketing heroes on work pages, decorative statistics, gradients across entire panels, cards inside cards, badges for every attribute, buttons without an action and repeated decorative icons. A component is worth using if it helps the user choose, check, compare or take action.
 
-## Cara menilai hasil
+## How to assess results
 
-- Gunakan data uji satu Product dengan SKU berbeda warna dan Product Reference Pack terpisah, lima Shot, dua Variant, satu Take gagal, nama Brand panjang, nol aset, anggaran habis, hak dicabut, file purged dan job belum pasti. Bandingkan screenshot 360, 390, 768, 1024 dan 1440 px dengan ukuran layar yang relevan.
-- Jalankan satu tugas lengkap dengan keyboard, kemudian sentuhan. Cek pemutar di Safari pada perangkat target, dukungan seek, subtitle, rotasi, keyboard layar dan waktu muat poster. Uji perpindahan Brand saat panel media terbuka.
-- Sertakan screenshot sebelum/sesudah dan temuan prioritas. Perbaiki salah versi, aksi berbayar tanpa konteks, kegagalan navigasi keyboard dan paparan data sebelum merapikan detail dekoratif.
-- Referensi aksesibilitas ada di [W3C](https://www.w3.org/WAI/WCAG22/quickref/). Pemeriksaan otomatis hanya salah satu bukti.
+- Use test data with one Product with SKUs of different colors and separate Product Reference Packs, five Shots, two Variants, one failed Take, a long Brand name, zero assets, an exhausted budget, revoked rights, a purged file and a job with an uncertain outcome. Compare screenshots at 360, 390, 768, 1024 and 1440 px against the relevant screen sizes.
+- Run one complete task with the keyboard, then with touch. Check the player in Safari on the target devices, seek support, subtitles, rotation, the on-screen keyboard and poster load time. Test switching Brands while the media panel is open.
+- Include before/after screenshots and prioritized findings. Fix wrong versions, paid actions without context, keyboard navigation failures and data exposure before polishing decorative details.
+- The accessibility reference is at [W3C](https://www.w3.org/WAI/WCAG22/quickref/). Automated checks are only one piece of evidence.

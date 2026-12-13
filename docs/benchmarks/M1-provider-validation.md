@@ -1,67 +1,67 @@
-# M1: Validasi Provider dan produksi
+# M1: Provider and production validation
 
-Status: **belum tervalidasi.** Kontrak, Fake Provider, adapter dan kontrol biaya sudah diuji otomatis. Uji berbayar menunggu akun dan API key ElevenLabs serta HeyGen.
+Status: **not yet validated.** The contracts, Fake Provider, adapters and cost controls pass automated tests. Paid runs wait for ElevenLabs and HeyGen accounts and API keys.
 
-Dokumen ini mencatat bukti untuk kriteria selesai M1. Kriteria dinilai dari hasil run nyata, bukan dari keberhasilan uji Fake Provider.
+This document records the evidence for the M1 completion criteria. Criteria are judged on real runs, not on Fake Provider tests passing.
 
-## Cara menjalankan
+## How to run
 
 ```powershell
-docker compose up -d --wait          # PostgreSQL 18, database platform dan platform_test
-copy .env.example .env               # isi API key hanya di .env lokal
+docker compose up -d --wait          # PostgreSQL 18, databases platform and platform_test
+copy .env.example .env               # API keys live only in the local .env
 go run ./cmd/provider-check voice --op m1-voice-01 --voice-id <VOICE_ID> --text "..." --live --max-cost 1
-go run ./cmd/provider-check qc --take <ID> --aspect pronunciation --result PASS --reviewer <nama> --notes "..."
+go run ./cmd/provider-check qc --take <ID> --aspect pronunciation --result PASS --reviewer <name> --notes "..."
 go run ./cmd/provider-check talking --op m1-talk-01 --audio-take <ID> --image <still.png> --live --max-cost 5
-go run ./cmd/provider-check qc --take <ID> --aspect identity --result PASS --reviewer <nama>
-go run ./cmd/provider-check qc --take <ID> --aspect lip_sync --result PASS --reviewer <nama>
-go run ./cmd/provider-check report > docs/benchmarks/M1-run-<tanggal>.md
+go run ./cmd/provider-check qc --take <ID> --aspect identity --result PASS --reviewer <name>
+go run ./cmd/provider-check qc --take <ID> --aspect lip_sync --result PASS --reviewer <name>
+go run ./cmd/provider-check report > docs/benchmarks/M1-run-<date>.md
 ```
 
-Tanpa `--live`, CLI memakai Fake Provider. `--max-cost` wajib dengan `--live` dan paling tinggi US$5 per run. Jika estimasi melampaui batas, job berstatus `awaiting_budget_override` dan tidak ada panggilan ke vendor. Operation ID yang sama dengan input yang sama mengembalikan job lama. Input berbeda pada ID yang sama ditolak.
+Without `--live` the CLI uses the Fake Provider. `--max-cost` is required with `--live` and is at most US$5 per run. If the estimate exceeds the cap, the job is set to `awaiting_budget_override` and the vendor is never called. The same operation ID with the same input returns the existing job; a different input under the same ID is refused.
 
-Bila run berakhir `needs_reconciliation`, jangan kirim ulang. Periksa dasbor atau riwayat vendor, lalu jalankan `resolve --op <ID> --external-id <id vendor>` jika video ditemukan, atau `resolve --op <ID> --failed --cost-usd <tagihan> --notes "..."` jika tidak ada hasil.
+If a run ends in `needs_reconciliation`, do not resubmit. Check the vendor dashboard or history, then run `resolve --op <ID> --external-id <vendor id>` if the video exists, or `resolve --op <ID> --failed --cost-usd <charge> --notes "..."` if there is no result.
 
-## Kriteria dan bukti
+## Criteria and evidence
 
-| Kriteria M1 | Bukti saat ini | Bukti yang masih dibutuhkan |
+| M1 criterion | Current evidence | Evidence still needed |
 |---|---|---|
-| Aplikasi berjalan dengan PostgreSQL | Migrasi goose dan semua uji integrasi lulus pada PostgreSQL 18.7 lokal; CI memakai service postgres:18 | Run CI pertama di GitHub Actions |
-| Quality gate lulus | gofmt, go vet, go test lokal lulus | `go test -race` di CI Linux |
-| Voice Provider menghasilkan audio Bahasa Indonesia | Adapter ElevenLabs teruji dengan httptest (`language_code`, `wav_24000`, `character-cost`) | Dua kalimat Indonesia dan satu interaksi produk, dinilai pelafalannya oleh manusia |
-| Talking Video Provider menerima audio eksternal | Adapter HeyGen mengirim `audio_asset_id` tanpa `voice_id` atau `script`; engine `avatar_iv` dikunci | Run nyata dengan audio dari Take PASS |
-| Identitas dan lip-sync diperiksa lewat Take QC | Tabel `take_qc_checks` (pronunciation, identity, lip_sync, artifacts); video hanya bisa dibuat dari audio dengan QC pelafalan PASS | QC manusia atas hasil nyata |
-| Waktu, biaya, konfigurasi dan kegagalan tercatat | `render_jobs` menyimpan input, checksum, estimasi, biaya aktual, sumber biaya, status, kode gagal; `render_job_attempts` menyimpan setiap percobaan | Laporan run nyata |
-| Timeout dan callback ganda tidak menggandakan generasi atau biaya | Uji: klaim bersamaan (8 goroutine, 1 panggilan), timeout sesudah submit tidak dikirim ulang, penyelesaian ganda mencatat biaya sekali, rekonsiliasi tanpa generasi kedua | Perilaku `Idempotency-Key` HeyGen pada kiriman ulang dengan aset berbeda (belum diverifikasi) |
-| Hasil benchmark terdokumentasi | Templat ini dan perintah `report` | Tabel hasil di bawah |
-| Pemeriksaan akses kanal Meta dimulai | Belum | Checklist Meta di bawah |
+| App runs with PostgreSQL | goose migration and all integration tests pass on local PostgreSQL 18.7; CI uses a postgres:18 service | None |
+| Quality gates pass | gofmt, go vet and go test pass locally; CI run 49138185050 passed gofmt, sqlc drift check, go vet and `go test -race` | None |
+| Voice Provider produces Indonesian audio | ElevenLabs adapter tested with httptest (`language_code`, `wav_24000`, `character-cost`) | Two Indonesian sentences and one product interaction, pronunciation judged by a human |
+| Talking Video Provider accepts external audio | HeyGen adapter sends `audio_asset_id` with no `voice_id` or `script`; engine pinned to `avatar_iv` | A real run with audio from a PASS Take |
+| Identity and lip-sync checked through Take QC | `take_qc_checks` table (pronunciation, identity, lip_sync, artifacts); video can only be made from audio with a pronunciation QC PASS | Human QC of real results |
+| Time, cost, configuration and failures recorded | `render_jobs` stores input, checksum, estimate, actual cost, cost source, status and failure code; `render_job_attempts` stores every attempt | Report from a real run |
+| Timeout and duplicate callback cause no double generation or cost | Tests: concurrent claim (8 goroutines, 1 call), no resubmit after timeout-after-submit, duplicate completion records cost once, reconciliation without a second generation | HeyGen `Idempotency-Key` behavior when resubmitted with different asset IDs (unverified) |
+| Benchmark results documented | This template and the `report` command | Results table below |
+| Meta channel-access check started | Not started | Meta checklist below |
 
-## Asumsi harga
+## Pricing assumptions
 
-Biaya dicatat dalam micro-USD. ElevenLabs melaporkan jumlah karakter lewat header `character-cost`; harga per karakter tetap asumsi dari `.env`. HeyGen tidak melaporkan biaya di API, jadi biaya video dihitung dari durasi dikali `HEYGEN_USD_PER_SECOND` dan ditandai `estimate`. Tarif Avatar IV untuk akun self-serve tidak dipublikasikan; nilai awal US$0,10 per detik berasal dari contoh 0,1 kredit per detik pada halaman burst Enterprise. Cocokkan dengan tagihan sesudah run pertama.
+Costs are stored in micro-USD. ElevenLabs reports the character count in the `character-cost` header; the price per character is still an assumption from `.env`. HeyGen reports no cost in its API, so video cost is duration times `HEYGEN_USD_PER_SECOND` and marked `estimate`. The Avatar IV rate for self-serve accounts is unpublished; the starting value of US$0.10 per second comes from the 0.1 credit per second example on the Enterprise burst page. Reconcile against the invoice after the first run.
 
-Mulai 1 Januari 2027 engine bawaan HeyGen berubah ke Avatar 6. Adapter mengunci `avatar_iv` agar hasil dan harga tidak berubah diam-diam.
+From 1 January 2027 HeyGen's default engine becomes Avatar 6. The adapter pins `avatar_iv` so output and price do not change silently.
 
-## Hasil run
+## Run results
 
-Isi dari keluaran `provider-check report`. Penilaian kualitas ditulis di kolom catatan oleh peninjau manusia.
+Fill from the `provider-check report` output. Quality judgments go in the reviewer notes column, written by a human reviewer.
 
-| Tanggal | Operation | Provider / model | Status | Biaya aktual (USD) | Latensi (detik) | QC | Catatan peninjau |
+| Date | Operation | Provider / model | Status | Actual cost (USD) | Latency (s) | QC | Reviewer notes |
 |---|---|---|---|---|---|---|---|
 | | | | | | | | |
 
-Total biaya live bulan berjalan: US$0. Target bulanan Rp2 juta, pagu Rp5 juta. CLI baru menegakkan batas per run; pagu bulanan masih diperiksa manual dari laporan.
+Live cost this month: US$0. Monthly target Rp2 million, cap Rp5 million. The CLI enforces only the per-run cap; the monthly cap is checked manually from the report.
 
-## Checklist akses Meta
+## Meta access checklist
 
-- [ ] Meta Business account milik Agency terverifikasi
-- [ ] Aplikasi Meta dibuat, produk Instagram API ditambahkan
-- [ ] Akun Instagram Professional uji terhubung ke Facebook Page
-- [ ] Izin `instagram_basic` dan `instagram_content_publish` diajukan untuk App Review
-- [ ] Status App Review dicatat beserta tanggal
+- [ ] Agency Meta Business account verified
+- [ ] Meta app created with the Instagram API product added
+- [ ] Test Instagram Professional account linked to a Facebook Page
+- [ ] `instagram_basic` and `instagram_content_publish` permissions submitted for App Review
+- [ ] App Review status recorded with dates
 
-## Celah yang diketahui
+## Known gaps
 
-- Rekonsiliasi otomatis belum ada. Job ambigu menunggu keputusan operator lewat `resolve`.
-- Job yang terhenti di `submitting` karena proses mati tidak dipulihkan otomatis; terlihat di laporan dan perlu diperiksa manual.
-- River, Budget Reservation dan Brand scope baru masuk di M2. M1 hanya memakai pagu per run.
-- Media M1 disimpan di `MEDIA_DIR` lokal yang diabaikan Git; R2 privat menyusul di M2.
+- No automatic reconciliation yet. Ambiguous jobs wait for an operator decision through `resolve`.
+- A job left in `submitting` because the process died is not recovered automatically; it shows in the report and needs a manual check.
+- River, Budget Reservation and Brand scope arrive in M2. M1 uses only the per-run cap.
+- M1 media is stored in the local `MEDIA_DIR`, which Git ignores; private R2 follows in M2.

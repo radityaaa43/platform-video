@@ -1,17 +1,17 @@
-# Production Route dipilih per Shot
+# Production Route is chosen per Shot
 
-**Status:** Accepted · 13 Desember 2026
+**Status:** Accepted · 13 December 2026
 
-**Context.** Satu iklan mencampur shot dengan risiko berbeda. Talking shot bisa dibuat AI dengan andal. Sebaliknya, kontak tangan–produk, label, dan warna shade sering gagal secara generatif (SOP V2 Step 09, Lampiran C).
+**Context.** One ad mixes shots with different risks. Talking shots can be made reliably by AI. In contrast, hand–product contact, labels and shade colours often fail generatively (SOP V2 Step 09, Appendix C).
 
-**Decision.** Setiap Shot memilih Production Route-nya sendiri: Full-AI, Hybrid, Real Footage, atau Motion Transfer. Video dirakit dari Selected Take tiap Shot, apa pun rutenya.
+**Decision.** Each Shot chooses its own Production Route: Full-AI, Hybrid, Real Footage or Motion Transfer. The video is assembled from each Shot's Selected Take, whatever its route.
 
 **Alternatives considered.**
-- Rute per video (seluruh video full-AI atau seluruhnya hybrid): satu shot yang gagal memaksa seluruh video pindah rute.
-- Hanya hybrid: menutup kemungkinan full-AI ketika model sudah lolos acceptance criteria yang sama.
+- Route per video (the whole video full-AI or the whole video hybrid): one failing shot forces the whole video to change route.
+- Hybrid only: rules out full-AI once models pass the same acceptance criteria.
 
-**Rationale.** Biaya, risiko, dan akurasi produk berbeda per Shot. Selective Regeneration dan penggantian Shot dengan footage asli hanya masuk akal bila rute adalah atribut Shot.
+**Rationale.** Cost, risk and product accuracy differ per Shot. Selective Regeneration and replacing a Shot with real footage only make sense if the route is an attribute of the Shot.
 
-**Trade-offs.** Ada lebih banyak jalur yang harus didukung engine dan QC, dan kontinuitas antar-Shot dengan rute berbeda (cahaya, wardrobe) harus diperiksa eksplisit di Final Video QC.
+**Trade-offs.** There are more paths the engine and QC must support, and continuity between Shots with different routes (lighting, wardrobe) must be checked explicitly in Final Video QC.
 
-**Consequences.** Take bisa berasal dari Provider generatif maupun impor media. Full-AI menjadi rute produksi untuk satu kelas Shot hanya setelah lolos Naturalness Evaluation dan QC yang sama dengan hybrid.
+**Consequences.** A Take can come from a generative Provider or from a media import. Full-AI becomes a production route for a class of Shot only after passing a Naturalness Evaluation and the same QC as hybrid.

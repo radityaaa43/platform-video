@@ -1,17 +1,17 @@
-# Semua generasi melalui abstraksi Provider
+# All generation goes through the Provider abstraction
 
-**Status:** Accepted · 13 Desember 2026
+**Status:** Accepted · 13 December 2026
 
-**Context.** Baseline memakai API proprietary (GPT Image, ElevenLabs, HeyGen). Tahap 2 menguji model open-source melalui managed inference (fal.ai, WaveSpeedAI, Runware), dan tahap 3 self-hosted bila terbukti lebih murah atau lebih baik. Model dan tarif berubah cepat.
+**Context.** The baseline uses proprietary APIs (GPT Image, ElevenLabs, HeyGen). Stage 2 tests open-source models through managed inference (fal.ai, WaveSpeedAI, Runware), and stage 3 goes self-hosted if it proves cheaper or better. Models and pricing change quickly.
 
-**Decision.** Domain hanya mengenal jenis langkah generasi (gambar, suara, video bicara, gerakan) dan kontrak adapter: kirim input per jenis Shot, terima ID job eksternal, status, dan aset hasil. Pemilihan Provider adalah konfigurasi, bukan kode alur kerja.
+**Decision.** The domain only knows generation step types (image, voice, talking video, motion) and the adapter contract: send input per Shot type, receive the external job ID, status and result assets. Provider selection is configuration, not workflow code.
 
 **Alternatives considered.**
-- Memanggil SDK vendor langsung dari alur kerja: tercepat untuk satu vendor, tetapi setiap penggantian model menyentuh logika bisnis.
-- Bergantung pada satu agregator untuk semua model: abstraksinya "gratis", tetapi mengunci harga dan ketersediaan pada pihak ketiga.
+- Calling vendor SDKs directly from the workflow: fastest for one vendor, but every model replacement touches business logic.
+- Depending on one aggregator for all models: the abstraction is "free", but it locks pricing and availability to a third party.
 
-**Rationale.** Keputusan model harus dibuat berdasarkan benchmark (pass rate, Cost per Accepted Second, latensi, Naturalness Evaluation), bukan biaya penulisan ulang.
+**Rationale.** Model decisions must be made on benchmarks (pass rate, Cost per Accepted Second, latency, Naturalness Evaluation), not on rewrite cost.
 
-**Trade-offs.** Adapter hanya bisa memakai fitur bersama. Fitur khas vendor (misalnya mode Expressive/Stable HeyGen) masuk sebagai konfigurasi per Provider, bukan konsep domain.
+**Trade-offs.** Adapters can only use shared features. Vendor-specific features (for example HeyGen's Expressive/Stable mode) enter as per-Provider configuration, not domain concepts.
 
-**Consequences.** Setiap job menyimpan Provider, versi model, konfigurasi, input, estimasi, dan biaya aktual. Worker Python boleh menjadi satu adapter tanpa mengubah aplikasi utama.
+**Consequences.** Every job stores the Provider, model version, configuration, input, estimate and actual cost. A Python worker may become one adapter without changing the main application.

@@ -1,259 +1,259 @@
 # Platform Video Marketing AI
 
-Platform tempat satu **Agency** memproduksi, menyetujui, menerbitkan, dan mengukur video iklan bergaya UGC dengan **Character** sintetis untuk **Brand** milik **Client**-nya.
+A platform where one **Agency** produces, approves, publishes and measures UGC-style ad videos with synthetic **Characters** for the **Brands** owned by its **Clients**.
 
-## Organisasi
+## Organization
 
 **Agency**:
-Perusahaan pemasaran yang mengoperasikan platform dan memproduksi video untuk **Client**. Satu instalasi melayani satu Agency.
+The marketing company that operates the platform and produces videos for **Clients**. One installation serves one Agency.
 _Avoid_: tenant, workspace, organisasi
 
 **Client**:
-Perusahaan yang membayar **Agency** untuk produksi video dan memiliki satu atau lebih **Brand**.
+A company that pays the **Agency** for video production and owns one or more **Brands**.
 _Avoid_: customer, akun, pelanggan
 
 **Brand**:
-Merek milik **Client** yang memiliki produk, **Approved Claim**, **Brand Mandate**, dan akun media sosial. Satu Brand dapat berada di beberapa **Product Category**.
+A brand owned by a **Client** that has products, **Approved Claims**, a **Brand Mandate** and social media accounts. One Brand can belong to several **Product Categories**.
 _Avoid_: merchant, label
 
 **Product Category**:
-Kelompok produk sejenis dalam daftar datar yang dikelola **Agency**; dasar eksklusivitas **Usage Grant** antar-**Brand** pesaing. Bentrok hanya terjadi pada kategori yang sama dan periode yang beririsan.
+A group of similar products in a flat list managed by the **Agency**; the basis for **Usage Grant** exclusivity between competing **Brands**. A conflict occurs only within the same category and overlapping periods.
 _Avoid_: niche, vertical, segmen
 
 **Brand Mandate**:
-Aturan tata kelola per **Brand** yang berversi: kewajiban QC, internal approval opsional, **Approval Policy**, siapa **Brand Approver** dan **Publisher**-nya, **Segregation of Duties**, dan rujukan ke **Brand Budget**. **Campaign** tidak dapat mengabaikannya.
+Versioned governance rules per **Brand**: the QC requirement, optional internal approval, **Approval Policy**, who its **Brand Approvers** and **Publishers** are, **Segregation of Duties**, and a reference to the **Brand Budget**. A **Campaign** cannot override it.
 _Avoid_: kebijakan brand, SLA, kontrak
 
 **Approval Policy**:
-Aturan dalam **Brand Mandate** yang menentukan apakah **Approval** cukup dari salah satu **Brand Approver** (ANY, default) atau dari semua yang diwajibkan (ALL).
+A rule in the **Brand Mandate** that determines whether **Approval** from any one **Brand Approver** is sufficient (ANY, default) or from all required ones (ALL).
 _Avoid_: quorum, approval rule
 
 **Segregation of Duties**:
-Aturan opsional dalam **Brand Mandate** yang melarang pembuat **Take** menjadi **QC Reviewer** atas **Take** tersebut.
+An optional rule in the **Brand Mandate** that forbids the creator of a **Take** from being the **QC Reviewer** of that **Take**.
 _Avoid_: four-eyes, maker-checker
 
 **Brand Assignment**:
-Penugasan seorang pengguna ke satu **Brand** dengan peran tertentu; satu-satunya dasar akses ke materi **Brand** itu.
+The assignment of a user to one **Brand** with a specific role; the sole basis for access to that **Brand**'s materials.
 _Avoid_: membership, akses brand
 
 **Brand Budget**:
-Batas biaya **Provider** dan produksi eksternal untuk satu **Brand**; satu sumber kebenaran yang dirujuk **Brand Mandate**.
+The cost limit for **Provider** and external production costs for one **Brand**; the single source of truth referenced by the **Brand Mandate**.
 _Avoid_: pagu brand, limit
 
 **Campaign Budget**:
-Alokasi dari **Brand Budget** untuk satu **Campaign**; tidak dapat melampaui sisa **Brand Budget**.
+An allocation from the **Brand Budget** for one **Campaign**; it cannot exceed the remaining **Brand Budget**.
 _Avoid_: pagu kampanye
 
 **Budget Override**:
-Persetujuan tercatat untuk menambah **Campaign Budget** dengan realokasi dari sisa **Brand Budget**, diberikan **Account Manager**; bila **Brand Budget** tidak cukup, hanya **Agency Admin** yang dapat menaikkannya dan job tertahan sampai itu terjadi.
+A recorded approval to increase a **Campaign Budget** by reallocating from the remaining **Brand Budget**, granted by the **Account Manager**; if the **Brand Budget** is insufficient, only the **Agency Admin** can raise it, and the job is held until that happens.
 _Avoid_: top-up, tambah pagu
 
 **Generation Limit**:
-Batas jumlah percobaan generasi per **Shot** menurut jenis langkah, dikonfigurasi di **Brand Mandate** (default: 2–4 still, 2 take untuk **Talking Shot**, 2 putaran koreksi aksi). Percobaan gagal ikut dihitung; pergantian **Production Route** tidak meresetnya.
+The limit on the number of generation attempts per **Shot** by step type, configured in the **Brand Mandate** (default: 2–4 stills, 2 takes for a **Talking Shot**, 2 rounds of action correction). Failed attempts count; changing the **Production Route** does not reset it.
 _Avoid_: kuota take, retry limit
 
 **Generation Limit Override**:
-Persetujuan tercatat untuk percobaan tambahan setelah **Generation Limit** tercapai; terpisah dari **Budget Override** walau memakai alur persetujuan yang sama.
+A recorded approval for additional attempts after the **Generation Limit** is reached; separate from **Budget Override** even though it uses the same approval flow.
 _Avoid_: extra take, bypass
 
 **Agency Overhead Budget**:
-Anggaran **Agency** untuk biaya yang bukan milik satu **Brand**: **Character** milik Agency, eksperimen **Provider**, dan aset bersama.
+The **Agency** budget for costs that do not belong to one **Brand**: Agency-owned **Characters**, **Provider** experiments, and shared assets.
 _Avoid_: biaya umum, overhead
 
 **Cost Entry**:
-Satu catatan biaya aktual dengan tepat satu pemilik biaya (**Agency Overhead Budget**, **Brand Budget**, atau **Campaign Budget**). Biaya **Shot** bersama dicatat sekali; alokasi per **Variant** hanya tampilan laporan.
+One record of actual cost with exactly one cost owner (**Agency Overhead Budget**, **Brand Budget** or **Campaign Budget**). The cost of a shared **Shot** is recorded once; allocation per **Variant** is only a report view.
 _Avoid_: transaksi, tagihan, charge
 
-## Peran
+## Roles
 
 **Agency Admin**:
-Personel **Agency** yang mengonfigurasi struktur **Client** dan **Brand**, pengguna, **Product Category**, **Provider**, kebijakan, dan anggaran.
+**Agency** staff who configure the **Client** and **Brand** structure, users, **Product Categories**, **Providers**, policies and budgets.
 _Avoid_: superadmin, owner
 
 **Account Manager**:
-Personel **Agency** yang membuat **Client**, **Brand**, dan **Campaign**, serta memegang brief, pagu, dan jumlah **Deliverable** yang dijanjikan.
+**Agency** staff who create **Clients**, **Brands** and **Campaigns**, and own the brief, the budget cap and the number of promised **Deliverables**.
 _Avoid_: AM, PIC, project manager
 
 **Editor**:
-Personel **Agency** yang menyusun storyboard, menjalankan generasi, memilih **Selected Take**, dan merakit video.
+**Agency** staff who build storyboards, run generation, choose the **Selected Take** and assemble videos.
 _Avoid_: kreator, produser, operator
 
 **QC Reviewer**:
-Personel **Agency** yang melakukan **Take QC** dan **Final Video QC**.
+**Agency** staff who perform **Take QC** and **Final Video QC**.
 _Avoid_: reviewer, reviewer internal
 
 **Brand Approver**:
-Perwakilan **Brand** yang diberi wewenang oleh **Brand Mandate** untuk menyetujui atau meminta revisi **Publication Package**.
+A **Brand** representative authorized by the **Brand Mandate** to approve or request revisions to a **Publication Package**.
 _Avoid_: reviewer, brand reviewer, reviewer klien, PIC klien
 
 **Client Viewer**:
-Pengguna pihak **Client** dengan akses baca-saja ke **Brand** yang ditugaskan lewat **Brand Assignment**: Campaign, materi yang dibagikan, status **Deliverable**, dan laporan performa, tanpa biaya vendor maupun catatan internal **Agency**.
+A **Client**-side user with read-only access to the **Brands** assigned through **Brand Assignment**: Campaigns, shared materials, **Deliverable** status and performance reports, without vendor costs or internal **Agency** notes.
 _Avoid_: client admin, direktur, stakeholder
 
 **Panel Rater**:
-Penilai independen dari proses produksi yang memberi skor dalam **Naturalness Evaluation** tanpa mengetahui video mana yang dibuat AI.
+A rater independent of the production process who gives scores in a **Naturalness Evaluation** without knowing which videos were made by AI.
 _Avoid_: reviewer, juri, tester
 
 **Publisher**:
-Personel **Agency** yang diberi wewenang oleh **Brand Mandate** untuk menjadwalkan dan menerbitkan **Publication Package** yang telah disetujui.
+**Agency** staff authorized by the **Brand Mandate** to schedule and publish approved **Publication Packages**.
 _Avoid_: social media admin, poster
 
-## Character dan aset
+## Character and assets
 
 **Character**:
-Persona sintetis (wajah dan suara) yang tampil sebagai presenter dalam video. Dimiliki eksklusif oleh satu **Brand** atau dimiliki **Agency** dan dipakai melalui **Usage Grant**.
+A synthetic persona (face and voice) that appears as the presenter in videos. Owned exclusively by one **Brand**, or owned by the **Agency** and used through a **Usage Grant**.
 _Avoid_: avatar, model, AI influencer
 
 **Character Version**:
-Snapshot terkunci dari master portrait dan referensi sudut sebuah **Character**. **Campaign** menyematkan satu Character Version; pembaruan hanya terjadi secara eksplisit.
+A locked snapshot of a **Character**'s master portrait and angle references. A **Campaign** pins one Character Version; updates happen only explicitly.
 _Avoid_: revisi karakter, karakter terbaru
 
 **Voice**:
-Suara sintetis yang dipakai sebuah **Character**, dengan versi dan hak pakainya sendiri.
+A synthetic voice used by a **Character**, with its own versions and usage rights.
 _Avoid_: TTS, voice ID, speaker
 
 **Voice Version**:
-Snapshot terkunci dari sebuah **Voice**. Satu **Character Version** punya satu Voice Version default per bahasa; hak pakai Voice dikelola terpisah dari hak wajah.
+A locked snapshot of a **Voice**. One **Character Version** has one default Voice Version per language; Voice usage rights are managed separately from face rights.
 _Avoid_: suara terbaru
 
 **Product**:
-Lini produk milik **Brand** (misalnya Rose Lipstick) yang terdiri atas satu atau lebih **SKU**.
+A product line owned by a **Brand** (for example Rose Lipstick) consisting of one or more **SKUs**.
 _Avoid_: item, barang, lini
 
 **SKU**:
-Varian jual dari sebuah **Product** (misalnya Rose 02) dengan **Product Reference Pack** sendiri. Setiap **Shot** yang menampilkan produk merujuk satu SKU dan versi asetnya.
+A sellable variant of a **Product** (for example Rose 02) with its own **Product Reference Pack**. Every **Shot** that shows the product references one SKU and its asset version.
 _Avoid_: varian produk, shade, item
 
 **Product Reference Pack**:
-Kumpulan foto, label resmi, footage, swatch, dan spesifikasi berversi milik satu **SKU**; sumber kebenaran untuk bentuk, warna, ukuran, dan logo selama generasi.
+A versioned set of photos, official labels, footage, swatches and specifications owned by one **SKU**; the source of truth for shape, colour, size and logo during generation.
 _Avoid_: aset produk, referensi
 
 **Usage Grant**:
-Izin pemakaian sebuah **Character** oleh **Brand** tertentu untuk **Product Category**, kanal, dan masa berlaku tertentu, beserta kebijakan eksklusivitasnya.
+Permission for a specific **Brand** to use a **Character** for a specific **Product Category**, channel and validity period, together with its exclusivity policy.
 _Avoid_: lisensi, kontrak karakter
 
 **Approved Claim**:
-Klaim produk terstruktur dan berversi milik **Brand**, dengan cakupan seluruh **Brand**, satu atau beberapa **Product**, atau **SKU** tertentu, serta sumber pendukung dan masa berlaku. Dirujuk secara eksplisit oleh naskah; hanya klaim ini yang boleh diucapkan, dan **Character** tidak pernah memberi testimoni pengalaman pribadi.
+A structured, versioned product claim owned by a **Brand**, scoped to the whole **Brand**, one or several **Products**, or specific **SKUs**, with supporting sources and a validity period. Referenced explicitly by the script; only these claims may be spoken, and a **Character** never gives a personal-experience testimonial.
 _Avoid_: klaim, testimoni, tagline
 
-## Struktur kreatif
+## Creative structure
 
 **Campaign**:
-Tujuan pemasaran sebuah **Brand** dengan brief, audiens, kanal, tenggat, dan pagu biaya.
+A **Brand**'s marketing objective with a brief, audience, channels, deadline and cost cap.
 _Avoid_: proyek, job, order
 
 **Ad**:
-Satu konsep kreatif dan naskah dasar di dalam **Campaign**.
+One creative concept and base script within a **Campaign**.
 _Avoid_: concept, creative, konten
 
 **Variant**:
-Variasi sebuah **Ad** pada hook, CTA, atau pendekatan kreatif.
+A variation of an **Ad** in hook, CTA or creative approach.
 _Avoid_: versi, A/B, turunan
 
 **Deliverable**:
-**Variant** yang memiliki minimal satu **Publication Package** yang disetujui. Satu **Variant** yang tayang di beberapa kanal tetap dihitung satu.
+A **Variant** that has at least one approved **Publication Package**. One **Variant** that runs on several channels still counts as one.
 _Avoid_: video jadi, output, konten
 
 **Storyboard Version**:
-Snapshot urutan **Shot**, naskah, dan konfigurasi sebuah **Variant**. Draf boleh diubah; snapshot yang sudah dipakai untuk render tidak boleh diubah.
+A snapshot of a **Variant**'s **Shot** order, script and configuration. A draft may be changed; a snapshot already used for rendering may not be changed.
 _Avoid_: storyboard final, shot list
 
 **Shot**:
-Unit adegan milik sebuah **Ad**, dengan durasi, visual, dialog atau voice-over, dan **Production Route** sendiri. Dapat dirujuk oleh **Storyboard Version** beberapa **Variant**. Spesifikasi kreatifnya tidak pernah diubah: perubahan dialog, aksi, atau visual membuat Shot baru yang tercatat sebagai fork dari Shot asal, sedangkan perubahan trim, urutan, atau **Selected Take** tidak mengubah Shot.
+A scene unit owned by an **Ad**, with its own duration, visuals, dialogue or voice-over, and **Production Route**. It can be referenced by the **Storyboard Versions** of several **Variants**. Its creative specification is never changed: a change to dialogue, action or visuals creates a new Shot recorded as a fork of the original Shot, whereas a change to trim, order or **Selected Take** does not change the Shot.
 _Avoid_: scene, klip, segmen
 
 **Talking Shot**:
-**Shot** tempat **Character** berbicara di depan kamera. Audionya selalu dibuat lebih dulu dari **Voice Version** yang terkunci, lalu dipakai sebagai input video; suara bawaan **Provider** tidak pernah menggantikannya.
+A **Shot** where a **Character** speaks to the camera. Its audio is always created first from a locked **Voice Version**, then used as the video input; a **Provider**'s built-in voice never replaces it.
 _Avoid_: talking head, lip-sync shot, avatar shot
 
 **Take**:
-Satu hasil generasi atau impor media untuk sebuah **Shot**. Satu **Shot** punya banyak Take; Take tidak pernah ditimpa.
+One generation result or media import for a **Shot**. One **Shot** has many Takes; a Take is never overwritten.
 _Avoid_: kandidat, output, render
 
 **Selected Take**:
-**Take** yang dipilih untuk sebuah **Shot** dalam satu **Storyboard Version**. Selama produksi sebuah **Shot** boleh belum memilikinya; saat siap dirakit wajib tepat satu.
+The **Take** chosen for a **Shot** in one **Storyboard Version**. During production a **Shot** may not have one yet; when ready for assembly it must have exactly one.
 _Avoid_: take final, pemenang
 
 **Render Job**:
-Satu permintaan generasi berbayar ke **Provider** untuk menghasilkan satu **Take**, dengan snapshot input, reservasi anggaran, ID job eksternal, status, dan biaya aktual. Status yang belum pasti direkonsiliasi sebelum percobaan berikutnya.
+One paid generation request to a **Provider** to produce one **Take**, with an input snapshot, budget reservation, external job ID, status and actual cost. An uncertain status is reconciled before the next attempt.
 _Avoid_: task, request, generation
 
 **Production Route**:
-Cara sebuah **Shot** dihasilkan: Full-AI, Hybrid, Real Footage, atau Motion Transfer. Dipilih per **Shot**, bukan per video.
+How a **Shot** is produced: Full-AI, Hybrid, Real Footage or Motion Transfer. Chosen per **Shot**, not per video.
 _Avoid_: mode, pipeline, jalur render
 
 **Selective Regeneration**:
-Menghasilkan **Take** baru hanya untuk **Shot** yang gagal pemeriksaan, tanpa mengubah **Shot** lain maupun **Video Version** yang sudah ada.
+Producing new **Takes** only for **Shots** that failed checks, without changing other **Shots** or existing **Video Versions**.
 _Avoid_: re-render, regenerate all
 
 **Provider**:
-Layanan atau model eksternal yang mengerjakan satu langkah generasi (gambar, suara, video bicara, gerakan). Dapat diganti tanpa mengubah alur kerja produksi.
+An external service or model that performs one generation step (image, voice, talking video, motion). It can be replaced without changing the production workflow.
 _Avoid_: vendor, engine
 
-## Rilis
+## Release
 
 **Video Version**:
-Video yang tidak bisa diubah beserta checksum dan asal-usulnya, berbasis satu **Storyboard Version**. Berasal dari auto-assembly (dengan manifest **Selected Take**, audio, subtitle) atau dari **External Finish**.
+An unchangeable video with its checksum and provenance, based on one **Storyboard Version**. It comes from auto-assembly (with a manifest of **Selected Takes**, audio and subtitles) or from an **External Finish**.
 _Avoid_: render final, export, master
 
 **External Finish**:
-**Video Version** hasil finishing di editor luar platform, yang merujuk **Storyboard Version** dasarnya dan mendeklarasikan aset serta **Approved Claim** tambahan. Isinya tidak dianggap identik dengan manifest dasar.
+A **Video Version** finished in an editor outside the platform, which references its base **Storyboard Version** and declares additional assets and **Approved Claims**. Its content is not assumed to be identical to the base manifest.
 _Avoid_: manual edit, upload ulang
 
 **Publication Package**:
-**Video Version** beserta caption, cover, **AI Disclosure**, akun, dan kanal tujuan. Unit yang disetujui dan dijadwalkan.
+A **Video Version** together with caption, cover, **AI Disclosure**, account and target channel. The unit that is approved and scheduled.
 _Avoid_: post, konten, paket upload
 
 **Approval**:
-Keputusan tercatat atas satu **Publication Package** sesuai **Brand Mandate** yang berlaku saat itu. Perubahan material pada paket mewajibkan Approval ulang.
+A recorded decision on one **Publication Package** according to the **Brand Mandate** in force at that time. A material change to the package requires a new Approval.
 _Avoid_: sign-off, ACC
 
 **Revision Request**:
-Keputusan **Brand Approver** yang mengembalikan **Publication Package** ke revisi dan memblokir publikasinya, apa pun **Approval Policy**-nya.
+A **Brand Approver** decision that returns a **Publication Package** for revision and blocks its publication, regardless of the **Approval Policy**.
 _Avoid_: reject, tolak, changes requested
 
 **Publication Intent**:
-Rencana menerbitkan satu **Publication Package** ke satu akun dan kanal pada waktu tertentu. Diterbitkan via API atau secara manual oleh **Publisher**; kedua status itu dibedakan.
+A plan to publish one **Publication Package** to one account and channel at a specific time. Published via API or manually by the **Publisher**; the two statuses are distinguished.
 _Avoid_: post, jadwal, upload, tayang
 
 **Publication Hold**:
-Pemblokiran **Publication Intent** yang belum terkirim karena sebuah dependensinya tidak lagi sah: **Approved Claim** dicabut, **Usage Grant** kedaluwarsa, **Approval** ditarik, atau kegagalan QC kritis ditemukan.
+A block on a **Publication Intent** not yet sent because one of its dependencies is no longer valid: an **Approved Claim** is revoked, a **Usage Grant** expires, an **Approval** is withdrawn, or a critical QC failure is found.
 _Avoid_: unschedule, pause
 
 **Purge**:
-Penghapusan permanen file media sebuah versi yang terotorisasi dan tercatat, sesuai kebijakan retensi, tanpa menghapus record minimum (ID, checksum, **Cost Entry**, **Approval**, audit). Versi berstatus Available, Purge Pending, atau Purged.
+The authorized and recorded permanent deletion of a version's media files, according to the retention policy, without deleting the minimum record (ID, checksum, **Cost Entry**, **Approval**, audit). A version has status Available, Purge Pending or Purged.
 _Avoid_: delete, hapus, cleanup
 
 **Takedown Task**:
-Tugas manual bagi **Publisher** untuk menurunkan materi yang sudah tayang karena alasan yang sama dengan **Publication Hold**. Platform tidak pernah menghapus otomatis.
+A manual task for the **Publisher** to take down material already live, for the same reasons as a **Publication Hold**. The platform never deletes automatically.
 _Avoid_: delete, unpublish, auto-takedown
 
-## Kualitas dan kepatuhan
+## Quality and compliance
 
 **Take QC**:
-Pemeriksaan PASS/FAIL atas satu **Take**: identitas, gerakan, lip-sync, akurasi produk, dan artefak.
+A PASS/FAIL check of one **Take**: identity, motion, lip-sync, product accuracy and artifacts.
 _Avoid_: review, cek kualitas
 
 **Final Video QC**:
-Pemeriksaan PASS/FAIL atas **Video Version** dan **Publication Package**: kontinuitas, audio, subtitle, CTA, **AI Disclosure**, klaim, dan spesifikasi ekspor.
+A PASS/FAIL check of a **Video Version** and **Publication Package**: continuity, audio, subtitles, CTA, **AI Disclosure**, claims and export specifications.
 _Avoid_: review akhir, final check
 
 **Naturalness Evaluation**:
-Penilaian berkala dan blind atas sampel video oleh **Panel Rater**, minimal tiga per video, skala 1–5, dicampur rekaman manusia berizin sebagai kontrol. Bukan gerbang setiap video; menjadi gerbang saat mengganti **Provider** atau mengaktifkan **Production Route** baru.
+A periodic, blind assessment of a sample of videos by **Panel Raters**, at least three per video, on a 1–5 scale, mixed with consented human recordings as a control. Not a gate for every video; it becomes a gate when replacing a **Provider** or enabling a new **Production Route**.
 _Avoid_: realism score, uji 99%
 
 **Natural**:
-Status video yang mendapat skor 4 atau 5 dari minimal dua **Panel Rater** dan lolos semua aspek kritis.
+The status of a video that scores 4 or 5 from at least two **Panel Raters** and passes all critical aspects.
 _Avoid_: realistik, lolos realisme
 
 **Human-like Rate**:
-Persentase video yang **Natural** dalam sebuah **Naturalness Evaluation**. Target 99% adalah ambisi kualitas, bukan klaim yang sudah terbukti.
+The percentage of videos that are **Natural** in a **Naturalness Evaluation**. The 99% target is a quality ambition, not a proven claim.
 _Avoid_: "99% realistik", tingkat realisme
 
 **Cost per Accepted Second**:
-Seluruh biaya percobaan, termasuk **Take** yang ditolak, dibagi durasi klip yang lolos. Bila tidak ada klip yang lolos, dilaporkan sebagai kegagalan, bukan angka.
+The total cost of attempts, including rejected **Takes**, divided by the duration of clips that pass. If no clip passes, it is reported as a failure, not a number.
 _Avoid_: biaya per video, biaya per output
 
 **AI Disclosure**:
-Penanda bahwa video dibuat dengan AI, diterapkan sesuai ketentuan kanal distribusi dan kebutuhan **Brand**.
+A marker that a video was made with AI, applied according to the distribution channel's rules and the **Brand**'s needs.
 _Avoid_: watermark, label AI

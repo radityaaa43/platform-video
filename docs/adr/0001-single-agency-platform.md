@@ -1,17 +1,17 @@
-# Platform untuk satu Agency, bukan SaaS multi-agency
+# A platform for one Agency, not a multi-agency SaaS
 
-**Status:** Accepted · 13 Desember 2026
+**Status:** Accepted · 13 December 2026
 
-**Context.** Platform dibangun untuk satu agensi pemasaran yang melayani banyak Client dan Brand (pilot: 2 Client, 3 Brand). Menawarkan platform ke agensi lain adalah keputusan bisnis terpisah (Blueprint §1).
+**Context.** The platform is built for one marketing agency that serves many Clients and Brands (pilot: 2 Clients, 3 Brands). Offering the platform to other agencies is a separate business decision (Blueprint §1).
 
-**Decision.** Satu instalasi melayani tepat satu Agency. Pemisahan data dan akses terjadi di level Client dan Brand melalui penugasan dan peran, bukan melalui tenant di atas Agency.
+**Decision.** One installation serves exactly one Agency. Data and access separation happens at the Client and Brand level through assignments and roles, not through tenants above the Agency.
 
 **Alternatives considered.**
-- SaaS multi-agency sejak awal (tenant_id di setiap tabel, billing per agensi, onboarding mandiri): menambah beban yang tidak dibutuhkan pilot.
-- Satu instalasi per Client: memutus dashboard, kalender, dan laporan biaya lintas Client yang menjadi inti kerja agensi.
+- Multi-agency SaaS from the start (tenant_id in every table, per-agency billing, self-service onboarding): adds load the pilot does not need.
+- One installation per Client: breaks the cross-Client dashboards, calendars and cost reports that are the core of agency work.
 
-**Rationale.** Batas akses yang sulit dan berisiko ada di Brand, misalnya Brand Approver hanya melihat Brand-nya dan Character tidak bocor ke pesaing. Batas itu dikerjakan dengan benar terlebih dahulu.
+**Rationale.** The hard and risky access boundary is at the Brand, for example a Brand Approver sees only their Brand and a Character does not leak to competitors. That boundary is done correctly first.
 
-**Trade-offs.** Bila nanti menjadi multi-agency SaaS, diperlukan migrasi: menambah kepemilikan Agency di data akar, scoping query global, dan memisahkan storage per Agency.
+**Trade-offs.** If it later becomes a multi-agency SaaS, a migration is needed: adding Agency ownership to root data, scoping global queries, and separating storage per Agency.
 
-**Consequences.** Model data tetap menyimpan Agency sebagai entitas eksplisit di akar hierarki (Agency → Client → Brand), sehingga jalan ke multi-agency tidak tertutup. Yang tidak dibangun sekarang: isolasi antar-Agency, billing, dan onboarding mandiri.
+**Consequences.** The data model still stores Agency as an explicit entity at the root of the hierarchy (Agency → Client → Brand), so the path to multi-agency is not closed. Not built now: isolation between Agencies, billing, and self-service onboarding.

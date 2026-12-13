@@ -1,17 +1,17 @@
-# TikTok memakai publikasi manual di MVP
+# TikTok uses manual publication in the MVP
 
-**Status:** Accepted · 13 Desember 2026
+**Status:** Accepted · 13 December 2026
 
-**Context.** Instagram Reels dapat diterbitkan via API setelah otorisasi akun profesional. TikTok Direct Post mewajibkan UX persetujuan khusus dan audit aplikasi. Aplikasi yang belum diaudit dibatasi visibilitasnya, dan TikTok menyebut utilitas internal yang mengunggah ke akun yang dikelola tim sebagai contoh penggunaan yang tidak diterima (Blueprint §6).
+**Context.** Instagram Reels can be published via API after professional account authorization. TikTok Direct Post requires a dedicated consent UX and an app audit. Unaudited apps have restricted visibility, and TikTok names internal utilities that upload to team-managed accounts as an example of unacceptable use (Blueprint §6).
 
-**Decision.** Untuk TikTok, MVP menyediakan Publication Package siap unggah, penjadwalan internal, pengingat, dan konfirmasi manual oleh Publisher (termasuk pencatatan ID postingan). Instagram Reels memakai API.
+**Decision.** For TikTok, the MVP provides an upload-ready Publication Package, internal scheduling, reminders, and manual confirmation by the Publisher (including recording the post ID). Instagram Reels uses the API.
 
 **Alternatives considered.**
-- Mengajukan audit Direct Post sejak awal: model bisnis agensi-internal berisiko ditolak, dan jadwal MVP bergantung pada pihak luar.
-- Menunda TikTok sepenuhnya: kalender dan laporan kehilangan kanal utama UGC.
+- Applying for the Direct Post audit from the start: the agency-internal business model risks rejection, and the MVP schedule depends on an outside party.
+- Postponing TikTok entirely: the calendar and reports lose the main UGC channel.
 
-**Rationale.** Kalender, Approval, Publication Hold, dan analytics tetap konsisten lintas kanal. Hanya langkah pengiriman TikTok yang dikerjakan manusia.
+**Rationale.** Calendar, Approval, Publication Hold and analytics stay consistent across channels. Only the TikTok delivery step is done by a human.
 
-**Trade-offs.** Ada risiko salah unggah (versi atau akun keliru) dan pencatatan status yang terlambat. Publication Hold tidak bisa mencegah unggahan manual yang sudah dilakukan.
+**Trade-offs.** There is a risk of wrong uploads (wrong version or account) and late status recording. Publication Hold cannot prevent a manual upload that has already been done.
 
-**Consequences.** Channel adapter TikTok mendeklarasikan "manual publication". Statusnya baru menjadi published setelah konfirmasi Publisher. Bila model bisnis berubah, misalnya menjadi SaaS kreator, keputusan ini ditinjau ulang.
+**Consequences.** The TikTok channel adapter declares "manual publication". Its status becomes published only after the Publisher confirms. If the business model changes, for example to a creator SaaS, this decision is reviewed again.
