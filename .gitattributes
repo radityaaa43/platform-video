@@ -1,2 +1,4 @@
 *.sh text eol=lf
 .githooks/* text eol=lf
+# gofmt requires LF; Windows checkouts with core.autocrlf would otherwise fail the gate.
+*.go text eol=lf
