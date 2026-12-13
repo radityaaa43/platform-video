@@ -87,6 +87,33 @@ func AuthorizeInvitation(actor Actor, held []string, role string) error {
 	return nil
 }
 
+// BrandAction is something an actor asks to do with a Brand's production material (Products and SKUs now;
+// Campaigns, Characters and the rest later).
+type BrandAction int
+
+const (
+	ReadCatalog   BrandAction = iota // see Products and SKUs
+	ManageCatalog                    // create Products and SKUs
+)
+
+// AuthorizeBrand checks action on a Brand where the actor holds the roles in held. Production material needs a
+// Brand Assignment, so a role-less actor, an Agency Admin included, gets ErrNotVisible. An assigned actor whose
+// roles do not permit the action gets ErrForbidden.
+func AuthorizeBrand(held []string, action BrandAction) error {
+	if len(held) == 0 {
+		return ErrNotVisible
+	}
+	switch action {
+	case ReadCatalog:
+		return nil
+	case ManageCatalog:
+		if slices.Contains(held, "editor") || slices.Contains(held, "account_manager") {
+			return nil
+		}
+	}
+	return ErrForbidden
+}
+
 // AgencyRoleFor returns the Agency-level role an Invitation for a Brand role also grants, or "" for none.
 // An account_manager assignment is valid only for an Account Manager (ADR 0008).
 func AgencyRoleFor(role string) string {

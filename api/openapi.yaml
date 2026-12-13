@@ -260,6 +260,118 @@ paths:
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
+  /brands:
+    get:
+      operationId: listMyBrands
+      summary: |
+        The Brands the user holds a Brand Assignment on, with their roles there. Nothing else: an
+        Agency Admin without assignments gets an empty list, and a Brand created under the user's
+        Client stays out of it until they are assigned.
+      responses:
+        "200":
+          description: The user's Brands, by Client name then Brand name.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [brands]
+                properties:
+                  brands:
+                    type: array
+                    items: { $ref: "#/components/schemas/MyBrand" }
+        "401": { $ref: "#/components/responses/Error" }
+  /brands/{brandId}/products:
+    parameters:
+      - { name: brandId, in: path, required: true, schema: { type: integer, format: int64 } }
+    get:
+      operationId: listProducts
+      summary: |
+        The Brand's Products with their SKUs. Every role assigned on the Brand may read. A Brand the
+        user is not assigned to, or that does not exist, gets 404 (an Agency Admin needs an assignment too).
+      responses:
+        "200":
+          description: The Brand's catalog.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BrandCatalog" }
+        "401": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+    post:
+      operationId: createProduct
+      summary: |
+        Create a Product in the Brand. Editor and Account Manager (assigned on the Brand) only; the other
+        roles get 403. Names are unique in a Brand, ignoring case. Needs X-CSRF-Token.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Name" }
+      responses:
+        "201":
+          description: Created.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Product" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /brands/{brandId}/products/{productId}:
+    parameters:
+      - { name: brandId, in: path, required: true, schema: { type: integer, format: int64 } }
+      - { name: productId, in: path, required: true, schema: { type: integer, format: int64 } }
+    get:
+      operationId: getProduct
+      summary: A Product of the Brand with its SKUs. A Product of another Brand answers 404, like a missing one.
+      responses:
+        "200":
+          description: The Product.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Product" }
+        "401": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  /brands/{brandId}/products/{productId}/skus:
+    parameters:
+      - { name: brandId, in: path, required: true, schema: { type: integer, format: int64 } }
+      - { name: productId, in: path, required: true, schema: { type: integer, format: int64 } }
+    post:
+      operationId: createSku
+      summary: |
+        Create a SKU under a Product of the Brand. Editor and Account Manager (assigned on the Brand) only.
+        Names are unique within a Product, ignoring case. Needs X-CSRF-Token.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Name" }
+      responses:
+        "201":
+          description: Created.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Sku" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /brands/{brandId}/skus/{skuId}:
+    parameters:
+      - { name: brandId, in: path, required: true, schema: { type: integer, format: int64 } }
+      - { name: skuId, in: path, required: true, schema: { type: integer, format: int64 } }
+    get:
+      operationId: getSku
+      summary: A SKU of the Brand. A SKU of another Brand answers 404, like a missing one.
+      responses:
+        "200":
+          description: The SKU.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Sku" }
+        "401": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
 components:
   responses:
     Error:
@@ -390,6 +502,43 @@ components:
         id: { type: integer, format: int64 }
         clientId: { type: integer, format: int64 }
         name: { type: string }
+    MyBrand:
+      type: object
+      required: [id, clientId, clientName, name, roles]
+      properties:
+        id: { type: integer, format: int64 }
+        clientId: { type: integer, format: int64 }
+        clientName: { type: string }
+        name: { type: string }
+        roles:
+          type: array
+          items: { $ref: "#/components/schemas/BrandRole" }
+    Sku:
+      type: object
+      required: [id, productId, name]
+      properties:
+        id: { type: integer, format: int64 }
+        productId: { type: integer, format: int64 }
+        name: { type: string }
+    Product:
+      type: object
+      required: [id, name, skus]
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string }
+        skus:
+          type: array
+          items: { $ref: "#/components/schemas/Sku" }
+    BrandCatalog:
+      type: object
+      required: [brand, canManage, products]
+      properties:
+        brand: { $ref: "#/components/schemas/Brand" }
+        canManage: { type: boolean, description: The user may create Products and SKUs in this Brand. }
+        products:
+          type: array
+          description: By name.
+          items: { $ref: "#/components/schemas/Product" }
     ClientDetail:
       type: object
       required: [id, name, brands]

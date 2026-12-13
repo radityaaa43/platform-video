@@ -10,6 +10,7 @@ import { invalidNameResult, nameFailure, NameDialog, readName, type NameResult }
 export async function clientsLoader() {
   const { data, response } = await api.GET("/clients");
   if (response.status === 401) throw redirect("/login");
+  if (response.status === 403) throw redirect("/brands"); // no Agency-level role: Brands are the way in
   if (!data) throw new Response(null, { status: response.status });
   return data.clients;
 }
