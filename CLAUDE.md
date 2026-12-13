@@ -66,30 +66,20 @@ Strong success criteria let you loop independently. Weak criteria ("make it work
 
 Stack, domain invariants and quality gates live in `AGENTS.md`; do not restate them here.
 
-**Project skills** are reviewed, revision-locked copies in `.claude/skills/`, mirrored in
-`.agents/skills/` and pinned in `skills-lock.json` (`scripts/check.sh` fails on drift; add or update
-one per `docs/engineering/AGENT_GUIDE.md`). Load only the ones the change touches:
+**Project skills** are required; the table lives in `AGENTS.md` under "Skills are required".
 
-| When you touch | Load |
+**Personal skills** are required the same way wherever they are installed:
+
+| When | Load |
 |---|---|
-| Go HTTP handlers, auth, sessions, cookies, files, secrets | `golang-security` |
-| Go code that queries PostgreSQL: transactions, locks, pools | `golang-database` |
-| `db/migrations/`, `db/queries/`: schema, indexes, constraints | `supabase-postgres-best-practices` |
-| Routes, loaders, actions, navigation in `web/` | `react-router` |
-| `vite.config.*` and the frontend build | `vite` |
-| Frontend unit tests (`*.test.ts`, `*.test.tsx`) | `vitest` |
-| Playwright and axe tests | `playwright-best-practices`, `accessibility` |
-| New or reshaped UI | `frontend-design`, `shadcn` for components, `impeccable` to review the render |
-| `compose.yaml` | `docker-compose-patterns` |
-
-**Personal skills**, when installed, add: `tdd` then `code-review` for new Go behavior;
-`vercel-react-best-practices`, `web-design-guidelines`, `ui-ux-pro-max` for UI;
-`github-actions-hardening` for `.github/workflows/`.
+| Every ticket | mattpocock flow: `/implement` drives `tdd`, then `code-review` before pushing; `retro` after a run that went sideways |
+| React components and hooks | `vercel-react-best-practices` |
+| UI before the PR | `web-design-guidelines`, `ui-ux-pro-max` |
+| `.github/workflows/` | `github-actions-hardening` |
 
 - Repo docs beat skills. Where a skill disagrees with `AGENTS.md`, `GLOSSARY.md`, `docs/adr/`,
   `ENGINEERING.md`, `DESIGN.md` or the code, follow the repo.
-- Personal plugins (`superpowers`, `ponytail`, mattpocock skills) are optional helpers for whoever
-  has them installed; the repo docs and project skills must be enough on their own.
+- A clone without the personal skills still works: the repo docs and project skills are enough.
 
 ## Agent skills
 

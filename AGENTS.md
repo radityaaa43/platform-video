@@ -22,7 +22,21 @@
 - Read GLOSSARY.md for domain definitions, then relevant docs/adr/ decisions.
 - Use ENGINEERING.md for implementation, lifecycle, security and milestone-specific gates.
 - Use DESIGN.md for UI; docs/engineering/AGENT_GUIDE.md for skill selection and review.
-- Use reviewed, revision-locked project UI skills; keep Claude/Codex copies aligned.
+
+## Skills are required
+Before editing, load every project skill whose row the change touches; touching two rows loads both. The reviewer applies the same rows. Skills are reviewed, revision-locked copies in `.claude/skills/` (Claude Code) and `.agents/skills/` (Codex), pinned in `skills-lock.json`; add or update one per docs/engineering/AGENT_GUIDE.md. Where a skill disagrees with the repo docs or code, follow the repo.
+
+| When you touch | Load |
+|---|---|
+| Go HTTP handlers, auth, sessions, cookies, files, secrets | `golang-security` |
+| Go code that queries PostgreSQL: transactions, locks, pools | `golang-database` |
+| `db/migrations/`, `db/queries/`: schema, indexes, constraints | `supabase-postgres-best-practices` |
+| Routes, loaders, actions, navigation in `web/` | `react-router` |
+| `vite.config.*` and the frontend build | `vite` |
+| Frontend unit tests (`*.test.ts`, `*.test.tsx`) | `vitest` |
+| Playwright and axe tests | `playwright-best-practices`, `accessibility` |
+| New or reshaped UI | `frontend-design`, `shadcn` for components, `impeccable` to review the render |
+| `compose.yaml` | `docker-compose-patterns` |
 
 ## Definition of done
 - Implement one testable behavior at a time; prefer existing components and Go package conventions.
