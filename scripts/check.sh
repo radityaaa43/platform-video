@@ -46,6 +46,14 @@ docker run --rm -v "$PWD:/repo" \
 	zricethezav/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f \
 	git /repo --no-banner --redact
 
+step "web dependencies"
+(cd web && npm ci --no-audit --no-fund)
+
+step "generated API client matches api/openapi.yaml"
+(cd web && npm run --silent gen:api)
+git diff --exit-code -- web/src/api/schema.d.ts ||
+	{ echo "web/src/api/schema.d.ts drifted from api/openapi.yaml: commit the regenerated file."; exit 1; }
+
 step "go test"
 export TEST_DATABASE_URL="${TEST_DATABASE_URL:-postgres://platform:platform@127.0.0.1:5432/platform_test?sslmode=disable}"
 go test ${GOTESTFLAGS:-} ./...

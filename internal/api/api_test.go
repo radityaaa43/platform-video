@@ -13,6 +13,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/getkin/kin-openapi/openapi3"
+	"github.com/getkin/kin-openapi/openapi3filter"
+	"github.com/getkin/kin-openapi/routers/gorillamux"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/radityaaa43/platform-video/internal/api"
@@ -75,12 +78,49 @@ func (b *browser) do(method, path string, body, out any) int {
 		b.e.t.Fatal(err)
 	}
 	defer res.Body.Close()
+	resBody, err := io.ReadAll(res.Body)
+	if err != nil {
+		b.e.t.Fatal(err)
+	}
+	b.e.checkContract(req, res, resBody)
 	if out != nil && res.StatusCode < 300 {
-		if err := json.NewDecoder(res.Body).Decode(out); err != nil {
+		if err := json.Unmarshal(resBody, out); err != nil {
 			b.e.t.Fatalf("%s %s: decode: %v", method, path, err)
 		}
 	}
 	return res.StatusCode
+}
+
+// checkContract fails the test when a response is not what api/openapi.yaml promises for that
+// route and status. Requests are not validated: tests send invalid ones on purpose.
+func (e *env) checkContract(req *http.Request, res *http.Response, body []byte) {
+	e.t.Helper()
+	ctx := context.Background()
+	doc, err := openapi3.NewLoader().LoadFromFile("../../api/openapi.yaml")
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	if err := doc.Validate(ctx); err != nil {
+		e.t.Fatalf("api/openapi.yaml: %v", err)
+	}
+	doc.Servers = openapi3.Servers{{URL: e.srv.URL + "/api/v1"}}
+	router, err := gorillamux.NewRouter(doc)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	route, params, err := router.FindRoute(req)
+	if err != nil {
+		e.t.Fatalf("%s %s is not in api/openapi.yaml: %v", req.Method, req.URL.Path, err)
+	}
+	in := &openapi3filter.RequestValidationInput{Request: req, PathParams: params, Route: route}
+	if err := openapi3filter.ValidateResponse(ctx, &openapi3filter.ResponseValidationInput{
+		RequestValidationInput: in,
+		Status:                 res.StatusCode,
+		Header:                 res.Header,
+		Body:                   io.NopCloser(bytes.NewReader(body)),
+	}); err != nil {
+		e.t.Fatalf("%s %s %d breaks api/openapi.yaml: %v", req.Method, req.URL.Path, res.StatusCode, err)
+	}
 }
 
 type sessionBody struct {
