@@ -1,0 +1,31 @@
+# Parallel development
+
+A coordinator session builds tickets with implementer agents, one agent per ticket, each in its own git worktree.
+
+## Frontier
+
+- Run one agent for **every** ticket on the frontier: every open ticket whose blockers are all closed. Never cap the count at a fixed number.
+- Recompute the frontier after each merge (see **Count open blockers** in `docs/agents/issue-tracker.md`) and launch agents for each newly unblocked ticket at once.
+- Start a ticket only from merged `main`. Stacking on an unmerged branch risks redoing the work when review changes the blocker.
+
+## Isolation
+
+Each agent gets values no other running agent uses:
+
+- `TEST_DB_SUFFIX=_wtN`: its own test databases (`[a-z0-9_]` only). It may drop only databases ending in its suffix.
+- `E2E_PORT`: its own Playwright web server port.
+- Migration numbers: assigned by the coordinator before launch. When two branches collide, the one that merges second renumbers and rebases.
+- Agents never stop or recreate the shared PostgreSQL container.
+
+## Agent duties
+
+- Test-first at the spec's seams, required skills loaded, `scripts/check.sh` (full) and Playwright green, code review against the base commit.
+- Commit on the worktree branch. Never push, open or merge PRs, or edit issues: the coordinator does that.
+- Final report: branch, commits, exact test results, screenshots, unmet criteria and risks.
+
+## Coordinator flow per ticket
+
+1. Push the agent branch as `ticket-N-<slug>` and open a PR (body per the `pr` skill, `Closes #N`).
+2. Wait for CI (`gh pr checks <pr> --watch`), review against the ticket, then `gh pr merge <pr> --merge --delete-branch`.
+3. Sync local `main` (`git pull --ff-only origin main`), then remove the agent's worktree and local branch.
+4. Recompute the frontier and launch the next agents.
