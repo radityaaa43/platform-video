@@ -110,4 +110,4 @@ Priority acceptance scenarios:
 
 [chi](https://github.com/go-chi/chi) · [pgx and sqlc](https://docs.sqlc.dev/en/latest/guides/using-go-and-pgx.html) · [Goose](https://github.com/pressly/goose) · [River transactional enqueueing](https://riverqueue.com/docs/transactional-enqueueing) · [River migrations](https://riverqueue.com/docs/migrations) · [TypeScript client](https://openapi-ts.dev/openapi-fetch/) · [Session Management](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html) · [Go race detector](https://go.dev/doc/articles/race_detector)
 
-See the [visual guide](DESIGN.md), the [agent guide](docs/engineering/AGENT_GUIDE.md) and the [local demo](examples/Studio.html). These recommendations have not yet been tested against live Providers, the VPS configuration or the production application.
+See the [visual guide](DESIGN.md) and the [agent guide](docs/engineering/AGENT_GUIDE.md). These recommendations have not yet been tested against live Providers, the VPS configuration or the production application.

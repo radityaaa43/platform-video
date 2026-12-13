@@ -1,57 +1,291 @@
-# platform-video design guide
+---
+name: Studio
+description: A dark-first production studio for AI video work, with a full light theme, neutral graphite surfaces and one cyan accent.
+colors:
+  dark-chrome: "#0F0F0F"
+  dark-panel: "#151515"
+  dark-surface: "#1C1C1C"
+  dark-surface-raised: "#262626"
+  dark-line: "#2B2B2B"
+  dark-line-strong: "#3D3D3D"
+  dark-control-border: "#6B6B6B"
+  dark-text: "#EDEDED"
+  dark-text-muted: "#A3A3A3"
+  dark-accent: "#5CD3E6"
+  dark-accent-ink: "#03191D"
+  dark-warning: "#F2B84B"
+  dark-success: "#4CC38A"
+  dark-danger: "#F27A7C"
+  light-chrome: "#E7E7E5"
+  light-panel: "#F5F5F4"
+  light-surface: "#FFFFFF"
+  light-surface-raised: "#EFEFED"
+  light-line: "#E0E0DD"
+  light-line-strong: "#C9C9C5"
+  light-control-border: "#85857F"
+  light-text: "#141414"
+  light-text-muted: "#5B5B57"
+  light-accent: "#0A6E7F"
+  light-accent-ink: "#FFFFFF"
+  light-warning: "#865000"
+  light-success: "#126B42"
+  light-danger: "#B3261E"
+typography:
+  title:
+    fontFamily: "Plus Jakarta Sans Variable, system-ui, sans-serif"
+    fontSize: "1.75rem"
+    fontWeight: 700
+    lineHeight: 1.25
+    letterSpacing: "-0.03em"
+  section:
+    fontFamily: "Plus Jakarta Sans Variable, system-ui, sans-serif"
+    fontSize: "0.9375rem"
+    fontWeight: 650
+    lineHeight: 1.25
+    letterSpacing: "-0.02em"
+  body:
+    fontFamily: "Plus Jakarta Sans Variable, system-ui, sans-serif"
+    fontSize: "0.875rem"
+    fontWeight: 400
+    lineHeight: 1.5
+  meta:
+    fontFamily: "Plus Jakarta Sans Variable, system-ui, sans-serif"
+    fontSize: "0.8125rem"
+    fontWeight: 400
+    lineHeight: "1.25rem"
+  label:
+    fontFamily: "Plus Jakarta Sans Variable, system-ui, sans-serif"
+    fontSize: "0.75rem"
+    fontWeight: 500
+    lineHeight: 1.33
+rounded:
+  sm: "6px"
+  md: "8px"
+  lg: "10px"
+  xl: "12px"
+  overlay: "14px"
+  pill: "9999px"
+spacing:
+  xs: "4px"
+  sm: "8px"
+  md: "12px"
+  lg: "16px"
+  xl: "24px"
+  page: "32px"
+components:
+  button-primary:
+    backgroundColor: "{colors.dark-accent}"
+    textColor: "{colors.dark-accent-ink}"
+    rounded: "{rounded.md}"
+    height: "36px"
+    padding: "0 14px"
+  button-outline:
+    backgroundColor: "{colors.dark-surface}"
+    textColor: "{colors.dark-text}"
+    rounded: "{rounded.md}"
+    height: "36px"
+    padding: "0 14px"
+  input:
+    backgroundColor: "{colors.dark-surface}"
+    textColor: "{colors.dark-text}"
+    rounded: "{rounded.md}"
+    height: "40px"
+    padding: "0 12px"
+  card:
+    backgroundColor: "{colors.dark-surface}"
+    textColor: "{colors.dark-text}"
+    rounded: "{rounded.xl}"
+  nav-item:
+    textColor: "{colors.dark-text-muted}"
+    rounded: "{rounded.md}"
+    height: "34px"
+    padding: "0 10px"
+  nav-item-active:
+    backgroundColor: "{colors.dark-surface-raised}"
+    textColor: "{colors.dark-text}"
+---
 
-Initial recommendations for M2. The names Ruang Potong and Brand Rona in the examples are demonstration data only. Use the GLOSSARY.md terms and the approved ADR rules in the repo. A visual example is in [Studio](examples/Studio.html).
+# Design System: Studio
 
-## What must be clear in five seconds
+The Studio web app for the Agency production team. The names in examples are fictitious. Domain terms follow GLOSSARY.md and the accepted ADRs. The tokens live in `web/src/index.css`; this file explains them, and a mismatch between the two is a bug in one of them.
 
-The Editor knows the Brand, the Variant, the active Shot, the saved Take, and which actions incur cost. The Brand Approver knows which version will go live, on which account, and what changed. The Publisher knows if a publication is held and who must act.
+## Overview
 
-## Three layouts
+**Creative North Star: "The Grading Suite"**
 
-1. **Production Studio**. A compact header for Brand, Campaign and Variant. On desktop, 220–280 px on the left for the ordered Shot list, a flexible center for the 9:16 preview on a neutral charcoal background, and 320–380 px on the right for the script, candidates and QC. Use a duration strip for navigation. Distinguish the Take being viewed from the saved Selected Take. Do not show QC scores. At medium widths, move the Shot list to the top. On phones, place the preview above the controls and keep context when switching Shots.
-2. **Approval**. Mobile first. Show the video with the caption, Brand identity, package version, target account, cover, disclosure, changes since the previous version and timestamped comments. The “Minta revisi” (Request revision) and “Setujui paket” (Approve package) buttons must not cover the video or subtitles. If the version changes while the page is open, stop the submit and show the latest version for review. The Client does not receive vendor prices, internal prompts or private production notes.
-3. **Operations**. A Campaign list with search and filters for Brand, status, deadline and owner. Use compact tables for repeated data, galleries only for visual assets, and detail pages for investigation. M4 adds dashboards based on work queues and verifiable metrics. Show “Data belum tersedia” (Data not yet available) for values that have not arrived yet.
+A colourist's room is dim, neutral and quiet so that the footage is the only colour that matters. Studio borrows that: the chrome recedes to graphite, one cyan accent borrowed from video scopes marks what is current and what can be pressed, and every other hue means a workflow state, never decoration. The video is the work; the interface is the room around it.
 
-## Visual foundation
+The primary user is the Agency production team in long desktop sessions (Editor, QC Reviewer, Account Manager, Agency Admin, Publisher), so the density is calm rather than airy. Client-side reviewers use the same system on a phone, so every layout collapses to one column without losing context. See PRODUCT.md for users and principles.
 
-- [shadcn/ui Sidebar](https://ui.shadcn.com/blocks/sidebar) as the frame. Take one navigation pattern, adapt the navigation to React Router in web/, and remove example data and menus that do not exist yet. Add dialogs, sheets, tooltips and buttons as needed. [Linear](https://linear.app/) as the reference for work-list readability and [Frame.io](https://frame.io/) for time-based comments. Build our own visual identity.
-- [Inter Variable](https://github.com/rsms/inter), local WOFF2 with a license, system-ui fallback. Use 400 for body text, 500 for controls and 600 for headings. Page title 26/34 px, section 18/26, body 14/22 on desktop or 16/24 on mobile, metadata 13/18. Use rem so sizes follow the user's size preference. Cost figures and timecodes use tabular-nums. Ad fonts are set through a separate Brand Kit.
-- 4 px spacing grid. Spacing between controls 8–12, between groups 20–24. Radius 6–8 for controls and 10 for main containers. Prioritize alignment, spacing and dividers. Use shadows for overlays that truly float.
-- Canvas #F6F7F9, surface #FFFFFF, text #1D2433, secondary text #566173, action #4144AA, media stage #20222A. Line #DCE0E7 only for decorative dividers. Use borders with sufficient contrast where they matter for recognizing controls. Product colors and original footage stay as they are. Provide a full dark theme after the need has been assessed.
-- Target WCAG 2.2 AA. Normal text 4.5:1, large text 3:1, contrast of important control indicators 3:1. Keyboard focus is visible, icon buttons have names, tab order is logical, status labels are text, dialogs return focus. Internal target for primary touch areas is 44 px. Provide subtitles and keyboard alternatives for drag, support reduced motion and 200% zoom.
+The theme follows the system preference and defaults to dark when the system says nothing. A toggle in the sidebar ("Mode terang" / "Mode gelap") saves an explicit choice per browser. Dark is the studio theme; light is a complete theme of its own, not an inversion.
 
-Example CSS token mapping. Merge it with the tokens that already exist in the shadcn/ui theme. Also adjust the tokens for dark mode if that mode is enabled.
+**Key Characteristics**
 
-```css
-:root {
-  --background: #f6f7f9;
-  --foreground: #1d2433;
-  --card: #fff;
-  --primary: #4144aa;
-  --primary-foreground: #fff;
-  --muted-foreground: #566173;
-  --ring: #4144aa;
-  --studio-stage: #20222a;
-}
-@theme inline {
-  --color-studio-stage: var(--studio-stage);
-  --font-sans: "Inter Variable", Inter, system-ui, sans-serif;
-}
-```
+- Neutral graphite surfaces, no tint, so footage and Brand colours read true.
+- One accent (cyan). Status hues (warning, success, danger) appear only for QC, Approval and errors.
+- Surfaces are one level deep: the working panel, and a card on it only for objects such as a Brand. Lists are plain rows. Never a card inside a card.
+- Tone and a 1 px line separate surfaces in dark; light adds a barely-there lift.
+- Text over every surface is 4.5:1 or better in both themes.
+- Plus Jakarta Sans only, in one weight ladder; numbers are tabular.
 
-## Language and behavior
+## Colors
 
-Use Bahasa Indonesia, the original domain terms, and verbs that state the consequence of the action. Examples for three different states:
+Graphite with a single cyan voice. Values are exact; every pair below was measured with the WCAG relative-luminance formula.
 
-- “Pilih Take 02” (Select Take 02) changes the selection in the draft. Additional cost Rp0.
-- “Buat Take baru · estimasi Rp15.000” (Create new Take · estimate Rp15.000) sends a paid job after validation. Show the number of attempts and the remaining cap. If both are exceeded, explain both approvals that are still missing.
-- “Menunggu konfirmasi Provider. Biaya masih dicadangkan.” (Waiting for Provider confirmation. Cost is still reserved.) Hide the resend option until the status is known. Show the time of the last update. Do not show artificial progress percentages.
+### Neutral
 
-Avoid marketing heroes on work pages, decorative statistics, gradients across entire panels, cards inside cards, badges for every attribute, buttons without an action and repeated decorative icons. A component is worth using if it helps the user choose, check, compare or take action.
+- **Chrome** (dark `#0F0F0F`, light `#E7E7E5`): the frame around the working panel and the sidebar. CSS `--sidebar`; also the page background behind the auth card.
+- **Panel** (dark `#151515`, light `#F5F5F4`): the working surface that holds pages. CSS `--background`.
+- **Surface** (dark `#1C1C1C`, light `#FFFFFF`): cards, lists, dialogs, inputs. CSS `--card`, `--popover`.
+- **Surface raised** (dark `#262626`, light `#EFEFED`): hover, selected row, muted fills, disabled controls. CSS `--muted`, `--secondary`, `--accent`.
+- **Line** (dark `#2B2B2B`, light `#E0E0DD`): decorative dividers and card borders. CSS `--border`. It is never the only thing that identifies a control.
+- **Line strong** (dark `#3D3D3D`, light `#C9C9C5`): outline-button borders, scrollbar thumbs. CSS `--border-strong`.
+- **Control border** (dark `#6B6B6B`, light `#85857F`): borders of text fields, the only boundary a field has. CSS `--input`.
+- **Text** (dark `#EDEDED`, light `#141414`) and **Text muted** (dark `#A3A3A3`, light `#5B5B57`): CSS `--foreground`, `--muted-foreground`.
+
+### Accent and status
+
+- **Accent** (dark `#5CD3E6`, light `#0A6E7F`) with **Accent ink** (dark `#03191D`, light `#FFFFFF`): primary buttons, links, focus ring, the active navigation icon, selected state. CSS `--primary`, `--ring`.
+- **Warning** (dark `#F2B84B`, light `#865000`): waiting, held, attention. CSS `--warning`.
+- **Success** (dark `#4CC38A`, light `#126B42`): QC PASS, approved. CSS `--success`.
+- **Danger** (dark `#F27A7C`, light `#B3261E`): errors, FAIL, destructive actions. CSS `--destructive`.
+- Each status and the accent have a **soft** tint for badges and alerts (`--primary-soft`, `--warning-soft`, `--success-soft`, `--destructive-soft`): 13 % of the hue over the surface in dark; a pale solid in light (`#E2EFF1`, `#F6EDDC`, `#E1F0E8`, `#F8E3E1`).
+- **Identity tiles** (`--identity-1` to `--identity-6`, `#3E7A5C #8A5028 #A84A76 #8A6A2C #A83A4E #9A5E2A`): stand-in logos for Clients and Brands until logos can be uploaded. Same in both themes; each keeps 5:1 with white initials.
+
+### Contrast, measured
+
+| Pair | Dark | Light |
+|---|---|---|
+| Text on panel | 15.6 | 16.9 |
+| Text on surface | 14.6 | 18.4 |
+| Muted text on panel | 7.2 | 6.3 |
+| Muted text on surface | 6.8 | 6.8 |
+| Muted text on raised | 6.0 | 5.9 |
+| Muted text on chrome | 7.6 | 5.5 |
+| Accent on surface (links, icons) | 9.7 | 5.9 |
+| Accent ink on accent (primary button) | 10.3 | 5.9 |
+| Danger on surface | 6.4 | 6.5 |
+| Danger on its soft tint (alert) | 5.2 | 5.3 |
+| Warning / success on surface | 9.5 / 7.7 | 6.6 / 6.6 |
+| Control border on surface (needs 3:1) | 3.2 | 3.7 |
+| Control border on panel | 3.4 | 3.4 |
+| Focus ring on chrome (needs 3:1) | 10.9 | 4.8 |
+
+The first prototype's field border (`#3D3D3D` on `#1C1C1C`, 1.6:1) failed 3:1, so fields use the control-border token and the decorative line stays quiet.
+
+### Named rules
+
+**The One Voice Rule.** Cyan is the only accent. It marks the current location, the one primary action on a screen and focus. If two things on a screen are cyan and both are not interactive state, one is wrong.
+
+**The Status Is Words Rule.** A hue never carries state alone. Every status colour comes with a label or icon, and the label is the source of truth.
+
+**The Footage Is Colour Rule.** The interface has no tinted neutrals and no decorative gradients, so product colour and original footage stay as they are.
+
+## Typography
+
+**Font: Plus Jakarta Sans Variable**, fallback `system-ui, sans-serif`. Chosen deliberately by the product owner in the v3 prototype review for its rounded, open forms that read clearly in Indonesian at 14 px. Automated checks flag it as an overused font; that finding is **accepted and intentional**.
+
+- Licence: SIL Open Font License 1.1 (`web/node_modules/@fontsource-variable/plus-jakarta-sans/LICENSE`, copyright The Plus Jakarta Sans Project Authors). It allows embedding and redistribution with the licence kept.
+- Delivery: the `@fontsource-variable/plus-jakarta-sans` package (pinned in `web/package.json`) ships the WOFF2 files. Vite copies the latin, latin-ext and vietnamese subsets into `dist/assets/` and the Go server serves them from the same origin, so no third-party font host is contacted and the Content-Security-Policy stays `default-src 'self'`. Browsers fetch only the subset a page needs (Indonesian text needs latin).
+- The weight axis (200 to 800) is variable; the UI uses 400, 500, 600, 650 and 700.
+- Ad fonts are never Studio's: they come from each Brand Kit.
+
+### Hierarchy
+
+- **Title** (700, 1.75rem / 1.25, -0.03em): one per page, the page's `h1`. Utility `text-title`.
+- **Section** (650, 0.9375rem / 1.25, -0.02em): card titles, `h2`, empty-state titles. Utility `text-section`.
+- **Body** (400, 0.875rem / 1.5): all running text and controls. Measure capped at 70ch.
+- **Meta** (400, 0.8125rem / 1.25rem): counts, secondary lines. Utility `text-meta`.
+- **Label** (500, 0.75rem): group labels in the sidebar, field hints.
+- Controls use 600; navigation uses 500, and 600 when current.
+- Everything is in rem so sizes follow the user's browser setting. Text fields are 16 px below 768 px so phones do not zoom on focus.
+- Numbers use tabular figures everywhere (`font-variant-numeric: tabular-nums` on `html`), which keeps cost figures and timecodes aligned.
+- Headings use `text-wrap: balance`. Letter-spacing never goes below -0.04em.
+
+## Layout
+
+A 4 px grid. Control gaps 8 to 12, group gaps 16 to 24, page padding 32 on desktop and 16 on phones, section gap 24. Pages cap at 85 rem and centre.
+
+**The shell** (every signed-in page):
+
+- **Sidebar**, 15.5 rem. From top: the Studio mark linking to Dashboard; navigation with **Dashboard** and **Client**; the **Brand switcher** area (label "Brand terakhir dibuka", empty until Brand pages exist; Brand pages show the open Brand and its menu here, with a Library group of Character, Product and Scene); then, pushed to the bottom, the theme toggle, the user block (initials, email, role) and **Keluar**.
+- **Top bar**, 56 px, on the chrome colour: on phones the menu button, then the breadcrumb (current page only on phones, full trail from 768 px). Page actions sit in the page header, not the top bar.
+- **Working panel**: the rounded, bordered panel that scrolls. The panel is `main#main`; the first focusable element on every page is the skip link "Langsung ke konten".
+- Under 768 px the sidebar is a sheet from the left, opened from the menu button and closed on navigation. Touch targets there are 44 px.
+- The signed-out pages (sign-in, Invitation, not found outside the shell) centre the Studio mark and one card of 24 rem on the chrome colour.
+
+**Three page layouts** the shell hosts:
+
+1. **Production Studio.** A compact header for Brand, Campaign and Variant. On desktop, 220 to 280 px on the left for the ordered Shot list, a flexible centre for the 9:16 preview on a neutral dark stage in both themes, and 320 to 380 px on the right for the script, candidates and QC. A duration strip navigates. Distinguish the Take being viewed from the saved Selected Take. Do not show QC scores. At medium widths the Shot list moves to the top; on phones the preview sits above the controls and context is kept when switching Shots.
+2. **Approval.** Mobile first, no sidebar. Show the video with caption, Brand identity, package version, target account, cover, disclosure, changes since the previous version and timestamped comments. "Minta revisi" (Request revision) and "Setujui paket" (Approve package) never cover the video or subtitles. If the version changes while the page is open, stop the submit and show the latest version. The Client sees no vendor prices, internal prompts or private production notes.
+3. **Operations.** Lists with search and filters for Brand, status, deadline and owner. Compact tables for repeated data, galleries only for visual assets, detail pages for investigation. Show "Data belum tersedia" (Data not yet available) for values that have not arrived. M4 adds dashboards built on work queues and verifiable metrics.
+
+Breakpoints: 768 px (sidebar becomes a sheet), 1200 px (multi-column grids become one column).
+
+## Elevation & Depth
+
+Dark is tonal: panel `#151515`, surface `#1C1C1C`, raised `#262626`, each edge drawn with a 1 px line. No resting shadows. Light adds one soft lift so white cards separate from the pale panel.
+
+- **Lift** (cards, lists, light theme only): `0 1px 2px rgb(20 20 20 / .05), 0 6px 16px -10px rgb(20 20 20 / .14)`. In dark it is `0 0 #0000`. Token `--lift`.
+- **Overlay** (dialogs, the phone navigation sheet): `0 24px 64px -24px` at 60 % black in dark and 35 % in light. Token `--overlay`.
+- **Scrim**: 60 % black in dark, 35 % graphite in light, with no blur. Token `--scrim`.
+
+**The Floating Means Overlay Rule.** Only things that truly float get a shadow.
+
+## Shapes
+
+- 6 px: small controls, focus corners, inline chips.
+- 8 px: buttons, text fields, navigation items, alerts.
+- 10 px: identity tiles, the user block.
+- 12 px: cards, lists, the working panel, empty states.
+- 14 px: dialogs and sheets.
+- Pill: badges and filter chips only.
+- Borders are 1 px. No border is thicker than 2 px; no coloured bar runs down one side of a box.
+
+## Components
+
+- **Buttons.** 36 px high (44 on phones), 8 px radius, 600 weight, 14 px side padding, icon 16 px with 8 px gap. *Primary*: cyan fill with accent ink; hover brightens 10 %. *Outline*: surface fill, strong line. *Ghost*: transparent, raised fill on hover. *Destructive*: outline with danger text, soft danger fill on hover. *Disabled*: raised fill, muted text, line border. Focus: 2 px accent outline at a 2 px offset. One primary button per view.
+- **Text fields.** 40 px high, 8 px radius, control border, surface fill. Focus: accent border plus a 3 px soft accent ring. Invalid: danger border; the message sits below, linked by `aria-describedby`. Label above, 14 px, 500.
+- **Cards.** One level, for objects with a picture or several facts (a Brand): surface, 1 px line, 12 px radius, lift. Never inside another card.
+- **Lists.** Rows sit directly on the working panel between 1 px dividers, with no box around them. Rows are at least 64 px and one link, with the chevron at the end. Hover tints the row and bleeds 12 px past the text edge.
+- **Navigation.** 34 px items (44 on phones), 8 px radius, 18 px icon. Current: raised fill, text colour, 600 weight, accent icon. Hover: raised fill.
+- **Dialogs.** 14 px radius, strong line, overlay shadow, 20 px padding, centred, 28 rem wide at most. Title 18 px; focus starts in the first field and returns to the trigger on close.
+- **Alerts.** Inline, 8 px radius, tint only. Status: raised fill. Error: soft danger fill and danger text, `role="alert"`. No border, so an alert inside a card does not read as a nested card.
+- **Empty states.** Surface tint with no border, 12 px radius, section title plus one sentence that says what will appear.
+- **Identity tiles.** Initials of the first two words on an identity colour; 40 px in lists, 64 px in headers, 72 px on Brand cards.
+- **Breadcrumb.** 13.5 px, parents muted and linked, current page 600 and `aria-current="page"`.
+- **Skip link.** Hidden above the viewport until focused, then a cyan pill at the top left.
+
+## Motion
+
+Motion explains a change of state; it does not decorate.
+
+- Easing is an exponential ease-out, `cubic-bezier(0.16, 1, 0.3, 1)`, token `--ease-studio`.
+- Colour and border changes 150 ms. Overlays and the phone sheet 150 to 200 ms. Nothing is longer than 300 ms; there are no scroll animations, parallax or looping decoration.
+- **Reduced motion:** under `prefers-reduced-motion: reduce` every animation and transition is cut to 0.01 ms and does not repeat (global rule in `index.css`). Nothing depends on motion to be understood.
+
+## Do's and Don'ts
+
+### Do:
+- **Do** use only the semantic tokens (`bg-card`, `text-muted-foreground`, `border-input`, `bg-primary`); a component never contains a raw colour and never has a `dark:` override.
+- **Do** write UI copy in Indonesian, address the user as "Anda", and keep domain terms (Client, Brand, SKU, Take, Shot) in English.
+- **Do** use verbs that state the consequence: "Pilih Take 02" (Select Take 02) changes the draft selection, additional cost Rp0; "Buat Take baru · estimasi Rp15.000" (Create new Take, estimate Rp15.000) sends a paid job after validation and shows attempts and the remaining cap.
+- **Do** show "Menunggu konfirmasi Provider. Biaya masih dicadangkan." (Waiting for Provider confirmation. Cost is still reserved.) with the time of the last update, hide resend until the status is known, and never show an artificial progress percentage.
+- **Do** keep the current Client and Brand visible, and keep irreversible or paid actions deliberate.
+- **Do** target WCAG 2.2 AA: 4.5:1 text, 3:1 control boundaries and focus, visible keyboard focus in both themes, icon buttons with names, status as text, 44 px primary touch targets on phones, captions for media, keyboard alternatives for drag, 200 % zoom without horizontal scrolling.
+
+### Don't:
+- **Don't** add a second accent, gradient text, glass or blur as decoration, or gradients across panels.
+- **Don't** nest cards, put a coloured stripe on one side of a box, or use badges for every attribute.
+- **Don't** add marketing heroes, decorative statistics, repeated decorative icons or buttons without an action to work pages.
+- **Don't** use hue alone for state, or show QC scores (QC is PASS or FAIL).
+- **Don't** show vendor prices, internal prompts or private production notes to a Client.
+- **Don't** style ad creative with Studio's tokens; ads use each Brand's Brand Kit.
 
 ## How to assess results
 
-- Use test data with one Product with SKUs of different colors and separate Product Reference Packs, five Shots, two Variants, one failed Take, a long Brand name, zero assets, an exhausted budget, revoked rights, a purged file and a job with an uncertain outcome. Compare screenshots at 360, 390, 768, 1024 and 1440 px against the relevant screen sizes.
-- Run one complete task with the keyboard, then with touch. Check the player in Safari on the target devices, seek support, subtitles, rotation, the on-screen keyboard and poster load time. Test switching Brands while the media panel is open.
-- Include before/after screenshots and prioritized findings. Fix wrong versions, paid actions without context, keyboard navigation failures and data exposure before polishing decorative details.
-- The accessibility reference is at [W3C](https://www.w3.org/WAI/WCAG22/quickref/). Automated checks are only one piece of evidence.
+- Test data: one Product with SKUs of different colours and separate Product Reference Packs, five Shots, two Variants, one failed Take, a long Brand name, zero assets, an exhausted budget, revoked rights, a purged file and a job with an uncertain outcome. Compare screenshots at 360, 390, 768, 1024 and 1440 px, in both themes.
+- Run one complete task with the keyboard, then with touch. Check the player in Safari on the target devices: seek, subtitles, rotation, the on-screen keyboard, poster load time. Test switching Brands while the media panel is open.
+- Playwright with axe covers every page in both themes at 1440 and 390 px (`web/e2e/studio-theme.spec.ts`); automated checks are one piece of evidence next to the screenshots.
+- Include before and after screenshots and prioritised findings. Fix wrong versions, paid actions without context, keyboard failures and data exposure before polishing decoration.
+- Accessibility reference: [WCAG 2.2 quick reference](https://www.w3.org/WAI/WCAG22/quickref/).
