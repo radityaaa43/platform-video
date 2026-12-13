@@ -209,15 +209,8 @@ func (s *Service) ClaimInvitation(ctx context.Context, user User, token string) 
 			return ErrAssignmentNotAllowed
 		}
 		if inv.AgencyRole.Valid {
-			n, err := q.GrantAgencyRoleIfNone(ctx, db.GrantAgencyRoleIfNoneParams{ID: user.ID, AgencyRole: inv.AgencyRole})
-			if err != nil {
+			if err := grantAgencyRole(ctx, q, user.ID, inv.BrandID.Int64, user.ID, inv.AgencyRole.String); err != nil {
 				return err
-			}
-			if n == 1 {
-				if err := auditlog.Record(ctx, q, auditlog.Event{Actor: user.ID, Action: "user.agency_role_granted", Brand: inv.BrandID.Int64, SubjectType: "user", SubjectID: user.ID,
-					Metadata: map[string]string{"agencyRole": inv.AgencyRole.String}}); err != nil {
-					return err
-				}
 			}
 		}
 		return s.accept(ctx, q, inv, user.ID)
