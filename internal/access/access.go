@@ -24,6 +24,7 @@ const (
 	CreateClient
 	RenameClient
 	CreateBrand
+	ManageUsers // list accounts and disable them
 )
 
 // Authorize returns nil when actor may perform action, else ErrForbidden.
@@ -31,6 +32,10 @@ func Authorize(actor Actor, action Action) error {
 	switch action {
 	case ListClients, CreateClient, RenameClient, CreateBrand:
 		if actor.AgencyRole == "agency_admin" || actor.AgencyRole == "account_manager" {
+			return nil
+		}
+	case ManageUsers:
+		if actor.AgencyRole == "agency_admin" {
 			return nil
 		}
 	}
@@ -74,7 +79,8 @@ func AuthorizeMembers(actor Actor, held []string) error {
 	return AuthorizeInvitation(actor, held, "")
 }
 
-// AuthorizeInvitation checks who may invite someone to role on a Brand, or revoke such an Invitation.
+// AuthorizeInvitation checks who may invite someone to role on a Brand, or revoke such an Invitation. Granting and
+// revoking a Brand Assignment for an existing account follows the same rules, so no path raises access further.
 // An empty role asks only whether the actor may invite at all. held lists the actor's roles on the Brand.
 func AuthorizeInvitation(actor Actor, held []string, role string) error {
 	invitable := InvitableRoles(actor, held)

@@ -75,6 +75,10 @@ func New(cfg Config, ids *identity.Service) http.Handler {
 			r.Get("/brands/{brandID}/products/{productID}", s.getProduct)
 			r.Post("/brands/{brandID}/products/{productID}/skus", s.createSKU)
 			r.Get("/brands/{brandID}/skus/{skuID}", s.getSKU)
+			r.Post("/brands/{brandID}/assignments", s.grantAssignment)
+			r.Delete("/brands/{brandID}/assignments/{userID}/{role}", s.revokeAssignment)
+			r.Get("/users", s.listUsers)
+			r.Post("/users/{userID}/disable", s.disableUser)
 		})
 	})
 	if cfg.WebDir != "" {
@@ -377,6 +381,12 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 		writeError(w, http.StatusConflict, "assignment_not_allowed")
 	case errors.Is(err, identity.ErrEmailTaken):
 		writeError(w, http.StatusConflict, "email_taken")
+	case errors.Is(err, identity.ErrAlreadyAssigned):
+		writeError(w, http.StatusConflict, "already_assigned")
+	case errors.Is(err, identity.ErrCannotDisableSelf):
+		writeError(w, http.StatusConflict, "cannot_disable_self")
+	case errors.Is(err, identity.ErrUserNotFound):
+		writeError(w, http.StatusNotFound, "user_not_found")
 	default:
 		slog.ErrorContext(r.Context(), "request failed", "method", r.Method, "path", r.URL.Path, "error", err)
 		writeError(w, http.StatusInternalServerError, "internal_error")
@@ -475,4 +485,60 @@ func (s *server) listBrandMembers(w http.ResponseWriter, r *http.Request) {
 		"members":        members,
 		"invitations":    invitations,
 	})
+}
+
+func (s *server) grantAssignment(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Email string `json:"email"`
+		Role  string `json:"role"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	if err := s.ids.GrantAssignment(r.Context(), actor(r), brandID(r), in.Email, in.Role); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// userID reads the {userID} path segment; an unparsable one names no user, so it is a 404.
+func userID(r *http.Request) int64 {
+	id, _ := strconv.ParseInt(chi.URLParam(r, "userID"), 10, 64)
+	return id
+}
+
+func (s *server) revokeAssignment(w http.ResponseWriter, r *http.Request) {
+	if err := s.ids.RevokeAssignment(r.Context(), actor(r), brandID(r), userID(r), chi.URLParam(r, "role")); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *server) listUsers(w http.ResponseWriter, r *http.Request) {
+	rows, err := s.ids.ListUsers(r.Context(), actor(r))
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	type user struct {
+		ID         int64  `json:"id"`
+		Email      string `json:"email"`
+		AgencyRole string `json:"agencyRole"`
+		Disabled   bool   `json:"disabled"`
+	}
+	users := []user{}
+	for _, u := range rows {
+		users = append(users, user{ID: u.ID, Email: u.Email, AgencyRole: u.AgencyRole.String, Disabled: u.Disabled})
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"users": users})
+}
+
+func (s *server) disableUser(w http.ResponseWriter, r *http.Request) {
+	if err := s.ids.DisableUser(r.Context(), actor(r), userID(r)); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }

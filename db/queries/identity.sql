@@ -119,3 +119,18 @@ SELECT agency_role FROM users WHERE id = $1;
 -- name: GrantAgencyRoleIfNone :execrows
 -- An Invitation never replaces an existing Agency-level role, so it cannot demote an Agency Admin.
 UPDATE users SET agency_role = $2 WHERE id = $1 AND agency_role IS NULL;
+
+-- name: RevokeBrandAssignment :execrows
+DELETE FROM brand_assignments WHERE user_id = $1 AND brand_id = $2 AND role = $3;
+
+-- name: ListUsers :many
+SELECT id, email, agency_role, (disabled_at IS NOT NULL)::boolean AS disabled FROM users ORDER BY email;
+
+-- name: LockUser :one
+SELECT id, disabled_at FROM users WHERE id = $1 FOR UPDATE;
+
+-- name: DisableUser :exec
+UPDATE users SET disabled_at = $2 WHERE id = $1;
+
+-- name: DeleteUserSessions :exec
+DELETE FROM sessions WHERE user_id = $1;

@@ -106,6 +106,29 @@ func (q *Queries) DeleteSession(ctx context.Context, tokenHash []byte) (int64, e
 	return user_id, err
 }
 
+const deleteUserSessions = `-- name: DeleteUserSessions :exec
+DELETE FROM sessions WHERE user_id = $1
+`
+
+func (q *Queries) DeleteUserSessions(ctx context.Context, userID int64) error {
+	_, err := q.db.Exec(ctx, deleteUserSessions, userID)
+	return err
+}
+
+const disableUser = `-- name: DisableUser :exec
+UPDATE users SET disabled_at = $2 WHERE id = $1
+`
+
+type DisableUserParams struct {
+	ID         int64
+	DisabledAt pgtype.Timestamptz
+}
+
+func (q *Queries) DisableUser(ctx context.Context, arg DisableUserParams) error {
+	_, err := q.db.Exec(ctx, disableUser, arg.ID, arg.DisabledAt)
+	return err
+}
+
 const forgetSignInAttempts = `-- name: ForgetSignInAttempts :exec
 DELETE FROM sign_in_attempts WHERE subject = $1 OR id = $2
 `
@@ -382,6 +405,42 @@ func (q *Queries) ListBrandMembers(ctx context.Context, brandID int64) ([]ListBr
 	return items, nil
 }
 
+const listUsers = `-- name: ListUsers :many
+SELECT id, email, agency_role, (disabled_at IS NOT NULL)::boolean AS disabled FROM users ORDER BY email
+`
+
+type ListUsersRow struct {
+	ID         int64
+	Email      string
+	AgencyRole pgtype.Text
+	Disabled   bool
+}
+
+func (q *Queries) ListUsers(ctx context.Context) ([]ListUsersRow, error) {
+	rows, err := q.db.Query(ctx, listUsers)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListUsersRow
+	for rows.Next() {
+		var i ListUsersRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Email,
+			&i.AgencyRole,
+			&i.Disabled,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockBrandInvitation = `-- name: LockBrandInvitation :one
 SELECT id, email, agency_role, token_hash, invited_by, expires_at, accepted_at, revoked_at, created_at, brand_id, role FROM invitations WHERE id = $1 AND brand_id = $2 FOR UPDATE
 `
@@ -444,6 +503,22 @@ func (q *Queries) LockSignInSubject(ctx context.Context, key int64) error {
 	return err
 }
 
+const lockUser = `-- name: LockUser :one
+SELECT id, disabled_at FROM users WHERE id = $1 FOR UPDATE
+`
+
+type LockUserRow struct {
+	ID         int64
+	DisabledAt pgtype.Timestamptz
+}
+
+func (q *Queries) LockUser(ctx context.Context, id int64) (LockUserRow, error) {
+	row := q.db.QueryRow(ctx, lockUser, id)
+	var i LockUserRow
+	err := row.Scan(&i.ID, &i.DisabledAt)
+	return i, err
+}
+
 const markInvitationAccepted = `-- name: MarkInvitationAccepted :execrows
 UPDATE invitations SET accepted_at = $2
 WHERE id = $1 AND accepted_at IS NULL AND revoked_at IS NULL
@@ -485,6 +560,24 @@ func (q *Queries) RecordSignInAttempt(ctx context.Context, arg RecordSignInAttem
 	var id int64
 	err := row.Scan(&id)
 	return id, err
+}
+
+const revokeBrandAssignment = `-- name: RevokeBrandAssignment :execrows
+DELETE FROM brand_assignments WHERE user_id = $1 AND brand_id = $2 AND role = $3
+`
+
+type RevokeBrandAssignmentParams struct {
+	UserID  int64
+	BrandID int64
+	Role    string
+}
+
+func (q *Queries) RevokeBrandAssignment(ctx context.Context, arg RevokeBrandAssignmentParams) (int64, error) {
+	result, err := q.db.Exec(ctx, revokeBrandAssignment, arg.UserID, arg.BrandID, arg.Role)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const revokeInvitation = `-- name: RevokeInvitation :execrows
