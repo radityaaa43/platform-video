@@ -252,6 +252,21 @@ func TestDuplicateCompletionChargesOnce(t *testing.T) {
 	}
 }
 
+func TestReportIncludesUnfinishedJobs(t *testing.T) {
+	s, ctx, fake := newService(t), context.Background(), &provider.Fake{}
+	approvedAudioTake(t, s)                                                            // finished, with a Take and QC
+	if _, err := s.EnqueueVoice(ctx, "op-capped", fake, true, 1, speech); err != nil { // never submitted: NULL latency, cost, Take
+		t.Fatal(err)
+	}
+	rows, err := s.q().ReportRenderJobs(ctx)
+	if err != nil || len(rows) != 2 {
+		t.Fatalf("rows %d err %v", len(rows), err)
+	}
+	if rows[0].Qc != "pronunciation:PASS" || rows[1].Status != "awaiting_budget_override" || rows[1].TakeID.Valid {
+		t.Fatalf("report %+v", rows)
+	}
+}
+
 func TestAmbiguousTalkingSubmitReconcilesWithoutSecondGeneration(t *testing.T) {
 	s, ctx, fake := newService(t), context.Background(), &provider.Fake{}
 	audio := approvedAudioTake(t, s)

@@ -38,11 +38,7 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
-      - name: gofmt
-        run: test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
-      - name: sqlc generated code is current
-        run: |
-          docker run --rm -v "$PWD:/src" -w /src sqlc/sqlc:1.31.1@sha256:70f53171d27b2424e9358869975455a6e955a5aa8e58a998a270a6e34e525537 generate
-          git diff --exit-code -- internal/db
-      - run: go vet ./...
-      - run: go test -race ./...
+      - name: Quality gate
+        run: scripts/check.sh
+        env:
+          GOTESTFLAGS: -race

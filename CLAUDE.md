@@ -78,23 +78,14 @@ Stack, domain invariants and quality gates live in `AGENTS.md`; do not restate t
 | Frontend tests (`*.test.ts`, `*.test.tsx`) | `vitest` |
 | New or reshaped UI: layout, colour, type, spacing | `ui-ux-pro-max`, `frontend-design` |
 | Reviewing a UI change before the PR | `web-design-guidelines`, `accessibility` |
-| `docker-compose.yml` | `docker-compose-patterns` |
+| New Go behavior (`*.go`) | `tdd`, then `code-review` before pushing |
+| `compose.yaml` | `docker-compose-patterns` |
 | `.github/workflows/` | `github-actions-hardening` |
 
 - Repo docs beat skills. Where a skill disagrees with `AGENTS.md`, `GLOSSARY.md`, `docs/adr/`,
   `ENGINEERING.md`, `DESIGN.md` or the code, follow the repo.
 - Personal plugins (`superpowers`, `ponytail`, mattpocock skills) are optional helpers for whoever
   has them installed; the repo docs and project skills must be enough on their own.
-
-## 6. Write Docs in English
-
-**Everything written into the repo is English.** This covers Markdown and other docs (`*.md`, ADRs,
-plans, benchmarks, READMEs), code comments, commit messages, PR descriptions, CLI output and log text.
-
-- The only exception is product UI copy shown to users, which is Indonesian (see `AGENTS.md`).
-  When a doc quotes such a string, keep it verbatim and add an English gloss if the meaning is not obvious.
-- Replies to the user in chat may follow the user's language; files may not.
-- When you edit a file that still has Indonesian prose, translate the part you touch.
 
 ## Agent skills
 

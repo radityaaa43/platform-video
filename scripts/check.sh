@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# The one quality gate, run by CI and by developers. `scripts/check.sh fast` skips Docker and
+# PostgreSQL; the pre-commit hook uses it.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+command -v go >/dev/null || PATH="/c/Program Files/Go/bin:$PATH" # Windows shells opened before the Go install
+export MSYS_NO_PATHCONV=1                                          # Git Bash: keep docker -v/-w paths as written
+
+step() { printf '\n== %s\n' "$1"; }
+
+step gofmt
+unformatted=$(gofmt -l .)
+[ -z "$unformatted" ] || { echo "$unformatted"; exit 1; }
+
+step "docs are English"
+# Indonesian function words appear only in Indonesian prose; quoted UI copy (nouns, labels) passes.
+if git ls-files -z '*.md' | xargs -0 grep -nwiE 'yang|dan|untuk|dengan|tidak|adalah'; then
+	echo "Docs must be English (AGENTS.md). Translate the lines above."
+	exit 1
+fi
+
+step "go vet"
+go vet ./...
+
+[ "${1:-}" = fast ] && exit 0
+
+step "sqlc generated code is current"
+docker run --rm -v "$PWD:/src" -w /src \
+	sqlc/sqlc:1.31.1@sha256:70f53171d27b2424e9358869975455a6e955a5aa8e58a998a270a6e34e525537 diff
+
+step "gitleaks (committed history)"
+docker run --rm -v "$PWD:/repo" \
+	-e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0='*' \
+	zricethezav/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f \
+	git /repo --no-banner --redact
+
+step "go test"
+export TEST_DATABASE_URL="${TEST_DATABASE_URL:-postgres://platform:platform@127.0.0.1:5432/platform_test?sslmode=disable}"
+go test ${GOTESTFLAGS:-} ./...
