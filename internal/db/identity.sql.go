@@ -23,8 +23,8 @@ func (q *Queries) AgencyAdminExists(ctx context.Context) (bool, error) {
 }
 
 const createInvitation = `-- name: CreateInvitation :one
-INSERT INTO invitations (email, agency_role, token_hash, invited_by, expires_at)
-VALUES ($1, $2, $3, $4, $5)
+INSERT INTO invitations (email, agency_role, token_hash, invited_by, expires_at, brand_id, role)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
 RETURNING id
 `
 
@@ -34,6 +34,8 @@ type CreateInvitationParams struct {
 	TokenHash  []byte
 	InvitedBy  pgtype.Int8
 	ExpiresAt  pgtype.Timestamptz
+	BrandID    pgtype.Int8
+	Role       pgtype.Text
 }
 
 func (q *Queries) CreateInvitation(ctx context.Context, arg CreateInvitationParams) (int64, error) {
@@ -43,6 +45,8 @@ func (q *Queries) CreateInvitation(ctx context.Context, arg CreateInvitationPara
 		arg.TokenHash,
 		arg.InvitedBy,
 		arg.ExpiresAt,
+		arg.BrandID,
+		arg.Role,
 	)
 	var id int64
 	err := row.Scan(&id)
@@ -117,8 +121,53 @@ func (q *Queries) ForgetSignInAttempts(ctx context.Context, arg ForgetSignInAtte
 	return err
 }
 
+const getBrandAccess = `-- name: GetBrandAccess :one
+SELECT b.id, b.client_id, b.name,
+       COALESCE(array_agg(a.role ORDER BY a.role) FILTER (WHERE a.role IS NOT NULL), '{}')::text[] AS held_roles
+FROM brands b
+LEFT JOIN brand_assignments a ON a.brand_id = b.id AND a.user_id = $1::bigint
+WHERE b.id = $2::bigint
+GROUP BY b.id
+`
+
+type GetBrandAccessParams struct {
+	UserID  int64
+	BrandID int64
+}
+
+type GetBrandAccessRow struct {
+	ID        int64
+	ClientID  int64
+	Name      string
+	HeldRoles []string
+}
+
+// The Brand with the roles @user_id holds on it. No row: the Brand does not exist.
+func (q *Queries) GetBrandAccess(ctx context.Context, arg GetBrandAccessParams) (GetBrandAccessRow, error) {
+	row := q.db.QueryRow(ctx, getBrandAccess, arg.UserID, arg.BrandID)
+	var i GetBrandAccessRow
+	err := row.Scan(
+		&i.ID,
+		&i.ClientID,
+		&i.Name,
+		&i.HeldRoles,
+	)
+	return i, err
+}
+
+const getBrandName = `-- name: GetBrandName :one
+SELECT name FROM brands WHERE id = $1
+`
+
+func (q *Queries) GetBrandName(ctx context.Context, id int64) (string, error) {
+	row := q.db.QueryRow(ctx, getBrandName, id)
+	var name string
+	err := row.Scan(&name)
+	return name, err
+}
+
 const getInvitationByTokenHash = `-- name: GetInvitationByTokenHash :one
-SELECT id, email, agency_role, token_hash, invited_by, expires_at, accepted_at, revoked_at, created_at FROM invitations WHERE token_hash = $1
+SELECT id, email, agency_role, token_hash, invited_by, expires_at, accepted_at, revoked_at, created_at, brand_id, role FROM invitations WHERE token_hash = $1
 `
 
 func (q *Queries) GetInvitationByTokenHash(ctx context.Context, tokenHash []byte) (Invitation, error) {
@@ -134,6 +183,8 @@ func (q *Queries) GetInvitationByTokenHash(ctx context.Context, tokenHash []byte
 		&i.AcceptedAt,
 		&i.RevokedAt,
 		&i.CreatedAt,
+		&i.BrandID,
+		&i.Role,
 	)
 	return i, err
 }
@@ -154,6 +205,41 @@ func (q *Queries) GetUserByEmail(ctx context.Context, email string) (User, error
 		&i.CreatedAt,
 	)
 	return i, err
+}
+
+const grantAgencyRoleIfNone = `-- name: GrantAgencyRoleIfNone :exec
+UPDATE users SET agency_role = $2 WHERE id = $1 AND agency_role IS NULL
+`
+
+type GrantAgencyRoleIfNoneParams struct {
+	ID         int64
+	AgencyRole pgtype.Text
+}
+
+// An Invitation never replaces an existing Agency-level role, so it cannot demote an Agency Admin.
+func (q *Queries) GrantAgencyRoleIfNone(ctx context.Context, arg GrantAgencyRoleIfNoneParams) error {
+	_, err := q.db.Exec(ctx, grantAgencyRoleIfNone, arg.ID, arg.AgencyRole)
+	return err
+}
+
+const grantBrandAssignment = `-- name: GrantBrandAssignment :execrows
+INSERT INTO brand_assignments (user_id, brand_id, role) VALUES ($1, $2, $3)
+ON CONFLICT (user_id, brand_id, role) DO NOTHING
+`
+
+type GrantBrandAssignmentParams struct {
+	UserID  int64
+	BrandID int64
+	Role    string
+}
+
+// A role the user already holds on the Brand is left as it is.
+func (q *Queries) GrantBrandAssignment(ctx context.Context, arg GrantBrandAssignmentParams) (int64, error) {
+	result, err := q.db.Exec(ctx, grantBrandAssignment, arg.UserID, arg.BrandID, arg.Role)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const insertAuditEvent = `-- name: InsertAuditEvent :exec
@@ -204,8 +290,114 @@ func (q *Queries) LimitingSignInAttempt(ctx context.Context, arg LimitingSignInA
 	return attempted_at, err
 }
 
+const listBrandInvitations = `-- name: ListBrandInvitations :many
+SELECT id, email, role, expires_at, accepted_at, revoked_at
+FROM invitations
+WHERE brand_id = $1
+ORDER BY id DESC
+`
+
+type ListBrandInvitationsRow struct {
+	ID         int64
+	Email      string
+	Role       pgtype.Text
+	ExpiresAt  pgtype.Timestamptz
+	AcceptedAt pgtype.Timestamptz
+	RevokedAt  pgtype.Timestamptz
+}
+
+func (q *Queries) ListBrandInvitations(ctx context.Context, brandID pgtype.Int8) ([]ListBrandInvitationsRow, error) {
+	rows, err := q.db.Query(ctx, listBrandInvitations, brandID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListBrandInvitationsRow
+	for rows.Next() {
+		var i ListBrandInvitationsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Email,
+			&i.Role,
+			&i.ExpiresAt,
+			&i.AcceptedAt,
+			&i.RevokedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listBrandMembers = `-- name: ListBrandMembers :many
+SELECT u.id, u.email, array_agg(a.role ORDER BY a.role)::text[] AS roles
+FROM brand_assignments a
+JOIN users u ON u.id = a.user_id
+WHERE a.brand_id = $1
+GROUP BY u.id
+ORDER BY u.email
+`
+
+type ListBrandMembersRow struct {
+	ID    int64
+	Email string
+	Roles []string
+}
+
+func (q *Queries) ListBrandMembers(ctx context.Context, brandID int64) ([]ListBrandMembersRow, error) {
+	rows, err := q.db.Query(ctx, listBrandMembers, brandID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListBrandMembersRow
+	for rows.Next() {
+		var i ListBrandMembersRow
+		if err := rows.Scan(&i.ID, &i.Email, &i.Roles); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockBrandInvitation = `-- name: LockBrandInvitation :one
+SELECT id, email, agency_role, token_hash, invited_by, expires_at, accepted_at, revoked_at, created_at, brand_id, role FROM invitations WHERE id = $1 AND brand_id = $2 FOR UPDATE
+`
+
+type LockBrandInvitationParams struct {
+	ID      int64
+	BrandID pgtype.Int8
+}
+
+func (q *Queries) LockBrandInvitation(ctx context.Context, arg LockBrandInvitationParams) (Invitation, error) {
+	row := q.db.QueryRow(ctx, lockBrandInvitation, arg.ID, arg.BrandID)
+	var i Invitation
+	err := row.Scan(
+		&i.ID,
+		&i.Email,
+		&i.AgencyRole,
+		&i.TokenHash,
+		&i.InvitedBy,
+		&i.ExpiresAt,
+		&i.AcceptedAt,
+		&i.RevokedAt,
+		&i.CreatedAt,
+		&i.BrandID,
+		&i.Role,
+	)
+	return i, err
+}
+
 const lockInvitationByTokenHash = `-- name: LockInvitationByTokenHash :one
-SELECT id, email, agency_role, token_hash, invited_by, expires_at, accepted_at, revoked_at, created_at FROM invitations WHERE token_hash = $1 FOR UPDATE
+SELECT id, email, agency_role, token_hash, invited_by, expires_at, accepted_at, revoked_at, created_at, brand_id, role FROM invitations WHERE token_hash = $1 FOR UPDATE
 `
 
 func (q *Queries) LockInvitationByTokenHash(ctx context.Context, tokenHash []byte) (Invitation, error) {
@@ -221,6 +413,8 @@ func (q *Queries) LockInvitationByTokenHash(ctx context.Context, tokenHash []byt
 		&i.AcceptedAt,
 		&i.RevokedAt,
 		&i.CreatedAt,
+		&i.BrandID,
+		&i.Role,
 	)
 	return i, err
 }
@@ -277,6 +471,24 @@ func (q *Queries) RecordSignInAttempt(ctx context.Context, arg RecordSignInAttem
 	var id int64
 	err := row.Scan(&id)
 	return id, err
+}
+
+const revokeInvitation = `-- name: RevokeInvitation :execrows
+UPDATE invitations SET revoked_at = $2
+WHERE id = $1 AND accepted_at IS NULL AND revoked_at IS NULL
+`
+
+type RevokeInvitationParams struct {
+	ID        int64
+	RevokedAt pgtype.Timestamptz
+}
+
+func (q *Queries) RevokeInvitation(ctx context.Context, arg RevokeInvitationParams) (int64, error) {
+	result, err := q.db.Exec(ctx, revokeInvitation, arg.ID, arg.RevokedAt)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const revokePendingBootstrapInvitations = `-- name: RevokePendingBootstrapInvitations :exec

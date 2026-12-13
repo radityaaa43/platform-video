@@ -9,6 +9,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -17,6 +18,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	auditlog "github.com/radityaaa43/platform-video/internal/audit" // the local audit helper below keeps the name audit
 	"github.com/radityaaa43/platform-video/internal/db"
 )
 
@@ -30,15 +32,16 @@ const (
 const minPassword, maxPassword = 12, 128
 
 var (
-	ErrInvalidInput       = errors.New("invalid input")
-	ErrInvitationNotFound = errors.New("invitation not found")
-	ErrInvitationUsed     = errors.New("invitation already accepted")
-	ErrInvitationRevoked  = errors.New("invitation revoked")
-	ErrInvitationExpired  = errors.New("invitation expired")
-	ErrEmailTaken         = errors.New("an account with this email already exists")
-	ErrBadCredentials     = errors.New("email or password is wrong")
-	ErrNoSession          = errors.New("no live session")
-	ErrAdminExists        = errors.New("an Agency Admin already exists; invite further admins from the app")
+	ErrInvalidInput         = errors.New("invalid input")
+	ErrInvitationNotFound   = errors.New("invitation not found")
+	ErrInvitationUsed       = errors.New("invitation already accepted")
+	ErrInvitationRevoked    = errors.New("invitation revoked")
+	ErrInvitationExpired    = errors.New("invitation expired")
+	ErrInvitationWrongEmail = errors.New("invitation is for another email")
+	ErrEmailTaken           = errors.New("an account with this email already exists")
+	ErrBadCredentials       = errors.New("email or password is wrong")
+	ErrNoSession            = errors.New("no live session")
+	ErrAdminExists          = errors.New("an Agency Admin already exists; invite further admins from the app")
 )
 
 // Service is the identity application service used by the HTTP API and the CLI.
@@ -64,8 +67,11 @@ type Session struct {
 
 // Invitation is what a holder of the token may see before accepting it.
 type Invitation struct {
-	Email      string
-	AgencyRole string
+	Email         string
+	AgencyRole    string
+	BrandName     string // empty for the bootstrap Agency Admin Invitation
+	Role          string // the Brand role it grants; empty for the bootstrap Invitation
+	AccountExists bool   // the holder must sign in and claim it instead of choosing a password
 }
 
 func (s *Service) now() time.Time { return s.Now().UTC() }
@@ -93,6 +99,7 @@ func (s *Service) IssueAdminInvitation(ctx context.Context, email string) (strin
 			AgencyRole: text("agency_admin"),
 			TokenHash:  hash,
 			ExpiresAt:  ts(s.now().Add(InvitationTTL)),
+			// no Brand and role: the bootstrap Invitation grants only the Agency-level role
 		})
 		if err != nil {
 			return err
@@ -117,7 +124,19 @@ func (s *Service) LookupInvitation(ctx context.Context, token string) (Invitatio
 	if err := s.pending(inv); err != nil {
 		return Invitation{}, err
 	}
-	return Invitation{Email: inv.Email, AgencyRole: inv.AgencyRole.String}, nil
+	q := db.New(s.Pool)
+	out := Invitation{Email: inv.Email, AgencyRole: inv.AgencyRole.String, Role: inv.Role.String}
+	if inv.BrandID.Valid {
+		if out.BrandName, err = q.GetBrandName(ctx, inv.BrandID.Int64); err != nil {
+			return Invitation{}, err
+		}
+	}
+	if _, err := q.GetUserByEmail(ctx, inv.Email); err == nil {
+		out.AccountExists = true
+	} else if !errors.Is(err, pgx.ErrNoRows) {
+		return Invitation{}, err
+	}
+	return out, nil
 }
 
 func (s *Service) pending(inv db.Invitation) error {
@@ -150,7 +169,7 @@ func (s *Service) AcceptInvitation(ctx context.Context, token, password string) 
 		if err := s.pending(inv); err != nil {
 			return err
 		}
-		// shortcut: a second Invitation for an existing account is refused here; ticket #5 attaches it instead.
+		// An email that already has an account is refused here: its owner signs in and claims the Invitation.
 		userID, err := q.CreateUser(ctx, db.CreateUserParams{Email: inv.Email, PasswordHash: hash, AgencyRole: inv.AgencyRole})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrEmailTaken
@@ -158,11 +177,53 @@ func (s *Service) AcceptInvitation(ctx context.Context, token, password string) 
 		if err != nil {
 			return err
 		}
-		if n, err := q.MarkInvitationAccepted(ctx, db.MarkInvitationAcceptedParams{ID: inv.ID, AcceptedAt: ts(s.now())}); err != nil || n != 1 {
-			return cmp.Or(err, ErrInvitationUsed)
-		}
-		return audit(ctx, q, userID, "invitation.accepted", "invitation", inv.ID, nil)
+		return s.accept(ctx, q, inv, userID)
 	})
+}
+
+// ClaimInvitation accepts an Invitation for an existing account, which must be the one signed in with the
+// Invitation's email. The Brand Assignment is added to that account.
+func (s *Service) ClaimInvitation(ctx context.Context, user User, token string) error {
+	return pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
+		q := db.New(tx)
+		inv, err := q.LockInvitationByTokenHash(ctx, digest(token))
+		if errors.Is(err, pgx.ErrNoRows) || err == nil && !inv.BrandID.Valid { // the bootstrap link only creates an account
+			return ErrInvitationNotFound
+		}
+		if err != nil {
+			return err
+		}
+		if err := s.pending(inv); err != nil {
+			return err
+		}
+		if normalizeEmail(user.Email) != inv.Email {
+			return ErrInvitationWrongEmail
+		}
+		if inv.AgencyRole.Valid {
+			if err := q.GrantAgencyRoleIfNone(ctx, db.GrantAgencyRoleIfNoneParams{ID: user.ID, AgencyRole: inv.AgencyRole}); err != nil {
+				return err
+			}
+		}
+		return s.accept(ctx, q, inv, user.ID)
+	})
+}
+
+// accept grants the Invitation's Brand Assignment to userID, marks the Invitation used and audits both.
+// It runs inside the caller's transaction, so a failure leaves no half-accepted Invitation.
+func (s *Service) accept(ctx context.Context, q *db.Queries, inv db.Invitation, userID int64) error {
+	if inv.BrandID.Valid {
+		if _, err := q.GrantBrandAssignment(ctx, db.GrantBrandAssignmentParams{UserID: userID, BrandID: inv.BrandID.Int64, Role: inv.Role.String}); err != nil {
+			return err
+		}
+		if err := auditlog.Record(ctx, q, auditlog.Event{Actor: userID, Action: "brand_assignment.granted", Brand: inv.BrandID.Int64, SubjectType: "brand", SubjectID: inv.BrandID.Int64,
+			Metadata: map[string]string{"userId": strconv.FormatInt(userID, 10), "role": inv.Role.String}}); err != nil {
+			return err
+		}
+	}
+	if n, err := q.MarkInvitationAccepted(ctx, db.MarkInvitationAcceptedParams{ID: inv.ID, AcceptedAt: ts(s.now())}); err != nil || n != 1 {
+		return cmp.Or(err, ErrInvitationUsed)
+	}
+	return auditlog.Record(ctx, q, auditlog.Event{Actor: userID, Action: "invitation.accepted", Brand: inv.BrandID.Int64, SubjectType: "invitation", SubjectID: inv.ID})
 }
 
 // SignIn checks the password and starts a new session, ending the session the browser held before (rotation).

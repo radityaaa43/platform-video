@@ -15,6 +15,7 @@ import (
 	"path"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 
@@ -62,6 +63,10 @@ func New(cfg Config, ids *identity.Service) http.Handler {
 			r.Get("/clients/{clientID}", s.getClient)
 			r.Patch("/clients/{clientID}", s.renameClient)
 			r.Post("/clients/{clientID}/brands", s.createBrand)
+			r.Post("/invitations/claim", s.claimInvitation)
+			r.Get("/brands/{brandID}/members", s.listBrandMembers)
+			r.Post("/brands/{brandID}/invitations", s.createInvitation)
+			r.Delete("/brands/{brandID}/invitations/{invitationID}", s.revokeInvitation)
 		})
 	})
 	if cfg.WebDir != "" {
@@ -154,7 +159,7 @@ func (s *server) lookupInvitation(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]string{"email": inv.Email, "agencyRole": inv.AgencyRole})
+	writeJSON(w, http.StatusOK, map[string]any{"email": inv.Email, "agencyRole": inv.AgencyRole, "brandName": inv.BrandName, "role": inv.Role, "accountExists": inv.AccountExists})
 }
 
 func (s *server) acceptInvitation(w http.ResponseWriter, r *http.Request) {
@@ -334,6 +339,8 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.As(err, &throttled):
 		w.Header().Set("Retry-After", strconv.Itoa(int(math.Ceil(throttled.RetryAfter.Seconds()))))
 		writeError(w, http.StatusTooManyRequests, "too_many_attempts")
+	case errors.Is(err, access.ErrNotVisible):
+		writeError(w, http.StatusNotFound, "not_found")
 	case errors.Is(err, access.ErrForbidden):
 		writeError(w, http.StatusForbidden, "forbidden")
 	case errors.Is(err, organization.ErrNotFound):
@@ -356,6 +363,8 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 		writeError(w, http.StatusConflict, "invitation_revoked")
 	case errors.Is(err, identity.ErrInvitationExpired):
 		writeError(w, http.StatusConflict, "invitation_expired")
+	case errors.Is(err, identity.ErrInvitationWrongEmail):
+		writeError(w, http.StatusForbidden, "invitation_wrong_email")
 	case errors.Is(err, identity.ErrEmailTaken):
 		writeError(w, http.StatusConflict, "email_taken")
 	default:
@@ -373,4 +382,87 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 // writeError sends {"error": code}; the web app maps codes to Indonesian messages.
 func writeError(w http.ResponseWriter, status int, code string) {
 	writeJSON(w, status, map[string]string{"error": code})
+}
+
+func (s *server) claimInvitation(w http.ResponseWriter, r *http.Request) {
+	var in tokenBody
+	if !decode(w, r, &in) {
+		return
+	}
+	if err := s.ids.ClaimInvitation(r.Context(), session(r).User, in.Token); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// brandID reads the {brandID} path segment; an unparsable one names no Brand, so it is a 404.
+func brandID(r *http.Request) int64 {
+	id, _ := strconv.ParseInt(chi.URLParam(r, "brandID"), 10, 64)
+	return id
+}
+
+type invitationJSON struct {
+	ID        int64     `json:"id"`
+	Email     string    `json:"email"`
+	Role      string    `json:"role"`
+	Status    string    `json:"status"`
+	ExpiresAt time.Time `json:"expiresAt"`
+	Link      string    `json:"link,omitempty"`
+}
+
+func toInvitationJSON(i identity.BrandInvitation) invitationJSON {
+	return invitationJSON{ID: i.ID, Email: i.Email, Role: i.Role, Status: i.Status, ExpiresAt: i.ExpiresAt, Link: i.Link}
+}
+
+func (s *server) createInvitation(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Email string `json:"email"`
+		Role  string `json:"role"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	inv, err := s.ids.CreateInvitation(r.Context(), actor(r), brandID(r), in.Email, in.Role)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, toInvitationJSON(inv))
+}
+
+func (s *server) revokeInvitation(w http.ResponseWriter, r *http.Request) {
+	id, _ := strconv.ParseInt(chi.URLParam(r, "invitationID"), 10, 64)
+	if err := s.ids.RevokeInvitation(r.Context(), actor(r), brandID(r), id); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *server) listBrandMembers(w http.ResponseWriter, r *http.Request) {
+	m, err := s.ids.ListBrandMembers(r.Context(), actor(r), brandID(r))
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	type member struct {
+		UserID int64    `json:"userId"`
+		Email  string   `json:"email"`
+		Roles  []string `json:"roles"`
+	}
+	members := []member{}
+	for _, p := range m.Members {
+		members = append(members, member{UserID: p.UserID, Email: p.Email, Roles: p.Roles})
+	}
+	invitations := []invitationJSON{}
+	for _, i := range m.Invitations {
+		invitations = append(invitations, toInvitationJSON(i))
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"brand":          brandJSON{ID: m.Brand.ID, ClientID: m.Brand.ClientID, Name: m.Brand.Name},
+		"invitableRoles": m.InvitableRoles,
+		"members":        members,
+		"invitations":    invitations,
+	})
 }
