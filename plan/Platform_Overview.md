@@ -181,7 +181,7 @@ Cost Ledger menghitung penggunaan Provider dan biaya produksi eksternal langsung
 - Modul identitas/otorisasi, Brand & assets, Campaign/storyboard, produksi, review, distribusi, laporan dan cost management; kontrak antar modul jelas.
 - Simpan job River dan perubahan domain melalui satu transaksi PostgreSQL. Pisahkan worker render dan publish. Rekonsiliasi hasil Provider yang belum pasti sebelum retry.
 - Provider abstraction: proprietary API baseline → managed open-source inference → self-hosting bila benchmark manfaat ekonomi, kualitas dan operasi terbukti. Cloud CPU untuk orchestrator/encoding; GPU on-demand jika eksperimen memang memerlukan.
-- Integration test PostgreSQL untuk perilaku transaksi, constraint, JSONB dan concurrency; SQLite tidak menggantikan uji tersebut.
+- Integration test PostgreSQL 18 untuk perilaku transaksi, constraint, JSONB dan concurrency; database in-memory tidak menggantikan uji tersebut.
 - Preview privat dan akses file terbatas; akses diperiksa juga pada worker/ekspor. Backup metadata dan media berversi, uji restore dan checksum; observability dan runbook.
 
 ## 9. Cakupan MVP dan milestone

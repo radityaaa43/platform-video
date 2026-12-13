@@ -74,7 +74,6 @@ Stack, domain invariants and quality gates live in `AGENTS.md`; do not restate t
 
 | When you touch | Load |
 |---|---|
-| Migrations, indexes, slow queries, locking (PostgreSQL) | none yet: the `mysql` skill does not apply (ADR 0006) |
 | React components and hooks | `vercel-react-best-practices` |
 | Frontend tests (`*.test.ts`, `*.test.tsx`) | `vitest` |
 | New or reshaped UI: layout, colour, type, spacing | `ui-ux-pro-max`, `frontend-design` |

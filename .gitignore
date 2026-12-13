@@ -11,10 +11,11 @@ auth.json
 .claude/settings.local.json
 
 # Dependencies and build output
-/vendor/
-/node_modules/
-/public/build/
-/public/hot
+node_modules/
+/web/dist/
+/bin/
+/tmp/
+coverage.out
 
 # Client media and generated assets never live in git
 /client-assets/
