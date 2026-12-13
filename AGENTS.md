@@ -1,0 +1,31 @@
+# Platform-video — project instructions
+
+## Stack and scope
+- Laravel 13 modular monolith at repo root; React 19, TypeScript, Inertia 3, Tailwind CSS 4, shadcn/ui.
+- PostgreSQL, private S3-compatible object storage, database queue, separate render/publish workers and FFmpeg.
+- Use PHPUnit for backend tests. Develop vertically by evidence-based milestones M1–M4.
+- UI in Indonesian; domain terminology, source code and identifiers in English.
+- MFA/2FA implementation is deferred. Preserve invitation-based login, Brand-scoped authorization and audit controls.
+
+## Domain invariants
+- Product is a product line; SKU is a sellable variant with its own reference pack and asset versions.
+- Brand Assignment governs access; Client Viewer receives no automatic access to newly created Brands.
+- Pin Character/Voice and asset versions. Use locked external audio for AI Talking Shots.
+- Fork Shot when its creative specification changes; regenerate the same Shot into new Takes.
+- Storyboard Version, Take, Video Version and Publication Package are immutable once used; authorized Purge follows retention rules.
+- Only Take PASS may be selected for assembly. QC and approval remain separate.
+- A new package requires the applicable approval; revalidate rights and claims before publication.
+- Reserve and reconcile cost atomically; shared Shots are charged once. Never blindly retry paid or publish operations.
+
+## Read relevant guidance
+- Read GLOSSARY.md for domain definitions, then relevant docs/adr/ decisions.
+- Use ENGINEERING.md for implementation, lifecycle, security and milestone-specific gates.
+- Use DESIGN.md for UI; docs/engineering/AGENT_GUIDE.md for skill selection and review.
+- Use reviewed, revision-locked project UI skills; keep Claude/Codex copies aligned.
+
+## Definition of done
+- Implement one testable behavior at a time; prefer existing components and Laravel conventions.
+- M1: Pint, Larastan and PHPUnit/PostgreSQL. M2 adds TS strict, ESLint, Vitest, critical Playwright and axe.
+- Enable visual regression after the Studio baseline stabilizes; test applicable domain invariants from day one.
+- Report actual test results, relevant UI evidence, unresolved gaps, and changed files.
+- Never commit secrets, confidential Client assets, or unreviewed skill executables.

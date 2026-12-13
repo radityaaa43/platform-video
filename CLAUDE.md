@@ -62,11 +62,15 @@ For multi-step tasks, state a brief plan:
 
 Strong success criteria let you loop independently. Weak criteria ("make it work") require constant clarification.
 
-## 5. Use the Project Skills
+## 5. Use Skills
 
-**Load the skill for the area before you write or review code there.** Project skills live in
-`.claude/skills/` (mirrored in `.agents/skills/`, versions pinned in `skills-lock.json`). They run
-inside an AGENTS.md workflow step and never replace one.
+Stack, domain invariants and quality gates live in `AGENTS.md`; do not restate them here.
+
+**Project UI skills** (`frontend-design`, `impeccable`, shadcn/ui) are reviewed, revision-locked copies in
+`.claude/skills/`, mirrored in `.agents/skills/` and pinned in `skills-lock.json`. Pick them per
+`docs/engineering/AGENT_GUIDE.md`. Until a skill is vendored there, it is not a project requirement.
+
+**Personal skills**, when installed, help in these areas. Load only the ones the change touches:
 
 | When you touch | Load |
 |---|---|
@@ -83,16 +87,10 @@ inside an AGENTS.md workflow step and never replace one.
 | `docker-compose.yml` | `docker-compose-patterns` |
 | `.github/workflows/` | `github-actions-hardening` |
 
-- Repo docs beat skills. Where a skill disagrees with `CODING_STANDARDS.md`, `docs/agents/project-guide.md`
-  or the code, follow the repo. The stack is the official Laravel 13 React starter kit: Inertia 3, React 19,
-  TypeScript, Tailwind **4**, shadcn/ui, Fortify auth, Vite (no Livewire, no Pest, no Horizon: queue
-  is `database` as a baseline, kept swappable to Redis), PostgreSQL (ADR 0006), Spatie Permission
-  teams with Brand as team (ADR 0008). Pin actual dependency versions at install. Public
-  registration never grants Agency or Brand access: users arrive by invitation + Brand Assignment. Tests that touch transactions,
-  concurrency, JSONB or constraints run on PostgreSQL; SQLite is not a substitute for them.
-- Load only the skills the change touches, not the whole table.
-- Personal plugins (`superpowers`, `impeccable`, `ponytail`, mattpocock skills) are optional helpers
-  for whoever has them installed; the project skills above must be enough on their own.
+- Repo docs beat skills. Where a skill disagrees with `AGENTS.md`, `GLOSSARY.md`, `docs/adr/`,
+  `ENGINEERING.md`, `DESIGN.md` or the code, follow the repo.
+- Personal plugins (`superpowers`, `ponytail`, mattpocock skills) are optional helpers for whoever
+  has them installed; the repo docs and project skills must be enough on their own.
 
 ---
 

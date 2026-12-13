@@ -117,11 +117,15 @@ Snapshot terkunci dari sebuah **Voice**. Satu **Character Version** punya satu V
 _Avoid_: suara terbaru
 
 **Product**:
-Satu barang jual milik **Brand** yang diidentifikasi oleh satu SKU.
-_Avoid_: item, SKU, barang
+Lini produk milik **Brand** (misalnya Rose Lipstick) yang terdiri atas satu atau lebih **SKU**.
+_Avoid_: item, barang, lini
+
+**SKU**:
+Varian jual dari sebuah **Product** (misalnya Rose 02) dengan **Product Reference Pack** sendiri. Setiap **Shot** yang menampilkan produk merujuk satu SKU dan versi asetnya.
+_Avoid_: varian produk, shade, item
 
 **Product Reference Pack**:
-Kumpulan foto, label resmi, footage, dan spesifikasi berversi milik satu **Product**; sumber kebenaran untuk bentuk, warna, ukuran, dan logo selama generasi.
+Kumpulan foto, label resmi, footage, swatch, dan spesifikasi berversi milik satu **SKU**; sumber kebenaran untuk bentuk, warna, ukuran, dan logo selama generasi.
 _Avoid_: aset produk, referensi
 
 **Usage Grant**:
@@ -129,7 +133,7 @@ Izin pemakaian sebuah **Character** oleh **Brand** tertentu untuk **Product Cate
 _Avoid_: lisensi, kontrak karakter
 
 **Approved Claim**:
-Klaim produk terstruktur dan berversi milik **Brand**, berlaku untuk seluruh **Product** atau sebagian **Product** saja, dengan sumber pendukung dan masa berlaku. Dirujuk secara eksplisit oleh naskah; hanya klaim ini yang boleh diucapkan, dan **Character** tidak pernah memberi testimoni pengalaman pribadi.
+Klaim produk terstruktur dan berversi milik **Brand**, dengan cakupan seluruh **Brand**, satu atau beberapa **Product**, atau **SKU** tertentu, serta sumber pendukung dan masa berlaku. Dirujuk secara eksplisit oleh naskah; hanya klaim ini yang boleh diucapkan, dan **Character** tidak pernah memberi testimoni pengalaman pribadi.
 _Avoid_: klaim, testimoni, tagline
 
 ## Struktur kreatif
@@ -169,6 +173,10 @@ _Avoid_: kandidat, output, render
 **Selected Take**:
 **Take** yang dipilih untuk sebuah **Shot** dalam satu **Storyboard Version**. Selama produksi sebuah **Shot** boleh belum memilikinya; saat siap dirakit wajib tepat satu.
 _Avoid_: take final, pemenang
+
+**Render Job**:
+Satu permintaan generasi berbayar ke **Provider** untuk menghasilkan satu **Take**, dengan snapshot input, reservasi anggaran, ID job eksternal, status, dan biaya aktual. Status yang belum pasti direkonsiliasi sebelum percobaan berikutnya.
+_Avoid_: task, request, generation
 
 **Production Route**:
 Cara sebuah **Shot** dihasilkan: Full-AI, Hybrid, Real Footage, atau Motion Transfer. Dipilih per **Shot**, bukan per video.
