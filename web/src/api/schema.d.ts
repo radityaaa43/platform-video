@@ -64,10 +64,53 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Every Client. Agency Admin only; other roles get 403 (forbidden). */
+        /** Every Client with the number of Brands the user may see. Agency Admin and Account Manager only; other roles get 403. */
         get: operations["listClients"];
         put?: never;
+        /** Create a Client. Agency Admin and Account Manager only. */
+        post: operations["createClient"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clients/{clientId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: number;
+            };
+            cookie?: never;
+        };
+        /** A Client with the Brands the user may see (every Brand for an Agency Admin, assigned Brands for an Account Manager). */
+        get: operations["getClient"];
+        put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Rename a Client. Agency Admin and Account Manager only. */
+        patch: operations["renameClient"];
+        trace?: never;
+    };
+    "/clients/{clientId}/brands": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create a Brand under a Client. Agency Admin and Account Manager only. An Account Manager also
+         *     receives the account_manager Brand Assignment on it, in the same transaction.
+         */
+        post: operations["createBrand"];
         delete?: never;
         options?: never;
         head?: never;
@@ -109,17 +152,41 @@ export interface components {
             user: components["schemas"]["User"];
             csrfToken: string;
         };
+        Name: {
+            /** @description Trimmed by the server; unique ignoring case. */
+            name: string;
+        };
         Client: {
             /** Format: int64 */
             id: number;
             name: string;
+        };
+        ClientSummary: {
+            /** Format: int64 */
+            id: number;
+            name: string;
+            /** @description Only Brands the user may see. */
+            brandCount: number;
+        };
+        Brand: {
+            /** Format: int64 */
+            id: number;
+            /** Format: int64 */
+            clientId: number;
+            name: string;
+        };
+        ClientDetail: {
+            /** Format: int64 */
+            id: number;
+            name: string;
+            brands: components["schemas"]["Brand"][];
         };
     };
     responses: {
         /**
          * @description Error code: unauthenticated, bad_credentials, bad_origin, bad_csrf_token, invalid_input,
          *     invitation_not_found, invitation_used, invitation_revoked, invitation_expired, email_taken,
-         *     forbidden, too_many_attempts, internal_error.
+         *     forbidden, not_found, name_taken, too_many_attempts, internal_error.
          */
         Error: {
             headers: {
@@ -289,12 +356,128 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        clients: components["schemas"]["Client"][];
+                        clients: components["schemas"]["ClientSummary"][];
                     };
                 };
             };
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
+        };
+    };
+    createClient: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Name"];
+            };
+        };
+        responses: {
+            /** @description Created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Client"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    getClient: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The Client. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientDetail"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    renameClient: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Name"];
+            };
+        };
+        responses: {
+            /** @description Renamed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Client"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    createBrand: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Name"];
+            };
+        };
+        responses: {
+            /** @description Created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Brand"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            500: components["responses"]["Error"];
         };
     };
 }
