@@ -18,6 +18,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/radityaaa43/platform-video/internal/access"
 	auditlog "github.com/radityaaa43/platform-video/internal/audit" // the local audit helper below keeps the name audit
 	"github.com/radityaaa43/platform-video/internal/db"
 )
@@ -38,6 +39,7 @@ var (
 	ErrInvitationRevoked    = errors.New("invitation revoked")
 	ErrInvitationExpired    = errors.New("invitation expired")
 	ErrInvitationWrongEmail = errors.New("invitation is for another email")
+	ErrAssignmentNotAllowed = errors.New("account is an Agency Admin and cannot be an Account Manager")
 	ErrEmailTaken           = errors.New("an account with this email already exists")
 	ErrBadCredentials       = errors.New("email or password is wrong")
 	ErrNoSession            = errors.New("no live session")
@@ -199,9 +201,23 @@ func (s *Service) ClaimInvitation(ctx context.Context, user User, token string) 
 		if normalizeEmail(user.Email) != inv.Email {
 			return ErrInvitationWrongEmail
 		}
+		current, err := q.GetAgencyRole(ctx, user.ID)
+		if err != nil {
+			return err
+		}
+		if !access.CanHoldAssignment(current.String, inv.Role.String) {
+			return ErrAssignmentNotAllowed
+		}
 		if inv.AgencyRole.Valid {
-			if err := q.GrantAgencyRoleIfNone(ctx, db.GrantAgencyRoleIfNoneParams{ID: user.ID, AgencyRole: inv.AgencyRole}); err != nil {
+			n, err := q.GrantAgencyRoleIfNone(ctx, db.GrantAgencyRoleIfNoneParams{ID: user.ID, AgencyRole: inv.AgencyRole})
+			if err != nil {
 				return err
+			}
+			if n == 1 {
+				if err := auditlog.Record(ctx, q, auditlog.Event{Actor: user.ID, Action: "user.agency_role_granted", Brand: inv.BrandID.Int64, SubjectType: "user", SubjectID: user.ID,
+					Metadata: map[string]string{"agencyRole": inv.AgencyRole.String}}); err != nil {
+					return err
+				}
 			}
 		}
 		return s.accept(ctx, q, inv, user.ID)

@@ -113,6 +113,9 @@ WHERE id = $1 AND accepted_at IS NULL AND revoked_at IS NULL;
 INSERT INTO brand_assignments (user_id, brand_id, role) VALUES ($1, $2, $3)
 ON CONFLICT (user_id, brand_id, role) DO NOTHING;
 
--- name: GrantAgencyRoleIfNone :exec
+-- name: GetAgencyRole :one
+SELECT agency_role FROM users WHERE id = $1;
+
+-- name: GrantAgencyRoleIfNone :execrows
 -- An Invitation never replaces an existing Agency-level role, so it cannot demote an Agency Admin.
 UPDATE users SET agency_role = $2 WHERE id = $1 AND agency_role IS NULL;

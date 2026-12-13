@@ -312,7 +312,7 @@ export interface components {
     responses: {
         /**
          * @description Error code: unauthenticated, bad_credentials, bad_origin, bad_csrf_token, invalid_input,
-         *     invitation_not_found, invitation_used, invitation_revoked, invitation_expired, invitation_wrong_email, email_taken,
+         *     invitation_not_found, invitation_used, invitation_revoked, invitation_expired, invitation_wrong_email, assignment_not_allowed, email_taken,
          *     forbidden, not_found, name_taken, too_many_attempts, internal_error.
          */
         Error: {

@@ -59,13 +59,9 @@ func (s *Service) CreateInvitation(ctx context.Context, actor access.Actor, bran
 		if err := access.AuthorizeInvitation(actor, brand.HeldRoles, role); err != nil {
 			return err
 		}
-		var agencyRole string
-		if role == "account_manager" {
-			agencyRole = "account_manager" // an account_manager assignment is valid only for an Account Manager
-		}
 		if out.ID, err = q.CreateInvitation(ctx, db.CreateInvitationParams{
 			Email:      email,
-			AgencyRole: text(agencyRole),
+			AgencyRole: text(access.AgencyRoleFor(role)),
 			TokenHash:  hash,
 			InvitedBy:  pgtype.Int8{Int64: actor.UserID, Valid: true},
 			ExpiresAt:  ts(out.ExpiresAt),

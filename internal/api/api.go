@@ -365,6 +365,8 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 		writeError(w, http.StatusConflict, "invitation_expired")
 	case errors.Is(err, identity.ErrInvitationWrongEmail):
 		writeError(w, http.StatusForbidden, "invitation_wrong_email")
+	case errors.Is(err, identity.ErrAssignmentNotAllowed):
+		writeError(w, http.StatusConflict, "assignment_not_allowed")
 	case errors.Is(err, identity.ErrEmailTaken):
 		writeError(w, http.StatusConflict, "email_taken")
 	default:

@@ -121,6 +121,17 @@ func (q *Queries) ForgetSignInAttempts(ctx context.Context, arg ForgetSignInAtte
 	return err
 }
 
+const getAgencyRole = `-- name: GetAgencyRole :one
+SELECT agency_role FROM users WHERE id = $1
+`
+
+func (q *Queries) GetAgencyRole(ctx context.Context, id int64) (pgtype.Text, error) {
+	row := q.db.QueryRow(ctx, getAgencyRole, id)
+	var agency_role pgtype.Text
+	err := row.Scan(&agency_role)
+	return agency_role, err
+}
+
 const getBrandAccess = `-- name: GetBrandAccess :one
 SELECT b.id, b.client_id, b.name,
        COALESCE(array_agg(a.role ORDER BY a.role) FILTER (WHERE a.role IS NOT NULL), '{}')::text[] AS held_roles
@@ -207,7 +218,7 @@ func (q *Queries) GetUserByEmail(ctx context.Context, email string) (User, error
 	return i, err
 }
 
-const grantAgencyRoleIfNone = `-- name: GrantAgencyRoleIfNone :exec
+const grantAgencyRoleIfNone = `-- name: GrantAgencyRoleIfNone :execrows
 UPDATE users SET agency_role = $2 WHERE id = $1 AND agency_role IS NULL
 `
 
@@ -217,9 +228,12 @@ type GrantAgencyRoleIfNoneParams struct {
 }
 
 // An Invitation never replaces an existing Agency-level role, so it cannot demote an Agency Admin.
-func (q *Queries) GrantAgencyRoleIfNone(ctx context.Context, arg GrantAgencyRoleIfNoneParams) error {
-	_, err := q.db.Exec(ctx, grantAgencyRoleIfNone, arg.ID, arg.AgencyRole)
-	return err
+func (q *Queries) GrantAgencyRoleIfNone(ctx context.Context, arg GrantAgencyRoleIfNoneParams) (int64, error) {
+	result, err := q.db.Exec(ctx, grantAgencyRoleIfNone, arg.ID, arg.AgencyRole)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const grantBrandAssignment = `-- name: GrantBrandAssignment :execrows

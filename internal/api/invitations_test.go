@@ -240,7 +240,7 @@ func TestOnlyAnAgencyAdminGrantsTheAgencyLevelAccountManagerRole(t *testing.T) {
 		t.Errorf("new Account Manager invites an Editor: status %d, want 201", st)
 	}
 
-	// An existing user without an Agency-level role gains it by claiming the Invitation; an Agency Admin keeps theirs.
+	// An existing user without an Agency-level role gains it by claiming the Invitation; an Agency Admin is refused, since an Agency Admin cannot also be an Account Manager.
 	editor := e.joined(admin, brand.ID, "editor@agency.test", "editor")
 	if st := editor.claim(admin.mustInvite(brand.ID, "editor@agency.test", "account_manager").Link); st != http.StatusNoContent {
 		t.Fatalf("claim: status %d", st)
@@ -248,8 +248,15 @@ func TestOnlyAnAgencyAdminGrantsTheAgencyLevelAccountManagerRole(t *testing.T) {
 	if st := editor.do("GET", "/api/v1/session", nil, &s); st != http.StatusOK || s.User.AgencyRole != "account_manager" {
 		t.Errorf("after claiming: %+v, want account_manager", s.User)
 	}
-	if st := admin.claim(admin.mustInvite(brand.ID, adminEmail, "account_manager").Link); st != http.StatusNoContent {
-		t.Fatalf("admin claim: status %d", st)
+	if n := e.count(`SELECT count(*) FROM audit_events WHERE action = 'user.agency_role_granted'`); n != 1 {
+		t.Errorf("%d agency_role_granted audit events, want 1 (the claim that gave the Editor the role)", n)
+	}
+	assignments := e.count(`SELECT count(*) FROM brand_assignments`)
+	if st := admin.claim(admin.mustInvite(brand.ID, adminEmail, "account_manager").Link); st != http.StatusConflict || !strings.Contains(admin.body, "assignment_not_allowed") {
+		t.Fatalf("admin claim: status %d %s, want 409 assignment_not_allowed", st, admin.body)
+	}
+	if after := e.count(`SELECT count(*) FROM brand_assignments`); after != assignments {
+		t.Errorf("a refused claim by an Agency Admin changed assignments from %d to %d", assignments, after)
 	}
 	if st := admin.do("GET", "/api/v1/session", nil, &s); st != http.StatusOK || s.User.AgencyRole != "agency_admin" {
 		t.Errorf("an Agency Admin claiming account_manager: %+v, want agency_admin kept", s.User)

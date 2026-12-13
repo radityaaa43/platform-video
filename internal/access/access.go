@@ -53,7 +53,7 @@ func AssignmentOnBrandCreate(actor Actor) (role string, ok bool) {
 // has no part in it. Callers answer it exactly like a missing resource (HTTP 404).
 var ErrNotVisible = errors.New("not found")
 
-// BrandRoles are the roles of a Brand Assignment, Account Manager first. A user may hold several on one Brand.
+// BrandRoles are the roles of a Brand Assignment. A user may hold several on one Brand.
 var BrandRoles = []string{"account_manager", "editor", "qc_reviewer", "publisher", "brand_approver", "client_viewer"}
 
 // InvitableRoles returns the Brand roles actor may invite, and revoke Invitations for, on a Brand where they
@@ -62,9 +62,9 @@ var BrandRoles = []string{"account_manager", "editor", "qc_reviewer", "publisher
 func InvitableRoles(actor Actor, held []string) []string {
 	switch {
 	case actor.AgencyRole == "agency_admin":
-		return BrandRoles
+		return slices.Clone(BrandRoles)
 	case actor.AgencyRole == "account_manager" && slices.Contains(held, "account_manager"):
-		return BrandRoles[1:]
+		return slices.DeleteFunc(slices.Clone(BrandRoles), func(r string) bool { return r == "account_manager" })
 	}
 	return nil
 }
@@ -85,4 +85,19 @@ func AuthorizeInvitation(actor Actor, held []string, role string) error {
 		return ErrForbidden
 	}
 	return nil
+}
+
+// AgencyRoleFor returns the Agency-level role an Invitation for a Brand role also grants, or "" for none.
+// An account_manager assignment is valid only for an Account Manager (ADR 0008).
+func AgencyRoleFor(role string) string {
+	if role == "account_manager" {
+		return "account_manager"
+	}
+	return ""
+}
+
+// CanHoldAssignment reports whether a user with agencyRole may hold a Brand Assignment for role. A user with
+// no Agency-level role gains the one the Invitation grants; an Agency Admin cannot also be an Account Manager.
+func CanHoldAssignment(agencyRole, role string) bool {
+	return AgencyRoleFor(role) == "" || agencyRole == "" || agencyRole == AgencyRoleFor(role)
 }
