@@ -1,7 +1,7 @@
 import { isRouteErrorResponse, Link, useRevalidator, useRouteError } from "react-router";
 
-import { Button } from "@/components/ui/button";
-import { AuthShell } from "@/routes/login";
+import { Button } from "@/design-system/ui/button";
+import { AuthShell } from "@/design-system/components/auth-shell";
 
 function useErrorCopy() {
   const error = useRouteError();

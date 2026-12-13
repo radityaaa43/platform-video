@@ -2,13 +2,12 @@ import { CheckIcon, CopyIcon, UserPlusIcon } from "lucide-react";
 import { useState } from "react";
 import { useFetcher } from "react-router";
 
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
-import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { Field, FieldError, FieldGroup, FieldLabel, FieldLegend, FieldSet } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
-import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
-import { Spinner } from "@/components/ui/spinner";
+import { Alert, AlertDescription, AlertTitle } from "@/design-system/ui/alert";
+import { Button } from "@/design-system/ui/button";
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/design-system/ui/dialog";
+import { Field, FieldError, FieldGroup, FieldLabel, FieldLegend, FieldSet } from "@/design-system/ui/field";
+import { Input } from "@/design-system/ui/input";
+import { RadioGroup, RadioGroupItem } from "@/design-system/ui/radio-group";
 import { brandRoleLabel } from "@/messages";
 
 /** What the Brand route's action answers an invitation request with. */
@@ -86,8 +85,7 @@ function InviteForm({ roles, brandName, onDone }: { roles: string[]; brandName: 
         </FieldGroup>
         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <DialogClose render={<Button variant="outline" className="max-md:h-11" />}>Batal</DialogClose>
-          <Button type="submit" disabled={submitting} className="max-md:h-11">
-            {submitting ? <Spinner data-icon="inline-start" /> : null}
+          <Button type="submit" loading={submitting} className="max-md:h-11">
             Buat undangan
           </Button>
         </div>

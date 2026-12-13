@@ -3,15 +3,17 @@ import { createRoot } from "react-dom/client";
 import { createBrowserRouter, redirect } from "react-router";
 import { RouterProvider } from "react-router/dom";
 
-import { AppLayout, appLoader, signOutAction, type CrumbHandle } from "@/routes/app-layout";
+import type { CrumbHandle } from "@/lib/crumbs";
+import { AppLayout, appLoader, signOutAction } from "@/routes/app-layout";
 import { BrandPage, brandAction, brandLoader } from "@/routes/brand";
 import { ClientPage, clientAction, clientLoader } from "@/routes/client";
 import { ClientsPage, clientsAction, clientsLoader } from "@/routes/clients";
 import { DashboardPage } from "@/routes/dashboard";
+import { DesignSystemPage } from "@/design-system/showcase/showcase-page";
 import { InvitationPage, invitationAction, invitationLoader } from "@/routes/invitation";
 import { LoginPage, loginAction } from "@/routes/login";
 import { PageError, RouteError } from "@/routes/route-error";
-import { Spinner } from "@/components/ui/spinner";
+import { Spinner } from "@/design-system/ui/spinner";
 import { followSystemTheme } from "@/lib/theme";
 import "./index.css";
 
@@ -33,6 +35,7 @@ const router = createBrowserRouter([
     children: [
       { index: true, loader: () => redirect("/clients") },
       { path: "dashboard", Component: DashboardPage, handle: { crumb: () => "Dashboard" } satisfies CrumbHandle, ErrorBoundary: PageError },
+      { path: "design-system", Component: DesignSystemPage, handle: { crumb: () => "Design system" } satisfies CrumbHandle, ErrorBoundary: PageError },
       {
         path: "clients",
         handle: { crumb: () => "Client" } satisfies CrumbHandle,

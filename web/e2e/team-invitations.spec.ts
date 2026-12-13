@@ -10,6 +10,7 @@ const editorEmail = "editor@mitra.test";
 const viewerEmail = "viewer@mitra.test";
 
 async function expectNoAxeViolations(page: Page) {
+  await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running" || a.effect?.getComputedTiming().iterations === Infinity)); // axe reads mid-fade colors
   const { violations } = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
     .analyze();

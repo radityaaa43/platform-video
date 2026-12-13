@@ -1,0 +1,301 @@
+import { useId } from "react";
+import { MoreHorizontalIcon, PlusIcon } from "lucide-react";
+
+import { DataList, DataListRow } from "@/design-system/components/data-list";
+import { EmptyState } from "@/design-system/components/empty-state";
+import { EntityCard, EntityGrid } from "@/design-system/components/entity-card";
+import { Monogram } from "@/design-system/components/monogram";
+import { PageHeader } from "@/design-system/components/page-header";
+import { Section } from "@/design-system/components/section";
+import { StatGrid, StatTile } from "@/design-system/components/stat-tile";
+import { StatusBadge } from "@/design-system/components/status-badge";
+import { ThemeToggle } from "@/design-system/components/theme-toggle";
+import { Alert, AlertDescription, AlertTitle } from "@/design-system/ui/alert";
+import { Avatar, AvatarFallback } from "@/design-system/ui/avatar";
+import { Badge } from "@/design-system/ui/badge";
+import { Button } from "@/design-system/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/design-system/ui/card";
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/design-system/ui/dialog";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/design-system/ui/dropdown-menu";
+import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/design-system/ui/empty";
+import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/design-system/ui/field";
+import { Input } from "@/design-system/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/design-system/ui/select";
+import { Separator } from "@/design-system/ui/separator";
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/design-system/ui/sheet";
+import { Skeleton } from "@/design-system/ui/skeleton";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/design-system/ui/table";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/design-system/ui/tabs";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/design-system/ui/tooltip";
+
+const buttonVariants = ["default", "outline", "secondary", "ghost", "destructive", "link"] as const;
+const buttonSizes = ["xs", "sm", "default", "lg"] as const;
+const badgeVariants = ["default", "secondary", "success", "warning", "destructive", "outline"] as const;
+const tones = ["info", "waiting", "pass", "fail", "neutral"] as const;
+const roles = [
+  { value: "brand_editor", label: "Brand Editor" },
+  { value: "qc_reviewer", label: "QC Reviewer" },
+  { value: "client_viewer", label: "Client Viewer" },
+];
+
+/**
+ * Every component in one theme. The wrapper class scopes the tokens, so both themes show side by side
+ * whatever the page theme is; overlays (dialog, sheet, menus) open in the page theme.
+ */
+function ThemePanel({ theme, label }: { theme: "light" | "dark"; label: string }) {
+  const uid = useId();
+  return (
+    <div role="group" aria-label={label} data-theme-panel={theme} className={`${theme} flex min-w-0 flex-col gap-8 rounded-container bg-background p-5 text-foreground`}>
+      <h2 className="text-section">{label}</h2>
+
+      <Section title="Button">
+        <div className="flex flex-wrap items-center gap-2">
+          {buttonVariants.map((variant) => (
+            <Button key={variant} variant={variant}>
+              {variant}
+            </Button>
+          ))}
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {buttonSizes.map((size) => (
+            <Button key={size} size={size} variant="outline">
+              {size}
+            </Button>
+          ))}
+          <Button size="icon" variant="outline" aria-label="Tambah">
+            <PlusIcon />
+          </Button>
+          <Button>
+            <PlusIcon data-icon="inline-start" />
+            Dengan ikon
+          </Button>
+          <Button loading>Memuat</Button>
+          <Button disabled>Nonaktif</Button>
+        </div>
+      </Section>
+
+      <Section title="Badge and StatusBadge">
+        <div className="flex flex-wrap gap-2">
+          {badgeVariants.map((variant) => (
+            <Badge key={variant} variant={variant}>
+              {variant}
+            </Badge>
+          ))}
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {tones.map((tone) => (
+            <StatusBadge key={tone} tone={tone}>
+              {tone}
+            </StatusBadge>
+          ))}
+        </div>
+      </Section>
+
+      <Section title="Input and Field">
+        <FieldGroup>
+          <Field>
+            <FieldLabel htmlFor={`${uid}-name`}>Nama</FieldLabel>
+            <Input id={`${uid}-name`} defaultValue="Kopi Lereng Nusantara" />
+            <FieldDescription>Teks bantuan di bawah kolom.</FieldDescription>
+          </Field>
+          <Field data-invalid="true">
+            <FieldLabel htmlFor={`${uid}-email`}>Email</FieldLabel>
+            <Input id={`${uid}-email`} defaultValue="bukan-email" aria-invalid="true" aria-describedby={`${uid}-email-error`} />
+            <FieldError id={`${uid}-email-error`}>Masukkan alamat email yang valid.</FieldError>
+          </Field>
+          <Field>
+            <FieldLabel htmlFor={`${uid}-off`}>Nonaktif</FieldLabel>
+            <Input id={`${uid}-off`} disabled defaultValue="Tidak bisa diubah" />
+          </Field>
+        </FieldGroup>
+      </Section>
+
+      <Section title="Select">
+        <Field>
+          <FieldLabel>Peran</FieldLabel>
+          <Select defaultValue="qc_reviewer" items={roles}>
+            <SelectTrigger aria-label="Peran" className="w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {roles.map((role) => (
+                <SelectItem key={role.value} value={role.value}>
+                  {role.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </Field>
+      </Section>
+
+      <Section title="Card">
+        <Card>
+          <CardHeader>
+            <CardTitle>Judul kartu</CardTitle>
+            <CardDescription>Deskripsi singkat.</CardDescription>
+          </CardHeader>
+          <CardContent>Isi kartu.</CardContent>
+        </Card>
+      </Section>
+
+      <Section title="Alert">
+        <Alert>
+          <AlertTitle>Informasi</AlertTitle>
+          <AlertDescription>Pesan netral yang tidak menghalangi pekerjaan.</AlertDescription>
+        </Alert>
+        <Alert variant="destructive">
+          <AlertTitle>Gagal</AlertTitle>
+          <AlertDescription>Pesan galat dengan langkah berikutnya.</AlertDescription>
+        </Alert>
+      </Section>
+
+      <Section title="Tabs">
+        <Tabs defaultValue="a">
+          <TabsList>
+            <TabsTrigger value="a">Ringkasan</TabsTrigger>
+            <TabsTrigger value="b">Riwayat</TabsTrigger>
+          </TabsList>
+          <TabsContent value="a" className="pt-3 text-sm">
+            Isi tab pertama.
+          </TabsContent>
+          <TabsContent value="b" className="pt-3 text-sm">
+            Isi tab kedua.
+          </TabsContent>
+        </Tabs>
+      </Section>
+
+      <Section title="Table">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Nama</TableHead>
+              <TableHead>Status</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            <TableRow>
+              <TableCell>Kopi Pagi</TableCell>
+              <TableCell>
+                <StatusBadge tone="pass">Aktif</StatusBadge>
+              </TableCell>
+            </TableRow>
+            <TableRow>
+              <TableCell>Teh Sore</TableCell>
+              <TableCell>
+                <StatusBadge tone="waiting">Menunggu</StatusBadge>
+              </TableCell>
+            </TableRow>
+          </TableBody>
+        </Table>
+      </Section>
+
+      <Section title="Avatar, Monogram and Separator">
+        <div className="flex items-center gap-3">
+          <Avatar>
+            <AvatarFallback>RY</AvatarFallback>
+          </Avatar>
+          {[1, 2, 3, 4, 5, 6].map((id) => (
+            <Monogram key={id} id={id} name={`Brand ${id}`} />
+          ))}
+        </div>
+        <Separator />
+      </Section>
+
+      <Section title="Skeleton and Empty">
+        <div className="flex flex-col gap-2">
+          <Skeleton className="h-4 w-2/3" />
+          <Skeleton className="h-4 w-1/2" />
+        </div>
+        <Empty>
+          <EmptyHeader>
+            <EmptyTitle>Kosong</EmptyTitle>
+            <EmptyDescription>Penjelasan singkat dan langkah berikutnya.</EmptyDescription>
+          </EmptyHeader>
+        </Empty>
+      </Section>
+
+      <Section title="Overlays">
+        <TooltipProvider>
+          <div className="flex flex-wrap gap-2">
+            <Dialog>
+              <DialogTrigger render={<Button variant="outline" />}>Dialog</DialogTrigger>
+              <DialogContent>
+                <DialogHeader>
+                  <DialogTitle>Judul dialog</DialogTitle>
+                  <DialogDescription>Satu tugas, dengan tombol utama di kanan.</DialogDescription>
+                </DialogHeader>
+                <DialogFooter>
+                  <DialogClose render={<Button variant="outline" />}>Batal</DialogClose>
+                  <Button>Simpan</Button>
+                </DialogFooter>
+              </DialogContent>
+            </Dialog>
+            <Sheet>
+              <SheetTrigger render={<Button variant="outline" />}>Sheet</SheetTrigger>
+              <SheetContent>
+                <SheetHeader>
+                  <SheetTitle>Panel samping</SheetTitle>
+                  <SheetDescription>Dipakai untuk navigasi di layar kecil.</SheetDescription>
+                </SheetHeader>
+              </SheetContent>
+            </Sheet>
+            <DropdownMenu>
+              <DropdownMenuTrigger render={<Button variant="outline" size="icon" aria-label="Menu" />}>
+                <MoreHorizontalIcon />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent>
+                <DropdownMenuGroup>
+                  <DropdownMenuLabel>Aksi</DropdownMenuLabel>
+                  <DropdownMenuItem>Ubah nama</DropdownMenuItem>
+                  <DropdownMenuItem variant="destructive">Hapus</DropdownMenuItem>
+                </DropdownMenuGroup>
+              </DropdownMenuContent>
+            </DropdownMenu>
+            <Tooltip>
+              <TooltipTrigger render={<Button variant="outline" />}>Tooltip</TooltipTrigger>
+              <TooltipContent>Petunjuk singkat</TooltipContent>
+            </Tooltip>
+          </div>
+        </TooltipProvider>
+      </Section>
+
+      <Section title="StatTile">
+        <StatGrid>
+          <StatTile label="Campaign aktif" value="12" hint="Contoh angka" />
+          <StatTile label="Take menunggu QC" />
+        </StatGrid>
+      </Section>
+
+      <Section title="EntityCard">
+        <EntityGrid>
+          <EntityCard to="/design-system" name="Kopi Pagi" mark={<Monogram id={1} name="Kopi Pagi" />} />
+          <EntityCard to="/design-system" name="Teh Sore" mark={<Monogram id={2} name="Teh Sore" />} />
+        </EntityGrid>
+      </Section>
+
+      <Section title="DataList">
+        <DataList>
+          <DataListRow title="budi@contoh.id" meta="Dikirim 3 hari lalu" trailing={<StatusBadge tone="waiting">Menunggu</StatusBadge>} />
+          <DataListRow to="/design-system" title="Baris tautan" meta="Seluruh baris bisa diklik" />
+        </DataList>
+      </Section>
+
+      <Section title="EmptyState">
+        <EmptyState title="Belum ada data" description="Apa yang akan tampil di sini." action={<Button variant="outline">Aksi berikutnya</Button>} />
+      </Section>
+    </div>
+  );
+}
+
+/** The living reference for the design system. Not in the navigation; DESIGN.md lists the same components. */
+export function DesignSystemPage() {
+  return (
+    <div className="flex w-full flex-col gap-6">
+      <PageHeader title="Design system" description="Semua komponen Studio dengan keadaannya, dalam tema terang dan gelap." actions={<ThemeToggle variant="button" />} />
+      <div className="grid gap-6 xl:grid-cols-2">
+        <ThemePanel theme="light" label="Tema terang" />
+        <ThemePanel theme="dark" label="Tema gelap" />
+      </div>
+    </div>
+  );
+}

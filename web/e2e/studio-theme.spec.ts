@@ -24,7 +24,7 @@ async function expectNoAxeViolations(page: Page) {
 
 /** Axe, no horizontal overflow, and (with SHOTS_DIR set) a screenshot to look at. */
 async function check(page: Page, shot: string) {
-  await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running")); // axe reads mid-fade colors
+  await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running" || a.effect?.getComputedTiming().iterations === Infinity)); // axe reads mid-fade colors; spinners and skeletons loop forever
   await expectNoAxeViolations(page);
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow).toBeLessThanOrEqual(0);
@@ -145,6 +145,24 @@ for (const theme of themes) {
           await expect(dialog).toBeHidden();
           await expect(page.getByRole("listitem").filter({ hasText: "Menunggu" }).first()).toBeVisible();
           await check(page, shot("brand-invited"));
+        });
+
+        await test.step("design system page and its overlays", async () => {
+          await page.goto("/design-system");
+          await expect(page.getByRole("heading", { name: "Design system", level: 1 })).toBeVisible();
+          await check(page, shot("design-system"));
+
+          const panel = page.locator(`[data-theme-panel="${theme}"]`);
+          await panel.getByRole("button", { name: "Dialog", exact: true }).click();
+          await expect(page.getByRole("dialog")).toBeVisible();
+          await check(page, shot("design-system-dialog"));
+          await page.keyboard.press("Escape");
+          await expect(page.getByRole("dialog")).toBeHidden();
+
+          await panel.getByRole("button", { name: "Menu" }).click();
+          await expect(page.getByRole("menuitem", { name: "Ubah nama" })).toBeVisible();
+          await check(page, shot("design-system-menu"));
+          await page.keyboard.press("Escape");
         });
 
         await test.step("not found", async () => {

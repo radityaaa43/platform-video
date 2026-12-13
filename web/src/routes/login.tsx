@@ -1,13 +1,11 @@
 import { Form, redirect, useActionData, useNavigation, useSearchParams, type ActionFunctionArgs } from "react-router";
 
 import { api, setCsrfToken } from "@/api/client";
-import { StudioMark } from "@/components/studio-mark";
-import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
-import { Spinner } from "@/components/ui/spinner";
+import { AuthShell } from "@/design-system/components/auth-shell";
+import { Alert, AlertDescription } from "@/design-system/ui/alert";
+import { Button } from "@/design-system/ui/button";
+import { Field, FieldGroup, FieldLabel } from "@/design-system/ui/field";
+import { Input } from "@/design-system/ui/input";
 import { errorMessage } from "@/messages";
 
 export async function loginAction({ request }: ActionFunctionArgs) {
@@ -54,29 +52,10 @@ export function LoginPage() {
             <Input id="password" name="password" type="password" autoComplete="current-password" required className="max-md:h-11" />
           </Field>
         </FieldGroup>
-        <Button type="submit" disabled={submitting} className="max-md:h-11">
-          {submitting ? <Spinner data-icon="inline-start" /> : null}
+        <Button type="submit" loading={submitting} className="max-md:h-11">
           Masuk
         </Button>
       </Form>
     </AuthShell>
-  );
-}
-
-/** Centered single-card frame shared by the signed-out pages. */
-export function AuthShell(props: { title: string; description?: string; children: React.ReactNode }) {
-  return (
-    <main className="flex min-h-svh flex-col items-center justify-center gap-8 p-4">
-      <StudioMark />
-      <Card className="w-full max-w-sm">
-        <CardHeader>
-          <CardTitle>
-            <h1 className="text-xl font-bold tracking-tight">{props.title}</h1>
-          </CardTitle>
-          {props.description ? <CardDescription>{props.description}</CardDescription> : null}
-        </CardHeader>
-        <CardContent className="flex flex-col gap-4">{props.children}</CardContent>
-      </Card>
-    </main>
   );
 }
