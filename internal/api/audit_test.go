@@ -238,7 +238,7 @@ var auditedActions = []string{
 	"brand.created", "brand_assignment.granted", "brand_assignment.revoked", "brand_assignment.self_assigned",
 	"client.created", "client.renamed",
 	"invitation.accepted", "invitation.created", "invitation.issued", "invitation.revoked",
-	"product.created", "sku.created", "user.agency_role_granted", "user.disabled",
+	"product.created", "reference.downloaded", "reference.imported", "sku.created", "user.agency_role_granted", "user.disabled",
 }
 
 // driveEveryAuditedAction does, through the API, each thing in auditedActions and returns every secret it
@@ -289,8 +289,15 @@ func (e *env) driveEveryAuditedAction() (secrets []string) {
 	if st != http.StatusCreated {
 		t.Fatalf("product: status %d", st)
 	}
-	if _, st := admin.createSKU(brand.ID, p.ID, "Serum 30 ml"); st != http.StatusCreated { // sku.created
+	sku, st := admin.createSKU(brand.ID, p.ID, "Serum 30 ml") // sku.created
+	if st != http.StatusCreated {
 		t.Fatalf("sku: status %d", st)
+	}
+	if _, st := admin.importRef(brand.ID, sku.ID, "serum.png", pngFile(t, 300, 300, 1)); st != http.StatusCreated { // reference.imported
+		t.Fatalf("import: status %d", st)
+	}
+	if st := admin.content(brand.ID, sku.ID, 1, "download", ""); st != http.StatusOK { // reference.downloaded
+		t.Fatalf("download: status %d", st)
 	}
 	editor.catalog(999999) // access.denied
 

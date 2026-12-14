@@ -66,6 +66,8 @@ const auditActions: Record<string, string> = {
   "invitation.issued": "Undangan Agency Admin dibuat",
   "invitation.revoked": "Undangan dibatalkan",
   "product.created": "Product dibuat",
+  "reference.downloaded": "Referensi diunduh",
+  "reference.imported": "Referensi diimpor",
   "sku.created": "SKU dibuat",
   "user.agency_role_granted": "Peran Agency diberikan",
   "user.disabled": "Akun dinonaktifkan",
