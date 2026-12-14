@@ -1,5 +1,6 @@
 import { CopyIcon, PencilIcon } from "lucide-react";
-import { Link, redirect, useFetcher, useLoaderData, type ActionFunctionArgs, type LoaderFunctionArgs } from "react-router";
+import { useEffect } from "react";
+import { Link, redirect, useFetcher, useLoaderData, useLocation, useNavigate, useSearchParams, type ActionFunctionArgs, type LoaderFunctionArgs } from "react-router";
 
 import { api } from "@/api/client";
 import { DataList } from "@/design-system/components/data-list";
@@ -10,6 +11,7 @@ import { Section } from "@/design-system/components/section";
 import { StatusBadge } from "@/design-system/components/status-badge";
 import { Alert, AlertDescription, AlertTitle } from "@/design-system/ui/alert";
 import { Button, buttonVariants } from "@/design-system/ui/button";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/design-system/ui/tabs";
 import { cn } from "@/lib/utils";
 import { ProductionSection } from "@/routes/production-jobs";
 import { extendLimit, regenerateShot, type LimitResult } from "@/routes/generation-limit-form";
@@ -61,6 +63,9 @@ export async function storyboardAction({ params, request }: ActionFunctionArgs):
   }
 }
 
+const tabLabels = { shot: "Shot", produksi: "Produksi", take: "Take", video: "Video" } as const;
+type Tab = keyof typeof tabLabels;
+
 const snippet = (s: string) => (s.length > 90 ? `${s.slice(0, 90)}...` : s);
 
 /** One Ad: a switch between its Variants, the timeline of the chosen Variant's draft and its Shots in order. */
@@ -78,6 +83,30 @@ export function StoryboardPage() {
     void fetcher.submit({ intent: "reorder", versionId: String(version.id), shotIds: ids.join(",") }, { method: "post" });
   };
   const label = (s: Shot) => `Shot ${s.position}, ${roleLabels[s.role]}`;
+
+  // Each job gets its own view. A tab shows only when its content exists; the URL keeps the active one (?tab=).
+  const tabs: Tab[] = ["shot", ...(version.production ? (["produksi", "take"] as const) : []), ...(version.video ? (["video"] as const) : [])];
+  const [params] = useSearchParams();
+  const { hash } = useLocation();
+  const navigate = useNavigate();
+  const asked = params.get("tab");
+  // The default follows the state: a Video Version ready, else production running, else the draft. A link to
+  // #shot-<id> (the bell's) means the Shot, which the Produksi view lists too, so it never lands on Video.
+  const fallback: Tab = hash.startsWith("#shot-") ? (version.production ? "produksi" : "shot") : version.video?.versions.length ? "video" : version.production ? "produksi" : "shot";
+  const tab = tabs.find((t) => t === asked) ?? (tabs.includes(fallback) ? fallback : "shot");
+  const open = (next: Tab, keepHash = false) => {
+    const search = new URLSearchParams(params);
+    search.set("tab", next);
+    void navigate({ search: `?${search}`, hash: keepHash ? hash : "" }, { replace: true });
+  };
+  // Pin the default into the URL so the view stays put when the state moves on (a Video Version arriving while Takes are picked).
+  useEffect(() => {
+    if (asked !== tab) open(tab, true);
+  });
+  // The router does not scroll to a #shot-<id> link, and its Shot may sit in a tab that has just opened.
+  useEffect(() => {
+    if (hash.startsWith("#shot-")) document.getElementById(hash.slice(1))?.scrollIntoView();
+  }, [hash, tab]);
 
   return (
     <div className="flex w-full flex-col gap-6">
@@ -117,98 +146,123 @@ export function StoryboardPage() {
       ) : null}
       {locked ? <LockPanel versionId={version.id} version={version.version} locked lockedAt={version.lockedAt} lockedBy={version.lockedBy} editable={canManage} plan={version.plan} shots={shots} /> : null}
 
-      {version.production ? <ProductionSection production={version.production} shots={shots} versionId={version.id} canManage={canManage} cost={variant.cost} sharedCost={ad.cost?.sharedShots} /> : null}
-      {version.production ? <TakeSelection brandId={brand.id} production={version.production} shots={shots} canManage={canManage} /> : null}
-      {version.video ? <VideoVersionSection brandId={brand.id} versionId={version.id} video={version.video} production={version.production} shots={shots} /> : null}
-
-      <Section title="Linimasa">
-        <DurationTimeline segments={shots.map((s) => ({ id: s.id, label: `${roleLabels[s.role]}`, seconds: s.durationSeconds }))} targetSeconds={campaign.targetDurationSeconds} />
-      </Section>
-
-      <Section title="Shot">
-        {fetcher.data?.error ? (
-          <Alert variant="destructive" role="alert">
-            <AlertDescription>{fetcher.data.error}</AlertDescription>
-          </Alert>
+      <Tabs value={tab} onValueChange={(next) => open(next as Tab)} className="gap-5">
+        {tabs.length > 1 ? (
+          <TabsList variant="line" aria-label="Tampilan Variant" className="w-full justify-start border-b max-md:h-11">
+            {tabs.map((t) => (
+              <TabsTrigger key={t} value={t} className="flex-none px-3 text-sm">
+                {tabLabels[t]}
+              </TabsTrigger>
+            ))}
+          </TabsList>
         ) : null}
-        <DataList>
-          {shots.map((s, i) => (
-            <ReorderRow
-              key={s.position} // a fork takes its original's place, so the form that saved it stays mounted to say so
-              id={`shot-${s.id}`}
-              position={s.position}
-              count={shots.length}
-              label={label(s)}
-              disabled={busy}
-              onMove={canManage && !locked ? (d) => move(i, d) : undefined}
-              title={
-                <span className="flex flex-wrap items-center gap-2">
-                  {roleLabels[s.role]}
-                  <StatusBadge tone={s.usedBy > 1 ? "info" : "neutral"}>{s.usedBy > 1 ? `Dibagikan ke ${s.usedBy} Variant` : "Milik Variant ini"}</StatusBadge>
-                  {s.parentShotId ? <StatusBadge tone="neutral">Fork</StatusBadge> : null}
-                </span>
-              }
-              meta={
-                <>
-                  <span className="block">{s.action ? snippet(s.action) : "Aksi belum ditulis"}</span>
-                  {s.dialogue ? <span className="block">&ldquo;{snippet(s.dialogue)}&rdquo;</span> : null}
-                  {s.claims.length > 0 ? <span className="block">Mengutip: {s.claims.map((c) => snippet(c.text)).join("; ")}</span> : null}
-                  <span className="block">
-                    {s.sku ? `${s.sku.productName} / ${s.sku.name}${s.skuAsset ? `, aset versi ${s.skuAsset.version}` : ""}` : "SKU belum dipilih"}
-                    {s.scene ? `, Scene ${s.scene.name} versi ${s.scene.version}` : ""}
+
+        <TabsContent value="shot" className="flex flex-col gap-6">
+        <Section title="Linimasa">
+          <DurationTimeline segments={shots.map((s) => ({ id: s.id, label: `${roleLabels[s.role]}`, seconds: s.durationSeconds }))} targetSeconds={campaign.targetDurationSeconds} />
+        </Section>
+
+        <Section title="Shot">
+          {fetcher.data?.error ? (
+            <Alert variant="destructive" role="alert">
+              <AlertDescription>{fetcher.data.error}</AlertDescription>
+            </Alert>
+          ) : null}
+          <DataList>
+            {shots.map((s, i) => (
+              <ReorderRow
+                key={s.position} // a fork takes its original's place, so the form that saved it stays mounted to say so
+                id={`shot-${s.id}`}
+                position={s.position}
+                count={shots.length}
+                label={label(s)}
+                disabled={busy}
+                onMove={canManage && !locked ? (d) => move(i, d) : undefined}
+                title={
+                  <span className="flex flex-wrap items-center gap-2">
+                    {roleLabels[s.role]}
+                    <StatusBadge tone={s.usedBy > 1 ? "info" : "neutral"}>{s.usedBy > 1 ? `Dibagikan ke ${s.usedBy} Variant` : "Milik Variant ini"}</StatusBadge>
+                    {s.parentShotId ? <StatusBadge tone="neutral">Fork</StatusBadge> : null}
                   </span>
-                </>
-              }
-              trailing={
-                <>
-                  <span className="font-semibold text-foreground">{s.durationSeconds} detik</span>
-                  <span>{audioLabels[s.audioMode]}</span>
-                  <StatusBadge tone={s.routeChosen ? "info" : "neutral"}>
-                    {routeLabels[s.productionRoute]}
-                    {s.routeChosen ? "" : ", saran"}
-                  </StatusBadge>
-                </>
-              }
-              actions={
-                canManage && options ? (
+                }
+                meta={
                   <>
-                    <ShotDialog
-                      shot={s}
-                      versionId={version.id}
-                      options={options}
-                      trigger={
-                        <Button variant="outline" size="sm" className="max-md:h-11" aria-label={`Ubah ${label(s)}`}>
-                          <PencilIcon data-icon="inline-start" />
-                          Ubah
-                        </Button>
-                      }
-                    />
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      className="max-md:h-11"
-                      disabled={busy}
-                      aria-label={`Duplikat ${label(s)}`}
-                      onClick={() => void fetcher.submit({ intent: "duplicate", versionId: String(version.id), shotId: String(s.id) }, { method: "post" })}
-                    >
-                      <CopyIcon data-icon="inline-start" />
-                      Duplikat
-                    </Button>
+                    <span className="block">{s.action ? snippet(s.action) : "Aksi belum ditulis"}</span>
+                    {s.dialogue ? <span className="block">&ldquo;{snippet(s.dialogue)}&rdquo;</span> : null}
+                    {s.claims.length > 0 ? <span className="block">Mengutip: {s.claims.map((c) => snippet(c.text)).join("; ")}</span> : null}
+                    <span className="block">
+                      {s.sku ? `${s.sku.productName} / ${s.sku.name}${s.skuAsset ? `, aset versi ${s.skuAsset.version}` : ""}` : "SKU belum dipilih"}
+                      {s.scene ? `, Scene ${s.scene.name} versi ${s.scene.version}` : ""}
+                    </span>
                   </>
-                ) : undefined
-              }
-            />
-          ))}
-        </DataList>
-      </Section>
+                }
+                trailing={
+                  <>
+                    <span className="font-semibold text-foreground">{s.durationSeconds} detik</span>
+                    <span>{audioLabels[s.audioMode]}</span>
+                    <StatusBadge tone={s.routeChosen ? "info" : "neutral"}>
+                      {routeLabels[s.productionRoute]}
+                      {s.routeChosen ? "" : ", saran"}
+                    </StatusBadge>
+                  </>
+                }
+                actions={
+                  canManage && options ? (
+                    <>
+                      <ShotDialog
+                        shot={s}
+                        versionId={version.id}
+                        options={options}
+                        trigger={
+                          <Button variant="outline" size="sm" className="max-md:h-11" aria-label={`Ubah ${label(s)}`}>
+                            <PencilIcon data-icon="inline-start" />
+                            Ubah
+                          </Button>
+                        }
+                      />
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="max-md:h-11"
+                        disabled={busy}
+                        aria-label={`Duplikat ${label(s)}`}
+                        onClick={() => void fetcher.submit({ intent: "duplicate", versionId: String(version.id), shotId: String(s.id) }, { method: "post" })}
+                      >
+                        <CopyIcon data-icon="inline-start" />
+                        Duplikat
+                      </Button>
+                    </>
+                  ) : undefined
+                }
+              />
+            ))}
+          </DataList>
+        </Section>
 
-      {!locked ? <LockPanel versionId={version.id} version={version.version} locked={false} editable={canManage} plan={version.plan} shots={shots} /> : null}
+        {!locked ? <LockPanel versionId={version.id} version={version.version} locked={false} editable={canManage} plan={version.plan} shots={shots} /> : null}
 
-      <Section title="Dipakai semua Variant">
-        <p className="text-meta text-muted-foreground">
-          Character {character.name}, versi {character.version}. SKU: {skus.map((k) => `${k.productName} / ${k.name}`).join(", ")}.
-        </p>
-      </Section>
+        <Section title="Dipakai semua Variant">
+          <p className="text-meta text-muted-foreground">
+            Character {character.name}, versi {character.version}. SKU: {skus.map((k) => `${k.productName} / ${k.name}`).join(", ")}.
+          </p>
+        </Section>
+        </TabsContent>
+        {version.production ? (
+          <>
+            <TabsContent value="produksi">
+              <ProductionSection production={version.production} shots={shots} versionId={version.id} canManage={canManage} cost={variant.cost} sharedCost={ad.cost?.sharedShots} />
+            </TabsContent>
+            <TabsContent value="take">
+              <TakeSelection brandId={brand.id} production={version.production} shots={shots} canManage={canManage} />
+            </TabsContent>
+          </>
+        ) : null}
+        {version.video ? (
+          <TabsContent value="video">
+            <VideoVersionSection brandId={brand.id} versionId={version.id} video={version.video} production={version.production} shots={shots} />
+          </TabsContent>
+        ) : null}
+      </Tabs>
     </div>
   );
 }

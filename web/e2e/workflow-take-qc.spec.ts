@@ -55,6 +55,8 @@ async function openStoryboard(page: Page) {
   await expect(page.getByRole("heading", { name: "Storyboard", level: 1 })).toBeVisible();
 }
 
+const openTab = (page: Page, name: string) => page.getByRole("tab", { name, exact: true }).click();
+
 const brandIdOf = (page: Page) => Number(page.url().match(/\/brands\/(\d+)/)![1]);
 
 /** The Take rows of one Shot in the Editor's "Selected Take" section. */
@@ -174,6 +176,7 @@ test("a QC Reviewer works the queue with the keyboard: j and k, arrows, Enter, p
 test("an Editor picks a Selected Take among PASS Takes only, and the shared Shot keeps it in every Variant", async ({ browser }) => {
   const e = await newPerson(browser, editorEmail);
   await openStoryboard(e);
+  await openTab(e, "Take");
   await expect(takeSection(e)).toBeVisible();
 
   const passed = shotRows(e, passedRole).first();
@@ -194,6 +197,7 @@ test("an Editor picks a Selected Take among PASS Takes only, and the shared Shot
   // Variant 2 lists the same shared Shot, so it shows the same Selected Take.
   await e.getByRole("navigation", { name: "Variant" }).getByRole("link", { name: /Variant 2/ }).click();
   await expect(e.getByRole("navigation", { name: "Variant" }).getByRole("link", { name: /Variant 2/ })).toHaveAttribute("aria-current", "page");
+  await openTab(e, "Take");
   await expect(shotRows(e, passedRole).first()).toContainText("Selected Take");
 });
 
@@ -242,6 +246,7 @@ for (const theme of themes) {
 
       const editor = await newPerson(browser, editorEmail, screen, theme);
       await openStoryboard(editor);
+      await openTab(editor, "Take");
       await expect(takeSection(editor)).toBeVisible();
       await expectNoHorizontalOverflow(editor);
       await expectNoAxeViolations(editor);
