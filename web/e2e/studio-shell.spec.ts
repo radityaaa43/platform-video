@@ -116,7 +116,7 @@ test("the sidebar remembers each person's last opened Brand and drops it once ac
     await expect(link).toBeVisible();
     await expectNoAxeViolations(v);
     await link.click();
-    await expect(v).toHaveURL(/\/brands\/\d+\/products$/);
+    await expect(v).toHaveURL(/\/brands\/\d+\/campaigns$/);
   });
 
   await test.step("it is never shared with another person on the same browser", async () => {

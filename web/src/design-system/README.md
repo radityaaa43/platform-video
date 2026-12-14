@@ -86,7 +86,7 @@ A 4 px grid. Control gaps 8 to 12, group gaps 16 to 24, page padding 32 on deskt
 
 **The shell** (every signed-in page):
 
-- **Sidebar**, 15.5 rem. From top: the Studio mark linking to Dashboard; navigation with **Dashboard** and **Client**; the **Brand switcher** area (on a Brand page it shows the open Brand with its Client; elsewhere the label "Brand terakhir dibuka" with a one-line hint until recent Brands exist; BrandNav lists the Brand's groups under the card: Library with Product and Scene, and "Klaim & izin" (claims and permissions) with Approved Claim and Usage Grant; Character joins Library with its ticket); then, pushed to the bottom, the theme toggle, the user block (initials, email, role) and **Keluar**.
+- **Sidebar**, 15.5 rem. From top: the Studio mark linking to Dashboard; navigation with **Dashboard** and **Client** (plus **Design system** for Agency staff only; the route answers anyone else like a missing page); the **Brand switcher** area (on a Brand page it shows the open Brand with its Client and BrandNav under the card; for an Agency Admin without a Brand Assignment on it, a short note and the self-assignment button replace BrandNav, whose pages would all answer 404; elsewhere, the label "Brand terakhir dibuka" with the Brand this person opened last, kept in the browser per user and shown only while they may still open it, linking to the Brand's first page; with none, no slot at all); then, pushed to the bottom, the theme toggle, the user block (initials, email, role) and **Keluar**.
 - **Top bar**, 56 px, on the chrome colour: on phones the menu button, then the breadcrumb (current page only on phones, full trail from 768 px). Page actions sit in the page header, not the top bar.
 - **Working panel**: the rounded, bordered panel that scrolls. The panel is `main#main`; the first focusable element on every page is the skip link "Langsung ke konten".
 - Under 768 px the sidebar is a sheet from the left, opened from the menu button and closed on navigation. Touch targets there are 44 px.
@@ -220,7 +220,7 @@ Every component uses semantic tokens only, works in both themes, and is covered 
 
 | Component | Use it when | Props | Do / Don't |
 |---|---|---|---|
-| **AppShell** | Wrapping every signed-in page (once, in the layout route). | `user` (`email`, `roleLabel`), `brand` (open Brand with `clientName`), `crumbs`, `children`. Includes skip link, sidebar, theme toggle, breadcrumb, toaster. | Don't render it twice. |
+| **AppShell** | Wrapping every signed-in page (once, in the layout route). | `user` (`email`, `roleLabel`, `agencyRole`), `brand` (open Brand with `clientName`; `selfAssign` swaps the menu for the self-assignment control), `lastBrand` (shown outside a Brand), `crumbs`, `children`. Includes skip link, sidebar, theme toggle, breadcrumb, toaster. | Don't render it twice. |
 | **AuthShell** | Signed-out pages: sign-in, Invitation, errors outside the shell. | `title`, `description`, `children`. | Keep to one task per page. |
 | **PageHeader** | The top of every page. | `title` (the page's only `h1`), `description`, `leading`, `actions`, `back` (`to`, `label`; phones only). | Do put the primary action first in `actions`. Don't add a second `h1`. |
 | **Breadcrumbs** | Built on the shadcn Breadcrumb; shown by AppShell from route `handle.crumb`. | `crumbs` from `buildCrumbs(useMatches())` in `lib/crumbs.ts`. | Add a `crumb` to the route handle rather than rendering it by hand. |
