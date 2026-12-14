@@ -124,6 +124,7 @@ const (
 	ManageStoryboards                        // create a storyboard and edit its Shots: Editor and Account Manager
 	ReadCost                                 // see cost estimates: Agency staff roles only, never a Brand Approver or Client Viewer (ADR 0013)
 	ExtendGenerationLimit                    // give a stopped Shot more attempts: Editor only, no approval (ADR 0013)
+	ReviewTakes                              // list the Takes waiting for QC and record Take QC: QC Reviewer only
 )
 
 // AuthorizeBrand checks action on a Brand where the actor holds the roles in held. Production material needs a
@@ -152,6 +153,10 @@ func AuthorizeBrand(held []string, action BrandAction) error {
 		}
 	case ManageMandate, ManageCampaigns:
 		if slices.Contains(held, "account_manager") {
+			return nil
+		}
+	case ReviewTakes:
+		if slices.Contains(held, "qc_reviewer") {
 			return nil
 		}
 	}

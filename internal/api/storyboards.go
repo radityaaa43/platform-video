@@ -241,7 +241,10 @@ func productionJSON(p *storyboard.Production) map[string]any {
 	}
 	takes := make([]map[string]any, len(p.Takes))
 	for i, t := range p.Takes {
-		takes[i] = map[string]any{"id": t.ID, "shotId": t.ShotID, "kind": t.Kind, "source": t.Source, "createdAt": t.CreatedAt}
+		takes[i] = map[string]any{"id": t.ID, "shotId": t.ShotID, "kind": t.Kind, "source": t.Source, "createdAt": t.CreatedAt, "selected": t.Selected}
+		if t.QC != "" {
+			takes[i]["qc"] = t.QC
+		}
 		if t.RenderJobID != 0 {
 			takes[i]["renderJobId"] = t.RenderJobID
 		}

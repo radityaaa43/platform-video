@@ -29,6 +29,7 @@ import (
 	"github.com/radityaaa43/platform-video/internal/notification"
 	"github.com/radityaaa43/platform-video/internal/organization"
 	"github.com/radityaaa43/platform-video/internal/production"
+	"github.com/radityaaa43/platform-video/internal/qc"
 	"github.com/radityaaa43/platform-video/internal/rights"
 	"github.com/radityaaa43/platform-video/internal/storage"
 	"github.com/radityaaa43/platform-video/internal/storyboard"
@@ -69,6 +70,7 @@ type server struct {
 	sb     *storyboard.Service
 	prod   *production.Service
 	notes  *notification.Service
+	qc     *qc.Service
 }
 
 // New returns the HTTP handler for /api/v1.
@@ -76,6 +78,7 @@ func New(cfg Config, ids *identity.Service) http.Handler {
 	s := &server{cfg: cfg, origin: strings.TrimRight(cfg.PublicURL, "/"), ids: ids, org: &organization.Service{Pool: ids.Pool}, cat: &catalog.Service{Pool: ids.Pool, Storage: cfg.Storage}, rights: &rights.Service{Pool: ids.Pool, Now: ids.Now}, aud: &audit.Service{Pool: ids.Pool}, man: &mandate.Service{Pool: ids.Pool}, camp: &campaign.Service{Pool: ids.Pool, Now: ids.Now}, sb: &storyboard.Service{Pool: ids.Pool, Estimator: cfg.Estimator, Planner: cfg.Planner, Production: cfg.Production, Now: ids.Now}}
 	s.prod = &production.Service{Pool: ids.Pool, Storage: cfg.Storage, Catalog: s.cat}
 	s.notes = &notification.Service{Pool: ids.Pool}
+	s.qc = &qc.Service{Pool: ids.Pool}
 	r := chi.NewRouter()
 	r.Use(securityHeaders, s.sameOrigin)
 	r.Route("/api/v1", func(r chi.Router) {
@@ -98,6 +101,9 @@ func New(cfg Config, ids *identity.Service) http.Handler {
 			r.Delete("/brands/{brandID}/invitations/{invitationID}", s.revokeInvitation)
 			r.Get("/brands", s.listMyBrands)
 			r.Get("/search", s.search)
+			r.Get("/qc/takes", s.listQCTakes)
+			r.Post("/brands/{brandID}/takes/{takeID}/review", s.recordTakeReview)
+			r.Put("/brands/{brandID}/shots/{shotID}/selected-take", s.selectTake)
 			r.Get("/brands/{brandID}/products", s.listProducts)
 			r.Post("/brands/{brandID}/products", s.createProduct)
 			r.Get("/brands/{brandID}/products/{productID}", s.getProduct)
@@ -478,6 +484,14 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 		writeError(w, http.StatusBadRequest, "invalid_input")
 	case errors.Is(err, production.ErrNotFootageShot):
 		writeError(w, http.StatusConflict, "not_footage_shot")
+	case errors.Is(err, qc.ErrAlreadyReviewed):
+		writeError(w, http.StatusConflict, "already_reviewed")
+	case errors.Is(err, qc.ErrNotReviewable):
+		writeError(w, http.StatusConflict, "take_not_reviewable")
+	case errors.Is(err, qc.ErrNotPass):
+		writeError(w, http.StatusConflict, "take_not_pass")
+	case errors.Is(err, qc.ErrInvalidInput):
+		writeError(w, http.StatusBadRequest, "invalid_input")
 	case errors.Is(err, storyboard.ErrVersionLocked):
 		writeError(w, http.StatusConflict, "version_locked")
 	case errors.Is(err, storyboard.ErrTooManyShots):

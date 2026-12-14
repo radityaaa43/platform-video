@@ -1,0 +1,193 @@
+// Package qc owns Take QC and the Selected Take (ADR 0011): a QC Reviewer records PASS or FAIL per critical aspect of a
+// Take, and an Editor picks a Shot's Selected Take among the Takes that passed. QC and approval stay separate.
+package qc
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/radityaaa43/platform-video/internal/access"
+	"github.com/radityaaa43/platform-video/internal/audit"
+	"github.com/radityaaa43/platform-video/internal/db"
+	"github.com/radityaaa43/platform-video/internal/mandate"
+)
+
+// Aspects are the critical aspects of the gate (Workflow V2 Step 12), in the order a reviewer works through them.
+var Aspects = []string{"identity", "anatomy", "contact", "sku_colour_logo", "claims", "rights", "lip_sync"}
+
+var (
+	ErrInvalidInput    = errors.New("invalid input")
+	ErrAlreadyReviewed = errors.New("take already reviewed")
+	ErrNotReviewable   = errors.New("only a video Take is reviewed")
+	ErrNotPass         = errors.New("only a Take with QC PASS may be selected")
+)
+
+type Service struct {
+	Pool *pgxpool.Pool
+}
+
+// QueueItem is a Take waiting for QC. CanReview is false when Segregation of Duties forbids this reviewer: they created the Take.
+type QueueItem struct {
+	db.ListTakeQCQueueRow
+	CanReview bool
+}
+
+// Review is one recorded Take QC decision.
+type Review struct {
+	ID             int64
+	TakeID         int64
+	Result         string // PASS only when every aspect passed
+	MandateVersion int
+	CreatedAt      time.Time
+}
+
+func authorize(ctx context.Context, q *db.Queries, actor access.Actor, brandID int64, action access.BrandAction) error {
+	brand, err := q.GetBrandAccess(ctx, db.GetBrandAccessParams{UserID: actor.UserID, BrandID: brandID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return access.ErrNotVisible
+	} else if err != nil {
+		return err
+	}
+	return access.AuthorizeBrand(brand.HeldRoles, action)
+}
+
+// Queue lists the video Takes waiting for QC in the Brands where the actor is a QC Reviewer, and no others.
+func (s *Service) Queue(ctx context.Context, actor access.Actor) ([]QueueItem, error) {
+	rows, err := db.New(s.Pool).ListTakeQCQueue(ctx, db.ListTakeQCQueueParams{UserID: actor.UserID, Roles: access.RolesFor(access.ReviewTakes)})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]QueueItem, len(rows))
+	for i, r := range rows {
+		out[i] = QueueItem{r, !r.SegregationOfDuties || r.CreatorID != actor.UserID}
+	}
+	return out, nil
+}
+
+// validAspects checks the reviewer's answers and returns the review result: one FAIL fails the Take, and a PASS needs
+// every aspect to have been judged.
+func validAspects(aspects map[string]string) (string, error) {
+	result := "PASS"
+	for a, r := range aspects {
+		if !slices.Contains(Aspects, a) || r != "PASS" && r != "FAIL" {
+			return "", ErrInvalidInput
+		}
+		if r == "FAIL" {
+			result = "FAIL"
+		}
+	}
+	if result == "PASS" && len(aspects) != len(Aspects) {
+		return "", ErrInvalidInput
+	}
+	return result, nil
+}
+
+// Record stores the actor's QC decision for a Take: the aspects, the reviewer, kind 'human' and the Brand Mandate version
+// in force. With Segregation of Duties on, the creator of the Take may not review it. A Take is reviewed once.
+func (s *Service) Record(ctx context.Context, actor access.Actor, brandID, takeID int64, aspects map[string]string, notes string) (Review, error) {
+	if err := authorize(ctx, db.New(s.Pool), actor, brandID, access.ReviewTakes); err != nil {
+		return Review{}, err
+	}
+	notes = strings.TrimSpace(notes)
+	if len(notes) > 1000 {
+		return Review{}, ErrInvalidInput
+	}
+	var out Review
+	err := pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
+		q := db.New(tx)
+		take, err := q.GetTakeForReview(ctx, db.GetTakeForReviewParams{ID: takeID, BrandID: pgtype.Int8{Int64: brandID, Valid: true}})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return access.ErrNotVisible
+		} else if err != nil {
+			return err
+		}
+		mv, err := mandate.InForce(ctx, q, brandID)
+		if err != nil {
+			return err
+		}
+		if mv.SegregationOfDuties && take.CreatorID == actor.UserID {
+			return access.ErrForbidden
+		}
+		if take.Kind != "video" {
+			return ErrNotReviewable
+		}
+		result, err := validAspects(aspects)
+		if err != nil {
+			return err
+		}
+		row, err := q.InsertTakeReview(ctx, db.InsertTakeReviewParams{TakeID: takeID, BrandID: brandID, Result: result,
+			ReviewerID: pgtype.Int8{Int64: actor.UserID, Valid: true}, MandateVersionID: mv.ID, Notes: notes})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrAlreadyReviewed
+		} else if err != nil {
+			return err
+		}
+		failed := []string{}
+		for _, a := range Aspects {
+			r, ok := aspects[a]
+			if !ok {
+				continue
+			}
+			if err := q.InsertTakeReviewAspect(ctx, db.InsertTakeReviewAspectParams{ReviewID: row.ID, Aspect: a, Result: r}); err != nil {
+				return err
+			}
+			if r == "FAIL" {
+				failed = append(failed, a)
+			}
+		}
+		out = Review{ID: row.ID, TakeID: takeID, Result: result, MandateVersion: mv.Number, CreatedAt: row.CreatedAt.Time}
+		return audit.Record(ctx, q, audit.Event{Actor: actor.UserID, Action: "take.reviewed", Brand: brandID, SubjectType: "take", SubjectID: takeID,
+			Metadata: map[string]string{"result": result, "kind": "human", "shot_id": fmt.Sprint(take.ShotID.Int64),
+				"mandate_version": fmt.Sprint(mv.Number), "failed_aspects": strings.Join(failed, ",")}})
+	})
+	return out, err
+}
+
+// Select makes takeID the Selected Take of a Shot. Only a Take of that Shot with QC PASS qualifies; a FAIL or an
+// unreviewed Take is refused. The choice belongs to the Shot, so every Variant that lists a shared Shot uses it.
+func (s *Service) Select(ctx context.Context, actor access.Actor, brandID, shotID, takeID int64) error {
+	if err := authorize(ctx, db.New(s.Pool), actor, brandID, access.ManageStoryboards); err != nil {
+		return err
+	}
+	return pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
+		q := db.New(tx)
+		take, err := q.GetTakeForReview(ctx, db.GetTakeForReviewParams{ID: takeID, BrandID: pgtype.Int8{Int64: brandID, Valid: true}})
+		if errors.Is(err, pgx.ErrNoRows) || err == nil && take.ShotID.Int64 != shotID {
+			return access.ErrNotVisible
+		} else if err != nil {
+			return err
+		}
+		result, err := q.GetTakeReviewResult(ctx, db.GetTakeReviewResultParams{TakeID: takeID, BrandID: brandID})
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return err
+		}
+		if result != "PASS" { // unreviewed (no row) or FAIL
+			return ErrNotPass
+		}
+		prev, err := q.GetSelectedTakeID(ctx, db.GetSelectedTakeIDParams{ShotID: shotID, BrandID: brandID})
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return err
+		}
+		if prev == takeID {
+			return nil // already the Selected Take: nothing changes, nothing to audit
+		}
+		if _, err = q.SetSelectedTake(ctx, db.SetSelectedTakeParams{ShotID: shotID, BrandID: brandID, TakeID: takeID, SelectedBy: actor.UserID}); err != nil {
+			var pg *pgconn.PgError
+			if errors.As(err, &pg) && pg.Code == "23503" { // the foreign key to the PASS review is the last word
+				return ErrNotPass
+			}
+			return err
+		}
+		return audit.Record(ctx, q, audit.Event{Actor: actor.UserID, Action: "take.selected", Brand: brandID, SubjectType: "take", SubjectID: takeID,
+			Metadata: map[string]string{"shot_id": fmt.Sprint(shotID), "previous_take_id": fmt.Sprint(prev)}})
+	})
+}
