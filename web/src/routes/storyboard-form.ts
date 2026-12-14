@@ -29,7 +29,8 @@ const variantsMessage = "Isi jumlah Variant antara 1 dan 10.";
 export type CreateResult = { errors: { coreMessage?: string; variants?: string; form?: string }; retry?: boolean };
 
 // A failed AI draft left nothing behind, so the Editor may press "Coba lagi"; the server never retries a paid call itself.
-const retryable = ["claim_not_approved", "draft_provider_failed", "draft_outcome_unknown", "draft_invalid_plan"];
+// Not draft_outcome_unknown: the Provider may have charged, so the Editor checks first and then submits on purpose.
+const retryable = ["claim_not_approved", "draft_provider_failed", "draft_invalid_plan"];
 
 /** Creates the Ad and its Variants, then opens the storyboard. Answers with the form's errors otherwise. */
 export async function createStoryboard(brandId: number, campaignId: number, form: FormData): Promise<CreateResult> {

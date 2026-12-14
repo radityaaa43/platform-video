@@ -31,7 +31,9 @@ CREATE TABLE storyboard_drafts (
 CREATE INDEX storyboard_drafts_brand_id_idx ON storyboard_drafts (brand_id);
 CREATE INDEX storyboard_drafts_campaign_idx ON storyboard_drafts (campaign_id, brand_id);
 
--- The Approved Claims a drafted Shot's dialogue cites; both keys carry brand_id, so a Shot only cites its Brand's Claims.
+-- The Approved Claims a drafted Shot's dialogue cites, recorded when the draft is saved (a Shot later edited or
+-- duplicated keeps no citation; the lock gate of ticket #20 revalidates). Data impact: additive only, existing rows
+-- are untouched; recovery is the Down section. Both keys carry brand_id, so a Shot only cites its Brand's Claims.
 CREATE TABLE shot_claims (
     shot_id  bigint NOT NULL,
     brand_id bigint NOT NULL,

@@ -89,7 +89,7 @@ func (s *Service) draft(ctx context.Context, actor access.Actor, brandID, campai
 			req.Scenes = append(req.Scenes, provider.ScriptScene{VersionID: sc.ID, Name: sc.Name})
 		}
 	}
-	// A Claim is offered only when it is approved and valid for the SKU the new Shots start on.
+	// A Claim is offered only when it is approved and valid for every SKU of the Campaign.
 	offered := map[int64]bool{}
 	if len(skus) > 0 {
 		rs := &rights.Service{Pool: s.Pool, Now: s.Now}
@@ -98,11 +98,15 @@ func (s *Service) draft(ctx context.Context, actor access.Actor, brandID, campai
 			return nil, err
 		}
 		for _, c := range all.Claims {
-			v, err := rs.ClaimValidity(ctx, actor, brandID, c.ID, skus[0].ID, time.Time{})
-			if err != nil {
-				return nil, err
+			valid := true
+			for _, k := range skus {
+				v, err := rs.ClaimValidity(ctx, actor, brandID, c.ID, k.ID, time.Time{})
+				if err != nil {
+					return nil, err
+				}
+				valid = valid && v.Valid
 			}
-			if v.Valid {
+			if valid {
 				offered[c.ID] = true
 				req.Claims = append(req.Claims, provider.ScriptClaim{ID: c.ID, Text: c.Versions[0].Text})
 			}
@@ -113,7 +117,7 @@ func (s *Service) draft(ctx context.Context, actor access.Actor, brandID, campai
 	script, err := s.Planner.PlanScript(ctx, req)
 	if err != nil {
 		code := "provider_failed"
-		if errors.Is(err, provider.ErrAmbiguous) {
+		if errors.Is(err, provider.ErrAmbiguous) || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 			code = "outcome_unknown"
 		}
 		return nil, s.failDraft(ctx, actor, brandID, campaignID, d, nil, &DraftError{Code: code, Err: err})
