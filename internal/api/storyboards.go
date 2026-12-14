@@ -111,6 +111,7 @@ type sceneRefJSON struct {
 type shotJSON struct {
 	ID              int64            `json:"id"`
 	VariantID       *int64           `json:"variantId"`
+	ParentShotID    *int64           `json:"parentShotId"`
 	Role            string           `json:"role"`
 	Position        int32            `json:"position"`
 	UsedBy          int32            `json:"usedBy"`
@@ -126,13 +127,23 @@ type shotJSON struct {
 	SKUAsset        *assetJSON       `json:"skuAsset"`
 	Scene           *sceneRefJSON    `json:"scene"`
 	SourceAssets    []assetJSON      `json:"sourceAssets"`
+	Claims          []claimRefJSON   `json:"claims"`
+}
+
+type claimRefJSON struct {
+	ID   int64  `json:"id"`
+	Text string `json:"text"`
 }
 
 func toShotJSON(s storyboard.Shot) shotJSON {
 	out := shotJSON{
-		ID: s.ID, VariantID: s.VariantID, Role: s.Role, Position: s.Position, UsedBy: s.UsedBy, DurationSeconds: s.DurationSeconds,
+		ID: s.ID, VariantID: s.VariantID, ParentShotID: s.ParentShotID, Role: s.Role, Position: s.Position, UsedBy: s.UsedBy, DurationSeconds: s.DurationSeconds,
 		Framing: s.Framing, Action: s.Action, Dialogue: s.Dialogue, AudioMode: s.AudioMode, ProductionRoute: s.ProductionRoute,
 		SuggestedRoute: s.SuggestedRoute, RouteChosen: s.RouteChosen, SourceAssets: make([]assetJSON, len(s.SourceAssets)),
+		Claims: make([]claimRefJSON, len(s.Claims)),
+	}
+	for i, c := range s.Claims {
+		out.Claims[i] = claimRefJSON(c)
 	}
 	if s.SKU != nil {
 		k := campaignSKUJSON(*s.SKU)
@@ -170,7 +181,10 @@ func versionJSON(v storyboard.VersionView) map[string]any {
 		"brand": brandJSON{ID: v.Brand.ID, ClientID: v.Brand.ClientID, Name: v.Brand.Name}, "canManage": v.CanManage,
 		"id": v.ID, "version": v.Version, "variantId": v.VariantID, "variantPosition": v.VariantPosition, "adId": v.AdID,
 		"coreMessage": v.CoreMessage, "campaignId": v.CampaignID, "campaignName": v.CampaignName,
-		"targetSeconds": v.TargetSeconds, "totalSeconds": v.TotalSeconds, "shots": shots, "draftedByAi": v.DraftedByAI,
+		"targetSeconds": v.TargetSeconds, "totalSeconds": v.TotalSeconds, "shots": shots, "draftedByAi": v.DraftedByAI, "lockedAt": v.LockedAt, "lockedBy": nil, "plan": planJSON(v.Plan),
+	}
+	if v.LockedAt != nil {
+		out["lockedBy"] = v.LockedBy
 	}
 	if d := v.Draft; d != nil {
 		out["draft"] = map[string]any{"provider": d.Provider, "model": d.Model, "currency": "USD", "estimatedMicros": d.EstimatedMicros, "actualMicros": d.ActualMicros}
@@ -192,7 +206,26 @@ func versionJSON(v storyboard.VersionView) map[string]any {
 			}
 			scenes[i] = map[string]any{"id": sc.ID, "name": sc.Name, "versions": versions}
 		}
-		out["options"] = map[string]any{"skus": skus, "scenes": scenes}
+		claims := make([]claimRefJSON, len(o.Claims))
+		for i, c := range o.Claims {
+			claims[i] = claimRefJSON(c)
+		}
+		out["options"] = map[string]any{"skus": skus, "scenes": scenes, "claims": claims}
+	}
+	return out
+}
+
+func planJSON(p storyboard.Plan) map[string]any {
+	shots := make([]map[string]any, len(p.Shots))
+	for i, sh := range p.Shots {
+		shots[i] = map[string]any{"shotId": sh.ShotID, "position": sh.Position, "notChargedAgain": sh.NotChargedAgain, "renderJobs": sh.RenderJobs}
+		if sh.EstimatedMicros != nil {
+			shots[i]["estimatedMicros"] = *sh.EstimatedMicros
+		}
+	}
+	out := map[string]any{"renderJobs": p.RenderJobs, "shots": shots}
+	if p.Estimate != nil {
+		out["estimate"] = map[string]any{"currency": p.Estimate.Currency, "micros": p.Estimate.Micros}
 	}
 	return out
 }
@@ -208,6 +241,7 @@ type shotInput struct {
 	SKUAssetID      *int64  `json:"skuAssetId"`
 	SceneVersionID  *int64  `json:"sceneVersionId"`
 	SourceAssetIDs  []int64 `json:"sourceAssetIds"`
+	ClaimIDs        []int64 `json:"claimIds"`
 }
 
 func (s *server) updateShot(w http.ResponseWriter, r *http.Request) {
@@ -220,7 +254,20 @@ func (s *server) updateShot(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, toShotJSON(sh))
+	status := http.StatusOK
+	if sh.ID != pathID(r, "shotID") {
+		status = http.StatusCreated // a fork of a used Shot
+	}
+	writeJSON(w, status, toShotJSON(sh))
+}
+
+func (s *server) lockStoryboardVersion(w http.ResponseWriter, r *http.Request) {
+	v, err := s.sb.Lock(r.Context(), actor(r), brandID(r), pathID(r, "versionID"))
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, versionJSON(v))
 }
 
 func (s *server) duplicateShot(w http.ResponseWriter, r *http.Request) {

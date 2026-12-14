@@ -143,6 +143,7 @@ func New(cfg Config, ids *identity.Service) http.Handler {
 			r.Get("/brands/{brandID}/campaigns/{campaignID}/ads/{adID}", s.getAd)
 			r.Get("/brands/{brandID}/storyboard-versions/{versionID}", s.getStoryboardVersion)
 			r.Put("/brands/{brandID}/storyboard-versions/{versionID}/order", s.reorderShots)
+			r.Post("/brands/{brandID}/storyboard-versions/{versionID}/lock", s.lockStoryboardVersion)
 			r.Put("/brands/{brandID}/storyboard-versions/{versionID}/shots/{shotID}", s.updateShot)
 			r.Post("/brands/{brandID}/storyboard-versions/{versionID}/shots/{shotID}/duplicate", s.duplicateShot)
 			r.Get("/agency/characters", s.listCharacters)
@@ -420,6 +421,7 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 	var invalid *campaign.InvalidError
 	var invalidShot *storyboard.InvalidError
 	var draftErr *storyboard.DraftError
+	var storyboardGate *storyboard.GateError
 	switch {
 	case errors.As(err, &throttled):
 		w.Header().Set("Retry-After", strconv.Itoa(int(math.Ceil(throttled.RetryAfter.Seconds()))))
@@ -442,6 +444,18 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 		writeError(w, http.StatusBadGateway, "draft_"+draftErr.Code)
 	case errors.Is(err, storyboard.ErrPlannerUnavailable):
 		writeError(w, http.StatusServiceUnavailable, "planner_unavailable")
+	case errors.As(err, &storyboardGate):
+		missing := []map[string]any{}
+		for _, g := range storyboardGate.Missing {
+			gap := map[string]any{"check": g.Check, "message": g.Message}
+			if g.ShotID != 0 {
+				gap["shotId"] = g.ShotID
+			}
+			missing = append(missing, gap)
+		}
+		writeJSON(w, http.StatusConflict, map[string]any{"error": "gate_failed", "missing": missing})
+	case errors.Is(err, storyboard.ErrVersionLocked):
+		writeError(w, http.StatusConflict, "version_locked")
 	case errors.Is(err, storyboard.ErrTooManyShots):
 		writeError(w, http.StatusConflict, "shot_limit")
 	case errors.Is(err, campaign.ErrVersionNotLocked):

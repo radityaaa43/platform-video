@@ -308,6 +308,7 @@ type Shot struct {
 	SceneVersionID  pgtype.Int8
 	CreatedAt       pgtype.Timestamptz
 	UpdatedAt       pgtype.Timestamptz
+	ParentShotID    pgtype.Int8
 }
 
 type ShotClaim struct {
@@ -367,6 +368,8 @@ type StoryboardVersion struct {
 	CreatedBy   int64
 	CreatedAt   pgtype.Timestamptz
 	DraftedByAi bool
+	LockedAt    pgtype.Timestamptz
+	LockedBy    pgtype.Int8
 }
 
 type Take struct {

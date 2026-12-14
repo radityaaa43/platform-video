@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/radityaaa43/platform-video/internal/api"
 )
@@ -34,6 +35,8 @@ type shotJSON struct {
 	SKUAsset        *assetJSON                          `json:"skuAsset"`
 	Scene           *struct{ VersionID, SceneID int64 } `json:"scene"`
 	SourceAssets    []assetJSON                         `json:"sourceAssets"`
+	ParentShotID    *int64                              `json:"parentShotId"`
+	Claims          []struct{ ID int64 }                `json:"claims"`
 }
 
 type variantJSON struct {
@@ -91,6 +94,9 @@ type versionJSON struct {
 		EstimatedMicros int64  `json:"estimatedMicros"`
 		ActualMicros    int64  `json:"actualMicros"`
 	} `json:"draft"`
+	LockedAt *time.Time `json:"lockedAt"`
+	LockedBy *string    `json:"lockedBy"`
+	Plan     planJSON   `json:"plan"`
 }
 
 func (v versionJSON) roles() []string {

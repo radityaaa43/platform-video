@@ -111,6 +111,7 @@ type pilot struct {
 	ads      map[string]int64 // an Ad of each Brand, with one Variant
 	sbs      map[string]int64 // the Storyboard Version of that Variant
 	shots    map[string]int64 // its first Shot
+	claims   map[string]int64 // an Approved Claim of each Brand
 	seeders  map[string]*browser
 	target   int64 // an account that holds editor on A1 only and is the subject of assign and revoke
 	n        int   // makes emails and names unique
@@ -132,7 +133,7 @@ func newPilot(t *testing.T) *pilot {
 	e := newEnv(t)
 	admin := e.bootstrapAdmin()
 	admin.signIn(adminEmail, adminPassword)
-	p := &pilot{e: e, admin: admin, clients: map[string]clientJSON{}, brands: map[string]brandJSON{}, products: map[string]int64{}, skus: map[string]int64{}, chars: map[string]characterJSON{}, versions: map[string]int64{}, camps: map[string]int64{}, ads: map[string]int64{}, sbs: map[string]int64{}, shots: map[string]int64{}, seeders: map[string]*browser{}}
+	p := &pilot{e: e, admin: admin, clients: map[string]clientJSON{}, brands: map[string]brandJSON{}, products: map[string]int64{}, skus: map[string]int64{}, chars: map[string]characterJSON{}, versions: map[string]int64{}, camps: map[string]int64{}, ads: map[string]int64{}, sbs: map[string]int64{}, shots: map[string]int64{}, claims: map[string]int64{}, seeders: map[string]*browser{}}
 	p.clients["A"], p.clients["B"] = admin.createClient("Kopi Lereng"), admin.createClient("Glow Lab")
 	p.brands["A1"] = admin.createBrand(p.clients["A"].ID, "Kopi Pagi")
 	p.brands["A2"] = admin.createBrand(p.clients["A"].ID, "Kopi Senja")
@@ -162,6 +163,7 @@ func newPilot(t *testing.T) *pilot {
 		p.ads[b], p.sbs[b], p.seeders[b] = ad.Ad.ID, ad.Ad.Variants[0].StoryboardVersionID, seeder
 		first, _ := seeder.storyboard(p.id(b), p.sbs[b])
 		p.shots[b] = first.Shots[0].ID
+		p.claims[b] = e.seedClaim(p.id(b))
 	}
 	e.joined(admin, p.id("A1"), "target@mitra.test", "editor")
 	p.target = e.userID("target@mitra.test")
@@ -339,6 +341,18 @@ func (p *pilot) actions(t *testing.T) []pilotAction {
 		}},
 		{"reorder another Brand's Shots through this Brand", changes(http.StatusNotFound), func(p *pilot, who *browser, b string) int {
 			return statusOf(who.reorder(p.id(b), p.sbs[otherBrand(b)], nil))
+		}},
+		// The seeded draft is raw, so a person who may lock is refused by the Step 06 gate, not by the policy.
+		{"lock a Storyboard Version without its gate (409)", changes(http.StatusConflict), func(p *pilot, who *browser, b string) int {
+			return statusOf(who.lockStoryboard(p.id(b), p.sbs[b]))
+		}},
+		{"lock another Brand's Storyboard Version through this Brand", changes(http.StatusNotFound), func(p *pilot, who *browser, b string) int {
+			return statusOf(who.lockStoryboard(p.id(b), p.sbs[otherBrand(b)]))
+		}},
+		{"cite another Brand's Approved Claim in a Shot (400)", changes(http.StatusBadRequest), func(p *pilot, who *browser, b string) int {
+			body := shotBody(p.skus[b], 0)
+			body["claimIds"] = []int64{p.claims[otherBrand(b)]}
+			return statusOf(who.editShot(p.id(b), p.sbs[b], p.shots[b], body))
 		}},
 		{"invite an Editor", staffs(http.StatusCreated, true), func(p *pilot, who *browser, b string) int {
 			_, st := who.invite(p.id(b), fmt.Sprintf("invitee%d@mitra.test", p.next()), "editor")

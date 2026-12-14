@@ -67,19 +67,21 @@ ORDER BY v.ad_id, v.position;
 
 -- name: GetStoryboardVersion :one
 SELECT sv.id, sv.version, sv.drafted_by_ai, sv.variant_id, v.position AS variant_position, v.ad_id,
-       a.core_message, a.campaign_id, c.name AS campaign_name, c.target_duration_seconds
+       a.core_message, a.campaign_id, c.name AS campaign_name, c.target_duration_seconds,
+       sv.locked_at, lu.email AS locked_by
 FROM storyboard_versions sv
 JOIN variants v ON v.id = sv.variant_id
 JOIN ads a ON a.id = v.ad_id
 JOIN campaigns c ON c.id = a.campaign_id
+LEFT JOIN users lu ON lu.id = sv.locked_by
 WHERE sv.id = @id AND sv.brand_id = @brand_id;
 
 -- name: LockStoryboardVersion :one
--- Serializes the edits of one draft (reorder, duplicate) so positions never collide.
-SELECT id FROM storyboard_versions WHERE id = @id AND brand_id = @brand_id FOR UPDATE;
+-- Serializes the edits of one draft (reorder, duplicate, lock) so positions never collide; locked_at tells a locked one.
+SELECT id, locked_at FROM storyboard_versions WHERE id = @id AND brand_id = @brand_id FOR UPDATE;
 
 -- name: ListStoryboardShots :many
-SELECT s.id, s.ad_id, s.variant_id, s.role, ss.position, s.duration_seconds, s.framing, s.action, s.dialogue,
+SELECT s.id, s.ad_id, s.variant_id, s.parent_shot_id, s.role, ss.position, s.duration_seconds, s.framing, s.action, s.dialogue,
        s.audio_mode, s.production_route, s.route_chosen,
        s.sku_id, k.name AS sku_name, p.name AS product_name,
        s.sku_asset_id, r.version AS sku_asset_version, r.kind AS sku_asset_kind,

@@ -1409,9 +1409,10 @@ paths:
     get:
       operationId: getStoryboardVersion
       summary: |
-        A draft Storyboard Version: its Shots in order, the timeline total and the Campaign target. `options` (the Ad's SKUs
-        with their reference files, and the Brand's Scene versions) is present only for roles that may edit. No cost field
-        is part of it. Every role assigned on the Brand reads it; another Brand's version is 404.
+        A Storyboard Version, draft or locked: its Shots in order, the timeline total and the Campaign target. `options`
+        (the Ad's SKUs with their reference files, the Brand's Scene versions and Approved Claims) is present only for roles
+        that may edit a draft. `plan` is the Render Jobs the lock implies (or implied). Cost appears in it only for roles
+        that may see cost. Every role assigned on the Brand reads it; another Brand's version is 404.
       responses:
         "200":
           description: The Storyboard Version.
@@ -1427,7 +1428,7 @@ paths:
     put:
       operationId: reorderShots
       summary: |
-        Sets the order of the Shots of this draft. `shotIds` must list exactly the Shots it holds (else 400 invalid_input,
+        Sets the order of the Shots of this draft (409 version_locked once locked). `shotIds` must list exactly the Shots it holds (else 400 invalid_input,
         field shotIds). The order belongs to this Variant alone: a shared Shot keeps its place in every other Variant.
         Editor and Account Manager only. Records storyboard.reordered. Needs X-CSRF-Token.
       requestBody:
@@ -1451,6 +1452,35 @@ paths:
         "401": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /brands/{brandId}/storyboard-versions/{versionId}/lock:
+    parameters:
+      - { name: brandId, in: path, required: true, schema: { type: integer, format: int64 } }
+      - { name: versionId, in: path, required: true, schema: { type: integer, format: int64 } }
+    post:
+      operationId: lockStoryboardVersion
+      summary: |
+        Locks a draft Storyboard Version once the Workflow V2 Step 06 gate holds. The gate: the timeline total equals the
+        Campaign target; every Shot says something (action or dialogue) and has a SKU reference file; every Approved Claim a
+        Shot cites is valid for the Shot's SKU now; the hook and CTA differ from the other Variants' of the Ad. Otherwise
+        409 gate_failed lists every unmet condition in Indonesian. Locking records who and when, and nothing in the gate
+        needs an actual duration. A locked version is immutable: locking it again, or editing it, answers 409
+        version_locked. Starts no production and calls no Provider. Editor and Account Manager only. Records
+        storyboard.locked. Needs X-CSRF-Token.
+      responses:
+        "200":
+          description: The locked Storyboard Version, with the Render Jobs the lock implies in `plan`.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/StoryboardVersion" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409":
+          description: gate_failed (with every unmet condition) or version_locked.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/StoryboardGateFailure" }
   /brands/{brandId}/storyboard-versions/{versionId}/shots/{shotId}:
     parameters:
       - { name: brandId, in: path, required: true, schema: { type: integer, format: int64 } }
@@ -1459,11 +1489,15 @@ paths:
     put:
       operationId: updateShot
       summary: |
-        Rewrites a Shot's specification while the Storyboard Version is a draft. A Shot owned by the Ad is shared, so the
-        change shows in every Variant that lists it. An empty `productionRoute` follows the suggestion from the action's
+        Rewrites a Shot's specification while the Storyboard Version is a draft. A Shot is used once a locked Storyboard
+        Version lists it; changing the creative specification of a used Shot never edits it: it creates a fork, a new Shot
+        owned by this Variant whose `parentShotId` names the original, and puts it in this version in the original's place
+        (201). Every other version keeps the original. An unchanged specification forks nothing. A Shot no locked version
+        lists, and one owned by the Ad, is edited in place and shows in every draft that lists it. A locked version
+        answers 409 version_locked. An empty `productionRoute` follows the suggestion from the action's
         risk. The SKU must be one of the Ad's; a SKU asset or source asset must be a reference file of that SKU; the Scene
         version must be the Brand's. 400 invalid_input lists the invalid fields. Editor and Account Manager only.
-        Records shot.updated. Needs X-CSRF-Token.
+        Records shot.updated, or shot.forked for a fork. Needs X-CSRF-Token.
       requestBody:
         required: true
         content:
@@ -1475,10 +1509,16 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Shot" }
+        "201":
+          description: The fork of a used Shot, now in this version in the original's place.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Shot" }
         "400": { $ref: "#/components/responses/InvalidCampaign" }
         "401": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
   /brands/{brandId}/storyboard-versions/{versionId}/shots/{shotId}/duplicate:
     parameters:
       - { name: brandId, in: path, required: true, schema: { type: integer, format: int64 } }
@@ -1488,7 +1528,7 @@ paths:
       operationId: duplicateShot
       summary: |
         Copies the Shot into this Variant's version, right after the original. The copy belongs to this Variant alone, even
-        when the original is shared. 409 shot_limit when the version already holds 20 Shots. Editor and Account Manager only.
+        when the original is shared. 409 shot_limit when the version already holds 20 Shots, version_locked when it is locked. Editor and Account Manager only.
         Records shot.duplicated. Needs X-CSRF-Token.
       responses:
         "201":
@@ -1533,7 +1573,7 @@ components:
         already_assigned, user_not_found, cannot_disable_self, mandate_changed,
         forbidden, not_found, name_taken, already_revoked, too_many_attempts, internal_error, and for a rejected reference
         import: file_too_large, unsupported_type, invalid_image, invalid_video. Library locks: gate_failed,
-        version_locked, character_version_not_locked. Storyboards: shot_limit, draft_provider_failed, draft_outcome_unknown, draft_invalid_plan, planner_unavailable.
+        version_locked, character_version_not_locked. Storyboards: shot_limit, version_locked, draft_provider_failed, draft_outcome_unknown, draft_invalid_plan, planner_unavailable.
       content:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
@@ -2332,6 +2372,12 @@ components:
         version: { type: integer, description: The version of the SKU's reference pack. }
         kind: { type: string, enum: [image, video] }
         filename: { type: string, description: Only in the choices of `options`. }
+    ShotClaim:
+      type: object
+      required: [id, text]
+      properties:
+        id: { type: integer, format: int64, description: The Approved Claim. }
+        text: { type: string, description: The text of the Claim's newest version. }
     ShotScene:
       type: object
       required: [versionId, sceneId, name, version]
@@ -2342,9 +2388,10 @@ components:
         version: { type: integer }
     Shot:
       type: object
-      required: [id, variantId, role, position, usedBy, durationSeconds, framing, action, dialogue, audioMode, productionRoute, suggestedRoute, routeChosen, sku, skuAsset, scene, sourceAssets]
+      required: [id, variantId, parentShotId, role, position, usedBy, durationSeconds, framing, action, dialogue, audioMode, productionRoute, suggestedRoute, routeChosen, sku, skuAsset, scene, sourceAssets, claims]
       properties:
         id: { type: integer, format: int64 }
+        parentShotId: { type: [integer, "null"], format: int64, description: The Shot this one was forked from; null for a Shot that is not a fork. }
         variantId: { type: [integer, "null"], format: int64, description: The owning Variant; null for a Shot the Ad owns and its Variants share. }
         role: { type: string, enum: [hook, product_reveal, demonstration, result_detail, cta] }
         position: { type: integer, description: Counted from 1 in this Storyboard Version. }
@@ -2372,6 +2419,10 @@ components:
         sourceAssets:
           type: array
           items: { $ref: "#/components/schemas/ShotAsset" }
+        claims:
+          type: array
+          description: The Approved Claims the script cites.
+          items: { $ref: "#/components/schemas/ShotClaim" }
     ShotInput:
       type: object
       required: [durationSeconds, framing, action, dialogue, audioMode, productionRoute, skuId, skuAssetId, sceneVersionId, sourceAssetIds]
@@ -2389,10 +2440,19 @@ components:
           type: array
           maxItems: 10
           items: { type: integer, format: int64 }
+        claimIds:
+          type: array
+          maxItems: 10
+          description: The Brand's Approved Claims the script cites. Omitted means none.
+          items: { type: integer, format: int64 }
     StoryboardOptions:
       type: object
-      required: [skus, scenes]
+      required: [skus, scenes, claims]
       properties:
+        claims:
+          type: array
+          description: The Brand's Approved Claims that are not revoked.
+          items: { $ref: "#/components/schemas/ShotClaim" }
         skus:
           type: array
           items:
@@ -2416,10 +2476,55 @@ components:
               versions:
                 type: array
                 items: { $ref: "#/components/schemas/ShotScene" }
+    StoryboardPlan:
+      type: object
+      required: [renderJobs, shots]
+      description: |
+        What locking this version asks production to do. Nothing is created or sent to a Provider by it. A Shot another
+        locked version already produces is not charged again. Cost fields are absent for roles that may not see cost.
+      properties:
+        renderJobs: { type: integer, description: The new Render Jobs. }
+        estimate:
+          type: object
+          required: [currency, micros]
+          description: Information only; cost never blocks the lock (ADR 0013).
+          properties:
+            currency: { type: string }
+            micros: { type: integer, format: int64 }
+        shots:
+          type: array
+          items:
+            type: object
+            required: [shotId, position, notChargedAgain, renderJobs]
+            properties:
+              shotId: { type: integer, format: int64 }
+              position: { type: integer }
+              notChargedAgain: { type: boolean }
+              renderJobs: { type: integer, description: 0 for a Shot that is not charged again. }
+              estimatedMicros: { type: integer, format: int64 }
+    StoryboardGateGap:
+      type: object
+      required: [check, message]
+      properties:
+        check: { type: string, enum: [timeline, shot_purpose, shot_assets, claim, hook, cta] }
+        message: { type: string, description: "What is unmet, in Indonesian." }
+        shotId: { type: integer, format: int64, description: The Shot the condition is about; absent for the timeline. }
+    StoryboardGateFailure:
+      type: object
+      required: [error]
+      properties:
+        error: { type: string, description: gate_failed or version_locked. }
+        missing:
+          type: array
+          description: With gate_failed, every unmet condition.
+          items: { $ref: "#/components/schemas/StoryboardGateGap" }
     StoryboardVersion:
       type: object
-      required: [brand, canManage, id, version, variantId, variantPosition, adId, coreMessage, campaignId, campaignName, targetSeconds, totalSeconds, shots, draftedByAi]
+      required: [brand, canManage, id, version, variantId, variantPosition, adId, coreMessage, campaignId, campaignName, targetSeconds, totalSeconds, lockedAt, lockedBy, plan, shots, draftedByAi]
       properties:
+        lockedAt: { type: [string, "null"], format: date-time, description: null while the version is a draft. }
+        lockedBy: { type: [string, "null"], description: The email of the person who locked it. }
+        plan: { $ref: "#/components/schemas/StoryboardPlan" }
         brand: { $ref: "#/components/schemas/Brand" }
         canManage: { type: boolean }
         id: { type: integer, format: int64 }

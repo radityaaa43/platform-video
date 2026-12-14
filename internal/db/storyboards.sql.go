@@ -377,11 +377,13 @@ func (q *Queries) GetStoryboardShotPosition(ctx context.Context, arg GetStoryboa
 
 const getStoryboardVersion = `-- name: GetStoryboardVersion :one
 SELECT sv.id, sv.version, sv.drafted_by_ai, sv.variant_id, v.position AS variant_position, v.ad_id,
-       a.core_message, a.campaign_id, c.name AS campaign_name, c.target_duration_seconds
+       a.core_message, a.campaign_id, c.name AS campaign_name, c.target_duration_seconds,
+       sv.locked_at, lu.email AS locked_by
 FROM storyboard_versions sv
 JOIN variants v ON v.id = sv.variant_id
 JOIN ads a ON a.id = v.ad_id
 JOIN campaigns c ON c.id = a.campaign_id
+LEFT JOIN users lu ON lu.id = sv.locked_by
 WHERE sv.id = $1 AND sv.brand_id = $2
 `
 
@@ -401,6 +403,8 @@ type GetStoryboardVersionRow struct {
 	CampaignID            int64
 	CampaignName          string
 	TargetDurationSeconds int32
+	LockedAt              pgtype.Timestamptz
+	LockedBy              pgtype.Text
 }
 
 func (q *Queries) GetStoryboardVersion(ctx context.Context, arg GetStoryboardVersionParams) (GetStoryboardVersionRow, error) {
@@ -417,6 +421,8 @@ func (q *Queries) GetStoryboardVersion(ctx context.Context, arg GetStoryboardVer
 		&i.CampaignID,
 		&i.CampaignName,
 		&i.TargetDurationSeconds,
+		&i.LockedAt,
+		&i.LockedBy,
 	)
 	return i, err
 }
@@ -929,7 +935,7 @@ func (q *Queries) ListStoryboardShotIDs(ctx context.Context, arg ListStoryboardS
 }
 
 const listStoryboardShots = `-- name: ListStoryboardShots :many
-SELECT s.id, s.ad_id, s.variant_id, s.role, ss.position, s.duration_seconds, s.framing, s.action, s.dialogue,
+SELECT s.id, s.ad_id, s.variant_id, s.parent_shot_id, s.role, ss.position, s.duration_seconds, s.framing, s.action, s.dialogue,
        s.audio_mode, s.production_route, s.route_chosen,
        s.sku_id, k.name AS sku_name, p.name AS product_name,
        s.sku_asset_id, r.version AS sku_asset_version, r.kind AS sku_asset_kind,
@@ -955,6 +961,7 @@ type ListStoryboardShotsRow struct {
 	ID              int64
 	AdID            int64
 	VariantID       pgtype.Int8
+	ParentShotID    pgtype.Int8
 	Role            string
 	Position        int32
 	DurationSeconds int32
@@ -990,6 +997,7 @@ func (q *Queries) ListStoryboardShots(ctx context.Context, arg ListStoryboardSho
 			&i.ID,
 			&i.AdID,
 			&i.VariantID,
+			&i.ParentShotID,
 			&i.Role,
 			&i.Position,
 			&i.DurationSeconds,
@@ -1068,7 +1076,7 @@ func (q *Queries) ListStoryboardSourceAssets(ctx context.Context, arg ListStoryb
 }
 
 const lockStoryboardVersion = `-- name: LockStoryboardVersion :one
-SELECT id FROM storyboard_versions WHERE id = $1 AND brand_id = $2 FOR UPDATE
+SELECT id, locked_at FROM storyboard_versions WHERE id = $1 AND brand_id = $2 FOR UPDATE
 `
 
 type LockStoryboardVersionParams struct {
@@ -1076,12 +1084,17 @@ type LockStoryboardVersionParams struct {
 	BrandID int64
 }
 
-// Serializes the edits of one draft (reorder, duplicate) so positions never collide.
-func (q *Queries) LockStoryboardVersion(ctx context.Context, arg LockStoryboardVersionParams) (int64, error) {
+type LockStoryboardVersionRow struct {
+	ID       int64
+	LockedAt pgtype.Timestamptz
+}
+
+// Serializes the edits of one draft (reorder, duplicate, lock) so positions never collide; locked_at tells a locked one.
+func (q *Queries) LockStoryboardVersion(ctx context.Context, arg LockStoryboardVersionParams) (LockStoryboardVersionRow, error) {
 	row := q.db.QueryRow(ctx, lockStoryboardVersion, arg.ID, arg.BrandID)
-	var id int64
-	err := row.Scan(&id)
-	return id, err
+	var i LockStoryboardVersionRow
+	err := row.Scan(&i.ID, &i.LockedAt)
+	return i, err
 }
 
 const reorderStoryboardShots = `-- name: ReorderStoryboardShots :exec
