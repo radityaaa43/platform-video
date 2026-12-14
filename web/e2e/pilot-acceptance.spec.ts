@@ -203,6 +203,8 @@ test("bootstrap to revocation: the Client Viewer sees one Brand, other Brands do
   await test.step("the Editor builds A1's catalog and imports a SKU reference", async () => {
     await e.goto("/brands");
     await e.getByRole("link", { name: /Kopi Pagi/ }).click();
+    await expect(e).toHaveURL(/\/brands\/\d+$/);
+    await e.goto(`${e.url()}/products`);
     await e.getByRole("button", { name: "Tambah Product" }).click();
     await e.getByRole("dialog").getByLabel("Nama Product").fill("Rose Lipstick");
     await e.getByRole("dialog").getByRole("button", { name: "Simpan Product" }).click();

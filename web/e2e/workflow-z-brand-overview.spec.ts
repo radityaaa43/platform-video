@@ -121,7 +121,7 @@ test("a Brand link lands on the overview, which guides a new Brand to its first 
     const catalog = await call<{ products: { skus: { id: number }[] }[] }>(m, "GET", `/brands/${katalogId}/products`);
     await m.goto(`/brands/${katalogId}/skus/${catalog.products.flatMap((p) => p.skus)[0]!.id}`);
     await expect(m.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link", { name: "Brand Katalog" })).toBeVisible();
-    await expect(m.getByRole("navigation", { name: "Library" }).getByRole("link", { name: "Product", exact: true })).toHaveAttribute("aria-current", "page");
+    await expect(m.getByRole("navigation", { name: "Library" }).getByRole("link", { name: "Product", exact: true })).toHaveAttribute("data-active", "");
     await expectNoAxeViolations(m);
   });
   await context.close();
