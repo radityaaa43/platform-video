@@ -129,8 +129,7 @@ test("the Agency Admin invites a Brand Approver and an Editor; the access page h
     await admin.getByRole("button", { name: "Tambah Brand" }).click();
     await admin.getByRole("dialog").getByLabel("Nama Brand").fill("Brand Yatim");
     await admin.getByRole("dialog").getByRole("button", { name: "Simpan Brand" }).click();
-    await expect(admin.getByRole("dialog")).toBeHidden();
-    await expect(admin.getByRole("link", { name: /Brand Yatim/ })).toBeVisible();
+    await expect(admin).toHaveURL(/\/brands\/\d+$/); // a saved Brand opens on its access page
   });
   await admin.context().close();
 });
@@ -223,7 +222,7 @@ for (const [role, email] of [
       await p.goto(`/brands/${brandId}/campaigns`);
       await p.getByRole("link", { name: /Peluncuran Serum Rose/ }).click();
       await p.getByRole("link", { name: new RegExp(message) }).click();
-      await expect(p.getByRole("heading", { name: "Storyboard", level: 1 })).toBeVisible();
+      await expect(p.getByRole("heading", { name: message, level: 1 })).toBeVisible();
       await expect(p.getByRole("region", { name: "Shot" })).toBeVisible();
       await expect(p.getByText(/Full-AI|Hybrid|Real Footage|Motion Transfer/)).toHaveCount(0);
       await expect(p.getByText(/Dibagikan ke \d+ Variant|Milik Variant ini/)).toHaveCount(0);
