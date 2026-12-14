@@ -7,10 +7,10 @@ import { Section } from "@/design-system/components/section";
 import { Alert, AlertDescription, AlertTitle } from "@/design-system/ui/alert";
 import { Button } from "@/design-system/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/design-system/ui/dialog";
+import { money } from "@/lib/money";
 import { roleLabels, type LockResult, type Shot, type StoryboardPlan } from "@/routes/storyboard-form";
 
 const dateTime = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short" });
-const usd = new Intl.NumberFormat("id-ID", { style: "currency", currency: "USD" });
 
 /** The Render Jobs a lock implies, Shot by Shot, and the cost estimate when the role may see it. Production starts at the lock, so this only announces what will run. */
 export function PlanSummary({ plan, shots }: { plan: StoryboardPlan; shots: Shot[] }) {
@@ -32,7 +32,7 @@ export function PlanSummary({ plan, shots }: { plan: StoryboardPlan; shots: Shot
       </ul>
       {plan.estimate ? (
         <p className="text-meta text-muted-foreground">
-          Perkiraan biaya {usd.format(plan.estimate.micros / 1_000_000)}. Hanya informasi: biaya tidak pernah menghalangi penguncian atau produksi.
+          Perkiraan biaya {money(plan.estimate.micros)}. Hanya informasi: biaya tidak pernah menghalangi penguncian atau produksi.
         </p>
       ) : null}
     </div>
