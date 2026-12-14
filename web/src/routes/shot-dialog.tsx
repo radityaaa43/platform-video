@@ -42,9 +42,9 @@ type Props = { shot: Shot; versionId: number; options: StoryboardOptions; trigge
 /** A button that opens the form for one Shot's specification; it posts to the current route's action. */
 export function ShotDialog({ trigger, ...form }: Props) {
   const [open, setOpen] = useState(false);
-  const onDone = useCallback(() => {
+  const onDone = useCallback((forked: boolean) => {
     setOpen(false);
-    toast("Shot tersimpan.");
+    toast(forked ? "Shot sudah dipakai versi yang terkunci, jadi perubahan Anda disimpan sebagai fork." : "Shot tersimpan.");
   }, []);
   const { shot } = form;
   return (
@@ -56,7 +56,8 @@ export function ShotDialog({ trigger, ...form }: Props) {
           <DialogDescription>
             {shot.usedBy > 1
               ? `Shot ini dibagikan ke ${shot.usedBy} Variant. Perubahan berlaku untuk semuanya.`
-              : "Shot ini milik Variant ini saja. Isi spesifikasinya selengkap mungkin sebelum dikunci."}
+              : "Shot ini milik Variant ini saja. Isi spesifikasinya selengkap mungkin sebelum dikunci."}{" "}
+            Jika Shot ini sudah dipakai Storyboard Version yang terkunci, perubahan membuat fork: Shot baru yang menggantikannya di versi ini saja.
           </DialogDescription>
         </DialogHeader>
         <ShotForm {...form} onDone={onDone} />
@@ -65,12 +66,12 @@ export function ShotDialog({ trigger, ...form }: Props) {
   );
 }
 
-function ShotForm({ shot, versionId, options, onDone }: Omit<Props, "trigger"> & { onDone: () => void }) {
+function ShotForm({ shot, versionId, options, onDone }: Omit<Props, "trigger"> & { onDone: (forked: boolean) => void }) {
   const fetcher = useFetcher<ShotResult>();
   const errors = fetcher.data && "errors" in fetcher.data ? fetcher.data.errors : {};
-  const done = fetcher.state === "idle" && fetcher.data && "ok" in fetcher.data;
+  const done = fetcher.state === "idle" && fetcher.data && "ok" in fetcher.data ? fetcher.data : undefined;
   useEffect(() => {
-    if (done) onDone();
+    if (done) onDone(done.forked);
   }, [done, onDone]);
 
   const [framing, setFraming] = useState<string>(shot.framing);
@@ -80,6 +81,7 @@ function ShotForm({ shot, versionId, options, onDone }: Omit<Props, "trigger"> &
   const [asset, setAsset] = useState(shot.skuAsset ? String(shot.skuAsset.id) : "");
   const [scene, setScene] = useState(shot.scene ? String(shot.scene.versionId) : "");
   const [sources, setSources] = useState(new Set(shot.sourceAssets.map((a) => a.id)));
+  const [claims, setClaims] = useState(new Set(shot.claims.map((c) => c.id)));
 
   const none = { value: "", label: "Belum dipilih" };
   const files = options.skus.find((k) => String(k.id) === sku)?.assets ?? [];
@@ -179,6 +181,26 @@ function ShotForm({ shot, versionId, options, onDone }: Omit<Props, "trigger"> &
             </Field>
           ))}
           {message("sourceAssetIds")}
+        </FieldSet>
+        <FieldSet data-invalid={errors.claimIds ? true : undefined}>
+          <FieldLegend variant="label">Approved Claim yang dikutip</FieldLegend>
+          <FieldDescription>Centang klaim yang diucapkan di Shot ini. Saat versi dikunci, setiap klaim harus masih berlaku untuk SKU Shot.</FieldDescription>
+          {options.claims.length === 0 ? <FieldDescription>Brand ini belum punya Approved Claim.</FieldDescription> : null}
+          {options.claims.map((c) => (
+            <Field key={c.id} orientation="horizontal">
+              <Checkbox
+                id={`shot-claim-${c.id}`}
+                name="claimId"
+                value={String(c.id)}
+                checked={claims.has(c.id)}
+                onCheckedChange={(on) => setClaims((s) => new Set(on ? [...s, c.id] : [...s].filter((x) => x !== c.id)))}
+              />
+              <FieldLabel htmlFor={`shot-claim-${c.id}`} className="font-normal">
+                {c.text}
+              </FieldLabel>
+            </Field>
+          ))}
+          {message("claimIds")}
         </FieldSet>
         <Field data-invalid={errors.sceneVersionId ? true : undefined}>
           <FieldLabel htmlFor="shot-scene">Versi Scene</FieldLabel>

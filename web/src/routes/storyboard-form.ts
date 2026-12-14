@@ -9,6 +9,8 @@ import { errorMessage } from "@/messages";
 export type Shot = components["schemas"]["Shot"];
 export type StoryboardOptions = components["schemas"]["StoryboardOptions"];
 export type StoryboardEstimate = components["schemas"]["StoryboardEstimate"];
+export type StoryboardPlan = components["schemas"]["StoryboardPlan"];
+export type GateGap = components["schemas"]["StoryboardGateGap"];
 type ShotInput = components["schemas"]["ShotInput"];
 
 export const roleLabels: Record<string, string> = {
@@ -59,8 +61,9 @@ export function draftCostText(d: { estimatedMicros: number; actualMicros: number
   return `${usd.format(d.actualMicros / 1_000_000)} (perkiraan ${usd.format(d.estimatedMicros / 1_000_000)})`;
 }
 
-export type ShotField = "durationSeconds" | "action" | "dialogue" | "skuId" | "skuAssetId" | "sourceAssetIds" | "sceneVersionId";
-export type ShotResult = { ok: true } | { errors: Partial<Record<ShotField | "form", string>> };
+export type ShotField = "durationSeconds" | "action" | "dialogue" | "skuId" | "skuAssetId" | "sourceAssetIds" | "sceneVersionId" | "claimIds";
+/** `forked`: the Shot was already used by a locked Storyboard Version, so the change made a new Shot in its place. */
+export type ShotResult = { ok: true; forked: boolean } | { errors: Partial<Record<ShotField | "form", string>> };
 
 const shotMessages: Record<ShotField, string> = {
   durationSeconds: "Isi durasi target antara 1 dan 60 detik.",
@@ -70,6 +73,7 @@ const shotMessages: Record<ShotField, string> = {
   skuAssetId: "Pilih aset dari Reference Pack SKU yang dipilih.",
   sourceAssetIds: "Pilih paling banyak 10 aset sumber dari SKU yang dipilih.",
   sceneVersionId: "Pilih versi Scene dari daftar Brand ini.",
+  claimIds: "Pilih paling banyak 10 Approved Claim dari daftar Brand ini.",
 };
 
 const text = (form: FormData, name: string) => String(form.get(name) ?? "").trim();
@@ -91,23 +95,26 @@ export function readShot(form: FormData): { body: ShotInput } | { errors: Partia
     skuAssetId: optionalId(form, "skuAssetId"),
     sceneVersionId: optionalId(form, "sceneVersionId"),
     sourceAssetIds: form.getAll("sourceAssetId").map(Number),
+    claimIds: form.getAll("claimId").map(Number),
   };
   const bad: ShotField[] = [];
   if (!Number.isInteger(body.durationSeconds) || body.durationSeconds < 1 || body.durationSeconds > 60) bad.push("durationSeconds");
   if (body.action.length > 1000) bad.push("action");
   if (body.dialogue.length > 1000) bad.push("dialogue");
+  if ((body.claimIds?.length ?? 0) > 10) bad.push("claimIds");
   return bad.length === 0 ? { body } : { errors: Object.fromEntries(bad.map((f) => [f, shotMessages[f]])) };
 }
 
 export async function saveShot(brandId: number, versionId: number, form: FormData): Promise<ShotResult> {
   const read = readShot(form);
   if ("errors" in read) return read;
-  const { error, response } = await api.PUT("/brands/{brandId}/storyboard-versions/{versionId}/shots/{shotId}", {
-    params: { path: { brandId, versionId, shotId: Number(form.get("shotId")) } },
+  const shotId = Number(form.get("shotId"));
+  const { data, error, response } = await api.PUT("/brands/{brandId}/storyboard-versions/{versionId}/shots/{shotId}", {
+    params: { path: { brandId, versionId, shotId } },
     body: read.body,
   });
   if (response.status === 401) throw redirect("/login");
-  if (!error) return { ok: true };
+  if (data) return { ok: true, forked: data.id !== shotId };
   const fields = ("fields" in error ? error.fields : undefined)?.filter((f): f is ShotField => f in shotMessages) ?? [];
   if (error.error === "invalid_input" && fields.length > 0) return { errors: Object.fromEntries(fields.map((f) => [f, shotMessages[f]])) };
   return { errors: { form: errorMessage(error.error) } };
@@ -120,6 +127,17 @@ export async function duplicateShot(brandId: number, versionId: number, shotId: 
   const { error, response } = await api.POST("/brands/{brandId}/storyboard-versions/{versionId}/shots/{shotId}/duplicate", { params: { path: { brandId, versionId, shotId } } });
   if (response.status === 401) throw redirect("/login");
   return error ? { error: errorMessage(error.error) } : {};
+}
+
+/** What locking answers with: done, the unmet Step 06 conditions, or a message for any other refusal. */
+export type LockResult = { ok: true } | { gaps: GateGap[] } | { error: string };
+
+export async function lockStoryboard(brandId: number, versionId: number): Promise<LockResult> {
+  const { error, response } = await api.POST("/brands/{brandId}/storyboard-versions/{versionId}/lock", { params: { path: { brandId, versionId } } });
+  if (response.status === 401) throw redirect("/login");
+  if (!error) return { ok: true };
+  if (error.error === "gate_failed") return { gaps: "missing" in error ? (error.missing ?? []) : [] };
+  return { error: errorMessage(error.error) };
 }
 
 export async function reorderShots(brandId: number, versionId: number, shotIds: number[]): Promise<MoveResult> {

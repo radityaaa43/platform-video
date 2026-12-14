@@ -16,6 +16,13 @@ describe("readShot", () => {
     expect("body" in read && read.body).toMatchObject({ durationSeconds: 5, action: "Presenter menyapa", skuId: 3, skuAssetId: null, sceneVersionId: null, productionRoute: "", sourceAssetIds: [7, 8] });
   });
 
+  it("reads the Approved Claims the script cites and refuses more than ten", () => {
+    const read = readShot(form({ ...valid, claimId: ["4", "9"] }));
+    expect("body" in read && read.body.claimIds).toEqual([4, 9]);
+    const many = readShot(form({ ...valid, claimId: Array.from({ length: 11 }, (_, i) => String(i + 1)) }));
+    expect("errors" in many && Object.keys(many.errors)).toEqual(["claimIds"]);
+  });
+
   it("names the fields that are out of range", () => {
     const read = readShot(form({ ...valid, durationSeconds: "61", action: "a".repeat(1001) }));
     expect("errors" in read && Object.keys(read.errors).sort()).toEqual(["action", "durationSeconds"]);

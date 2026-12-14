@@ -1243,9 +1243,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * A draft Storyboard Version: its Shots in order, the timeline total and the Campaign target. `options` (the Ad's SKUs
-         *     with their reference files, and the Brand's Scene versions) is present only for roles that may edit. No cost field
-         *     is part of it. Every role assigned on the Brand reads it; another Brand's version is 404.
+         * A Storyboard Version, draft or locked: its Shots in order, the timeline total and the Campaign target. `options`
+         *     (the Ad's SKUs with their reference files, the Brand's Scene versions and Approved Claims) is present only for roles
+         *     that may edit a draft. `plan` is the Render Jobs the lock implies (or implied). Cost appears in it only for roles
+         *     that may see cost. Every role assigned on the Brand reads it; another Brand's version is 404.
          */
         get: operations["getStoryboardVersion"];
         put?: never;
@@ -1268,12 +1269,40 @@ export interface paths {
         };
         get?: never;
         /**
-         * Sets the order of the Shots of this draft. `shotIds` must list exactly the Shots it holds (else 400 invalid_input,
+         * Sets the order of the Shots of this draft (409 version_locked once locked). `shotIds` must list exactly the Shots it holds (else 400 invalid_input,
          *     field shotIds). The order belongs to this Variant alone: a shared Shot keeps its place in every other Variant.
          *     Editor and Account Manager only. Records storyboard.reordered. Needs X-CSRF-Token.
          */
         put: operations["reorderShots"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/brands/{brandId}/storyboard-versions/{versionId}/lock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                versionId: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Locks a draft Storyboard Version once the Workflow V2 Step 06 gate holds. The gate: the timeline total equals the
+         *     Campaign target; every Shot says something (action or dialogue) and has a SKU reference file; every Approved Claim a
+         *     Shot cites is valid for the Shot's SKU now; the hook and CTA differ from the other Variants' of the Ad. Otherwise
+         *     409 gate_failed lists every unmet condition in Indonesian. Locking records who and when, and nothing in the gate
+         *     needs an actual duration. A locked version is immutable: locking it again, or editing it, answers 409
+         *     version_locked. Starts no production and calls no Provider. Editor and Account Manager only. Records
+         *     storyboard.locked. Needs X-CSRF-Token.
+         */
+        post: operations["lockStoryboardVersion"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1293,11 +1322,15 @@ export interface paths {
         };
         get?: never;
         /**
-         * Rewrites a Shot's specification while the Storyboard Version is a draft. A Shot owned by the Ad is shared, so the
-         *     change shows in every Variant that lists it. An empty `productionRoute` follows the suggestion from the action's
+         * Rewrites a Shot's specification while the Storyboard Version is a draft. A Shot is used once a locked Storyboard
+         *     Version lists it; changing the creative specification of a used Shot never edits it: it creates a fork, a new Shot
+         *     owned by this Variant whose `parentShotId` names the original, and puts it in this version in the original's place
+         *     (201). Every other version keeps the original. An unchanged specification forks nothing. A Shot no locked version
+         *     lists, and one owned by the Ad, is edited in place and shows in every draft that lists it. A locked version
+         *     answers 409 version_locked. An empty `productionRoute` follows the suggestion from the action's
          *     risk. The SKU must be one of the Ad's; a SKU asset or source asset must be a reference file of that SKU; the Scene
          *     version must be the Brand's. 400 invalid_input lists the invalid fields. Editor and Account Manager only.
-         *     Records shot.updated. Needs X-CSRF-Token.
+         *     Records shot.updated, or shot.forked for a fork. Needs X-CSRF-Token.
          */
         put: operations["updateShot"];
         post?: never;
@@ -1322,7 +1355,7 @@ export interface paths {
         put?: never;
         /**
          * Copies the Shot into this Variant's version, right after the original. The copy belongs to this Variant alone, even
-         *     when the original is shared. 409 shot_limit when the version already holds 20 Shots. Editor and Account Manager only.
+         *     when the original is shared. 409 shot_limit when the version already holds 20 Shots, version_locked when it is locked. Editor and Account Manager only.
          *     Records shot.duplicated. Needs X-CSRF-Token.
          */
         post: operations["duplicateShot"];
@@ -2104,6 +2137,15 @@ export interface components {
             /** @description Only in the choices of `options`. */
             filename?: string;
         };
+        ShotClaim: {
+            /**
+             * Format: int64
+             * @description The Approved Claim.
+             */
+            id: number;
+            /** @description The text of the Claim's newest version. */
+            text: string;
+        };
         ShotScene: {
             /** Format: int64 */
             versionId: number;
@@ -2115,6 +2157,11 @@ export interface components {
         Shot: {
             /** Format: int64 */
             id: number;
+            /**
+             * Format: int64
+             * @description The Shot this one was forked from; null for a Shot that is not a fork.
+             */
+            parentShotId: number | null;
             /**
              * Format: int64
              * @description The owning Variant; null for a Shot the Ad owns and its Variants share.
@@ -2148,6 +2195,8 @@ export interface components {
             skuAsset: components["schemas"]["ShotAsset"] | null;
             scene: components["schemas"]["ShotScene"] | null;
             sourceAssets: components["schemas"]["ShotAsset"][];
+            /** @description The Approved Claims the script cites. */
+            claims: components["schemas"]["ShotClaim"][];
         };
         ShotInput: {
             durationSeconds: number;
@@ -2172,8 +2221,12 @@ export interface components {
             /** Format: int64 */
             sceneVersionId: number | null;
             sourceAssetIds: number[];
+            /** @description The Brand's Approved Claims the script cites. Omitted means none. */
+            claimIds?: number[];
         };
         StoryboardOptions: {
+            /** @description The Brand's Approved Claims that are not revoked. */
+            claims: components["schemas"]["ShotClaim"][];
             skus: {
                 /** Format: int64 */
                 id: number;
@@ -2188,7 +2241,56 @@ export interface components {
                 versions: components["schemas"]["ShotScene"][];
             }[];
         };
+        /**
+         * @description What locking this version asks production to do. Nothing is created or sent to a Provider by it. A Shot another
+         *     locked version already produces is not charged again. Cost fields are absent for roles that may not see cost.
+         */
+        StoryboardPlan: {
+            /** @description The new Render Jobs. */
+            renderJobs: number;
+            /** @description Information only; cost never blocks the lock (ADR 0013). */
+            estimate?: {
+                currency: string;
+                /** Format: int64 */
+                micros: number;
+            };
+            shots: {
+                /** Format: int64 */
+                shotId: number;
+                position: number;
+                notChargedAgain: boolean;
+                /** @description 0 for a Shot that is not charged again. */
+                renderJobs: number;
+                /** Format: int64 */
+                estimatedMicros?: number;
+            }[];
+        };
+        StoryboardGateGap: {
+            /** @enum {string} */
+            check: "timeline" | "shot_purpose" | "shot_assets" | "claim" | "hook" | "cta";
+            /** @description What is unmet, in Indonesian. */
+            message: string;
+            /**
+             * Format: int64
+             * @description The Shot the condition is about; absent for the timeline.
+             */
+            shotId?: number;
+        };
+        StoryboardGateFailure: {
+            /** @description gate_failed or version_locked. */
+            error: string;
+            /** @description With gate_failed, every unmet condition. */
+            missing?: components["schemas"]["StoryboardGateGap"][];
+        };
         StoryboardVersion: {
+            /**
+             * Format: date-time
+             * @description null while the version is a draft.
+             */
+            lockedAt: string | null;
+            /** @description The email of the person who locked it. */
+            lockedBy: string | null;
+            plan: components["schemas"]["StoryboardPlan"];
             brand: components["schemas"]["Brand"];
             canManage: boolean;
             /** Format: int64 */
@@ -2254,7 +2356,7 @@ export interface components {
          *     already_assigned, user_not_found, cannot_disable_self, mandate_changed,
          *     forbidden, not_found, name_taken, already_revoked, too_many_attempts, internal_error, and for a rejected reference
          *     import: file_too_large, unsupported_type, invalid_image, invalid_video. Library locks: gate_failed,
-         *     version_locked, character_version_not_locked. Storyboards: shot_limit, draft_provider_failed, draft_outcome_unknown, draft_invalid_plan, planner_unavailable.
+         *     version_locked, character_version_not_locked. Storyboards: shot_limit, version_locked, draft_provider_failed, draft_outcome_unknown, draft_invalid_plan, planner_unavailable.
          */
         Error: {
             headers: {
@@ -4292,6 +4394,42 @@ export interface operations {
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    lockStoryboardVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                versionId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The locked Storyboard Version, with the Render Jobs the lock implies in `plan`. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoryboardVersion"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            /** @description gate_failed (with every unmet condition) or version_locked. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoryboardGateFailure"];
+                };
+            };
         };
     };
     updateShot: {
@@ -4320,10 +4458,20 @@ export interface operations {
                     "application/json": components["schemas"]["Shot"];
                 };
             };
+            /** @description The fork of a used Shot, now in this version in the original's place. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Shot"];
+                };
+            };
             400: components["responses"]["InvalidCampaign"];
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
         };
     };
     duplicateShot: {

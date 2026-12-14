@@ -4,6 +4,8 @@ import { Button } from "@/design-system/ui/button";
 import { cn } from "@/lib/utils";
 
 type Props = {
+  /** The row's element id, so a link such as a gate checklist can point at it. */
+  id?: string;
   /** The row's place in the list, counted from 1; shown before the title. */
   position: number;
   count: number;
@@ -24,10 +26,10 @@ type Props = {
  * One row of an ordered list that can be reordered. Dragging is not offered: the up and down buttons are the way to
  * move a row, so a keyboard or a single pointer press does everything (WCAG 2.5.7).
  */
-export function ReorderRow({ position, count, title, meta, trailing, actions, label, onMove, disabled }: Props) {
+export function ReorderRow({ id, position, count, title, meta, trailing, actions, label, onMove, disabled }: Props) {
   const move = "max-md:size-11";
   return (
-    <li className="flex min-h-16 flex-wrap items-center gap-x-3.5 gap-y-2 py-3">
+    <li id={id} className="flex min-h-16 scroll-mt-20 flex-wrap items-center gap-x-3.5 gap-y-2 py-3">
       <span aria-hidden="true" className="flex size-8 shrink-0 items-center justify-center rounded-full bg-muted text-sm font-bold tabular-nums">
         {position}
       </span>
