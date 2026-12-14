@@ -150,6 +150,8 @@ for (const theme of themes) {
       for (const name of ["Shot", "Produksi", "Take", "Video"]) {
         await tab(page, name).click();
         await expect(tab(page, name)).toHaveAttribute("aria-selected", "true");
+        // The panel being left stays in the DOM, inert, until its exit transition ends.
+        await expect(page.getByRole("tabpanel")).toHaveCount(1);
         await expect(page.getByRole("tabpanel")).toBeVisible();
         await expectNoHorizontalOverflow(page);
         await expectNoAxeViolations(page);

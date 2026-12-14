@@ -64,8 +64,8 @@ WHERE t.brand_id = @brand_id
 ORDER BY t.shot_id, t.id;
 
 -- name: InsertImportedTake :one
-INSERT INTO takes (kind, uri, checksum, duration_ms, brand_id, shot_id, source, license_note, imported_by)
-VALUES ('video', @uri, @checksum, @duration_ms, @brand_id, @shot_id, 'imported', @license_note, @imported_by)
+INSERT INTO takes (kind, uri, checksum, duration_ms, size_bytes, brand_id, shot_id, source, license_note, imported_by)
+VALUES ('video', @uri, @checksum, @duration_ms, @size_bytes, @brand_id, @shot_id, 'imported', @license_note, @imported_by)
 RETURNING *;
 
 -- name: ShotIsInLockedVersion :one

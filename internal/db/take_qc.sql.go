@@ -59,6 +59,27 @@ func (q *Queries) GetTakeForReview(ctx context.Context, arg GetTakeForReviewPara
 	return i, err
 }
 
+const getTakeMedia = `-- name: GetTakeMedia :one
+SELECT uri, size_bytes FROM takes WHERE id = $1 AND brand_id = $2 AND kind = 'video' AND shot_id IS NOT NULL
+`
+
+type GetTakeMediaParams struct {
+	ID      int64
+	BrandID pgtype.Int8
+}
+
+type GetTakeMediaRow struct {
+	Uri       string
+	SizeBytes int64
+}
+
+func (q *Queries) GetTakeMedia(ctx context.Context, arg GetTakeMediaParams) (GetTakeMediaRow, error) {
+	row := q.db.QueryRow(ctx, getTakeMedia, arg.ID, arg.BrandID)
+	var i GetTakeMediaRow
+	err := row.Scan(&i.Uri, &i.SizeBytes)
+	return i, err
+}
+
 const getTakeReviewResult = `-- name: GetTakeReviewResult :one
 SELECT result FROM take_reviews WHERE take_id = $1 AND brand_id = $2
 `

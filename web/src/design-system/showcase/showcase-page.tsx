@@ -516,6 +516,12 @@ function ThemePanel({ theme, label }: { theme: "light" | "dark"; label: string }
           judgement={aspectJudgement}
           onChange={setAspectJudgement}
         />
+        <AspectList
+          aspects={[{ key: "identity", label: "Identity", hint: "Wajah dan sosok sama dengan Character yang dikunci." }]}
+          judgement={{}}
+          onChange={() => undefined}
+          allPassBlocked="Putar Take ini dulu sebelum menandai semua aspek lulus."
+        />
       </Section>
 
       <Section title="ToggleGroup">

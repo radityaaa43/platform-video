@@ -254,7 +254,7 @@ func (s *Service) Complete(ctx context.Context, jobID int64, kind, ext string, d
 			return err
 		}
 		_, err = qt.InsertTake(ctx, db.InsertTakeParams{RenderJobID: pgtype.Int8{Int64: jobID, Valid: true}, Kind: kind, Uri: uri,
-			Checksum: sum, DurationMs: durationMs, BrandID: job.BrandID, ShotID: job.ShotID})
+			Checksum: sum, DurationMs: durationMs, SizeBytes: int64(len(data)), BrandID: job.BrandID, ShotID: job.ShotID})
 		return err
 	})
 	if err != nil {
