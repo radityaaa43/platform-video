@@ -42,6 +42,7 @@ const messages: Record<string, string> = {
   account_exists: "Akun ini sudah tercatat di Brand ini untuk channel yang sama. Cek daftar akun.",
   package_not_draft: "Package ini sudah diajukan dan tidak bisa diubah lagi. Muat ulang halaman, lalu buat versi baru.",
   caption_not_draft: "Package ini sudah diajukan sebelum draf caption selesai, jadi draf tidak disimpan. Muat ulang halaman, lalu buat versi baru.",
+  caption_in_flight: "Draf caption untuk versi ini masih berjalan. Tunggu sampai selesai, lalu muat ulang halaman.",
   caption_required: "Isi caption dulu sebelum mengajukan Package.",
   captioner_unavailable: "Draf caption dengan AI belum tersedia. Tulis caption sendiri.",
   caption_claim_not_approved: "Caption menyebut klaim yang bukan Approved Claim berlaku untuk semua SKU di video ini. Pilih klaim dari daftar, atau tulis ulang caption.",

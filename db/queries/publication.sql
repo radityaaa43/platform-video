@@ -107,9 +107,14 @@ JOIN campaigns ca ON ca.id = ad.campaign_id AND ca.brand_id = ad.brand_id
 WHERE pv.id = @id AND pv.brand_id = @brand_id;
 
 -- name: InsertCaptionDraft :one
--- Committed before the Provider is called, so a paid call always has its row.
+-- Committed before the Provider is called, so a paid call always has its row. No row comes back while another draft of the
+-- version is still in flight (a row left pending by a crash stops counting after ten minutes), so one version has one paid call at a time.
 INSERT INTO caption_drafts (brand_id, package_version_id, status, provider, estimated_cost_micros, created_by)
-VALUES (@brand_id, @package_version_id, 'pending', @provider, @estimated_cost_micros, @created_by)
+SELECT @brand_id, @package_version_id, 'pending', @provider, @estimated_cost_micros, @created_by
+WHERE NOT EXISTS (
+    SELECT 1 FROM caption_drafts
+    WHERE package_version_id = @package_version_id AND status = 'pending' AND created_at > now() - interval '10 minutes'
+)
 RETURNING id;
 
 -- name: CompleteCaptionDraft :exec

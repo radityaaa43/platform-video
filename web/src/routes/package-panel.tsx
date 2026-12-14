@@ -11,12 +11,12 @@ import { StatusBadge } from "@/design-system/components/status-badge";
 import { Alert, AlertDescription } from "@/design-system/ui/alert";
 import { Button } from "@/design-system/ui/button";
 import { Checkbox } from "@/design-system/ui/checkbox";
-import { Field, FieldDescription, FieldGroup, FieldLabel, FieldLegend, FieldSet } from "@/design-system/ui/field";
+import { Field, FieldContent, FieldDescription, FieldGroup, FieldLabel, FieldLegend, FieldSet } from "@/design-system/ui/field";
 import { Input } from "@/design-system/ui/input";
 import { toast } from "@/design-system/ui/sonner";
 import { Textarea } from "@/design-system/ui/textarea";
 import { errorMessage } from "@/messages";
-import { captionSourceLabel, channelLabel, coverSeconds, maxCaption, readPackage, statusLabel, type PackageResult, type PublicationPackage } from "@/routes/publication-form";
+import { captionSourceLabel, channelLabel, coverSeconds, readPackage, statusLabel, type PackageResult, type PublicationPackage } from "@/routes/publication-form";
 
 type Claim = components["schemas"]["ApprovedClaim"];
 
@@ -137,7 +137,7 @@ function PackageForm({ brandId, pack, revising, onSaved }: { brandId: number; pa
       <FieldGroup>
         <Field>
           <FieldLabel htmlFor={`${id}-caption`}>Caption</FieldLabel>
-          <Textarea id={`${id}-caption`} name="caption" defaultValue={pack.caption} maxLength={maxCaption} rows={5} />
+          <Textarea id={`${id}-caption`} name="caption" defaultValue={pack.caption} rows={5} />
           <FieldDescription>
             {revising
               ? `Versi ${pack.version} sudah diajukan dan tidak berubah. Perubahan Anda disimpan sebagai versi ${pack.version + 1}.`
@@ -164,10 +164,12 @@ function PackageForm({ brandId, pack, revising, onSaved }: { brandId: number; pa
         </Field>
         <Field orientation="horizontal">
           <Checkbox id={`${id}-disclosure`} checked disabled aria-describedby={`${id}-disclosure-note`} />
-          <FieldLabel htmlFor={`${id}-disclosure`} className="font-normal">
-            AI Disclosure
-          </FieldLabel>
-          <FieldDescription id={`${id}-disclosure-note`}>Selalu aktif di setiap package dan tidak bisa dimatikan.</FieldDescription>
+          <FieldContent>
+            <FieldLabel htmlFor={`${id}-disclosure`} className="font-normal">
+              AI Disclosure
+            </FieldLabel>
+            <FieldDescription id={`${id}-disclosure-note`}>Selalu aktif di setiap package dan tidak bisa dimatikan.</FieldDescription>
+          </FieldContent>
         </Field>
       </FieldGroup>
       <div className="flex flex-col gap-2 sm:flex-row sm:justify-end">

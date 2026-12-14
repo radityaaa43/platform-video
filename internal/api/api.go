@@ -546,6 +546,8 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 		writeError(w, http.StatusBadGateway, "caption_"+captionErr.Code)
 	case errors.Is(err, publication.ErrCaptionerUnavailable):
 		writeError(w, http.StatusServiceUnavailable, "captioner_unavailable")
+	case errors.Is(err, publication.ErrDraftInFlight):
+		writeError(w, http.StatusConflict, "caption_in_flight")
 	case errors.Is(err, publication.ErrAccountExists):
 		writeError(w, http.StatusConflict, "account_exists")
 	case errors.Is(err, publication.ErrNotDraft):

@@ -40,13 +40,16 @@ var (
 	ErrNotDraft = errors.New("publication package is not a draft")
 	// ErrCaptionEmpty: a package without a caption is not submitted.
 	ErrCaptionEmpty = errors.New("publication package has no caption")
+	// ErrDraftInFlight means a caption draft of the same version is still running, so a second paid call is not made.
+	ErrDraftInFlight = errors.New("a caption draft of this version is in flight")
 	// ErrCaptionerUnavailable means no caption writer is configured, so "Draf caption dengan AI" cannot run.
 	ErrCaptionerUnavailable = errors.New("no caption writer is configured")
 )
 
 // CaptionError means a caption was not saved. Code is "claims" (it cites Approved Claims that are not approved and valid
 // for every SKU of the video; ClaimIDs lists them), "provider_failed" (the Provider refused), "outcome_unknown" (it may
-// have run: check before trying again) or "invalid_caption" (the Provider answered nothing usable).
+// have run: check before trying again), "invalid_caption" (the Provider answered nothing usable) or "not_draft" (the package
+// was submitted, or changed to a newer version, while the Provider worked).
 type CaptionError struct {
 	Code     string
 	ClaimIDs []int64
@@ -502,8 +505,21 @@ func (s *Service) draft(ctx context.Context, actor access.Actor, brandID, versio
 		req.Claims = append(req.Claims, provider.CaptionClaim{ID: id, Text: valid[id].Text})
 	}
 
-	draftID, err := q.InsertCaptionDraft(ctx, db.InsertCaptionDraftParams{BrandID: brandID, PackageVersionID: versionID, Provider: s.Captioner.Name(),
-		EstimatedCostMicros: s.Captioner.EstimateCaptionMicros(req), CreatedBy: actor.UserID})
+	// The package lock makes "is one in flight?" and the insert one step, so two requests cannot both pay.
+	var draftID int64
+	err = pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
+		q := db.New(tx)
+		if _, err := q.LockPackage(ctx, db.LockPackageParams{ID: cc.PackageID, BrandID: brandID}); err != nil {
+			return err
+		}
+		id, err := q.InsertCaptionDraft(ctx, db.InsertCaptionDraftParams{BrandID: brandID, PackageVersionID: versionID, Provider: s.Captioner.Name(),
+			EstimatedCostMicros: s.Captioner.EstimateCaptionMicros(req), CreatedBy: actor.UserID})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrDraftInFlight
+		}
+		draftID = id
+		return err
+	})
 	if err != nil {
 		return err
 	}
@@ -519,9 +535,11 @@ func (s *Service) draft(ctx context.Context, actor access.Actor, brandID, versio
 	if source != "provider" {
 		source = "estimate"
 	}
-	if err := q.CompleteCaptionDraft(context.WithoutCancel(ctx), db.CompleteCaptionDraftParams{ID: draftID, BrandID: brandID, Model: out.Model,
+	// From here on the Provider has charged: nothing below may depend on the client still waiting.
+	ctx = context.WithoutCancel(ctx)
+	if err := q.CompleteCaptionDraft(ctx, db.CompleteCaptionDraftParams{ID: draftID, BrandID: brandID, Model: out.Model,
 		ActualCostMicros: pgtype.Int8{Int64: out.CostMicros, Valid: out.CostMicros >= 0}, CostSource: pgtype.Text{String: source, Valid: out.CostMicros >= 0}}); err != nil {
-		return err
+		return s.failCaption(ctx, actor, brandID, versionID, draftID, &CaptionError{Code: "outcome_unknown", Err: err}) // the cost could not be recorded
 	}
 	text := strings.TrimSpace(out.Text)
 	if text == "" || utf8.RuneCountInString(text) > maxCaption || out.CostMicros < 0 {
@@ -529,9 +547,11 @@ func (s *Service) draft(ctx context.Context, actor access.Actor, brandID, versio
 	}
 	cited, err := cite(valid, out.ClaimIDs)
 	if err != nil {
-		return s.failCaption(ctx, actor, brandID, versionID, draftID, err.(*CaptionError))
+		var captionErr *CaptionError
+		errors.As(err, &captionErr)
+		return s.failCaption(ctx, actor, brandID, versionID, draftID, captionErr)
 	}
-	err = pgx.BeginFunc(context.WithoutCancel(ctx), s.Pool, func(tx pgx.Tx) error {
+	err = pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
 		q := db.New(tx)
 		if _, err := q.LockPackage(ctx, db.LockPackageParams{ID: cc.PackageID, BrandID: brandID}); err != nil {
 			return err

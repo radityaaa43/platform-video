@@ -36,6 +36,7 @@ export async function storyboardLoader({ params, request }: LoaderFunctionArgs) 
   if (!version.data) throw new Response(null, { status: version.response.status });
   // Client Viewer may not see packages (403), so the tab is simply absent for them.
   const packages = await api.GET("/brands/{brandId}/publication-packages", { params: { path: { brandId: path.brandId }, query: { storyboardVersionId: variant.storyboardVersionId } } });
+  if (!packages.data && packages.response.status !== 403) throw new Response(null, { status: packages.response.status });
   return { ...ad.data, variant, version: version.data, packages: packages.data?.packages ?? [], canManagePackages: packages.data?.canManage ?? false };
 }
 

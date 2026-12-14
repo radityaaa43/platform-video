@@ -738,7 +738,7 @@ paths:
         Asks the caption Provider to draft the draft version's caption from the Approved Claims valid for every SKU of the video.
         One request is one paid call: it is never retried here, and its estimated and actual cost are recorded whether or not the
         caption is kept (information only, ADR 0013). A caption that cites anything else is not saved (422
-        caption_claim_not_approved with the claimIds). 409 package_not_draft when the newest version is submitted; 503
+        caption_claim_not_approved with the claimIds). 409 package_not_draft when the newest version is submitted, 409 caption_in_flight while another draft of it is running; 503
         captioner_unavailable when no Provider is configured; 502 caption_provider_failed, caption_outcome_unknown (the Provider
         may have run: check before trying again) or caption_invalid_caption. The same step runs by itself, for the
         reviewer who caused it, when a Video Version passes Final Video QC. Editor and Account Manager only. Records
@@ -2187,7 +2187,7 @@ components:
         already_assigned, user_not_found, cannot_disable_self, mandate_changed,
         forbidden, not_found, name_taken, already_revoked, too_many_attempts, internal_error, and for a rejected reference
         import: file_too_large, unsupported_type, invalid_image, invalid_video. Library locks: gate_failed,
-        version_locked, character_version_not_locked. Storyboards: shot_limit, version_locked, draft_provider_failed, draft_outcome_unknown, draft_invalid_plan, planner_unavailable. Publication Packages: account_exists, package_not_draft, caption_required, captioner_unavailable, caption_provider_failed, caption_outcome_unknown, caption_invalid_caption.
+        version_locked, character_version_not_locked. Storyboards: shot_limit, version_locked, draft_provider_failed, draft_outcome_unknown, draft_invalid_plan, planner_unavailable. Publication Packages: account_exists, package_not_draft, caption_in_flight, caption_required, captioner_unavailable, caption_provider_failed, caption_outcome_unknown, caption_invalid_caption.
       content:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }

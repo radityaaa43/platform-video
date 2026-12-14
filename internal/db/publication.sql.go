@@ -237,7 +237,11 @@ func (q *Queries) InsertBrandAccount(ctx context.Context, arg InsertBrandAccount
 
 const insertCaptionDraft = `-- name: InsertCaptionDraft :one
 INSERT INTO caption_drafts (brand_id, package_version_id, status, provider, estimated_cost_micros, created_by)
-VALUES ($1, $2, 'pending', $3, $4, $5)
+SELECT $1, $2, 'pending', $3, $4, $5
+WHERE NOT EXISTS (
+    SELECT 1 FROM caption_drafts
+    WHERE package_version_id = $2 AND status = 'pending' AND created_at > now() - interval '10 minutes'
+)
 RETURNING id
 `
 
@@ -249,7 +253,8 @@ type InsertCaptionDraftParams struct {
 	CreatedBy           int64
 }
 
-// Committed before the Provider is called, so a paid call always has its row.
+// Committed before the Provider is called, so a paid call always has its row. No row comes back while another draft of the
+// version is still in flight (a row left pending by a crash stops counting after ten minutes), so one version has one paid call at a time.
 func (q *Queries) InsertCaptionDraft(ctx context.Context, arg InsertCaptionDraftParams) (int64, error) {
 	row := q.db.QueryRow(ctx, insertCaptionDraft,
 		arg.BrandID,

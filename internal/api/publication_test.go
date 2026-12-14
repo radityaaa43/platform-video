@@ -518,6 +518,36 @@ func TestCaptionProviderFailuresLeaveTheDecisionAndAnEditableDraft(t *testing.T)
 	}
 }
 
+// A draft still running for the version stops a second paid call; one left pending by a crash stops counting after ten minutes.
+func TestOnlyOneCaptionDraftOfAVersionRunsAtATime(t *testing.T) {
+	f := newPackageFixture(t)
+	f.passVariant(f.vs[0])
+	p := f.draftPackage(f.vs[0], f.other)
+	exec := func(q string, args ...any) {
+		t.Helper()
+		if _, err := f.e.pool.Exec(t.Context(), q, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	pending := func(age string) {
+		exec(`UPDATE caption_drafts SET status = 'failed', failure_code = 'provider_failed' WHERE status = 'pending'`)
+		exec(`INSERT INTO caption_drafts (brand_id, package_version_id, status, provider, estimated_cost_micros, created_by, created_at)
+			SELECT brand_id, id, 'pending', 'fake', 5000, created_by, now() - $1::interval FROM publication_package_versions WHERE package_id = $2 AND status = 'draft'`, age, p.ID)
+	}
+	pending("1 minute")
+	calls := f.e.captioner.Calls()
+	if _, st := f.other.draftCaption(f.brandID, p.ID); st != http.StatusConflict || !strings.Contains(f.other.body, "caption_in_flight") {
+		t.Errorf("second draft while one runs: status %d, %s", st, f.other.body)
+	}
+	if got := f.e.captioner.Calls(); got != calls {
+		t.Errorf("the refused request made %d Provider calls", got-calls)
+	}
+	pending("11 minutes")
+	if _, st := f.other.draftCaption(f.brandID, p.ID); st != http.StatusOK {
+		t.Errorf("draft after a stale pending one: status %d, %s", st, f.other.body)
+	}
+}
+
 func TestCaptionDraftAnswers503WithoutAWriter(t *testing.T) {
 	f := newStoryboardFixture(t, func(c *api.Config) { c.Captioner = nil })
 	v := f.versions(f.other, f.ad(f.other, "Pesan", 1))[0]
