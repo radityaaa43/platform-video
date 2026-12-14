@@ -29,6 +29,7 @@ import (
 	"github.com/radityaaa43/platform-video/internal/organization"
 	"github.com/radityaaa43/platform-video/internal/rights"
 	"github.com/radityaaa43/platform-video/internal/storage"
+	"github.com/radityaaa43/platform-video/internal/storyboard"
 )
 
 // Config holds what the HTTP layer needs from the environment.
@@ -41,6 +42,8 @@ type Config struct {
 	ClientIPHeader string
 	// Storage holds Product Reference Pack files. Handlers and the Catalog use only the interface.
 	Storage storage.Storage
+	// Estimator prices the information-only cost estimate of a storyboard; nil means the Fake Provider's rates.
+	Estimator storyboard.Estimator
 }
 
 // The __Host- prefix makes browsers refuse the cookie unless it is Secure, Path=/ and has no Domain.
@@ -56,11 +59,12 @@ type server struct {
 	rights *rights.Service
 	man    *mandate.Service
 	camp   *campaign.Service
+	sb     *storyboard.Service
 }
 
 // New returns the HTTP handler for /api/v1.
 func New(cfg Config, ids *identity.Service) http.Handler {
-	s := &server{cfg: cfg, origin: strings.TrimRight(cfg.PublicURL, "/"), ids: ids, org: &organization.Service{Pool: ids.Pool}, cat: &catalog.Service{Pool: ids.Pool, Storage: cfg.Storage}, rights: &rights.Service{Pool: ids.Pool, Now: ids.Now}, aud: &audit.Service{Pool: ids.Pool}, man: &mandate.Service{Pool: ids.Pool}, camp: &campaign.Service{Pool: ids.Pool, Now: ids.Now}}
+	s := &server{cfg: cfg, origin: strings.TrimRight(cfg.PublicURL, "/"), ids: ids, org: &organization.Service{Pool: ids.Pool}, cat: &catalog.Service{Pool: ids.Pool, Storage: cfg.Storage}, rights: &rights.Service{Pool: ids.Pool, Now: ids.Now}, aud: &audit.Service{Pool: ids.Pool}, man: &mandate.Service{Pool: ids.Pool}, camp: &campaign.Service{Pool: ids.Pool, Now: ids.Now}, sb: &storyboard.Service{Pool: ids.Pool, Estimator: cfg.Estimator, Now: ids.Now}}
 	r := chi.NewRouter()
 	r.Use(securityHeaders, s.sameOrigin)
 	r.Route("/api/v1", func(r chi.Router) {
@@ -132,6 +136,13 @@ func New(cfg Config, ids *identity.Service) http.Handler {
 			r.Get("/brands/{brandID}/campaigns/options", s.campaignOptions)
 			r.Get("/brands/{brandID}/campaigns/{campaignID}", s.getCampaign)
 			r.Put("/brands/{brandID}/campaigns/{campaignID}", s.updateCampaign)
+			r.Get("/brands/{brandID}/campaigns/{campaignID}/ads", s.listAds)
+			r.Post("/brands/{brandID}/campaigns/{campaignID}/ads", s.createAd)
+			r.Get("/brands/{brandID}/campaigns/{campaignID}/ads/{adID}", s.getAd)
+			r.Get("/brands/{brandID}/storyboard-versions/{versionID}", s.getStoryboardVersion)
+			r.Put("/brands/{brandID}/storyboard-versions/{versionID}/order", s.reorderShots)
+			r.Put("/brands/{brandID}/storyboard-versions/{versionID}/shots/{shotID}", s.updateShot)
+			r.Post("/brands/{brandID}/storyboard-versions/{versionID}/shots/{shotID}/duplicate", s.duplicateShot)
 			r.Get("/agency/characters", s.listCharacters)
 			r.Post("/agency/characters", s.createCharacter)
 		})
@@ -405,6 +416,7 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 	var rejection catalog.Rejection
 	var gate *catalog.GateError
 	var invalid *campaign.InvalidError
+	var invalidShot *storyboard.InvalidError
 	switch {
 	case errors.As(err, &throttled):
 		w.Header().Set("Retry-After", strconv.Itoa(int(math.Ceil(throttled.RetryAfter.Seconds()))))
@@ -419,6 +431,10 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 		writeError(w, http.StatusNotFound, "not_found")
 	case errors.As(err, &invalid):
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid_input", "fields": invalid.Fields})
+	case errors.As(err, &invalidShot):
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid_input", "fields": invalidShot.Fields})
+	case errors.Is(err, storyboard.ErrTooManyShots):
+		writeError(w, http.StatusConflict, "shot_limit")
 	case errors.Is(err, campaign.ErrVersionNotLocked):
 		writeError(w, http.StatusConflict, "character_version_not_locked")
 	case errors.Is(err, mandate.ErrChanged):

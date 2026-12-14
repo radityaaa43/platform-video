@@ -8,6 +8,22 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type Ad struct {
+	ID                 int64
+	BrandID            int64
+	CampaignID         int64
+	CoreMessage        string
+	CharacterVersionID int64
+	CreatedBy          int64
+	CreatedAt          pgtype.Timestamptz
+}
+
+type AdSku struct {
+	AdID    int64
+	BrandID int64
+	SkuID   int64
+}
+
 type ApprovedClaim struct {
 	ID        int64
 	BrandID   int64
@@ -274,6 +290,32 @@ type Session struct {
 	LastSeenAt pgtype.Timestamptz
 }
 
+type Shot struct {
+	ID              int64
+	BrandID         int64
+	AdID            int64
+	VariantID       pgtype.Int8
+	Role            string
+	DurationSeconds int32
+	Framing         string
+	Action          string
+	Dialogue        string
+	AudioMode       string
+	ProductionRoute string
+	RouteChosen     bool
+	SkuID           pgtype.Int8
+	SkuAssetID      pgtype.Int8
+	SceneVersionID  pgtype.Int8
+	CreatedAt       pgtype.Timestamptz
+	UpdatedAt       pgtype.Timestamptz
+}
+
+type ShotSourceAsset struct {
+	ShotID          int64
+	BrandID         int64
+	ReferenceFileID int64
+}
+
 type SignInAttempt struct {
 	ID          int64
 	Subject     []byte
@@ -285,6 +327,22 @@ type Sku struct {
 	BrandID   int64
 	ProductID int64
 	Name      string
+	CreatedAt pgtype.Timestamptz
+}
+
+type StoryboardShot struct {
+	StoryboardVersionID int64
+	BrandID             int64
+	ShotID              int64
+	Position            int32
+}
+
+type StoryboardVersion struct {
+	ID        int64
+	BrandID   int64
+	VariantID int64
+	Version   int32
+	CreatedBy int64
 	CreatedAt pgtype.Timestamptz
 }
 
@@ -329,6 +387,14 @@ type User struct {
 	AgencyRole   pgtype.Text
 	DisabledAt   pgtype.Timestamptz
 	CreatedAt    pgtype.Timestamptz
+}
+
+type Variant struct {
+	ID        int64
+	BrandID   int64
+	AdID      int64
+	Position  int32
+	CreatedAt pgtype.Timestamptz
 }
 
 type Voice struct {

@@ -114,12 +114,15 @@ func AuthorizeInvitation(actor Actor, held []string, role string) error {
 type BrandAction int
 
 const (
-	ReadCatalog     BrandAction = iota // see Products, SKUs and Scenes; preview and download their files
-	ManageCatalog                      // create Products, SKUs and Scenes; import reference files; add Scene versions
-	ReadMandate                        // see the Brand Mandate and its history
-	ManageMandate                      // change the Brand Mandate: Account Manager only (ADR 0011)
-	ReadCampaigns                      // see Campaigns and their briefs; no cost is part of them
-	ManageCampaigns                    // create and edit Campaigns: Account Manager only
+	ReadCatalog       BrandAction = iota // see Products, SKUs and Scenes; preview and download their files
+	ManageCatalog                        // create Products, SKUs and Scenes; import reference files; add Scene versions
+	ReadMandate                          // see the Brand Mandate and its history
+	ManageMandate                        // change the Brand Mandate: Account Manager only (ADR 0011)
+	ReadCampaigns                        // see Campaigns and their briefs; no cost is part of them
+	ManageCampaigns                      // create and edit Campaigns: Account Manager only
+	ReadStoryboards                      // see Ads, Variants, Shots and draft Storyboard Versions; no cost is part of them
+	ManageStoryboards                    // create a storyboard and edit its Shots: Editor and Account Manager
+	ReadCost                             // see cost estimates: Agency staff roles only, never a Brand Approver or Client Viewer (ADR 0013)
 )
 
 // AuthorizeBrand checks action on a Brand where the actor holds the roles in held. Production material needs a
@@ -130,10 +133,14 @@ func AuthorizeBrand(held []string, action BrandAction) error {
 		return ErrNotVisible
 	}
 	switch action {
-	case ReadCatalog, ReadMandate, ReadCampaigns:
+	case ReadCatalog, ReadMandate, ReadCampaigns, ReadStoryboards:
 		return nil
-	case ManageCatalog:
+	case ManageCatalog, ManageStoryboards:
 		if slices.Contains(held, "editor") || slices.Contains(held, "account_manager") {
+			return nil
+		}
+	case ReadCost:
+		if slices.ContainsFunc(held, func(r string) bool { return r != "brand_approver" && r != "client_viewer" }) {
 			return nil
 		}
 	case ManageMandate, ManageCampaigns:

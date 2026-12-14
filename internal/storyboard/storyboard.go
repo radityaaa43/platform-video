@@ -1,0 +1,366 @@
+// Package storyboard owns the Ad of a Campaign, its Variants and their draft Storyboard Versions: the Shots an Ad
+// shares between its Variants, the hook and CTA Shots each Variant owns, and the order a Variant shows them in. The
+// Access module decides who may read or change them (ADR 0008). Cost appears only as an information-only estimate
+// for roles that may see cost (ADR 0013); nothing here calls a Provider or stops work on cost.
+package storyboard
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/radityaaa43/platform-video/internal/access"
+	"github.com/radityaaa43/platform-video/internal/audit"
+	"github.com/radityaaa43/platform-video/internal/db"
+	"github.com/radityaaa43/platform-video/internal/provider"
+)
+
+// MaxVariants is the most Variants one "Buat storyboard" creates; MaxShots the most Shots one Storyboard Version holds.
+const (
+	MaxVariants = 10
+	MaxShots    = 20
+)
+
+// ErrTooManyShots means a Storyboard Version already holds MaxShots Shots.
+var ErrTooManyShots = errors.New("storyboard version is full")
+
+// InvalidError lists the input fields that failed validation, by their JSON names.
+type InvalidError struct{ Fields []string }
+
+func (e *InvalidError) Error() string {
+	return "invalid storyboard input: " + strings.Join(e.Fields, ", ")
+}
+
+var (
+	framings   = []string{"", "wide", "medium", "close_up"}
+	audioModes = []string{"talking", "voice_over", "silent"}
+)
+
+// slot is one Shot of the Workflow V2 order a new storyboard starts from. Shared slots belong to the Ad and are
+// referenced by every Variant; the others are written once per Variant.
+type slot struct {
+	role    string
+	shared  bool
+	seconds int
+	audio   string
+}
+
+var template = []slot{
+	{"hook", false, 3, "talking"},
+	{"product_reveal", true, 4, "voice_over"},
+	{"demonstration", true, 6, "voice_over"},
+	{"result_detail", true, 4, "voice_over"},
+	{"cta", false, 3, "talking"},
+}
+
+// Estimator prices work from the Provider rates. It makes no call: both methods are arithmetic on a unit rate.
+type Estimator interface {
+	EstimateVoiceMicros(provider.Speech) int64
+	EstimateVideoMicros(provider.TalkingVideo) int64
+}
+
+type Service struct {
+	Pool      *pgxpool.Pool
+	Estimator Estimator // nil means the Fake Provider's rates
+	Now       func() time.Time
+}
+
+func (s *Service) now() time.Time {
+	if s.Now != nil {
+		return s.Now().UTC()
+	}
+	return time.Now().UTC()
+}
+
+func (s *Service) estimator() Estimator {
+	if s.Estimator != nil {
+		return s.Estimator
+	}
+	return &provider.Fake{}
+}
+
+// Estimate is what the default template costs, in US$ micros: the shared Shots once, and each Variant's own Shots.
+// It is information only (ADR 0013).
+type Estimate struct {
+	Currency         string
+	SharedMicros     int64
+	PerVariantMicros int64
+}
+
+// speechCharsPerSecond is the planning assumption behind a voice estimate: about 150 words a minute.
+const speechCharsPerSecond = 15
+
+func (s *Service) estimate() Estimate {
+	e := s.estimator()
+	out := Estimate{Currency: "USD"}
+	for _, sl := range template {
+		m := e.EstimateVideoMicros(provider.TalkingVideo{AudioDurationMs: int64(sl.seconds) * 1000})
+		if sl.audio != "silent" {
+			m += e.EstimateVoiceMicros(provider.Speech{Text: strings.Repeat("x", sl.seconds*speechCharsPerSecond)})
+		}
+		if sl.shared {
+			out.SharedMicros += m
+		} else {
+			out.PerVariantMicros += m
+		}
+	}
+	return out
+}
+
+type SKU struct {
+	ID                int64
+	Name, ProductName string
+}
+
+type Character struct {
+	VersionID, CharacterID int64
+	Name                   string
+	Version                int32
+	AgencyOwned            bool
+}
+
+type VariantSummary struct {
+	ID, StoryboardVersionID                int64
+	Position, Version, TotalSeconds, Shots int32
+}
+
+type AdSummary struct {
+	ID          int64
+	CoreMessage string
+	CreatedAt   time.Time
+	Variants    []VariantSummary
+}
+
+// AdList is a Campaign's Ads. Estimate is nil for roles that may not see cost.
+type AdList struct {
+	Brand     db.GetBrandAccessRow
+	CanManage bool
+	Ads       []AdSummary
+	Estimate  *Estimate
+}
+
+// AdView is one Ad with the Campaign it belongs to and the Character Version and SKUs its Variants inherit.
+type AdView struct {
+	Brand         db.GetBrandAccessRow
+	CanManage     bool
+	CampaignID    int64
+	CampaignName  string
+	TargetSeconds int32
+	Ad            AdSummary
+	Character     Character
+	SKUs          []SKU
+}
+
+func authorize(ctx context.Context, q *db.Queries, actor access.Actor, brandID int64, action access.BrandAction) (db.GetBrandAccessRow, error) {
+	brand, err := q.GetBrandAccess(ctx, db.GetBrandAccessParams{UserID: actor.UserID, BrandID: brandID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return brand, access.ErrNotVisible
+	}
+	if err != nil {
+		return brand, err
+	}
+	return brand, access.AuthorizeBrand(brand.HeldRoles, action)
+}
+
+func canDo(brand db.GetBrandAccessRow, action access.BrandAction) bool {
+	return access.AuthorizeBrand(brand.HeldRoles, action) == nil
+}
+
+// notFound turns a missing row into the answer for a resource the actor may not know about.
+func notFound(err error) error {
+	if errors.Is(err, pgx.ErrNoRows) {
+		return access.ErrNotVisible
+	}
+	return err
+}
+
+// List returns the Ads of one Campaign with their Variants.
+func (s *Service) List(ctx context.Context, actor access.Actor, brandID, campaignID int64) (AdList, error) {
+	q := db.New(s.Pool)
+	brand, err := authorize(ctx, q, actor, brandID, access.ReadStoryboards)
+	if err != nil {
+		return AdList{}, err
+	}
+	if _, err := q.GetStoryboardCampaign(ctx, db.GetStoryboardCampaignParams{ID: campaignID, BrandID: brandID}); err != nil {
+		return AdList{}, notFound(err)
+	}
+	ads, err := summaries(ctx, q, brandID, campaignID, 0)
+	if err != nil {
+		return AdList{}, err
+	}
+	out := AdList{Brand: brand, CanManage: canDo(brand, access.ManageStoryboards), Ads: ads}
+	if canDo(brand, access.ReadCost) {
+		e := s.estimate()
+		out.Estimate = &e
+	}
+	return out, nil
+}
+
+// summaries loads the Ads of a Campaign (or just adID when it is not zero) with their Variants.
+func summaries(ctx context.Context, q *db.Queries, brandID, campaignID, adID int64) ([]AdSummary, error) {
+	rows, err := q.ListCampaignAds(ctx, db.ListCampaignAdsParams{CampaignID: campaignID, BrandID: brandID})
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]int64, 0, len(rows))
+	for _, r := range rows {
+		if adID == 0 || r.ID == adID {
+			ids = append(ids, r.ID)
+		}
+	}
+	variants, err := q.ListAdVariants(ctx, db.ListAdVariantsParams{BrandID: brandID, AdIds: ids})
+	if err != nil {
+		return nil, err
+	}
+	out := []AdSummary{}
+	for _, r := range rows {
+		if !slices.Contains(ids, r.ID) {
+			continue
+		}
+		a := AdSummary{ID: r.ID, CoreMessage: r.CoreMessage, CreatedAt: r.CreatedAt.Time, Variants: []VariantSummary{}}
+		for _, v := range variants {
+			if v.AdID == r.ID {
+				a.Variants = append(a.Variants, VariantSummary{ID: v.ID, StoryboardVersionID: v.StoryboardVersionID, Position: v.Position, Version: v.Version, TotalSeconds: v.TotalSeconds, Shots: v.ShotCount})
+			}
+		}
+		out = append(out, a)
+	}
+	return out, nil
+}
+
+// Get returns one Ad of a Campaign; another Brand's Ad is as missing as an unknown one.
+func (s *Service) Get(ctx context.Context, actor access.Actor, brandID, campaignID, adID int64) (AdView, error) {
+	q := db.New(s.Pool)
+	brand, err := authorize(ctx, q, actor, brandID, access.ReadStoryboards)
+	if err != nil {
+		return AdView{}, err
+	}
+	return adView(ctx, q, brand, campaignID, adID)
+}
+
+func adView(ctx context.Context, q *db.Queries, brand db.GetBrandAccessRow, campaignID, adID int64) (AdView, error) {
+	a, err := q.GetAd(ctx, db.GetAdParams{ID: adID, BrandID: brand.ID, CampaignID: campaignID})
+	if err != nil {
+		return AdView{}, notFound(err)
+	}
+	ads, err := summaries(ctx, q, brand.ID, campaignID, adID)
+	if err != nil {
+		return AdView{}, err
+	}
+	skus, err := q.ListAdSKUs(ctx, db.ListAdSKUsParams{BrandID: brand.ID, AdIds: []int64{adID}})
+	if err != nil {
+		return AdView{}, err
+	}
+	v := AdView{
+		Brand: brand, CanManage: canDo(brand, access.ManageStoryboards), CampaignID: campaignID, CampaignName: a.CampaignName,
+		TargetSeconds: a.TargetDurationSeconds, Ad: ads[0],
+		Character: Character{VersionID: a.CharacterVersionID, CharacterID: a.CharacterID, Name: a.CharacterName, Version: a.CharacterVersion, AgencyOwned: a.CharacterAgencyOwned},
+		SKUs:      []SKU{},
+	}
+	for _, k := range skus {
+		v.SKUs = append(v.SKUs, SKU{ID: k.ID, Name: k.Name, ProductName: k.ProductName})
+	}
+	return v, nil
+}
+
+// CreateInput is "Buat storyboard": the core message and how many Variants X to make. Only the manual mode
+// ("Tulis sendiri") exists: the Shots start empty, in the Workflow V2 order.
+type CreateInput struct {
+	CoreMessage string
+	Mode        string // "manual"
+	Variants    int
+}
+
+// Create makes one Ad and X Variants, each with a draft Storyboard Version, in one transaction. The Ad pins the
+// Campaign's default Character Version and SKUs; it owns the shared Shots, each Variant its hook and CTA.
+func (s *Service) Create(ctx context.Context, actor access.Actor, brandID, campaignID int64, in CreateInput) (AdView, error) {
+	var out AdView
+	err := pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
+		q := db.New(tx)
+		brand, err := authorize(ctx, q, actor, brandID, access.ManageStoryboards)
+		if err != nil {
+			return err
+		}
+		campaign, err := q.GetStoryboardCampaign(ctx, db.GetStoryboardCampaignParams{ID: campaignID, BrandID: brandID})
+		if err != nil {
+			return notFound(err)
+		}
+		in.CoreMessage = strings.TrimSpace(in.CoreMessage)
+		var bad []string
+		if in.CoreMessage == "" || utf8.RuneCountInString(in.CoreMessage) > 500 {
+			bad = append(bad, "coreMessage")
+		}
+		if in.Mode != "manual" {
+			bad = append(bad, "mode")
+		}
+		if in.Variants < 1 || in.Variants > MaxVariants {
+			bad = append(bad, "variants")
+		}
+		if len(bad) > 0 {
+			return &InvalidError{Fields: bad}
+		}
+
+		adID, err := q.InsertAd(ctx, db.InsertAdParams{BrandID: brandID, CampaignID: campaignID, CoreMessage: in.CoreMessage, CharacterVersionID: campaign.DefaultCharacterVersionID, CreatedBy: actor.UserID})
+		if err != nil {
+			return err
+		}
+		if err := q.InsertAdSKUsFromCampaign(ctx, db.InsertAdSKUsFromCampaignParams{AdID: adID, CampaignID: campaignID, BrandID: brandID}); err != nil {
+			return err
+		}
+		// New Shots start on the Ad's first SKU and its newest reference file.
+		sku, err := q.GetAdDefaultSKU(ctx, db.GetAdDefaultSKUParams{AdID: adID, BrandID: brandID})
+		if err != nil {
+			return err
+		}
+		newShot := func(sl slot, variantID int64) (int64, error) {
+			return q.InsertShot(ctx, db.InsertShotParams{
+				BrandID: brandID, AdID: adID, VariantID: pgtype.Int8{Int64: variantID, Valid: variantID != 0}, Role: sl.role,
+				DurationSeconds: int32(sl.seconds), AudioMode: sl.audio, ProductionRoute: SuggestRoute(""),
+				SkuID: pgtype.Int8{Int64: sku.SkuID, Valid: true}, SkuAssetID: pgtype.Int8{Int64: sku.AssetID, Valid: sku.AssetID != 0},
+			})
+		}
+		shared := map[string]int64{}
+		for _, sl := range template {
+			if sl.shared {
+				if shared[sl.role], err = newShot(sl, 0); err != nil {
+					return err
+				}
+			}
+		}
+		for i := 1; i <= in.Variants; i++ {
+			variantID, err := q.InsertVariant(ctx, db.InsertVariantParams{BrandID: brandID, AdID: adID, Position: int32(i)})
+			if err != nil {
+				return err
+			}
+			versionID, err := q.InsertStoryboardVersion(ctx, db.InsertStoryboardVersionParams{BrandID: brandID, VariantID: variantID, CreatedBy: actor.UserID})
+			if err != nil {
+				return err
+			}
+			for pos, sl := range template {
+				shotID := shared[sl.role]
+				if !sl.shared {
+					if shotID, err = newShot(sl, variantID); err != nil {
+						return err
+					}
+				}
+				if err := q.InsertStoryboardShot(ctx, db.InsertStoryboardShotParams{StoryboardVersionID: versionID, BrandID: brandID, ShotID: shotID, Position: int32(pos + 1)}); err != nil {
+					return err
+				}
+			}
+		}
+		if err := audit.Record(ctx, q, audit.Event{Actor: actor.UserID, Action: "storyboard.created", Brand: brandID, SubjectType: "ad", SubjectID: adID, Metadata: map[string]string{"variants": strconv.Itoa(in.Variants), "mode": "manual"}}); err != nil {
+			return err
+		}
+		out, err = adView(ctx, q, brand, campaignID, adID)
+		return err
+	})
+	return out, err
+}

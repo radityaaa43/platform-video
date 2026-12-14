@@ -241,7 +241,8 @@ var auditedActions = []string{
 	"invitation.accepted", "invitation.created", "invitation.issued", "invitation.revoked",
 	"character.check_recorded", "character.created", "character.image_added", "character.version_locked",
 	"claim.created", "claim.revoked", "claim.versioned",
-	"product.created", "reference.downloaded", "reference.imported", "scene.created", "scene.version_created", "sku.created",
+	"product.created", "reference.downloaded", "reference.imported", "scene.created", "scene.version_created", "shot.duplicated", "shot.updated", "sku.created",
+	"storyboard.created", "storyboard.reordered",
 	"usage_grant.created", "usage_grant.revoked", "user.agency_role_granted", "user.disabled",
 	"voice.created", "voice.version_locked",
 }
@@ -340,6 +341,20 @@ func (e *env) driveEveryAuditedAction() (secrets []string) {
 	}
 	if _, st := manager.editCampaign(brand.ID, campaign.ID, campaignBody("Peluncuran Serum 2", list.Characters[0].Versions[0].ID, sku.ID)); st != http.StatusOK { // campaign.updated
 		t.Fatalf("campaign edit: status %d", st)
+	}
+	ad, st := manager.createAd(brand.ID, campaign.ID, "Serum Rose bikin kulit lembap", 2) // storyboard.created
+	if st != http.StatusCreated {
+		t.Fatalf("storyboard: status %d", st)
+	}
+	version, _ := manager.storyboard(brand.ID, ad.Ad.Variants[0].StoryboardVersionID)
+	if _, st := manager.editShot(brand.ID, version.ID, version.Shots[0].ID, shotBody(sku.ID, 0)); st != http.StatusOK { // shot.updated
+		t.Fatalf("shot edit: status %d", st)
+	}
+	if _, st := manager.reorder(brand.ID, version.ID, append([]int64{version.Shots[4].ID}, version.shotIDs()[:4]...)); st != http.StatusOK { // storyboard.reordered
+		t.Fatalf("reorder: status %d", st)
+	}
+	if _, st := manager.duplicateShot(brand.ID, version.ID, version.Shots[0].ID); st != http.StatusCreated { // shot.duplicated
+		t.Fatalf("shot duplicate: status %d", st)
 	}
 	editor.catalog(999999) // access.denied
 
