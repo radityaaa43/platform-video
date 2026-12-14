@@ -103,7 +103,7 @@ test("the Variant page shows the failed Final Video QC and that the Video Versio
   const s = section(e);
   await expect(s.getByRole("heading", { name: "Final Video QC" })).toBeVisible();
   await expect(s.getByText("Gagal", { exact: true }).first()).toBeVisible();
-  await expect(s.getByText("Belum bisa dikemas")).toBeVisible();
+  await expect(s.getByText("Belum bisa dikemas", { exact: true })).toBeVisible();
   await expect(s.getByRole("listitem").filter({ hasText: /^CTA\s*Gagal$/ })).toHaveCount(1);
   await expect(s.getByText("qc@katalog.test")).toBeVisible();
   await expectNoAxeViolations(e);
@@ -156,7 +156,7 @@ test("an Editor uploads an External Finish with an extra asset and an Approved C
   await expect(s.getByText("Versi 3, terbaru")).toBeVisible();
   await expect(s.getByRole("button", { name: /Versi 3 \(External Finish\)/ })).toBeVisible();
   await expect(s.getByText("Belum ditinjau")).toBeVisible();
-  await expect(s.getByText("Belum bisa dikemas")).toBeVisible();
+  await expect(s.getByText("Belum bisa dikemas", { exact: true })).toBeVisible();
   await expect(s.getByText("320×256")).toBeVisible();
   await expect(s.getByText("Musik latar (Lisensi stok #7)")).toBeVisible();
   await expect(s.getByText(claimText)).toBeVisible();
@@ -202,12 +202,12 @@ test("the QC Reviewer passes the External Finish by keyboard and it becomes pack
   const s = section(e);
   await expect(s.getByText("Bisa dikemas")).toBeVisible();
   await expect(s.getByText("Klaim sesuai deklarasi")).toBeVisible();
-  await expect(s.getByText("Belum bisa dikemas")).toHaveCount(0);
+  await expect(s.getByText("Belum bisa dikemas", { exact: true })).toHaveCount(0);
   await expectNoAxeViolations(e);
   await shot(e, "variant-external-passed", s);
   // The earlier version still carries its FAIL.
   await s.getByRole("group", { name: "Versi video" }).getByRole("button", { name: "Versi 2" }).click();
-  await expect(s.getByText("Belum bisa dikemas")).toBeVisible();
+  await expect(s.getByText("Belum bisa dikemas", { exact: true })).toBeVisible();
 });
 
 for (const theme of themes) {
