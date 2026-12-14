@@ -55,6 +55,8 @@ type Service struct {
 	Storage storage.Storage
 	// Assembly queues the assembly of a Video Version in the transaction that sets a Selected Take; nil queues none.
 	Assembly AssemblyQueue
+	// Packages makes a Publication Package per Brand account when a Video Version passes Final Video QC; nil makes none.
+	Packages Packager
 }
 
 // AssemblyQueue is the render side of assembly: it inserts the job in tx, so the job exists exactly when the Selected Take does.

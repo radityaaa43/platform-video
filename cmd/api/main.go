@@ -134,8 +134,9 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdout 
 
 func serve(ctx context.Context, cfg config, ids *identity.Service, store storage.Storage) error {
 	apiCfg := api.Config{PublicURL: cfg.PublicURL, WebDir: cfg.WebDir, ClientIPHeader: cfg.ClientIPHeader, Storage: store}
-	if cfg.Env == "development" { // no live script planner or media Provider exists yet: production answers 503 instead of faking a draft
+	if cfg.Env == "development" { // no live script planner, caption writer or media Provider exists yet: production answers 503 instead of faking a draft
 		apiCfg.Planner = &provider.Fake{}
+		apiCfg.Captioner = &provider.Fake{}
 	}
 	// A lock always queues its production in River, in its own transaction, in every environment. This server only
 	// inserts; cmd/worker works the jobs and picks the Provider. The fakes here are the rate card for the estimate and

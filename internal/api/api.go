@@ -32,6 +32,7 @@ import (
 	"github.com/radityaaa43/platform-video/internal/notification"
 	"github.com/radityaaa43/platform-video/internal/organization"
 	"github.com/radityaaa43/platform-video/internal/production"
+	"github.com/radityaaa43/platform-video/internal/publication"
 	"github.com/radityaaa43/platform-video/internal/qc"
 	"github.com/radityaaa43/platform-video/internal/rights"
 	"github.com/radityaaa43/platform-video/internal/storage"
@@ -56,6 +57,9 @@ type Config struct {
 	// Production queues a locked Storyboard Version's Render Jobs in the lock's transaction. cmd/api always sets it
 	// (an insert-only production.Runner); the jobs are worked by cmd/worker, which picks the Provider. Only tests leave it nil.
 	Production Producer
+	// Captioner drafts the caption of a Publication Package; nil means captions are written by hand and "Draf caption dengan AI"
+	// answers 503. Only tests and development use the Fake.
+	Captioner publication.CaptionWriter
 }
 
 // The __Host- prefix makes browsers refuse the cookie unless it is Secure, Path=/ and has no Domain.
@@ -77,6 +81,7 @@ type server struct {
 	qc     *qc.Service
 	video  *assembly.Service
 	work   *workqueue.Service
+	pub    *publication.Service
 }
 
 // New returns the HTTP handler for /api/v1.
@@ -89,6 +94,8 @@ func New(cfg Config, ids *identity.Service) http.Handler {
 		s.qc.Assembly = q
 	}
 	s.work = &workqueue.Service{Pool: ids.Pool, QC: s.qc, Notes: s.notes}
+	s.pub = &publication.Service{Pool: ids.Pool, Rights: s.rights, Captioner: cfg.Captioner}
+	s.qc.Packages = s.pub
 	s.video = &assembly.Service{Pool: ids.Pool, Storage: cfg.Storage, Catalog: s.cat, Rights: s.rights}
 	if q, ok := cfg.Production.(assembly.Queue); ok {
 		s.video.Queue = q
@@ -127,6 +134,12 @@ func New(cfg Config, ids *identity.Service) http.Handler {
 			r.Get("/brands/{brandID}/video-versions/{videoVersionID}/stream", s.serveVideo(false, false))
 			r.Get("/brands/{brandID}/video-versions/{videoVersionID}/download", s.serveVideo(false, true))
 			r.Get("/brands/{brandID}/video-versions/{videoVersionID}/subtitles", s.serveVideo(true, false))
+			r.Get("/brands/{brandID}/accounts", s.listAccounts)
+			r.Post("/brands/{brandID}/accounts", s.recordAccount)
+			r.Get("/brands/{brandID}/publication-packages", s.listPackages)
+			r.Put("/brands/{brandID}/publication-packages/{packageID}", s.editPackage)
+			r.Post("/brands/{brandID}/publication-packages/{packageID}/submissions", s.submitPackage)
+			r.Post("/brands/{brandID}/publication-packages/{packageID}/caption-drafts", s.draftCaption)
 			r.Get("/brands/{brandID}/products", s.listProducts)
 			r.Post("/brands/{brandID}/products", s.createProduct)
 			r.Get("/brands/{brandID}/products/{productID}", s.getProduct)
@@ -506,6 +519,7 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 	var draftErr *storyboard.DraftError
 	var claimsErr *assembly.ClaimsError
 	var storyboardGate *storyboard.GateError
+	var captionErr *publication.CaptionError
 	switch {
 	case errors.As(err, &throttled):
 		w.Header().Set("Retry-After", strconv.Itoa(int(math.Ceil(throttled.RetryAfter.Seconds()))))
@@ -526,6 +540,20 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"error": "claim_not_approved", "claimIds": draftErr.ClaimIDs})
 	case errors.As(err, &draftErr):
 		writeError(w, http.StatusBadGateway, "draft_"+draftErr.Code)
+	case errors.As(err, &captionErr) && captionErr.Code == "claims":
+		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"error": "caption_claim_not_approved", "claimIds": captionErr.ClaimIDs})
+	case errors.As(err, &captionErr):
+		writeError(w, http.StatusBadGateway, "caption_"+captionErr.Code)
+	case errors.Is(err, publication.ErrCaptionerUnavailable):
+		writeError(w, http.StatusServiceUnavailable, "captioner_unavailable")
+	case errors.Is(err, publication.ErrAccountExists):
+		writeError(w, http.StatusConflict, "account_exists")
+	case errors.Is(err, publication.ErrNotDraft):
+		writeError(w, http.StatusConflict, "package_not_draft")
+	case errors.Is(err, publication.ErrCaptionEmpty):
+		writeError(w, http.StatusConflict, "caption_required")
+	case errors.Is(err, publication.ErrInvalidInput):
+		writeError(w, http.StatusBadRequest, "invalid_input")
 	case errors.Is(err, storyboard.ErrPlannerUnavailable):
 		writeError(w, http.StatusServiceUnavailable, "planner_unavailable")
 	case errors.As(err, &storyboardGate):

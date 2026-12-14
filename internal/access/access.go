@@ -126,6 +126,9 @@ const (
 	ExtendGenerationLimit                    // give a stopped Shot more attempts: Editor only, no approval (ADR 0013)
 	ReviewTakes                              // list the Takes waiting for QC and record Take QC: QC Reviewer only
 	ReadVideo                                // see, play and download Video Versions before they are packaged, and play Takes: Agency staff roles only
+	ReadPublication                          // see the Brand's accounts and Publication Packages: every role but Client Viewer
+	ManageAccounts                           // record Brand accounts: Account Manager only
+	ManagePackages                           // edit, submit and AI-draft the caption of a Publication Package: Editor and Account Manager
 )
 
 // AuthorizeBrand checks action on a Brand where the actor holds the roles in held. Production material needs a
@@ -138,7 +141,7 @@ func AuthorizeBrand(held []string, action BrandAction) error {
 	switch action {
 	case ReadCatalog, ReadMandate, ReadCampaigns, ReadStoryboards:
 		return nil
-	case ManageCatalog, ManageStoryboards:
+	case ManageCatalog, ManageStoryboards, ManagePackages:
 		if slices.Contains(held, "editor") || slices.Contains(held, "account_manager") {
 			return nil
 		}
@@ -152,7 +155,11 @@ func AuthorizeBrand(held []string, action BrandAction) error {
 		}) {
 			return nil
 		}
-	case ManageMandate, ManageCampaigns:
+	case ReadPublication:
+		if slices.ContainsFunc(held, func(r string) bool { return r != "client_viewer" }) {
+			return nil
+		}
+	case ManageMandate, ManageCampaigns, ManageAccounts:
 		if slices.Contains(held, "account_manager") {
 			return nil
 		}

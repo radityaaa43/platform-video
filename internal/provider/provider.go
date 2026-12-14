@@ -118,6 +118,33 @@ type Script struct {
 	CostSource string // "provider" when the Provider reported usage, else "estimate"
 }
 
+// CaptionRequest is what a caption writer drafts one Publication Package's caption from: the channel, the brief's language,
+// tone and CTA, the Ad's core message, the SKUs, and the Approved Claims valid for every SKU of the video.
+type CaptionRequest struct {
+	Channel     string // "instagram" or "tiktok"
+	Language    string // "id" or "en"
+	Tone        string
+	CTA         string
+	CoreMessage string
+	SKUs        []string // "Product - SKU"
+	Claims      []CaptionClaim
+}
+
+// CaptionClaim is an Approved Claim a caption may cite by ID.
+type CaptionClaim struct {
+	ID   int64
+	Text string
+}
+
+// Caption is a drafted caption and the Approved Claims it cites. Nothing else may be cited.
+type Caption struct {
+	Text       string
+	ClaimIDs   []int64
+	Model      string
+	CostMicros int64
+	CostSource string // "provider" when the Provider reported usage, else "estimate"
+}
+
 type VideoState string
 
 const (
