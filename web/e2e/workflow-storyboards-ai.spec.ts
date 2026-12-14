@@ -51,7 +51,7 @@ async function openCampaign(page: Page) {
 test("an Editor drafts a storyboard with AI, retries after a Provider failure, and a Client Viewer sees the draft without cost", async ({ browser }) => {
   const e = await newPerson(browser, editorEmail);
   await openCampaign(e);
-  await e.getByRole("button", { name: "Buat storyboard" }).first().click();
+  await e.getByRole("button", { name: "Buat Storyboard" }).first().click();
   const dialog = e.getByRole("dialog");
   await dialog.getByRole("radio", { name: "Draf dengan AI" }).check();
   await dialog.getByLabel("Pesan inti").fill(message);
@@ -64,7 +64,7 @@ test("an Editor drafts a storyboard with AI, retries after a Provider failure, a
     calls++;
     return route.fulfill({ status: 502, contentType: "application/json", body: JSON.stringify({ error: "draft_provider_failed" }) });
   });
-  await dialog.getByRole("button", { name: "Buat storyboard" }).click();
+  await dialog.getByRole("button", { name: "Buat Storyboard" }).click();
   await expect(dialog.getByText(/Penyedia AI menolak permintaan draf/)).toBeVisible();
   await expect(dialog.getByRole("button", { name: "Coba lagi" })).toBeVisible();
   await expectNoAxeViolations(e);
@@ -73,7 +73,7 @@ test("an Editor drafts a storyboard with AI, retries after a Provider failure, a
   await e.unroute("**/api/v1/brands/*/campaigns/*/ads");
 
   await dialog.getByRole("button", { name: "Coba lagi" }).click();
-  await expect(e.getByRole("heading", { name: "Storyboard", level: 1 })).toBeVisible();
+  await expect(e.getByRole("heading", { name: message, level: 1 })).toBeVisible();
   await expect(e.getByText("Draf dari AI", { exact: true })).toBeVisible();
   await expect(e.getByText(/Biaya draf US\$/)).toBeVisible(); // information only, for staff
   await expect(e.getByRole("navigation", { name: "Variant" }).getByRole("link")).toHaveCount(2);
@@ -96,7 +96,7 @@ for (const theme of themes) {
     test(`the AI draft dialog and storyboard are accessible and fit the screen, ${theme} theme, ${screen.width} px`, async ({ browser }) => {
       const page = await newPerson(browser, editorEmail, screen, theme);
       await openCampaign(page);
-      await page.getByRole("button", { name: "Buat storyboard" }).first().click();
+      await page.getByRole("button", { name: "Buat Storyboard" }).first().click();
       await page.getByRole("dialog").getByRole("radio", { name: "Draf dengan AI" }).check();
       await expectNoAxeViolations(page);
       await shot(page, `dialog-${theme}-${screen.width}`);

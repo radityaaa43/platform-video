@@ -50,7 +50,7 @@ async function openStoryboard(page: Page) {
   await page.goto(page.url().replace(/products$/, "campaigns"));
   await page.getByRole("link", { name: /Peluncuran Serum Rose/ }).click();
   await page.getByRole("link", { name: new RegExp(message) }).click();
-  await expect(page.getByRole("heading", { name: "Storyboard", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: message, level: 1 })).toBeVisible();
 }
 
 type Take = { id: number; shotId: number; kind: string; qc?: "PASS" | "FAIL"; selected: boolean };

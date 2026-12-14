@@ -18,14 +18,14 @@ type Props = {
   trigger: React.ReactElement;
 };
 
-/** "Buat storyboard": the core message, how to start and the number of Variants. Saving opens the new storyboard. */
+/** "Buat Storyboard": the core message, how to start and the number of Variants. Saving opens the new storyboard. */
 export function StoryboardDialog({ trigger, ...form }: Props) {
   return (
     <Dialog>
       <DialogTrigger render={trigger} />
       <DialogContent className="max-h-[calc(100svh-2rem)] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>Buat storyboard</DialogTitle>
+          <DialogTitle>Buat Storyboard</DialogTitle>
           <DialogDescription>Satu pesan inti menjadi satu Ad. Setiap Variant hanya berbeda di Shot hook dan CTA-nya.</DialogDescription>
         </DialogHeader>
         <StoryboardForm {...form} />
@@ -108,7 +108,7 @@ function StoryboardForm({ brandId, campaignId, estimate }: Omit<Props, "trigger"
       <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
         <DialogClose render={<Button variant="outline" className="max-md:h-11" />}>Batal</DialogClose>
         <Button type="submit" loading={fetcher.state !== "idle"} className="max-md:h-11">
-          Buat storyboard
+          Buat Storyboard
         </Button>
       </div>
     </fetcher.Form>

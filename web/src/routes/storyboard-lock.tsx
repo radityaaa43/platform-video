@@ -8,7 +8,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/design-system/ui/alert";
 import { Button } from "@/design-system/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/design-system/ui/dialog";
 import { money } from "@/lib/money";
-import { roleLabels, type LockResult, type Shot, type StoryboardPlan } from "@/routes/storyboard-form";
+import { roleLabels, type GateGap, type LockResult, type Shot, type StoryboardPlan } from "@/routes/storyboard-form";
 
 const dateTime = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short" });
 
@@ -39,22 +39,23 @@ export function PlanSummary({ plan, shots }: { plan: StoryboardPlan; shots: Shot
   );
 }
 
-type Props = { versionId: number; version: number; locked: boolean; lockedAt?: string | null; lockedBy?: string | null; editable: boolean; plan: StoryboardPlan; shots: Shot[] };
+type Props = { versionId: number; version: number; locked: boolean; lockedAt?: string | null; lockedBy?: string | null; editable: boolean; plan: StoryboardPlan; shots: Shot[]; lockGaps?: GateGap[] };
 
-/** A draft's lock: the confirmation with its Render Jobs, and the unmet Step 06 conditions as a list. A locked version only reads as locked. */
-export function LockPanel({ versionId, version, locked, lockedAt, lockedBy, editable, plan, shots }: Props) {
+/** A draft's lock: the unmet lock conditions as a list before any click, and the confirmation with its Render Jobs once there are none. The server checks again on the lock and stays the authority. A locked version only reads as locked. */
+export function LockPanel({ versionId, version, locked, lockedAt, lockedBy, editable, plan, shots, lockGaps = [] }: Props) {
   const fetcher = useFetcher<LockResult>();
   const [open, setOpen] = useState(false);
-  const gaps = fetcher.data && "gaps" in fetcher.data ? fetcher.data.gaps : [];
+  // The lock action revalidates the page, so a refused lock (a race) brings the server's fresh list here as lockGaps too.
+  const gaps = lockGaps;
   const failure = fetcher.data && "error" in fetcher.data ? fetcher.data.error : undefined;
 
   if (locked) {
     return (
       <Alert>
         <LockIcon aria-hidden="true" />
-        <AlertTitle>Versi {version} terkunci</AlertTitle>
+        <AlertTitle>Dikunci pada {dateTime.format(new Date(lockedAt!))}</AlertTitle>
         <AlertDescription>
-          Dikunci oleh <span className="break-all">{lockedBy}</span> pada {dateTime.format(new Date(lockedAt!))}. Versi yang terkunci tidak bisa diubah lagi. Mengubah Shot yang sudah dipakai membuat fork di versi lain.
+          Oleh <span className="break-all">{lockedBy}</span>. Versi yang terkunci tidak bisa diubah lagi. Mengubah Shot yang sudah dipakai membuat fork di versi lain.
         </AlertDescription>
       </Alert>
     );
@@ -64,7 +65,7 @@ export function LockPanel({ versionId, version, locked, lockedAt, lockedBy, edit
   return (
     <Section title="Kunci versi">
       <p className="max-w-[70ch] text-muted-foreground">
-        Mengunci menetapkan Shot dan urutannya sebagai Storyboard Version {version}, lalu produksinya berjalan otomatis tanpa langkah lanjutan. Setelah terkunci, versi ini tidak bisa diubah lagi. Versi hanya bisa dikunci jika semua syarat Step 06 terpenuhi.
+        Mengunci menetapkan Shot dan urutannya sebagai Storyboard Version {version}, lalu produksinya berjalan otomatis tanpa langkah lanjutan. Setelah terkunci, versi ini tidak bisa diubah lagi. Versi hanya bisa dikunci jika semua syarat penguncian terpenuhi.
       </p>
       {gaps.length > 0 ? (
         <GateChecklist
@@ -81,12 +82,17 @@ export function LockPanel({ versionId, version, locked, lockedAt, lockedBy, edit
         <div>
           <DialogTrigger
             render={
-              <Button loading={fetcher.state !== "idle"} className="max-md:h-11">
+              <Button loading={fetcher.state !== "idle"} disabled={gaps.length > 0} aria-describedby={gaps.length > 0 ? "lock-blocked" : undefined} className="max-md:h-11">
                 <LockIcon data-icon="inline-start" />
                 Kunci Storyboard Version
               </Button>
             }
           />
+          {gaps.length > 0 ? (
+            <p id="lock-blocked" className="mt-2 text-meta text-muted-foreground">
+              Belum bisa dikunci: {gaps.length} syarat penguncian belum terpenuhi.
+            </p>
+          ) : null}
         </div>
         <DialogContent className="max-h-[calc(100svh-2rem)] overflow-y-auto sm:max-w-lg">
           <DialogHeader>

@@ -13,6 +13,7 @@ import { StatusBadge } from "@/design-system/components/status-badge";
 import { Button } from "@/design-system/ui/button";
 import { money } from "@/lib/money";
 import { CampaignDialog } from "@/routes/campaign-dialog";
+import { adProgress } from "@/routes/storyboard-form";
 import { StoryboardDialog } from "@/routes/storyboard-dialog";
 import { channelsText, characterLabel, formatDeadline, languageLabels, loadCampaignOptions, saveCampaign, type CampaignResult } from "@/routes/campaign-form";
 
@@ -42,21 +43,38 @@ export function CampaignPage() {
         title={c.name}
         description={`Campaign ${brand.name}, tenggat ${formatDeadline(c.deadline)}.`}
         actions={
-          canManage ? (
-            <CampaignDialog
-              title="Ubah brief Campaign"
-              description="Perubahan berlaku untuk Variant yang dibuat sesudahnya."
-              submitLabel="Simpan perubahan"
-              savedMessage="Perubahan tersimpan."
-              options={options}
-              from={c}
-              trigger={
-                <Button variant="outline" className="max-md:h-11">
-                  <PencilIcon data-icon="inline-start" />
-                  Ubah brief
-                </Button>
-              }
-            />
+          storyboards?.canManage || canManage ? (
+            <>
+              {storyboards?.canManage ? (
+                <StoryboardDialog
+                  brandId={brand.id}
+                  campaignId={c.id}
+                  estimate={storyboards.estimate}
+                  trigger={
+                    <Button className="max-md:h-11">
+                      <PlusIcon data-icon="inline-start" />
+                      Buat Storyboard
+                    </Button>
+                  }
+                />
+              ) : null}
+              {canManage ? (
+                <CampaignDialog
+                  title="Ubah brief Campaign"
+                  description="Perubahan berlaku untuk Variant yang dibuat sesudahnya."
+                  submitLabel="Simpan perubahan"
+                  savedMessage="Perubahan tersimpan."
+                  options={options}
+                  from={c}
+                  trigger={
+                    <Button variant="outline" className="max-md:h-11">
+                      <PencilIcon data-icon="inline-start" />
+                      Ubah brief
+                    </Button>
+                  }
+                />
+              ) : null}
+            </>
           ) : undefined
         }
       />
@@ -86,50 +104,38 @@ export function CampaignPage() {
         />
       </Section>
 
-      <Section
-        title="Storyboard"
-        action={
-          storyboards?.canManage ? (
-            <StoryboardDialog
-              brandId={brand.id}
-              campaignId={c.id}
-              estimate={storyboards.estimate}
-              trigger={
-                <Button className="max-md:h-11">
-                  <PlusIcon data-icon="inline-start" />
-                  Buat storyboard
-                </Button>
-              }
-            />
-          ) : undefined
-        }
-      >
+      <Section title="Storyboard">
         {!storyboards || storyboards.ads.length === 0 ? (
           <EmptyState
-            title="Belum ada storyboard"
-            description={storyboards?.canManage ? "Buat storyboard untuk menulis satu Ad dengan beberapa Variant dari pesan inti yang sama." : "Storyboard yang disusun Editor akan tampil di sini."}
+            title="Belum ada Storyboard"
+            description={storyboards?.canManage ? "Buat Storyboard untuk menulis satu Ad dengan beberapa Variant dari pesan inti yang sama." : "Storyboard yang disusun Editor akan tampil di sini."}
           />
         ) : (
           <DataList>
-            {storyboards.ads.map((a) => (
-              <DataListRow
-                key={a.id}
-                to={`/brands/${brand.id}/campaigns/${c.id}/storyboards/${a.id}`}
-                title={a.coreMessage}
-                meta={
-                  <>
-                    {`${a.variants.length} Variant, target ${c.targetDurationSeconds} detik`}
-                    {hasCost(a.cost) ? (
-                      <>
-                        {" · "}
-                        <CostLabel totals={a.cost} />
-                        {a.cost.sharedShots.actualMicros > 0 ? ` (Shot bersama ${money(a.cost.sharedShots.actualMicros)})` : null}
-                      </>
-                    ) : null}
-                  </>
-                }
-              />
-            ))}
+            {storyboards.ads.map((a) => {
+              const progress = adProgress(a.variants, storyboards.canManage);
+              return (
+                <DataListRow
+                  key={a.id}
+                  to={`/brands/${brand.id}/campaigns/${c.id}/storyboards/${a.id}`}
+                  title={a.coreMessage}
+                  trailing={<StatusBadge tone={progress.tone}>{progress.label}</StatusBadge>}
+                  meta={
+                    <>
+                      <span className="block">{progress.next}</span>
+                      {`${a.variants.length} Variant, target ${c.targetDurationSeconds} detik`}
+                      {hasCost(a.cost) ? (
+                        <>
+                          {" · "}
+                          <CostLabel totals={a.cost} />
+                          {a.cost.sharedShots.actualMicros > 0 ? ` (Shot bersama ${money(a.cost.sharedShots.actualMicros)})` : null}
+                        </>
+                      ) : null}
+                    </>
+                  }
+                />
+              );
+            })}
           </DataList>
         )}
       </Section>

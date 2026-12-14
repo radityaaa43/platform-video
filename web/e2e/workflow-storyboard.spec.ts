@@ -62,31 +62,31 @@ const order = (page: Page) => page.getByRole("button", { name: /^Naikkan Shot/ }
 test("an Editor creates a storyboard, edits, reorders and duplicates Shots, and sees the timeline against the target", async ({ browser }) => {
   const e = await newPerson(browser, editorEmail);
   await openCampaign(e);
-  await expect(e.getByText("Belum ada storyboard")).toBeVisible();
+  await expect(e.getByText("Belum ada Storyboard")).toBeVisible();
   await expectNoAxeViolations(e);
 
-  await e.getByRole("button", { name: "Buat storyboard" }).first().click();
+  await e.getByRole("button", { name: "Buat Storyboard" }).first().click();
   const dialog = e.getByRole("dialog");
   await expectNoAxeViolations(e);
   await expect(dialog.getByRole("radio", { name: "Tulis sendiri" })).toBeChecked();
   await expect(dialog.getByRole("radio", { name: /Draf dengan AI/ })).toBeEnabled();
   await expect(dialog.getByText(/Perkiraan biaya US\$/)).toBeVisible(); // information only, for staff
 
-  await dialog.getByRole("button", { name: "Buat storyboard" }).click();
+  await dialog.getByRole("button", { name: "Buat Storyboard" }).click();
   await expect(dialog.getByText("Tulis pesan inti untuk Ad ini.")).toBeVisible();
   await expectNoAxeViolations(e);
 
   await dialog.getByLabel("Pesan inti").fill(message);
   await dialog.getByLabel("Jumlah Variant (X)").fill("3");
-  await dialog.getByRole("button", { name: "Buat storyboard" }).click();
+  await dialog.getByRole("button", { name: "Buat Storyboard" }).click();
 
-  await expect(e.getByRole("heading", { name: "Storyboard", level: 1 })).toBeVisible();
+  await expect(e.getByRole("heading", { name: message, level: 1 })).toBeVisible();
   const crumbs = e.getByRole("navigation", { name: "Breadcrumb" });
   await expect(crumbs).toContainText("Brand saya");
   await expect(crumbs).toContainText("Brand Katalog");
   await expect(crumbs.getByRole("link", { name: "Campaign", exact: true })).toBeVisible();
   await expect(crumbs.getByRole("link", { name: "Peluncuran Serum Rose" })).toBeVisible();
-  await expect(crumbs.getByText("Storyboard")).toBeVisible();
+  await expect(crumbs.getByText(message)).toBeVisible();
   // The storyboard is a Brand page: the sidebar keeps the Brand menu open on it.
   await expect(e.getByRole("navigation", { name: "Produksi" }).getByRole("link", { name: "Campaign", exact: true })).toBeVisible();
   await expect(e.getByRole("navigation", { name: "Variant" }).getByRole("link")).toHaveCount(3);
@@ -138,9 +138,9 @@ test("an Editor creates a storyboard, edits, reorders and duplicates Shots, and 
 test("a Client Viewer reads the storyboard with no change control and no cost", async ({ browser }) => {
   const v = await newPerson(browser, viewerEmail);
   await openCampaign(v);
-  await expect(v.getByRole("button", { name: "Buat storyboard" })).toHaveCount(0);
+  await expect(v.getByRole("button", { name: "Buat Storyboard" })).toHaveCount(0);
   await v.getByRole("link", { name: new RegExp(message) }).click();
-  await expect(v.getByRole("heading", { name: "Storyboard", level: 1 })).toBeVisible();
+  await expect(v.getByRole("heading", { name: message, level: 1 })).toBeVisible();
   await expect(v.getByText("Dibagikan ke 3 Variant").first()).toBeVisible();
   await expect(v.getByRole("button", { name: /^(Ubah|Duplikat|Naikkan|Turunkan)/ })).toHaveCount(0);
   await expect(v.getByText(/biaya|cost|US\$|Rp/i)).toHaveCount(0);
@@ -156,13 +156,13 @@ for (const theme of themes) {
       await expectNoAxeViolations(page);
       await shot(page, `campaign-${theme}-${screen.width}`);
 
-      await page.getByRole("button", { name: "Buat storyboard" }).first().click();
+      await page.getByRole("button", { name: "Buat Storyboard" }).first().click();
       await expectNoAxeViolations(page);
       await shot(page, `create-${theme}-${screen.width}`);
       await page.keyboard.press("Escape");
 
       await page.getByRole("link", { name: new RegExp(message) }).click();
-      await expect(page.getByRole("heading", { name: "Storyboard", level: 1 })).toBeVisible();
+      await expect(page.getByRole("heading", { name: message, level: 1 })).toBeVisible();
       await expectNoHorizontalOverflow(page);
       await expectNoAxeViolations(page);
       await shot(page, `storyboard-${theme}-${screen.width}`);

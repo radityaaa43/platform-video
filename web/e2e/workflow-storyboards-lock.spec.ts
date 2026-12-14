@@ -52,7 +52,7 @@ async function openCampaign(page: Page) {
 async function openStoryboard(page: Page) {
   await openCampaign(page);
   await page.getByRole("link", { name: new RegExp(message) }).click();
-  await expect(page.getByRole("heading", { name: "Storyboard", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: message, level: 1 })).toBeVisible();
 }
 
 const openVariant = async (page: Page, n: number) => {
@@ -93,25 +93,22 @@ test("an Editor locks a Variant only when the Step 06 gate holds, reads it as lo
   test.setTimeout(180_000); // ten Shot forms and three Variants in one flow
   const e = await newPerson(browser, editorEmail);
   await openCampaign(e);
-  await e.getByRole("button", { name: "Buat storyboard" }).first().click();
+  await e.getByRole("button", { name: "Buat Storyboard" }).first().click();
   const create = e.getByRole("dialog");
   await create.getByLabel("Pesan inti").fill(message);
   await create.getByLabel("Jumlah Variant (X)").fill("3");
-  await create.getByRole("button", { name: "Buat storyboard" }).click();
-  await expect(e.getByRole("heading", { name: "Storyboard", level: 1 })).toBeVisible();
+  await create.getByRole("button", { name: "Buat Storyboard" }).click();
+  await expect(e.getByRole("heading", { name: message, level: 1 })).toBeVisible();
   await expect(e.getByText("Versi 1, draf")).toBeVisible();
 
-  // The confirmation shows what the lock implies; a raw draft is then refused with every unmet condition.
-  await e.getByRole("button", { name: "Kunci Storyboard Version" }).click();
-  const confirm = e.getByRole("dialog");
-  await expect(confirm.getByText("19 Render Job baru untuk Storyboard Version ini.")).toBeVisible();
-  await expect(confirm.getByText(/Perkiraan biaya US\$/)).toBeVisible(); // information only, for staff
-  await expectNoAxeViolations(e);
-  await confirm.getByRole("button", { name: "Kunci versi" }).click();
+  // A raw draft names every unmet condition before any click, and its Lock button waits with the reason.
   const gaps = e.getByRole("alert").filter({ hasText: "Belum bisa dikunci" });
   await expect(gaps.getByText("Total durasi 20 detik belum sama dengan target 30 detik.")).toBeVisible();
   await expect(gaps.getByText(/Shot 1, Hook: tujuan belum ditulis/)).toBeVisible();
   await expect(gaps.getByRole("link", { name: "Ke Shot" })).toHaveCount(5);
+  const lockButton = e.getByRole("button", { name: "Kunci Storyboard Version" });
+  await expect(lockButton).toBeDisabled();
+  await expect(lockButton).toHaveAccessibleDescription(/6 syarat penguncian belum terpenuhi/);
   await expect(e.getByText("Versi 1, draf")).toBeVisible();
   await expectNoAxeViolations(e);
 
@@ -120,9 +117,17 @@ test("an Editor locks a Variant only when the Step 06 gate holds, reads it as lo
   for (const [label, action, dialogue] of shared) await fillShot(e, label, { seconds: 6, action, dialogue });
   await fillShot(e, "Shot 5, CTA", { seconds: 6, action: "Presenter menunjuk tautan", dialogue: "Coba sekarang." });
   await expect(e.getByText("Total 30 dari target 30 detik")).toBeVisible();
-  await lock(e);
-  await expect(e.getByRole("alert").filter({ hasText: "Versi 1 terkunci" })).toContainText(`Dikunci oleh ${editorEmail}`);
-  await expect(e.getByText("Versi 1 terkunci").first()).toBeVisible();
+  await expect(gaps).toHaveCount(0);
+  await expect(lockButton).toBeEnabled();
+  // The confirmation shows what the lock implies.
+  await lockButton.click();
+  const confirm = e.getByRole("dialog");
+  await expect(confirm.getByText("19 Render Job baru untuk Storyboard Version ini.")).toBeVisible();
+  await expect(confirm.getByText(/Perkiraan biaya US\$/)).toBeVisible(); // information only, for staff
+  await expectNoAxeViolations(e);
+  await confirm.getByRole("button", { name: "Kunci versi" }).click();
+  await expect(e.getByRole("alert").filter({ hasText: "Dikunci pada" })).toContainText(`Oleh ${editorEmail}`);
+  await expect(e.getByText("Versi 1 terkunci")).toHaveCount(1); // the badge only; the notice does not repeat it
   await expect(e.getByRole("button", { name: /^(Ubah|Duplikat|Naikkan|Turunkan|Kunci)/ })).toHaveCount(0);
   await e.getByRole("tab", { name: "Produksi", exact: true }).click(); // locked and producing: the default view moves to Produksi
   await expect(e.getByRole("region", { name: "Produksi" })).toBeVisible(); // production started with the lock; the plan list is only for the confirmation
@@ -132,7 +137,7 @@ test("an Editor locks a Variant only when the Step 06 gate holds, reads it as lo
   await openVariant(e, 2);
   await fillShot(e, "Shot 1, Hook", { seconds: 6, action: "Presenter menyapa", dialogue: "Kulit kering lagi?" });
   await fillShot(e, "Shot 5, CTA", { seconds: 6, action: "Presenter menunjuk tautan", dialogue: "Coba sekarang." });
-  await lock(e);
+  await expect(lockButton).toBeDisabled();
   const same = e.getByRole("alert").filter({ hasText: "Belum bisa dikunci" });
   await expect(same.getByText("Hook sama dengan Hook Variant 1. Tulis Hook yang berbeda.")).toBeVisible();
   await expect(same.getByText("CTA sama dengan CTA Variant 1. Tulis CTA yang berbeda.")).toBeVisible();
@@ -160,6 +165,17 @@ test("an Editor locks a Variant only when the Step 06 gate holds, reads it as lo
   await e.getByRole("tab", { name: "Shot", exact: true }).click(); // a locked Variant opens on Produksi
   await expect(e.getByText("Produk muncul di meja")).toBeVisible();
   await expect(e.getByText("Fork", { exact: true })).toHaveCount(0);
+});
+
+test("the Campaign page shows how far each Storyboard is, and where to start a new one", async ({ browser }) => {
+  const e = await newPerson(browser, editorEmail);
+  await openCampaign(e);
+  const row = e.getByRole("link", { name: new RegExp(message) });
+  await expect(row.getByText("Draf", { exact: true })).toBeVisible(); // Variant 3 is still a draft
+  await expect(row).toContainText("1 dari 3 Variant belum dikunci. Lengkapi Shot, lalu kunci versinya.");
+  const header = e.getByRole("heading", { name: "Peluncuran Serum Rose", level: 1 }).locator("xpath=ancestor::header");
+  await expect(header.getByRole("button", { name: "Buat Storyboard" })).toBeVisible();
+  await expect(e.getByRole("button", { name: "Buat Storyboard" })).toHaveCount(1);
 });
 
 test("locking starts production by itself and the Variant page shows each Render Job to an Editor", async ({ browser }) => {
@@ -203,7 +219,12 @@ for (const theme of themes) {
   for (const screen of screens) {
     test(`the lock pages are accessible and fit the screen, ${theme} theme, ${screen.width} px`, async ({ browser }) => {
       const page = await newPerson(browser, editorEmail, screen, theme);
-      await openStoryboard(page);
+      await openCampaign(page);
+      await expectNoHorizontalOverflow(page);
+      await expectNoAxeViolations(page);
+      await shot(page, `campaign-${theme}-${screen.width}`, "t80");
+      await page.getByRole("link", { name: new RegExp(message) }).click();
+      await expect(page.getByRole("heading", { name: message, level: 1 })).toBeVisible();
       await expectNoHorizontalOverflow(page);
       await expectNoAxeViolations(page);
       await shot(page, `locked-${theme}-${screen.width}`);
@@ -212,11 +233,8 @@ for (const theme of themes) {
       await shot(page, `production-${theme}-${screen.width}`, "t23");
 
       await openVariant(page, 3);
-      await page.getByRole("button", { name: "Kunci Storyboard Version" }).click();
-      await expectNoAxeViolations(page);
-      await shot(page, `confirm-${theme}-${screen.width}`);
-      await page.getByRole("dialog").getByRole("button", { name: "Kunci versi" }).click();
       await expect(page.getByRole("alert").filter({ hasText: "Belum bisa dikunci" })).toBeVisible();
+      await expect(page.getByRole("button", { name: "Kunci Storyboard Version" })).toBeDisabled();
       await expectNoHorizontalOverflow(page);
       await expectNoAxeViolations(page);
       await shot(page, `gaps-${theme}-${screen.width}`);
