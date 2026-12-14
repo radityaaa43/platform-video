@@ -1,8 +1,8 @@
 import { useEffect } from "react";
-import { LayoutDashboardIcon, LogOutIcon, PackageIcon, ScrollTextIcon, SearchIcon, UserCogIcon, UsersIcon } from "lucide-react";
+import { LayoutDashboardIcon, LogOutIcon, PackageIcon, PaletteIcon, ScrollTextIcon, SearchIcon, UserCogIcon, UsersIcon } from "lucide-react";
 import { Form, Link, NavLink, useLocation, useMatch } from "react-router";
 
-import { BrandNav } from "@/design-system/components/brand-nav";
+import { BrandNav, brandFirstPage } from "@/design-system/components/brand-nav";
 import { Breadcrumbs } from "@/design-system/components/breadcrumbs";
 import { Monogram } from "@/design-system/components/monogram";
 import { StudioMark } from "@/design-system/components/studio-mark";
@@ -28,8 +28,13 @@ import type { Crumb } from "@/lib/crumbs";
 type Props = {
   /** `agencyRole` decides which navigation entries show: Client for Agency staff, Pengguna for the Agency Admin. */
   user: { email: string; roleLabel?: string; agencyRole?: string | null };
-  /** The open Brand and its Client, when a Brand page is showing. */
-  brand?: { id: number; name: string; clientName?: string };
+  /**
+   * The open Brand and its Client, when a Brand page is showing. `selfAssign` is set when the person holds no Brand Assignment on it
+   * (an Agency Admin): the control to get one replaces the Brand menu, whose pages would all answer 404.
+   */
+  brand?: { id: number; name: string; clientName?: string; selfAssign?: React.ReactNode };
+  /** The Brand the person opened last that they may still open, shown outside a Brand. */
+  lastBrand?: { id: number; name: string; clientName: string };
   crumbs: Crumb[];
   children: React.ReactNode;
 };
@@ -42,14 +47,27 @@ function CloseNavOnNavigate() {
   return null;
 }
 
+function BrandCard({ brand }: { brand: { id: number; name: string; clientName?: string } }) {
+  return (
+    <div className="flex items-center gap-2.5 rounded-lg border bg-card p-1.5">
+      <Monogram id={brand.id} name={brand.name} className="size-8 rounded-md text-xs" />
+      <span className="flex min-w-0 flex-col">
+        <span className="truncate text-[0.8125rem] font-semibold">{brand.name}</span>
+        <span className="truncate text-xs text-muted-foreground">{brand.clientName}</span>
+      </span>
+    </div>
+  );
+}
+
 /** The signed-in frame: skip link, sidebar (navigation, Brand scope, theme, user), top bar with breadcrumb, and the working panel. */
-export function AppShell({ user, brand, crumbs, children }: Props) {
+export function AppShell({ user, brand, lastBrand, crumbs, children }: Props) {
   const onDashboard = useMatch("/dashboard") !== null;
   const onClients = useMatch("/clients/*") !== null;
   const onBrands = useMatch("/brands/*") !== null;
   const onSearch = useMatch("/search") !== null;
   const onUsers = useMatch("/users") !== null;
   const onAudit = useMatch("/audit") !== null;
+  const onDesignSystem = useMatch("/design-system") !== null;
   return (
     <SidebarProvider className="h-svh overflow-hidden">
       <a
@@ -112,30 +130,46 @@ export function AppShell({ user, brand, crumbs, children }: Props) {
                       </SidebarMenuButton>
                     </SidebarMenuItem>
                   ) : null}
+                  {user.agencyRole ? (
+                    <SidebarMenuItem>
+                      <SidebarMenuButton isActive={onDesignSystem} render={<NavLink to="/design-system" />}>
+                        <PaletteIcon />
+                        Design system
+                      </SidebarMenuButton>
+                    </SidebarMenuItem>
+                  ) : null}
                 </SidebarMenu>
               </nav>
             </SidebarGroupContent>
           </SidebarGroup>
-          {/* Brand switcher: shows the open Brand and its menu (BrandNav). */}
-          <section aria-labelledby="brand-scope" className="mx-2 mt-2 flex flex-col gap-1.5 border-t pt-3">
-            <p id="brand-scope" className="px-1 text-xs text-muted-foreground">
-              {brand ? "Brand" : "Brand terakhir dibuka"}
-            </p>
-            {brand ? (
-              <>
-                <div className="flex items-center gap-2.5 rounded-lg border bg-card p-1.5">
-                  <Monogram id={brand.id} name={brand.name} className="size-8 rounded-md text-xs" />
-                  <span className="flex min-w-0 flex-col">
-                    <span className="truncate text-[0.8125rem] font-semibold">{brand.name}</span>
-                    <span className="truncate text-xs text-muted-foreground">{brand.clientName}</span>
-                  </span>
-                </div>
-                <BrandNav brandId={brand.id} />
-              </>
-            ) : (
-              <p className="px-1 text-meta text-muted-foreground">Brand yang dibuka tampil di sini.</p>
-            )}
-          </section>
+          {/* Brand switcher: the open Brand and its menu (BrandNav), or the Brand opened last. Nothing when there is neither. */}
+          {brand || lastBrand ? (
+            <section aria-labelledby="brand-scope" className="mx-2 mt-2 flex flex-col gap-1.5 border-t pt-3">
+              <p id="brand-scope" className="px-1 text-xs text-muted-foreground">
+                {brand ? "Brand" : "Brand terakhir dibuka"}
+              </p>
+              {brand ? (
+                <>
+                  <BrandCard brand={brand} />
+                  {brand.selfAssign ? (
+                    <div className="flex flex-col items-start gap-2 px-1 pt-1">
+                      <p className="text-meta text-muted-foreground">Anda belum ditetapkan ke Brand ini.</p>
+                      {brand.selfAssign}
+                    </div>
+                  ) : (
+                    <BrandNav brandId={brand.id} />
+                  )}
+                </>
+              ) : lastBrand ? (
+                <Link
+                  to={`/brands/${lastBrand.id}/${brandFirstPage}`}
+                  className="rounded-lg outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <BrandCard brand={lastBrand} />
+                </Link>
+              ) : null}
+            </section>
+          ) : null}
         </SidebarContent>
         <SidebarFooter className="gap-2">
           <ThemeToggle />

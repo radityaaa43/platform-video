@@ -18,13 +18,15 @@ export type AssignResult = { ok: true } | { error: string; field?: "email" | "ro
 type Props = {
   roles: string[];
   brandName: string;
+  /** The Brand route's path when the dialog sits outside that route (the sidebar); otherwise the form posts to the page it is on. */
+  action?: string;
 } & ({ self?: undefined } | { self: { email: string } });
 
 /**
  * A button that opens a form giving a role on the Brand to an existing account, or, with `self`, to the signed-in
  * Agency Admin. The request is the Brand route's action; the server applies the same authority rules as an Invitation.
  */
-export function AssignmentDialog({ roles, brandName, self }: Props) {
+export function AssignmentDialog({ roles, brandName, action, self }: Props) {
   const [open, setOpen] = useState(false);
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -46,13 +48,13 @@ export function AssignmentDialog({ roles, brandName, self }: Props) {
           </DialogDescription>
         </DialogHeader>
         {/* Mounted only while open: every opening starts with an empty form. */}
-        <AssignmentForm roles={roles} self={self} onDone={() => setOpen(false)} />
+        <AssignmentForm roles={roles} self={self} action={action} onDone={() => setOpen(false)} />
       </DialogContent>
     </Dialog>
   );
 }
 
-function AssignmentForm({ roles, self, onDone }: { roles: string[]; self?: { email: string }; onDone: () => void }) {
+function AssignmentForm({ roles, self, action, onDone }: { roles: string[]; self?: { email: string }; action?: string; onDone: () => void }) {
   const fetcher = useFetcher<AssignResult>();
   const submitting = fetcher.state !== "idle";
   const result = fetcher.data && "error" in fetcher.data ? fetcher.data : undefined;
@@ -67,7 +69,7 @@ function AssignmentForm({ roles, self, onDone }: { roles: string[]; self?: { ema
           <AlertDescription>{result.error}</AlertDescription>
         </Alert>
       ) : null}
-      <fetcher.Form method="post" noValidate className="flex flex-col gap-6">
+      <fetcher.Form method="post" action={action} noValidate className="flex flex-col gap-6">
         <input type="hidden" name="intent" value="grant" />
         <FieldGroup>
           {self ? (

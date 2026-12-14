@@ -425,7 +425,7 @@ function ThemePanel({ theme, label }: { theme: "light" | "dark"; label: string }
   );
 }
 
-/** The living reference for the design system. Not in the navigation; DESIGN.md lists the same components. */
+/** The living reference for the design system. In the navigation for Agency staff only (other roles get the missing-page answer); DESIGN.md lists the same components. */
 export function DesignSystemPage() {
   return (
     <div className="flex w-full flex-col gap-6">

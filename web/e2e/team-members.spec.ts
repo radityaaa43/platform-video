@@ -32,7 +32,7 @@ test("an Agency Admin self-assigns, grants a role to an existing account and rev
   await openBrand(page);
 
   await test.step("self-assignment opens the Brand's member list to the admin", async () => {
-    await page.getByRole("button", { name: "Tetapkan diri saya" }).click();
+    await page.getByRole("main").getByRole("button", { name: "Tetapkan diri saya" }).click();
     const dialog = page.getByRole("dialog");
     await expect(dialog.getByRole("radio", { name: "Account Manager" })).toHaveCount(0); // an Agency Admin cannot be one
     await expectNoAxeViolations(page);

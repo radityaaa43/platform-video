@@ -4,7 +4,7 @@ import { createBrowserRouter, redirect } from "react-router";
 import { RouterProvider } from "react-router/dom";
 
 import type { CrumbHandle } from "@/lib/crumbs";
-import { AppLayout, appLoader, signOutAction } from "@/routes/app-layout";
+import { AppLayout, agencyStaffLoader, appLoader, signOutAction } from "@/routes/app-layout";
 import { BrandPage, brandAction, brandLoader } from "@/routes/brand";
 import { AuditPage, auditLoader } from "@/routes/audit";
 import { BrandSettingsPage, brandSettingsAction, brandSettingsLoader } from "@/routes/brand-settings";
@@ -56,7 +56,7 @@ const router = createBrowserRouter([
     children: [
       { index: true, loader: () => redirect("/clients") },
       { path: "dashboard", Component: DashboardPage, handle: { crumb: () => "Dashboard" } satisfies CrumbHandle, ErrorBoundary: PageError },
-      { path: "design-system", Component: DesignSystemPage, handle: { crumb: () => "Design system" } satisfies CrumbHandle, ErrorBoundary: PageError },
+      { path: "design-system", Component: DesignSystemPage, loader: agencyStaffLoader, handle: { crumb: () => "Design system" } satisfies CrumbHandle, ErrorBoundary: PageError },
       {
         path: "brands",
         handle: { crumb: () => "Brand saya" } satisfies CrumbHandle,
