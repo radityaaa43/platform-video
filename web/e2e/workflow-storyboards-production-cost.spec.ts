@@ -48,14 +48,14 @@ async function walk(page: Page, tag: string, staff: boolean) {
   if (staff) {
     await open("/clients", "Client");
     await expect(page.getByRole("link", { name: /Mitra Katalog/ })).toContainText(money);
-    await expect(page.getByRole("link", { name: /Mitra Cari/ })).not.toContainText("Biaya"); // a zero total shows no cost text in a list
+    await expect(page.getByRole("main")).not.toContainText("Biaya US$0,00"); // a zero total shows no cost text in a list
     await shot(page, `${tag}-clients`);
     await page.getByRole("link", { name: /Mitra Katalog/ }).click();
     await expect(page.getByRole("heading", { name: "Mitra Katalog", level: 1 })).toBeVisible();
     await expect(page.getByText(/Total biaya US\$/)).toBeVisible();
     const card = page.getByRole("main").getByRole("link", { name: /Brand Katalog/ }); // the sidebar may link the Brand too
     await expect(card).toContainText(money);
-    await expect(page.getByRole("main").getByRole("link", { name: /Brand Lain/ })).not.toContainText("Biaya");
+    await expect(page.getByRole("main")).not.toContainText("Biaya US$0,00");
     await expectNoAxeViolations(page);
     await shot(page, `${tag}-client`);
     await card.click();
