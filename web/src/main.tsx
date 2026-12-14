@@ -10,6 +10,8 @@ import { AuditPage, auditLoader } from "@/routes/audit";
 import { BrandSettingsPage, brandSettingsAction, brandSettingsLoader } from "@/routes/brand-settings";
 import { BrandsPage, brandsLoader } from "@/routes/brands";
 import { ClaimsPage, claimsAction, claimsLoader } from "@/routes/claims";
+import { CampaignPage, campaignAction, campaignLoader } from "@/routes/campaign";
+import { CampaignsPage, campaignsAction, campaignsLoader } from "@/routes/campaigns";
 import { CharacterPage, characterAction, characterLoader } from "@/routes/character";
 import { CharactersPage, charactersAction, charactersLoader } from "@/routes/characters";
 import { ClientPage, clientAction, clientLoader } from "@/routes/client";
@@ -96,6 +98,30 @@ const router = createBrowserRouter([
                 const brand = (data as { brand: { name: string } } | undefined)?.brand;
                 return brand ? [{ to: `/brands/${params.brandId}/products`, label: brand.name }] : [];
               },
+            } satisfies CrumbHandle,
+            ErrorBoundary: PageError,
+          },
+          {
+            id: "campaigns",
+            path: ":brandId/campaigns",
+            Component: CampaignsPage,
+            loader: campaignsLoader,
+            action: campaignsAction,
+            handle: { crumb: () => "Campaign", parents: brandParent } satisfies CrumbHandle,
+            ErrorBoundary: PageError,
+          },
+          {
+            id: "campaign",
+            path: ":brandId/campaigns/:campaignId",
+            Component: CampaignPage,
+            loader: campaignLoader,
+            action: campaignAction,
+            handle: {
+              crumb: (data) => (data as { campaign: { name: string } } | undefined)?.campaign.name,
+              parents: (params, data) => [
+                ...brandParent(params, data),
+                { to: `/brands/${params.brandId}/campaigns`, label: "Campaign" },
+              ],
             } satisfies CrumbHandle,
             ErrorBoundary: PageError,
           },

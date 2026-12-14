@@ -1,4 +1,4 @@
-import { AudioLinesIcon, BoxesIcon, FileCheck2Icon, ImageIcon, ShieldCheckIcon, SlidersHorizontalIcon, UserRoundIcon, type LucideIcon } from "lucide-react";
+import { AudioLinesIcon, BoxesIcon, ClapperboardIcon, FileCheck2Icon, ImageIcon, ShieldCheckIcon, SlidersHorizontalIcon, UserRoundIcon, type LucideIcon } from "lucide-react";
 import { NavLink, matchPath, useLocation } from "react-router";
 
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@/design-system/ui/sidebar";
@@ -10,6 +10,10 @@ type Entry = { label: string; to: string; icon: LucideIcon; also?: string[] };
  * group here and nowhere else. `to` is the page under `/brands/:brandId/`; `also` names other pages that keep it active.
  */
 const groups: { label: string; entries: Entry[] }[] = [
+  {
+    label: "Produksi",
+    entries: [{ label: "Campaign", to: "campaigns", icon: ClapperboardIcon, also: ["campaigns/*"] }],
+  },
   {
     label: "Library",
     entries: [
