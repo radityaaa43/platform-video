@@ -238,7 +238,9 @@ var auditedActions = []string{
 	"brand.created", "brand_assignment.granted", "brand_assignment.revoked", "brand_assignment.self_assigned",
 	"client.created", "client.renamed",
 	"invitation.accepted", "invitation.created", "invitation.issued", "invitation.revoked",
-	"product.created", "reference.downloaded", "reference.imported", "scene.created", "scene.version_created", "sku.created", "user.agency_role_granted", "user.disabled",
+	"claim.created", "claim.revoked", "claim.versioned",
+	"product.created", "reference.downloaded", "reference.imported", "scene.created", "scene.version_created", "sku.created",
+	"usage_grant.created", "usage_grant.revoked", "user.agency_role_granted", "user.disabled",
 }
 
 // driveEveryAuditedAction does, through the API, each thing in auditedActions and returns every secret it
@@ -306,9 +308,27 @@ func (e *env) driveEveryAuditedAction() (secrets []string) {
 	if _, st := admin.replaceScene(brand.ID, scene.ID, "kitchen2.png", pngFile(t, 300, 300, 3)); st != http.StatusCreated { // scene.version_created
 		t.Fatalf("scene version: status %d", st)
 	}
+	manager := join("manager@agency.test", "account_manager")
+	claim, st := manager.createClaim(brand.ID, claimBody("Dermatologically tested", wholeBrand)) // claim.created
+	if st != http.StatusCreated {
+		t.Fatalf("claim: status %d", st)
+	}
+	if _, st := manager.versionClaim(brand.ID, claim.ID, claimBody("Dermatologically tested, 2024", wholeBrand)); st != http.StatusCreated { // claim.versioned
+		t.Fatalf("claim version: status %d", st)
+	}
+	if _, st := manager.revokeClaim(brand.ID, claim.ID); st != http.StatusOK { // claim.revoked
+		t.Fatalf("claim revoke: status %d", st)
+	}
+	grant, st := admin.createGrant(brand.ID, grantBody("voice", 5)) // usage_grant.created
+	if st != http.StatusCreated {
+		t.Fatalf("usage grant: status %d", st)
+	}
+	if _, st := admin.revokeGrant(brand.ID, grant.ID); st != http.StatusOK { // usage_grant.revoked
+		t.Fatalf("usage grant revoke: status %d", st)
+	}
 	editor.catalog(999999) // access.denied
 
-	for _, b := range []*browser{admin, editor, viewer} {
+	for _, b := range []*browser{admin, editor, viewer, manager} {
 		secrets = append(secrets, b.csrf)
 		for _, ck := range b.c.Jar.Cookies(mustURL(t, e.srv.URL)) {
 			secrets = append(secrets, ck.Value)

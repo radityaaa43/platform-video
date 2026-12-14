@@ -599,6 +599,191 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/brands/{brandId}/claims": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+            };
+            cookie?: never;
+        };
+        /**
+         * The Brand's Approved Claims, newest first, each with all its versions (newest first). Every role
+         *     assigned on the Brand may read. A Brand the user is not assigned to, or that does not exist, gets 404
+         *     (an Agency Admin needs an assignment too).
+         */
+        get: operations["listClaims"];
+        put?: never;
+        /**
+         * Record an Approved Claim as its first version. Account Manager assigned on the Brand only; the other
+         *     roles get 403. Products and SKUs in the scope must belong to the Brand, else 400. Needs X-CSRF-Token.
+         */
+        post: operations["createClaim"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/brands/{brandId}/claims/{claimId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                claimId: number;
+            };
+            cookie?: never;
+        };
+        /** An Approved Claim of the Brand. A Claim of another Brand answers 404, like a missing one. */
+        get: operations["getClaim"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/brands/{brandId}/claims/{claimId}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                claimId: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add a version that replaces what the Claim says from now on; earlier versions stay readable. Account
+         *     Manager assigned on the Brand only. 409 when the Claim is revoked. Needs X-CSRF-Token.
+         */
+        post: operations["addClaimVersion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/brands/{brandId}/claims/{claimId}/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                claimId: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Revoke a Claim for good. Account Manager assigned on the Brand only. 409 when already revoked. Needs X-CSRF-Token. */
+        post: operations["revokeClaim"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/brands/{brandId}/claims/{claimId}/validity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                claimId: number;
+            };
+            cookie?: never;
+        };
+        /**
+         * Whether the Claim may be used for a SKU of the Brand at a time. Judged on the version in force at that
+         *     time (the newest one written and valid by then): the Claim is not revoked by then, the SKU is in its
+         *     scope and the time falls in its validity period.
+         *     Every role assigned on the Brand may ask. A SKU or Claim of another Brand answers 404.
+         */
+        get: operations["getClaimValidity"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/brands/{brandId}/usage-grants": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+            };
+            cookie?: never;
+        };
+        /**
+         * The Usage Grants recorded for the Brand, newest first. Every role assigned on the Brand may read. A Brand
+         *     the user is not assigned to, or that does not exist, gets 404 (an Agency Admin needs an assignment too).
+         */
+        get: operations["listUsageGrants"];
+        put?: never;
+        /**
+         * Record that the Brand may use an Agency-owned Character (its face) or Voice for a scope and period.
+         *     Account Manager assigned on the Brand, or Agency Admin assigned on it (any role); the other roles get 403.
+         *     Needs X-CSRF-Token.
+         */
+        post: operations["createUsageGrant"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/brands/{brandId}/usage-grants/{grantId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                grantId: number;
+            };
+            cookie?: never;
+        };
+        /** A Usage Grant of the Brand. A grant of another Brand answers 404, like a missing one. */
+        get: operations["getUsageGrant"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/brands/{brandId}/usage-grants/{grantId}/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                grantId: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Revoke one Usage Grant. A Character grant and a Voice grant are separate, so revoking one leaves the
+         *     other. Same roles as recording one. 409 when already revoked. Needs X-CSRF-Token.
+         */
+        post: operations["revokeUsageGrant"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -908,13 +1093,123 @@ export interface components {
             name: string;
             brands: components["schemas"]["Brand"][];
         };
+        /**
+         * @description brand covers every SKU of the Brand; products covers the SKUs of the listed Products; skus covers only
+         *     the listed SKUs. The list that does not match the kind is empty.
+         */
+        ClaimScope: {
+            /** @enum {string} */
+            kind: "brand" | "products" | "skus";
+            productIds: number[];
+            skuIds: number[];
+        };
+        ClaimInput: {
+            /** @description Trimmed by the server. */
+            text: string;
+            /** @description What supports the Claim (a document, a test report or a link), each at most 300 characters. */
+            sources: string[];
+            scope: components["schemas"]["ClaimScope"];
+            /** Format: date-time */
+            validFrom: string;
+            /**
+             * Format: date-time
+             * @description Must be after validFrom.
+             */
+            validUntil: string;
+        };
+        ClaimVersion: {
+            /** @description 1 for the first version. */
+            version: number;
+            text: string;
+            sources: string[];
+            scope: components["schemas"]["ClaimScope"];
+            /** Format: date-time */
+            validFrom: string;
+            /** Format: date-time */
+            validUntil: string;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        ApprovedClaim: {
+            /** Format: int64 */
+            id: number;
+            /**
+             * @description Of the newest version at the time of the request; revoked wins.
+             * @enum {string}
+             */
+            status: "active" | "scheduled" | "expired" | "revoked";
+            /** Format: date-time */
+            revokedAt: string | null;
+            /** @description Newest first; the first one is what the Claim says now. */
+            versions: components["schemas"]["ClaimVersion"][];
+        };
+        BrandClaims: {
+            brand: components["schemas"]["Brand"];
+            /** @description The user may create, version and revoke Claims in this Brand. */
+            canManage: boolean;
+            claims: components["schemas"]["ApprovedClaim"][];
+        };
+        ClaimValidity: {
+            valid: boolean;
+            /**
+             * @description Present only when valid is false.
+             * @enum {string}
+             */
+            reason?: "revoked" | "out_of_scope" | "not_started" | "expired";
+        };
+        UsageGrantInput: {
+            /**
+             * @description A Character grant covers the face; a Voice grant covers the voice.
+             * @enum {string}
+             */
+            assetKind: "character" | "voice";
+            /**
+             * Format: int64
+             * @description The Agency-owned Character or Voice.
+             */
+            assetId: number;
+            /** @description What the Brand may do with the asset, in words. Trimmed by the server. */
+            scope: string;
+            /** Format: date-time */
+            validFrom: string;
+            /**
+             * Format: date-time
+             * @description Must be after validFrom.
+             */
+            validUntil: string;
+        };
+        UsageGrant: {
+            /** Format: int64 */
+            id: number;
+            /** @enum {string} */
+            assetKind: "character" | "voice";
+            /** Format: int64 */
+            assetId: number;
+            scope: string;
+            /** Format: date-time */
+            validFrom: string;
+            /** Format: date-time */
+            validUntil: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            revokedAt: string | null;
+            /** @enum {string} */
+            status: "active" | "scheduled" | "expired" | "revoked";
+        };
+        BrandUsageGrants: {
+            brand: components["schemas"]["Brand"];
+            /** @description The user may record and revoke Usage Grants in this Brand. */
+            canManage: boolean;
+            grants: components["schemas"]["UsageGrant"][];
+        };
     };
     responses: {
         /**
          * @description Error code: unauthenticated, bad_credentials, bad_origin, bad_csrf_token, invalid_input,
          *     invitation_not_found, invitation_used, invitation_revoked, invitation_expired, invitation_wrong_email, assignment_not_allowed, email_taken,
          *     already_assigned, user_not_found, cannot_disable_self,
-         *     forbidden, not_found, name_taken, too_many_attempts, internal_error, and for a rejected reference
+         *     forbidden, not_found, name_taken, already_revoked, too_many_attempts, internal_error, and for a rejected reference
          *     import: file_too_large, unsupported_type, invalid_image, invalid_video.
          */
         Error: {
@@ -1871,6 +2166,280 @@ export interface operations {
             401: components["responses"]["Error"];
             404: components["responses"]["Error"];
             416: components["responses"]["RangeNotSatisfiable"];
+        };
+    };
+    listClaims: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The Brand's Claims. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrandClaims"];
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    createClaim: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClaimInput"];
+            };
+        };
+        responses: {
+            /** @description Created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovedClaim"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    getClaim: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                claimId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The Claim with its versions. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovedClaim"];
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    addClaimVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                claimId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClaimInput"];
+            };
+        };
+        responses: {
+            /** @description The Claim with its new version first. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovedClaim"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    revokeClaim: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                claimId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The revoked Claim. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovedClaim"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    getClaimValidity: {
+        parameters: {
+            query: {
+                skuId: number;
+                /** @description RFC 3339 time; now when omitted. */
+                at?: string;
+            };
+            header?: never;
+            path: {
+                brandId: number;
+                claimId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The answer, with the reason when it is no. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClaimValidity"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    listUsageGrants: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The Brand's Usage Grants. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrandUsageGrants"];
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    createUsageGrant: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UsageGrantInput"];
+            };
+        };
+        responses: {
+            /** @description Created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UsageGrant"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    getUsageGrant: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                grantId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The Usage Grant. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UsageGrant"];
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    revokeUsageGrant: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                grantId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The revoked grant. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UsageGrant"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
         };
     };
 }

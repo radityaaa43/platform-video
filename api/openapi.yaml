@@ -651,6 +651,194 @@ paths:
         "401": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
         "416": { $ref: "#/components/responses/RangeNotSatisfiable" }
+  /brands/{brandId}/claims:
+    parameters:
+      - { name: brandId, in: path, required: true, schema: { type: integer, format: int64 } }
+    get:
+      operationId: listClaims
+      summary: |
+        The Brand's Approved Claims, newest first, each with all its versions (newest first). Every role
+        assigned on the Brand may read. A Brand the user is not assigned to, or that does not exist, gets 404
+        (an Agency Admin needs an assignment too).
+      responses:
+        "200":
+          description: The Brand's Claims.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BrandClaims" }
+        "401": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+    post:
+      operationId: createClaim
+      summary: |
+        Record an Approved Claim as its first version. Account Manager assigned on the Brand only; the other
+        roles get 403. Products and SKUs in the scope must belong to the Brand, else 400. Needs X-CSRF-Token.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ClaimInput" }
+      responses:
+        "201":
+          description: Created.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ApprovedClaim" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  /brands/{brandId}/claims/{claimId}:
+    parameters:
+      - { name: brandId, in: path, required: true, schema: { type: integer, format: int64 } }
+      - { name: claimId, in: path, required: true, schema: { type: integer, format: int64 } }
+    get:
+      operationId: getClaim
+      summary: An Approved Claim of the Brand. A Claim of another Brand answers 404, like a missing one.
+      responses:
+        "200":
+          description: The Claim with its versions.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ApprovedClaim" }
+        "401": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  /brands/{brandId}/claims/{claimId}/versions:
+    parameters:
+      - { name: brandId, in: path, required: true, schema: { type: integer, format: int64 } }
+      - { name: claimId, in: path, required: true, schema: { type: integer, format: int64 } }
+    post:
+      operationId: addClaimVersion
+      summary: |
+        Add a version that replaces what the Claim says from now on; earlier versions stay readable. Account
+        Manager assigned on the Brand only. 409 when the Claim is revoked. Needs X-CSRF-Token.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ClaimInput" }
+      responses:
+        "201":
+          description: The Claim with its new version first.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ApprovedClaim" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /brands/{brandId}/claims/{claimId}/revoke:
+    parameters:
+      - { name: brandId, in: path, required: true, schema: { type: integer, format: int64 } }
+      - { name: claimId, in: path, required: true, schema: { type: integer, format: int64 } }
+    post:
+      operationId: revokeClaim
+      summary: Revoke a Claim for good. Account Manager assigned on the Brand only. 409 when already revoked. Needs X-CSRF-Token.
+      responses:
+        "200":
+          description: The revoked Claim.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ApprovedClaim" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /brands/{brandId}/claims/{claimId}/validity:
+    parameters:
+      - { name: brandId, in: path, required: true, schema: { type: integer, format: int64 } }
+      - { name: claimId, in: path, required: true, schema: { type: integer, format: int64 } }
+    get:
+      operationId: getClaimValidity
+      summary: |
+        Whether the Claim may be used for a SKU of the Brand at a time. Judged on the version in force at that
+        time (the newest one written and valid by then): the Claim is not revoked by then, the SKU is in its
+        scope and the time falls in its validity period.
+        Every role assigned on the Brand may ask. A SKU or Claim of another Brand answers 404.
+      parameters:
+        - { name: skuId, in: query, required: true, schema: { type: integer, format: int64 } }
+        - { name: at, in: query, required: false, description: "RFC 3339 time; now when omitted.", schema: { type: string, format: date-time } }
+      responses:
+        "200":
+          description: The answer, with the reason when it is no.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ClaimValidity" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  /brands/{brandId}/usage-grants:
+    parameters:
+      - { name: brandId, in: path, required: true, schema: { type: integer, format: int64 } }
+    get:
+      operationId: listUsageGrants
+      summary: |
+        The Usage Grants recorded for the Brand, newest first. Every role assigned on the Brand may read. A Brand
+        the user is not assigned to, or that does not exist, gets 404 (an Agency Admin needs an assignment too).
+      responses:
+        "200":
+          description: The Brand's Usage Grants.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BrandUsageGrants" }
+        "401": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+    post:
+      operationId: createUsageGrant
+      summary: |
+        Record that the Brand may use an Agency-owned Character (its face) or Voice for a scope and period.
+        Account Manager assigned on the Brand, or Agency Admin assigned on it (any role); the other roles get 403.
+        Needs X-CSRF-Token.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UsageGrantInput" }
+      responses:
+        "201":
+          description: Created.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/UsageGrant" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  /brands/{brandId}/usage-grants/{grantId}:
+    parameters:
+      - { name: brandId, in: path, required: true, schema: { type: integer, format: int64 } }
+      - { name: grantId, in: path, required: true, schema: { type: integer, format: int64 } }
+    get:
+      operationId: getUsageGrant
+      summary: A Usage Grant of the Brand. A grant of another Brand answers 404, like a missing one.
+      responses:
+        "200":
+          description: The Usage Grant.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/UsageGrant" }
+        "401": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  /brands/{brandId}/usage-grants/{grantId}/revoke:
+    parameters:
+      - { name: brandId, in: path, required: true, schema: { type: integer, format: int64 } }
+      - { name: grantId, in: path, required: true, schema: { type: integer, format: int64 } }
+    post:
+      operationId: revokeUsageGrant
+      summary: |
+        Revoke one Usage Grant. A Character grant and a Voice grant are separate, so revoking one leaves the
+        other. Same roles as recording one. 409 when already revoked. Needs X-CSRF-Token.
+      responses:
+        "200":
+          description: The revoked grant.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/UsageGrant" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
 components:
   responses:
     Error:
@@ -658,7 +846,7 @@ components:
         Error code: unauthenticated, bad_credentials, bad_origin, bad_csrf_token, invalid_input,
         invitation_not_found, invitation_used, invitation_revoked, invitation_expired, invitation_wrong_email, assignment_not_allowed, email_taken,
         already_assigned, user_not_found, cannot_disable_self,
-        forbidden, not_found, name_taken, too_many_attempts, internal_error, and for a rejected reference
+        forbidden, not_found, name_taken, already_revoked, too_many_attempts, internal_error, and for a rejected reference
         import: file_too_large, unsupported_type, invalid_image, invalid_video.
       content:
         application/json:
@@ -984,3 +1172,107 @@ components:
         brands:
           type: array
           items: { $ref: "#/components/schemas/Brand" }
+    ClaimScope:
+      type: object
+      required: [kind, productIds, skuIds]
+      description: |
+        brand covers every SKU of the Brand; products covers the SKUs of the listed Products; skus covers only
+        the listed SKUs. The list that does not match the kind is empty.
+      properties:
+        kind: { type: string, enum: [brand, products, skus] }
+        productIds:
+          type: array
+          items: { type: integer, format: int64 }
+        skuIds:
+          type: array
+          items: { type: integer, format: int64 }
+    ClaimInput:
+      type: object
+      required: [text, sources, scope, validFrom, validUntil]
+      properties:
+        text: { type: string, minLength: 1, maxLength: 500, description: Trimmed by the server. }
+        sources:
+          type: array
+          minItems: 1
+          maxItems: 10
+          description: What supports the Claim (a document, a test report or a link), each at most 300 characters.
+          items: { type: string, minLength: 1, maxLength: 300 }
+        scope: { $ref: "#/components/schemas/ClaimScope" }
+        validFrom: { type: string, format: date-time }
+        validUntil: { type: string, format: date-time, description: Must be after validFrom. }
+    ClaimVersion:
+      type: object
+      required: [version, text, sources, scope, validFrom, validUntil, createdAt]
+      properties:
+        version: { type: integer, description: 1 for the first version. }
+        text: { type: string }
+        sources:
+          type: array
+          items: { type: string }
+        scope: { $ref: "#/components/schemas/ClaimScope" }
+        validFrom: { type: string, format: date-time }
+        validUntil: { type: string, format: date-time }
+        createdAt: { type: string, format: date-time }
+    ApprovedClaim:
+      type: object
+      required: [id, status, revokedAt, versions]
+      properties:
+        id: { type: integer, format: int64 }
+        status:
+          type: string
+          enum: [active, scheduled, expired, revoked]
+          description: Of the newest version at the time of the request; revoked wins.
+        revokedAt: { type: [string, "null"], format: date-time }
+        versions:
+          type: array
+          description: Newest first; the first one is what the Claim says now.
+          items: { $ref: "#/components/schemas/ClaimVersion" }
+    BrandClaims:
+      type: object
+      required: [brand, canManage, claims]
+      properties:
+        brand: { $ref: "#/components/schemas/Brand" }
+        canManage: { type: boolean, description: "The user may create, version and revoke Claims in this Brand." }
+        claims:
+          type: array
+          items: { $ref: "#/components/schemas/ApprovedClaim" }
+    ClaimValidity:
+      type: object
+      required: [valid]
+      properties:
+        valid: { type: boolean }
+        reason:
+          type: string
+          enum: [revoked, out_of_scope, not_started, expired]
+          description: Present only when valid is false.
+    UsageGrantInput:
+      type: object
+      required: [assetKind, assetId, scope, validFrom, validUntil]
+      properties:
+        assetKind: { type: string, enum: [character, voice], description: A Character grant covers the face; a Voice grant covers the voice. }
+        assetId: { type: integer, format: int64, minimum: 1, description: The Agency-owned Character or Voice. }
+        scope: { type: string, minLength: 1, maxLength: 300, description: "What the Brand may do with the asset, in words. Trimmed by the server." }
+        validFrom: { type: string, format: date-time }
+        validUntil: { type: string, format: date-time, description: Must be after validFrom. }
+    UsageGrant:
+      type: object
+      required: [id, assetKind, assetId, scope, validFrom, validUntil, createdAt, revokedAt, status]
+      properties:
+        id: { type: integer, format: int64 }
+        assetKind: { type: string, enum: [character, voice] }
+        assetId: { type: integer, format: int64 }
+        scope: { type: string }
+        validFrom: { type: string, format: date-time }
+        validUntil: { type: string, format: date-time }
+        createdAt: { type: string, format: date-time }
+        revokedAt: { type: [string, "null"], format: date-time }
+        status: { type: string, enum: [active, scheduled, expired, revoked] }
+    BrandUsageGrants:
+      type: object
+      required: [brand, canManage, grants]
+      properties:
+        brand: { $ref: "#/components/schemas/Brand" }
+        canManage: { type: boolean, description: The user may record and revoke Usage Grants in this Brand. }
+        grants:
+          type: array
+          items: { $ref: "#/components/schemas/UsageGrant" }
