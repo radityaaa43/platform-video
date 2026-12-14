@@ -9,7 +9,7 @@ WHERE v.id = @version_id AND v.brand_id = @brand_id AND ss.shot_id = @shot_id AN
 
 -- name: LockShotForAttempt :one
 -- Serializes the attempts of one Shot, so the limit is checked against every attempt already counted.
-SELECT id FROM shots WHERE id = @id AND brand_id = @brand_id FOR UPDATE;
+SELECT id FROM shots WHERE id = @id AND brand_id = @brand_id FOR NO KEY UPDATE;
 
 -- name: CountShotAttempts :one
 -- Every Render Job of the Shot in the given steps is an attempt, failed ones included.

@@ -232,7 +232,7 @@ func (q *Queries) ListVersionShotLimits(ctx context.Context, arg ListVersionShot
 }
 
 const lockShotForAttempt = `-- name: LockShotForAttempt :one
-SELECT id FROM shots WHERE id = $1 AND brand_id = $2 FOR UPDATE
+SELECT id FROM shots WHERE id = $1 AND brand_id = $2 FOR NO KEY UPDATE
 `
 
 type LockShotForAttemptParams struct {

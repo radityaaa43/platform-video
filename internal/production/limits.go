@@ -39,7 +39,7 @@ var (
 	ErrAttemptInFlight = errors.New("an attempt of this Shot is still running")
 	// ErrNotAwaitingExtension means the Shot is not stopped at the limit of that step.
 	ErrNotAwaitingExtension = errors.New("shot is not waiting for a limit extension")
-	ErrInvalidExtension     = errors.New("extension must add 1 to 10 attempts to the keyframe or action step")
+	ErrInvalidExtension     = errors.New("extension must add 1 to 10 attempts to the keyframe, action or talking step")
 )
 
 // Attempt is the answer to a request for one more attempt at a Shot: started (a Render Job, with its estimate shown as
