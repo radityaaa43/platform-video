@@ -15,6 +15,7 @@ import { PageHeader } from "@/design-system/components/page-header";
 import { GateChecklist } from "@/design-system/components/gate-checklist";
 import { NotificationBell } from "@/design-system/components/notification-bell";
 import { ReorderRow } from "@/design-system/components/reorder-row";
+import { AspectList } from "@/design-system/components/aspect-list";
 import { SelectableList } from "@/design-system/components/selectable-list";
 import { Section } from "@/design-system/components/section";
 import { StatGrid, StatTile } from "@/design-system/components/stat-tile";
@@ -69,6 +70,7 @@ const roles = [
 function ThemePanel({ theme, label }: { theme: "light" | "dark"; label: string }) {
   const uid = useId();
   const [picked, setPicked] = useState(1);
+  const [aspectJudgement, setAspectJudgement] = useState<Partial<Record<"audio" | "cta" | "claims", "PASS" | "FAIL">>>({ audio: "PASS", cta: "FAIL" });
   return (
     <div role="group" aria-label={label} data-theme-panel={theme} className={`${theme} flex min-w-0 flex-col gap-8 rounded-container bg-background p-5 text-foreground`}>
       <h2 className="text-section">{label}</h2>
@@ -495,6 +497,18 @@ function ThemePanel({ theme, label }: { theme: "light" | "dark"; label: string }
           selectedId={picked}
           onSelect={setPicked}
           hint="Tekan j atau panah bawah untuk berikutnya, k atau panah atas untuk sebelumnya, Enter untuk membuka."
+        />
+      </Section>
+
+      <Section title="AspectList">
+        <AspectList
+          aspects={[
+            { key: "audio", label: "Audio", hint: "Suara jelas dan seimbang, tanpa potongan atau noise." },
+            { key: "cta", label: "CTA", hint: "Ajakan bertindak jelas dan benar." },
+            { key: "claims", label: "Claims", hint: "Ucapan dan teks hanya memuat Approved Claim." },
+          ]}
+          judgement={aspectJudgement}
+          onChange={setAspectJudgement}
         />
       </Section>
 

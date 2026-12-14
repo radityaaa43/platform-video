@@ -1,10 +1,9 @@
-import { CheckCheckIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { redirect, useFetcher, useLoaderData, type ActionFunctionArgs, type FetcherWithComponents } from "react-router";
 
 import { api } from "@/api/client";
 import type { components } from "@/api/schema";
-import { DataList, DataListRow } from "@/design-system/components/data-list";
+import { AspectList } from "@/design-system/components/aspect-list";
 import { DetailList } from "@/design-system/components/detail-list";
 import { EmptyState } from "@/design-system/components/empty-state";
 import { PageHeader } from "@/design-system/components/page-header";
@@ -16,18 +15,19 @@ import { Button } from "@/design-system/ui/button";
 import { Field, FieldLabel } from "@/design-system/ui/field";
 import { toast } from "@/design-system/ui/sonner";
 import { Textarea } from "@/design-system/ui/textarea";
-import { ToggleGroup, ToggleGroupItem } from "@/design-system/ui/toggle-group";
-import { aspectsFor, outcome, type AspectKey, type Judgement, type Verdict } from "@/routes/qc-form";
+import { FinalQCQueue, recordFinalReview } from "@/routes/final-qc";
+import { aspectsFor, outcome, type Judgement, type Verdict } from "@/routes/qc-form";
 import { framingLabels, roleLabels } from "@/routes/storyboard-form";
 
 type QCTake = components["schemas"]["QCTake"];
 type SaveResult = { error?: string; saved?: boolean };
 
 export async function qcLoader() {
-  const { data, response } = await api.GET("/qc/takes");
-  if (response.status === 401) throw redirect("/login");
-  if (!data) throw new Response(null, { status: response.status });
-  return data;
+  const [takes, videos] = await Promise.all([api.GET("/qc/takes"), api.GET("/qc/video-versions")]);
+  if (takes.response.status === 401 || videos.response.status === 401) throw redirect("/login");
+  if (!takes.data) throw new Response(null, { status: takes.response.status });
+  if (!videos.data) throw new Response(null, { status: videos.response.status });
+  return { ...takes.data, videoVersions: videos.data.videoVersions, videosMore: videos.data.more };
 }
 
 const refusals: Record<number, string> = {
@@ -42,6 +42,7 @@ const unknownCreator = "Anda tidak boleh meninjau Take ini. Brand mengaktifkan S
 /** Posts one Take QC decision; the queue reloads without the Take. */
 export async function qcAction({ request }: ActionFunctionArgs): Promise<SaveResult> {
   const form = await request.formData();
+  if (form.has("videoVersionId")) return recordFinalReview(form);
   const { response, error } = await api.POST("/brands/{brandId}/takes/{takeId}/review", {
     params: { path: { brandId: Number(form.get("brandId")), takeId: Number(form.get("takeId")) } },
     body: { aspects: JSON.parse(String(form.get("aspects"))) as Record<string, Verdict>, notes: String(form.get("notes") ?? "") },
@@ -64,7 +65,6 @@ function ReviewForm({ take, fetcher }: { take: QCTake; fetcher: FetcherWithCompo
   const shown = aspectsFor(take.talking);
   const { result, missing } = outcome(judgement, take.talking);
   const busy = fetcher.state !== "idle";
-  const set = (key: AspectKey, value: Verdict | undefined) => setJudgement((j) => ({ ...j, [key]: value }));
   const verdict =
     result === "PASS"
       ? "Hasil: Lulus. Take ini bisa dipilih sebagai Selected Take."
@@ -81,44 +81,7 @@ function ReviewForm({ take, fetcher }: { take: QCTake; fetcher: FetcherWithCompo
         void fetcher.submit({ brandId: String(take.brandId), takeId: String(take.id), aspects: JSON.stringify(judgement), notes }, { method: "post" });
       }}
     >
-      <div className="flex flex-col gap-1">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="font-semibold">Aspek kritis</h3>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => setJudgement(Object.fromEntries(shown.map((a) => [a.key, "PASS"])) as Judgement)}
-          >
-            <CheckCheckIcon data-icon="inline-start" />
-            Semua lulus
-          </Button>
-        </div>
-        <DataList>
-          {shown.map((a) => (
-            <DataListRow
-              key={a.key}
-              title={<span id={`aspect-${a.key}`}>{a.label}</span>}
-              meta={a.hint}
-              trailing={
-                <ToggleGroup
-                  aria-labelledby={`aspect-${a.key}`}
-                  value={judgement[a.key] ? [judgement[a.key]!] : []}
-                  onValueChange={(v) => set(a.key, v[0] as Verdict | undefined)}
-                  className="text-foreground"
-                >
-                  <ToggleGroupItem value="PASS" variant="pass" className="max-md:h-11" aria-label={`${a.label}: lulus`}>
-                    Lulus
-                  </ToggleGroupItem>
-                  <ToggleGroupItem value="FAIL" variant="fail" className="max-md:h-11" aria-label={`${a.label}: gagal`}>
-                    Gagal
-                  </ToggleGroupItem>
-                </ToggleGroup>
-              }
-            />
-          ))}
-        </DataList>
-      </div>
+      <AspectList aspects={shown} judgement={judgement} onChange={setJudgement} />
       <Field>
         <FieldLabel htmlFor="qc-notes">Catatan (opsional)</FieldLabel>
         <Textarea id="qc-notes" value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={1000} rows={2} />
@@ -171,9 +134,9 @@ function Detail({ take, fetcher }: { take: QCTake; fetcher: FetcherWithComponent
   );
 }
 
-/** The QC queue: the video Takes of the Brands where the person is a QC Reviewer, and the one chosen beside it. */
+/** The QC queue: the video Takes of the Brands where the person is a QC Reviewer, and the one chosen beside it; below it the Video Versions waiting for Final Video QC. */
 export function QCPage() {
-  const { takes, more } = useLoaderData<typeof qcLoader>();
+  const { takes, more, videoVersions, videosMore } = useLoaderData<typeof qcLoader>();
   const severalBrands = new Set(takes.map((t) => t.brandId)).size > 1;
   const fetcher = useFetcher<SaveResult>();
   const queue = useRef<HTMLDivElement>(null);
@@ -191,13 +154,14 @@ export function QCPage() {
 
   return (
     <div className="flex w-full flex-col gap-6">
-      <PageHeader title="Antrean QC" description="Tinjau Take video dari Brand tempat Anda menjadi QC Reviewer. Satu aspek yang gagal menahan Shot." />
-      {takes.length === 0 || !current ? (
+      <PageHeader title="Antrean QC" description="Tinjau Take video dan Video Version dari Brand tempat Anda menjadi QC Reviewer. Satu aspek yang gagal menahan Shot atau video." />
+      {takes.length === 0 && videoVersions.length === 0 ? (
         <EmptyState
           title="Tidak ada Take yang menunggu"
-          description="Take video baru dari Brand tempat Anda menjadi QC Reviewer muncul di sini setelah produksinya selesai."
+          description="Take video baru dan Video Version yang siap ditinjau dari Brand tempat Anda menjadi QC Reviewer muncul di sini."
         />
-      ) : (
+      ) : null}
+      {current ? (
         <div className="grid gap-8 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
           <Section title="Menunggu QC" action={<StatusBadge tone="waiting">{takes.length} Take</StatusBadge>}>
             <div ref={queue}>
@@ -223,7 +187,8 @@ export function QCPage() {
             </div>
           </Section>
         </div>
-      )}
+      ) : null}
+      <FinalQCQueue items={videoVersions} more={videosMore} />
     </div>
   );
 }
