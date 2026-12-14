@@ -1,3 +1,5 @@
+import { EllipsisIcon, ShieldCheckIcon, UserCheckIcon } from "lucide-react";
+import { useState } from "react";
 import { Link, redirect, useFetcher, useLoaderData, useRouteLoaderData, type ActionFunctionArgs, type LoaderFunctionArgs } from "react-router";
 
 import { api, type BrandRole } from "@/api/client";
@@ -11,6 +13,7 @@ import { StatusBadge, type Tone } from "@/design-system/components/status-badge"
 import { Alert, AlertDescription } from "@/design-system/ui/alert";
 import { Badge } from "@/design-system/ui/badge";
 import { Button } from "@/design-system/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/design-system/ui/dropdown-menu";
 import { toast } from "@/design-system/ui/sonner";
 import { money } from "@/lib/money";
 import { brandRoleLabel, errorMessage, invitationStatusLabel } from "@/messages";
@@ -74,6 +77,9 @@ export function BrandPage() {
   const me = useRouteLoaderData<typeof appLoader>("app")?.user;
   // With no member yet the empty state carries this button, so the page never shows two.
   const invite = <InviteDialog roles={invitableRoles} brandName={brand.name} />;
+  // The two secondary actions sit in a menu and open their dialogs from there.
+  const [dialog, setDialog] = useState<"grant" | "self" | null>(null);
+  const dialogProps = (which: "grant" | "self") => ({ open: dialog === which, onOpenChange: (open: boolean) => setDialog(open ? which : null) });
   return (
     <div className="flex w-full flex-col gap-6">
       <PageHeader
@@ -88,11 +94,28 @@ export function BrandPage() {
                 Pengaturan Brand
               </Button>
             ) : null}
-            {me?.agencyRole === "agency_admin" ? (
-              <AssignmentDialog roles={invitableRoles.filter((r) => r !== "account_manager")} brandName={brand.name} self={{ email: me.email }} />
-            ) : null}
-            <AssignmentDialog roles={invitableRoles} brandName={brand.name} />
             {members.length > 0 ? invite : null}
+            <DropdownMenu>
+              <DropdownMenuTrigger render={<Button variant="outline" size="icon" aria-label="Aksi lain" className="max-md:size-11" />}>
+                <EllipsisIcon />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem onClick={() => setDialog("grant")}>
+                  <UserCheckIcon />
+                  Beri akses
+                </DropdownMenuItem>
+                {me?.agencyRole === "agency_admin" ? (
+                  <DropdownMenuItem onClick={() => setDialog("self")}>
+                    <ShieldCheckIcon />
+                    Tetapkan diri saya
+                  </DropdownMenuItem>
+                ) : null}
+              </DropdownMenuContent>
+            </DropdownMenu>
+            <AssignmentDialog roles={invitableRoles} brandName={brand.name} {...dialogProps("grant")} />
+            {me?.agencyRole === "agency_admin" ? (
+              <AssignmentDialog roles={invitableRoles.filter((r) => r !== "account_manager")} brandName={brand.name} self={{ email: me.email }} {...dialogProps("self")} />
+            ) : null}
           </>
         }
       />

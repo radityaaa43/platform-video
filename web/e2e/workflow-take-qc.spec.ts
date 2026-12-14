@@ -69,9 +69,10 @@ let passedRole = ""; // the Shot whose Take the reviewer passed
 let failedRole = ""; // the Shot whose Take the reviewer failed
 let takeStream = ""; // the media URL of the Take the reviewer passed
 
-test("a person who is not a QC Reviewer sees an empty queue", async ({ browser }) => {
+test("a person who is not a QC Reviewer has no queue link and sees an empty queue", async ({ browser }) => {
   const e = await newPerson(browser, editorEmail);
-  await e.getByRole("navigation", { name: "Navigasi utama" }).getByRole("link", { name: "Antrean QC" }).click();
+  await expect(e.getByRole("navigation", { name: "Navigasi utama" }).getByRole("link", { name: "Antrean QC" })).toHaveCount(0);
+  await e.goto("/qc");
   await expect(e.getByRole("heading", { name: "Antrean QC", level: 1 })).toBeVisible();
   await expect(e.getByText("Tidak ada Take yang menunggu")).toBeVisible();
   await expect(e.getByRole("listbox")).toHaveCount(0);

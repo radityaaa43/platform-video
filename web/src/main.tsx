@@ -289,6 +289,14 @@ const router = createBrowserRouter([
           },
         ],
       },
+      // An address that matches nothing is still answered inside the shell, once the session is known (a signed-out visit goes to the login page).
+      {
+        path: "*",
+        loader: () => {
+          throw new Response(null, { status: 404 });
+        },
+        ErrorBoundary: PageError,
+      },
     ],
   },
 ]);

@@ -15,6 +15,7 @@ import { Input } from "@/design-system/ui/input";
 import { RadioGroup, RadioGroupItem } from "@/design-system/ui/radio-group";
 import { toast } from "@/design-system/ui/sonner";
 import { Switch } from "@/design-system/ui/switch";
+import { useIsReadOnly } from "@/lib/brand-roles";
 import { errorMessage } from "@/messages";
 import type { appLoader } from "@/routes/app-layout";
 
@@ -134,6 +135,8 @@ function SwitchRow({ id, label, description, checked, disabled, onChange }: { id
 
 function MandateForm({ mandate, error }: { mandate: Mandate; error: string | undefined }) {
   const { brand, canManage, version, candidates } = mandate;
+  // A Client Viewer or Brand Approver reads the rules that concern them; publication and generation internals are for the working roles.
+  const reduced = useIsReadOnly(brand.id);
   // A person who lost the role or was disabled is no longer a candidate; the server refuses them, so a change drops them.
   const [draft, setDraft] = useState(() => {
     const d = toDraft(mandate);
@@ -220,41 +223,45 @@ function MandateForm({ mandate, error }: { mandate: Mandate; error: string | und
         </DataList>
       </Section>
 
-      <Section title="Publikasi">
-        <DataList>
-          <SwitchRow
-            id="auto-publication"
-            label="Auto Publication"
-            description="Paket yang lolos QC dan Approval yang diwajibkan dikirim tanpa Publisher, setelah hak dan klaim divalidasi ulang. TikTok tetap menerima paket siap unggah sampai audit Direct Post lolos."
-            checked={draft.autoPublication}
-            disabled={!canManage}
-            onChange={(v) => set("autoPublication", v)}
-          />
-        </DataList>
-      </Section>
+      {reduced ? null : (
+        <Section title="Publikasi">
+          <DataList>
+            <SwitchRow
+              id="auto-publication"
+              label="Auto Publication"
+              description="Paket yang lolos QC dan Approval yang diwajibkan dikirim tanpa Publisher, setelah hak dan klaim divalidasi ulang. TikTok tetap menerima paket siap unggah sampai audit Direct Post lolos."
+              checked={draft.autoPublication}
+              disabled={!canManage}
+              onChange={(v) => set("autoPublication", v)}
+            />
+          </DataList>
+        </Section>
+      )}
 
-      <Section title="Generation Limit">
-        <p className="text-sm text-muted-foreground">Batas percobaan per Shot untuk tiap langkah. Percobaan yang gagal ikut dihitung. Isi angka 1 sampai 10.</p>
-        <div className="grid gap-4 sm:grid-cols-2">
-          {limits.map(([key, label]) => (
-            <Field key={key}>
-              <FieldLabel htmlFor={`limit-${key}`}>{label}</FieldLabel>
-              <Input
-                id={`limit-${key}`}
-                name={key}
-                type="number"
-                inputMode="numeric"
-                min={1}
-                max={10}
-                value={draft[key]}
-                disabled={!canManage}
-                onChange={(e) => set(key, e.target.value)}
-                className="max-md:h-11"
-              />
-            </Field>
-          ))}
-        </div>
-      </Section>
+      {reduced ? null : (
+        <Section title="Generation Limit">
+          <p className="text-sm text-muted-foreground">Batas percobaan per Shot untuk tiap langkah. Percobaan yang gagal ikut dihitung. Isi angka 1 sampai 10.</p>
+          <div className="grid gap-4 sm:grid-cols-2">
+            {limits.map(([key, label]) => (
+              <Field key={key}>
+                <FieldLabel htmlFor={`limit-${key}`}>{label}</FieldLabel>
+                <Input
+                  id={`limit-${key}`}
+                  name={key}
+                  type="number"
+                  inputMode="numeric"
+                  min={1}
+                  max={10}
+                  value={draft[key]}
+                  disabled={!canManage}
+                  onChange={(e) => set(key, e.target.value)}
+                  className="max-md:h-11"
+                />
+              </Field>
+            ))}
+          </div>
+        </Section>
+      )}
 
       <Section title="Orang yang berwenang">
         <p className="text-sm text-muted-foreground">Hanya orang yang dipilih di sini yang dapat memutuskan atas nama mandat ini. Pilihan diambil dari peran mereka di Brand.</p>

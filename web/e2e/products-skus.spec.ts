@@ -86,13 +86,13 @@ test("an Account Manager builds Products and SKUs that a Client Viewer only read
     viewerLink = await invite(page, viewerEmail, "Client Viewer");
   });
 
-  await test.step("an Agency Admin without an assignment cannot open the Brand's Products", async () => {
+  await test.step("an Agency Admin without an assignment is offered the assignment on the Brand's Products", async () => {
     await page.getByRole("link", { name: "Brand saya", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Brand saya", level: 1 })).toBeVisible();
     await expect(page.getByText("Belum ada Brand")).toBeVisible();
     await expectNoAxeViolations(page);
     await page.goto(`/brands/${brandId}/products`);
-    await expect(page.getByRole("heading", { name: "Halaman tidak ditemukan" })).toBeVisible();
+    await expect(page.getByText("Anda belum ditugaskan ke Brand ini", { exact: true })).toBeVisible();
     await expectNoAxeViolations(page);
   });
 

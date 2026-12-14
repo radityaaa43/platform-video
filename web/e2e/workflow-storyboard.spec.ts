@@ -142,9 +142,10 @@ test("a Client Viewer reads the storyboard with no change control and no cost", 
   await expect(v.getByRole("button", { name: "Buat Storyboard" })).toHaveCount(0);
   await v.getByRole("link", { name: new RegExp(message) }).click();
   await expect(v.getByRole("heading", { name: message, level: 1 })).toBeVisible();
-  await expect(v.getByText("Dibagikan ke 3 Variant").first()).toBeVisible();
+  await expect(v.getByRole("region", { name: "Shot" })).toBeVisible();
+  await expect(v.getByText(/Dibagikan ke \d+ Variant|Milik Variant ini|Full-AI|Hybrid|Real Footage|, saran/)).toHaveCount(0); // no production jargon for a Client Viewer
   await expect(v.getByRole("button", { name: /^(Ubah|Duplikat|Naikkan|Turunkan)/ })).toHaveCount(0);
-  await expect(v.getByText(/biaya|cost|US\$|Rp/i)).toHaveCount(0);
+  await expect(v.getByText(/biaya|cost|US\$|\bRp\b/i)).toHaveCount(0);
   await expectNoAxeViolations(v);
 });
 

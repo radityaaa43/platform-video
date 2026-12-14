@@ -213,7 +213,8 @@ for (const theme of themes) {
           await page.goto("/clients");
           await page.getByRole("link", { name: /^Kopi Lereng Nusantara/ }).click();
           await page.getByRole("link", { name: /^Kopi Pagi/ }).click();
-          await page.getByRole("button", { name: "Beri akses" }).click();
+          await page.getByRole("button", { name: "Aksi lain" }).click();
+          await page.getByRole("menuitem", { name: "Beri akses" }).click();
           await expect(page.getByRole("dialog")).toBeVisible();
           await check(page, shot("brand-access-dialog"));
           await page.keyboard.press("Escape");

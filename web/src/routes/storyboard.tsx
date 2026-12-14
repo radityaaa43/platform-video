@@ -12,6 +12,7 @@ import { StatusBadge } from "@/design-system/components/status-badge";
 import { Alert, AlertDescription, AlertTitle } from "@/design-system/ui/alert";
 import { Button, buttonVariants } from "@/design-system/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/design-system/ui/tabs";
+import { useIsReadOnly } from "@/lib/brand-roles";
 import { cn } from "@/lib/utils";
 import { ProductionSection } from "@/routes/production-jobs";
 import { extendLimit, regenerateShot, type LimitResult } from "@/routes/generation-limit-form";
@@ -76,6 +77,8 @@ export function StoryboardPage() {
   const shots = version.shots;
   const options = version.options;
   const locked = version.lockedAt != null;
+  // A Client Viewer or Brand Approver sees what each Shot says, not how it is produced or shared between Variants.
+  const readOnly = useIsReadOnly(brand.id);
 
   const move = (index: number, direction: -1 | 1) => {
     const ids = shots.map((s) => s.id);
@@ -174,7 +177,7 @@ export function StoryboardPage() {
                   title={
                     <span className="flex flex-wrap items-center gap-2">
                       {roleLabels[s.role]}
-                      <StatusBadge tone={s.usedBy > 1 ? "info" : "neutral"}>{s.usedBy > 1 ? `Dibagikan ke ${s.usedBy} Variant` : "Milik Variant ini"}</StatusBadge>
+                      {readOnly ? null : <StatusBadge tone={s.usedBy > 1 ? "info" : "neutral"}>{s.usedBy > 1 ? `Dibagikan ke ${s.usedBy} Variant` : "Milik Variant ini"}</StatusBadge>}
                       {s.parentShotId ? <StatusBadge tone="neutral">Fork</StatusBadge> : null}
                     </span>
                   }
@@ -193,10 +196,12 @@ export function StoryboardPage() {
                     <>
                       <span className="font-semibold text-foreground">{s.durationSeconds} detik</span>
                       <span>{audioLabels[s.audioMode]}</span>
-                      <StatusBadge tone={s.routeChosen ? "info" : "neutral"}>
-                        {routeLabels[s.productionRoute]}
-                        {s.routeChosen ? "" : ", saran"}
-                      </StatusBadge>
+                      {readOnly ? null : (
+                        <StatusBadge tone={s.routeChosen ? "info" : "neutral"}>
+                          {routeLabels[s.productionRoute]}
+                          {s.routeChosen ? "" : ", saran"}
+                        </StatusBadge>
+                      )}
                     </>
                   }
                   actions={

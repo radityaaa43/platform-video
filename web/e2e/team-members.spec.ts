@@ -20,6 +20,12 @@ async function signIn(page: Page, email: string) {
   await page.getByRole("button", { name: "Masuk" }).click();
 }
 
+/** The access page keeps one primary action; the others open from the menu next to it. */
+async function openHeaderMenuItem(page: Page, name: string) {
+  await page.getByRole("button", { name: "Aksi lain" }).click();
+  await page.getByRole("menuitem", { name }).click();
+}
+
 async function openBrand(page: Page) {
   await page.getByRole("link", { name: /^Mitra Undangan/ }).click();
   await page.getByRole("link", { name: /Brand Undangan/ }).click();
@@ -32,7 +38,7 @@ test("an Agency Admin self-assigns, grants a role to an existing account and rev
   await openBrand(page);
 
   await test.step("self-assignment opens the Brand's member list to the admin", async () => {
-    await page.getByRole("main").getByRole("button", { name: "Tetapkan diri saya" }).click();
+    await openHeaderMenuItem(page, "Tetapkan diri saya");
     const dialog = page.getByRole("dialog");
     await expect(dialog.getByRole("radio", { name: "Account Manager" })).toHaveCount(0); // an Agency Admin cannot be one
     await expectNoAxeViolations(page);
@@ -43,7 +49,7 @@ test("an Agency Admin self-assigns, grants a role to an existing account and rev
   });
 
   await test.step("an unknown email is refused inside the dialog", async () => {
-    await page.getByRole("button", { name: "Beri akses" }).click();
+    await openHeaderMenuItem(page, "Beri akses");
     const dialog = page.getByRole("dialog");
     await dialog.getByLabel("Email akun").fill("tidak-ada@mitra.test");
     await dialog.getByRole("button", { name: "Beri akses" }).click();
@@ -54,7 +60,7 @@ test("an Agency Admin self-assigns, grants a role to an existing account and rev
   });
 
   await test.step("grant a role to an existing account, then revoke it", async () => {
-    await page.getByRole("button", { name: "Beri akses" }).click();
+    await openHeaderMenuItem(page, "Beri akses");
     const dialog = page.getByRole("dialog");
     await dialog.getByLabel("Email akun").fill(viewerEmail);
     await dialog.getByRole("radio", { name: "Publisher" }).click();
@@ -148,7 +154,7 @@ test("the Pengguna page and the grant dialog fit a 390 px phone", async ({ page 
   await page.goto("/clients");
   await openBrand(page);
   await expectNoHorizontalOverflow(page);
-  await page.getByRole("button", { name: "Beri akses" }).click();
+  await openHeaderMenuItem(page, "Beri akses");
   await expectNoHorizontalOverflow(page);
   await expectNoAxeViolations(page);
 });
