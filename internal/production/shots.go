@@ -190,12 +190,13 @@ func (r *Runner) StartVersion(ctx context.Context, tx pgx.Tx, brandID, versionID
 		return err
 	}
 	for _, sh := range shots {
-		if PlanFor(sh.ProductionRoute, sh.AudioMode).Voice {
+		plan := PlanFor(sh.ProductionRoute, sh.AudioMode)
+		if plan.Voice {
 			if err := r.startVoice(ctx, tx, owner, sh.ID); err != nil {
 				return err
 			}
 		}
-		for c := 1; c <= PlanFor(sh.ProductionRoute, sh.AudioMode).Keyframes; c++ {
+		for c := 1; c <= plan.Keyframes; c++ {
 			in := KeyframeInput{ShotID: sh.ID, Candidate: c, Prompt: prompt(sh.Framing, sh.Action), CharacterVersionID: sh.CharacterVersionID,
 				SceneVersionID: sh.SceneVersionID.Int64, SKUAssetID: sh.SkuAssetID.Int64}
 			est := r.Keyframes.EstimateKeyframeMicros(provider.Keyframe{})
