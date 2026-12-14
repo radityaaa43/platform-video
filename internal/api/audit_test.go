@@ -255,6 +255,9 @@ var auditedActions = []string{
 // auditedByVideoTests are recorded by assembly and Final Video QC, which need the render worker and real clips: video_versions_test.go and final_video_qc_test.go drive them.
 var auditedByVideoTests = []string{"video_version.assembled", "video_version.assembly_failed", "video_version.downloaded", "video_version.external_finish_uploaded", "video_version.reassembly_requested", "video_version.reviewed"}
 
+// auditedByPublicationTests are recorded when a Video Version passes Final Video QC, which needs real clips: publication_test.go drives them.
+var auditedByPublicationTests = []string{"brand_account.recorded", "publication_package.created", "publication_package.submitted", "publication_package.caption_drafted", "publication_package.caption_failed"}
+
 // driveEveryAuditedAction does, through the API, each thing in auditedActions and returns every secret it
 // handed out or received: passwords, Invitation tokens, session cookies and CSRF tokens.
 func (e *env) driveEveryAuditedAction() (secrets []string) {
@@ -459,7 +462,7 @@ func TestEveryAuditedActionLeavesAnEntry(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, m := range literal.FindAllSubmatch(src, -1) {
-			if !slices.Contains(auditedActions, string(m[1])) && !slices.Contains(auditedByVideoTests, string(m[1])) {
+			if !slices.Contains(auditedActions, string(m[1])) && !slices.Contains(auditedByVideoTests, string(m[1])) && !slices.Contains(auditedByPublicationTests, string(m[1])) {
 				t.Errorf("%s records %q, which auditedActions does not list: add it and drive it in driveEveryAuditedAction", f, m[1])
 			}
 		}

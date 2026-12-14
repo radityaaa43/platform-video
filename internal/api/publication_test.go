@@ -513,6 +513,9 @@ func TestCaptionProviderFailuresLeaveTheDecisionAndAnEditableDraft(t *testing.T)
 	if got, st := f.other.editPackage(f.brandID, p.ID, edit("Ditulis sendiri", nil, 0)); st != http.StatusOK || got.CaptionSource != "editor" {
 		t.Errorf("the Editor writes it by hand: status %d, %+v", st, got)
 	}
+	if a := f.e.auditActions(f.brandID, "publication_package.caption_failed"); len(a) != 4 { // 2 automatic, 2 asked for
+		t.Errorf("failed caption drafts on record: %v", a)
+	}
 }
 
 func TestCaptionDraftAnswers503WithoutAWriter(t *testing.T) {
