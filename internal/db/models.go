@@ -445,6 +445,7 @@ type Take struct {
 	Source      string
 	LicenseNote string
 	ImportedBy  pgtype.Int8
+	SizeBytes   int64
 }
 
 type TakeQcCheck struct {

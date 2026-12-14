@@ -492,3 +492,39 @@ func TestTheQueueShowsAHundredTakesAndSaysWhenMoreWait(t *testing.T) {
 		}
 	}
 }
+
+func TestOnlyAgencyStaffOfTheBrandPlayATake(t *testing.T) {
+	f := newQCFixture(t)
+	path := fmt.Sprintf("/api/v1/brands/%d/takes/%d/stream", f.brandID, f.videos[0].ID)
+	for _, who := range []struct {
+		name string
+		b    *browser
+		want int
+	}{{"QC Reviewer", f.qc, http.StatusOK}, {"Editor", f.other, http.StatusOK}, {"Account Manager", f.manager, http.StatusOK}, {"Client Viewer", f.viewer, http.StatusForbidden}} {
+		if st := who.b.characterBytes(path, ""); st != who.want {
+			t.Errorf("%s: status %d, want %d", who.name, st, who.want)
+		}
+	}
+	// The player seeks: a Range is answered with 206 and the MP4 type, and nothing but the file comes back.
+	if st := f.qc.characterBytes(path, "bytes=0-31"); st != http.StatusPartialContent || len(f.qc.body) != 32 {
+		t.Errorf("range: status %d, %d bytes, want 206 and 32", st, len(f.qc.body))
+	}
+	// A Take made before its size was kept still plays.
+	if _, err := f.e.pool.Exec(t.Context(), `UPDATE takes SET size_bytes = 0 WHERE id = $1`, f.videos[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	if st := f.qc.characterBytes(path, "bytes=0-31"); st != http.StatusPartialContent || len(f.qc.body) != 32 {
+		t.Errorf("a Take without a stored size: status %d, %d bytes, want 206 and 32", st, len(f.qc.body))
+	}
+	// A person of another Brand, an id nobody has, and another Brand's Take under this Brand's path all find nothing.
+	other := f.admin.createBrand(f.admin.createClient("Teh Hutan").ID, "Teh Pagi")
+	stranger := f.e.joined(f.admin, other.ID, "stranger@teh.test", "editor")
+	for _, p := range []string{path, fmt.Sprintf("/api/v1/brands/%d/takes/%d/stream", other.ID, f.videos[0].ID), fmt.Sprintf("/api/v1/brands/%d/takes/999999/stream", f.brandID)} {
+		if st := stranger.characterBytes(p, ""); st != http.StatusNotFound {
+			t.Errorf("stranger %s: status %d, want 404", p, st)
+		}
+	}
+	if st := f.qc.characterBytes(fmt.Sprintf("/api/v1/brands/%d/takes/999999/stream", f.brandID), ""); st != http.StatusNotFound {
+		t.Errorf("unknown id: status %d, want 404", st)
+	}
+}

@@ -258,15 +258,16 @@ func (q *Queries) InsertCostEntry(ctx context.Context, arg InsertCostEntryParams
 }
 
 const insertImportedTake = `-- name: InsertImportedTake :one
-INSERT INTO takes (kind, uri, checksum, duration_ms, brand_id, shot_id, source, license_note, imported_by)
-VALUES ('video', $1, $2, $3, $4, $5, 'imported', $6, $7)
-RETURNING id, render_job_id, kind, uri, checksum, duration_ms, created_at, brand_id, shot_id, source, license_note, imported_by
+INSERT INTO takes (kind, uri, checksum, duration_ms, size_bytes, brand_id, shot_id, source, license_note, imported_by)
+VALUES ('video', $1, $2, $3, $4, $5, $6, 'imported', $7, $8)
+RETURNING id, render_job_id, kind, uri, checksum, duration_ms, created_at, brand_id, shot_id, source, license_note, imported_by, size_bytes
 `
 
 type InsertImportedTakeParams struct {
 	Uri         string
 	Checksum    string
 	DurationMs  int64
+	SizeBytes   int64
 	BrandID     pgtype.Int8
 	ShotID      pgtype.Int8
 	LicenseNote string
@@ -278,6 +279,7 @@ func (q *Queries) InsertImportedTake(ctx context.Context, arg InsertImportedTake
 		arg.Uri,
 		arg.Checksum,
 		arg.DurationMs,
+		arg.SizeBytes,
 		arg.BrandID,
 		arg.ShotID,
 		arg.LicenseNote,
@@ -297,6 +299,7 @@ func (q *Queries) InsertImportedTake(ctx context.Context, arg InsertImportedTake
 		&i.Source,
 		&i.LicenseNote,
 		&i.ImportedBy,
+		&i.SizeBytes,
 	)
 	return i, err
 }

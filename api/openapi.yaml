@@ -517,6 +517,24 @@ paths:
         "404": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
         "422": { $ref: "#/components/responses/Error" }
+  /brands/{brandId}/takes/{takeId}/stream:
+    parameters:
+      - { name: brandId, in: path, required: true, schema: { type: integer, format: int64 } }
+      - { name: takeId, in: path, required: true, schema: { type: integer, format: int64 } }
+    get:
+      operationId: streamTake
+      summary: |
+        A video Take's MP4 for the player in the QC queue and on the Take tab, streamed through the API with the policy
+        checked on every request. Supports HTTP Range (206) so the player can seek. The response is the file and nothing else:
+        no cost, no prompt. Agency staff roles only (Account Manager, Editor, QC Reviewer, Publisher); a Client Viewer is
+        403 and another Brand's Take is 404. There are no signed URLs: a revoked assignment is refused on the next request.
+      responses:
+        "200": { $ref: "#/components/responses/ReferenceContent" }
+        "206": { $ref: "#/components/responses/ReferenceContent" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "416": { $ref: "#/components/responses/RangeNotSatisfiable" }
   /brands/{brandId}/video-versions/{videoVersionId}/stream:
     parameters:
       - { name: brandId, in: path, required: true, schema: { type: integer, format: int64 } }

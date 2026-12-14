@@ -1,6 +1,9 @@
 package api
 
-import "net/http"
+import (
+	"net/http"
+	"time"
+)
 
 // listQCTakes is the QC queue of the Brands where the user is a QC Reviewer.
 func (s *server) listQCTakes(w http.ResponseWriter, r *http.Request) {
@@ -48,4 +51,17 @@ func (s *server) selectTake(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"shotId": shotID, "takeId": in.TakeID})
+}
+
+// serveTake streams a video Take for the QC pane and the Take tab. The policy runs on every call, no URL outlives a
+// revoked assignment, and http.ServeContent answers Range requests so the player can seek. The file is all it sends.
+func (s *server) serveTake(w http.ResponseWriter, r *http.Request) {
+	body, err := s.qc.Open(r.Context(), actor(r), brandID(r), pathID(r, "takeID"))
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	defer body.Close()
+	w.Header().Set("Content-Type", "video/mp4")
+	http.ServeContent(w, r, "", time.Time{}, body)
 }

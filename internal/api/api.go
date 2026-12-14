@@ -82,7 +82,7 @@ func New(cfg Config, ids *identity.Service) http.Handler {
 	s := &server{cfg: cfg, origin: strings.TrimRight(cfg.PublicURL, "/"), ids: ids, org: &organization.Service{Pool: ids.Pool}, cat: &catalog.Service{Pool: ids.Pool, Storage: cfg.Storage}, rights: &rights.Service{Pool: ids.Pool, Now: ids.Now}, aud: &audit.Service{Pool: ids.Pool}, man: &mandate.Service{Pool: ids.Pool}, camp: &campaign.Service{Pool: ids.Pool, Now: ids.Now}, sb: &storyboard.Service{Pool: ids.Pool, Estimator: cfg.Estimator, Planner: cfg.Planner, Production: cfg.Production, Now: ids.Now}}
 	s.prod = &production.Service{Pool: ids.Pool, Storage: cfg.Storage, Catalog: s.cat}
 	s.notes = &notification.Service{Pool: ids.Pool}
-	s.qc = &qc.Service{Pool: ids.Pool}
+	s.qc = &qc.Service{Pool: ids.Pool, Storage: cfg.Storage}
 	if q, ok := cfg.Production.(qc.AssemblyQueue); ok { // the same insert-only Runner that queues production queues assembly
 		s.qc.Assembly = q
 	}
@@ -118,6 +118,7 @@ func New(cfg Config, ids *identity.Service) http.Handler {
 			r.Post("/brands/{brandID}/storyboard-versions/{versionID}/external-finishes", s.uploadExternalFinish)
 			r.Post("/brands/{brandID}/takes/{takeID}/review", s.recordTakeReview)
 			r.Put("/brands/{brandID}/shots/{shotID}/selected-take", s.selectTake)
+			r.Get("/brands/{brandID}/takes/{takeID}/stream", s.serveTake)
 			r.Post("/brands/{brandID}/storyboard-versions/{versionID}/assembly-retries", s.retryAssembly)
 			r.Get("/brands/{brandID}/video-versions/{videoVersionID}/stream", s.serveVideo(false, false))
 			r.Get("/brands/{brandID}/video-versions/{videoVersionID}/download", s.serveVideo(false, true))

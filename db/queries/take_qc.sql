@@ -47,6 +47,9 @@ SELECT t.id, t.kind, t.shot_id, COALESCE(t.imported_by, j.requested_by, 0)::bigi
 FROM takes t LEFT JOIN render_jobs j ON j.id = t.render_job_id
 WHERE t.id = @id AND t.brand_id = @brand_id AND t.shot_id IS NOT NULL;
 
+-- name: GetTakeMedia :one
+SELECT uri, size_bytes FROM takes WHERE id = @id AND brand_id = @brand_id AND kind = 'video' AND shot_id IS NOT NULL;
+
 -- name: InsertTakeReview :one
 -- Returns pgx.ErrNoRows when the Take was reviewed already.
 INSERT INTO take_reviews (take_id, brand_id, kind, result, reviewer_id, mandate_version_id, notes)

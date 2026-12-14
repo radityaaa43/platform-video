@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"slices"
 	"strings"
 	"time"
@@ -17,8 +18,10 @@ import (
 
 	"github.com/radityaaa43/platform-video/internal/access"
 	"github.com/radityaaa43/platform-video/internal/audit"
+	"github.com/radityaaa43/platform-video/internal/catalog"
 	"github.com/radityaaa43/platform-video/internal/db"
 	"github.com/radityaaa43/platform-video/internal/mandate"
+	"github.com/radityaaa43/platform-video/internal/storage"
 )
 
 // Aspects are the critical aspects of the gate (Workflow V2 Step 12), in the order a reviewer works through them.
@@ -48,7 +51,8 @@ var (
 )
 
 type Service struct {
-	Pool *pgxpool.Pool
+	Pool    *pgxpool.Pool
+	Storage storage.Storage
 	// Assembly queues the assembly of a Video Version in the transaction that sets a Selected Take; nil queues none.
 	Assembly AssemblyQueue
 }
@@ -99,6 +103,32 @@ func (s *Service) Queue(ctx context.Context, actor access.Actor) (items []QueueI
 		items[i] = QueueItem{r, !r.SegregationOfDuties || r.CreatorID != 0 && r.CreatorID != actor.UserID}
 	}
 	return items, more, nil
+}
+
+// Open runs the policy and opens a video Take's MP4 for streaming; the caller closes it. Whoever may see Video Versions
+// may see Takes (Agency staff roles), so a Client Viewer gets access.ErrForbidden and another Brand's Take is not found.
+func (s *Service) Open(ctx context.Context, actor access.Actor, brandID, id int64) (io.ReadSeekCloser, error) {
+	q := db.New(s.Pool)
+	if err := authorize(ctx, q, actor, brandID, access.ReadVideo); err != nil {
+		return nil, err
+	}
+	m, err := q.GetTakeMedia(ctx, db.GetTakeMediaParams{ID: id, BrandID: pgtype.Int8{Int64: brandID, Valid: true}})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, access.ErrNotVisible
+	} else if err != nil {
+		return nil, err
+	}
+	if m.SizeBytes == 0 { // shortcut: a Take stored before its size was kept is measured on each request; drop this once none is left
+		r, err := s.Storage.Open(ctx, m.Uri, 0, -1)
+		if err != nil {
+			return nil, err
+		}
+		defer r.Close()
+		if m.SizeBytes, err = io.Copy(io.Discard, r); err != nil {
+			return nil, err
+		}
+	}
+	return catalog.NewObjectReader(ctx, s.Storage, m.Uri, m.SizeBytes), nil
 }
 
 // validAspects checks the reviewer's answers and returns the review result: one FAIL fails the Take, and a PASS needs
