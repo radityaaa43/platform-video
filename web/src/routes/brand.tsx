@@ -99,7 +99,7 @@ export function BrandPage() {
               <DropdownMenuTrigger render={<Button variant="outline" size="icon" aria-label="Aksi lain" className="max-md:size-11" />}>
                 <EllipsisIcon />
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
+              <DropdownMenuContent align="end" className="min-w-48">
                 <DropdownMenuItem onClick={() => setDialog("grant")}>
                   <UserCheckIcon />
                   Beri akses

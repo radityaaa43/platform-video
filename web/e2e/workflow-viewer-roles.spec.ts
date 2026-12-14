@@ -51,7 +51,7 @@ const brandCard = (page: Page) => page.getByRole("region", { name: "Brand", exac
 /** The Agency Admin's page for Brand Katalog (members and invitations), and its id. */
 async function openKatalogAccess(page: Page) {
   await page.goto("/clients");
-  await page.getByRole("link", { name: /Mitra Katalog/ }).click();
+  await page.getByRole("link", { name: /^Mitra Katalog/ }).click();
   await page.getByRole("link", { name: /Brand Katalog/ }).click();
   await expect(page.getByRole("heading", { name: "Brand Katalog", level: 1 })).toBeVisible();
   return Number(page.url().match(/\/brands\/(\d+)/)![1]);
@@ -91,7 +91,7 @@ async function katalogId(page: Page) {
 /** The id of Brand Yatim, which the Agency Admin created and holds no assignment on. */
 async function yatimId(admin: Page) {
   await admin.goto("/clients");
-  await admin.getByRole("link", { name: /Mitra Katalog/ }).click();
+  await admin.getByRole("link", { name: /^Mitra Katalog/ }).click();
   await admin.getByRole("link", { name: /Brand Yatim/ }).click();
   await expect(admin.getByRole("heading", { name: "Brand Yatim", level: 1 })).toBeVisible();
   return Number(admin.url().match(/\/brands\/(\d+)/)![1]);
@@ -125,7 +125,7 @@ test("the Agency Admin invites a Brand Approver and an Editor; the access page h
 
   await test.step("a Brand the Agency Admin holds no assignment on", async () => {
     await admin.goto("/clients");
-    await admin.getByRole("link", { name: /Mitra Katalog/ }).click();
+    await admin.getByRole("link", { name: /^Mitra Katalog/ }).click();
     await admin.getByRole("button", { name: "Tambah Brand" }).click();
     await admin.getByRole("dialog").getByLabel("Nama Brand").fill("Brand Yatim");
     await admin.getByRole("dialog").getByRole("button", { name: "Simpan Brand" }).click();
