@@ -52,5 +52,5 @@ export function useLastBrand(email: string, open?: { id: number; assigned: boole
       stale = true;
     };
   }, [email, openId, assigned]);
-  return last;
+  return last && last.id === remembered(email) ? last : undefined; // not the Brand opened before this one
 }
