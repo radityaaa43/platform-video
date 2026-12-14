@@ -19,9 +19,15 @@ async function expectNoHorizontalOverflow(page: Page) {
   expect(overflow).toBeLessThanOrEqual(0);
 }
 
-/** When SHOTS_DIR is set, saves a screenshot named t9-<name>.png there. */
+/** When SHOTS_DIR is set, saves t9-<name>-light.png and t9-<name>-dark.png there. */
 async function shot(page: Page, name: string) {
-  if (process.env.SHOTS_DIR) await page.screenshot({ path: join(process.env.SHOTS_DIR, `t9-${name}.png`), fullPage: true });
+  if (!process.env.SHOTS_DIR) return;
+  const wasDark = await page.evaluate(() => document.documentElement.classList.contains("dark"));
+  for (const theme of ["light", "dark"]) {
+    await page.evaluate((t) => document.documentElement.classList.toggle("dark", t === "dark"), theme);
+    await page.screenshot({ path: join(process.env.SHOTS_DIR, `t9-${name}-${theme}.png`), fullPage: true });
+  }
+  await page.evaluate((d) => document.documentElement.classList.toggle("dark", d), wasDark);
 }
 
 async function signIn(page: Page, email: string) {
@@ -61,6 +67,7 @@ test("a person finds Products, SKUs and files by name in their own Brands only, 
 
   const context = await browser.newContext({ baseURL: serverEnv.PUBLIC_URL, locale: "id-ID" });
   const m = await context.newPage();
+  await m.setViewportSize({ width: 1440, height: 900 });
   await m.goto(invitation.link);
   await m.getByLabel("Kata sandi baru").fill(password);
   await m.getByLabel("Ulangi kata sandi").fill(password);
@@ -100,7 +107,7 @@ test("a person finds Products, SKUs and files by name in their own Brands only, 
     await call(page, "DELETE", `/brands/${secret.id}/assignments/${userId}/account_manager`);
     await m.reload();
     await expect(m.getByText("Tidak ada hasil", { exact: true })).toBeVisible();
-    await expect(m.getByText("Tidak ada hasil untuk “rahasia”")).toBeVisible();
+    await expect(m.getByText("bernama “rahasia”")).toBeVisible();
     await shot(m, "search-none");
     await expectNoAxeViolations(m);
   });
@@ -110,14 +117,14 @@ test("a person finds Products, SKUs and files by name in their own Brands only, 
     await expect(m.getByText("21 hasil untuk “katalog”")).toBeVisible();
     await expect(m.getByRole("list").getByRole("link", { name: /^Product Katalog/ })).toHaveCount(20);
     await expect(m.getByText("Halaman 1 dari 2")).toBeVisible();
-    await expect(m.getByRole("link", { name: "Halaman sebelumnya" })).toHaveCount(0);
+    await expect(m.getByRole("link", { name: "Ke halaman sebelumnya" })).toHaveCount(0);
     await expectNoAxeViolations(m);
-    await m.getByRole("link", { name: "Halaman berikutnya" }).click();
+    await m.getByRole("link", { name: "Ke halaman berikutnya" }).click();
     await expect(m).toHaveURL(/offset=20$/);
     await expect(m.getByRole("list").getByRole("link", { name: /^Product Katalog/ })).toHaveCount(1);
     await expect(m.getByText("Halaman 2 dari 2")).toBeVisible();
-    await expect(m.getByRole("link", { name: "Halaman berikutnya" })).toHaveCount(0);
-    await m.getByRole("link", { name: "Halaman sebelumnya" }).click();
+    await expect(m.getByRole("link", { name: "Ke halaman berikutnya" })).toHaveCount(0);
+    await m.getByRole("link", { name: "Ke halaman sebelumnya" }).click();
     await expect(m.getByText("Halaman 1 dari 2")).toBeVisible();
   });
 
