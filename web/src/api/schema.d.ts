@@ -2095,9 +2095,11 @@ export interface components {
             /** Format: int64 */
             id: number;
             name: string;
+            /** @description The total of the Brands the user may see cost for. */
             cost: components["schemas"]["CostTotals"];
             brands: (components["schemas"]["Brand"] & {
-                cost: components["schemas"]["CostTotals"];
+                /** @description The Brand's cost. Omitted for a Brand on which the user holds no role that may see cost. */
+                cost?: components["schemas"]["CostTotals"];
             })[];
         };
         /**

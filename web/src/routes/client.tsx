@@ -99,7 +99,7 @@ export function ClientPage() {
                 to={`/clients/${client.id}/brands/${b.id}`}
                 name={b.name}
                 mark={<Monogram id={b.id} name={b.name} className="size-16 rounded-[1rem] text-xl" />}
-                meta={<CostLabel totals={b.cost} />}
+                meta={b.cost ? <CostLabel totals={b.cost} /> : undefined}
               />
             ))}
           </EntityGrid>

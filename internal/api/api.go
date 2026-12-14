@@ -400,11 +400,15 @@ func (s *server) getClient(w http.ResponseWriter, r *http.Request) {
 	}
 	type brandCard struct {
 		brandJSON
-		Cost cost.Totals `json:"cost"`
+		Cost *cost.Totals `json:"cost,omitempty"` // left out for a Brand whose cost the actor may not see
 	}
 	brands := []brandCard{}
 	for _, b := range c.Brands {
-		brands = append(brands, brandCard{brandJSON{ID: b.ID, ClientID: b.ClientID, Name: b.Name}, brandTotals[b.ID]})
+		card := brandCard{brandJSON: brandJSON{ID: b.ID, ClientID: b.ClientID, Name: b.Name}}
+		if t, ok := brandTotals[b.ID]; ok {
+			card.Cost = &t
+		}
+		brands = append(brands, card)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"id": c.ID, "name": c.Name, "cost": clientTotals[c.ID], "brands": brands})
 }

@@ -242,3 +242,22 @@ func TestBrandApproverAndClientViewerResponsesCarryNoCostFieldAtAll(t *testing.T
 		}
 	}
 }
+
+func TestAnAccountManagerHoldingOnlyAnApproverRoleOnABrandSeesNoCostOnItsCard(t *testing.T) {
+	f := newCostFixture(t)
+	am := f.e.signedIn("am2@mitra.test", "account_manager")
+	if st := f.admin.grant(f.brandID, "am2@mitra.test", "brand_approver"); st >= 300 {
+		t.Fatalf("grant: status %d, %s", st, f.admin.body)
+	}
+	var detail struct {
+		Brands []struct {
+			Cost *totalsJSON `json:"cost"`
+		} `json:"brands"`
+	}
+	if st := am.do("GET", fmt.Sprintf("/api/v1/clients/%d", f.clientID), nil, &detail); st != http.StatusOK || len(detail.Brands) != 1 {
+		t.Fatalf("Client page: status %d, %s", st, am.body)
+	}
+	if detail.Brands[0].Cost != nil {
+		t.Errorf("the Brand card carries cost for a role that may not see it: %s", am.body)
+	}
+}
