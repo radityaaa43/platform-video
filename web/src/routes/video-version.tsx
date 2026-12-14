@@ -117,7 +117,6 @@ export function VideoVersionSection({ brandId, versionId, video, production, sho
           captions={current?.manifest ? `${base}/subtitles` : undefined}
           busy={video.assembling}
           placeholder={video.assembling ? "Merakit video..." : video.failure ? "Video belum tersedia." : "Belum ada Video Version."}
-          className="max-md:max-w-52"
         />
         <div className="flex min-w-0 flex-col gap-4">
           {video.failure ? <AssemblyFailure versionId={versionId} brandId={brandId} failure={video.failure} canRetry={video.canRetry} takeName={failedName} /> : null}

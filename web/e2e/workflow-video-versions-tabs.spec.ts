@@ -155,6 +155,11 @@ for (const theme of themes) {
         await expect(page.getByRole("tabpanel")).toBeVisible();
         await expectNoHorizontalOverflow(page);
         await expectNoAxeViolations(page);
+        if (name === "Video") {
+          // The player fills its column: the panel's width less its 2 x 16 px of padding on a phone.
+          const [video, panel] = await Promise.all([page.locator("video").boundingBox(), page.getByRole("tabpanel").boundingBox()]);
+          expect(video!.width).toBeGreaterThanOrEqual(screen.width < 768 ? panel!.width - 2 : 200);
+        }
         await shot(page, `${name.toLowerCase()}-${theme}-${screen.width}`);
       }
       await openVariant(page, 3);

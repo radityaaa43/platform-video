@@ -41,7 +41,7 @@ export function CampaignPage() {
       <PageHeader
         back={{ to: `/brands/${brand.id}/campaigns`, label: "Campaign" }}
         title={c.name}
-        description={`Campaign ${brand.name}, tenggat ${formatDeadline(c.deadline)}.`}
+        description={`Campaign ${brand.name}, tenggat ${formatDeadline(c.deadline)}, target ${c.targetDurationSeconds} detik.`}
         actions={
           storyboards?.canManage || canManage ? (
             <>
@@ -81,8 +81,6 @@ export function CampaignPage() {
 
       <StatGrid>
         <StatTile label="Deliverable" value={`${c.deliverablesDelivered} dari ${c.deliverableTarget}`} hint="Terkirim dari yang dijanjikan" />
-        <StatTile label="Tenggat" value={formatDeadline(c.deadline)} />
-        <StatTile label="Durasi target" value={`${c.targetDurationSeconds} detik`} />
         {c.cost ? (
           <>
             <StatTile label="Biaya Campaign" value={money(c.cost.actualMicros)} hint={`Perkiraan ${money(c.cost.estimatedMicros)}. Hanya informasi.`} />
@@ -90,19 +88,6 @@ export function CampaignPage() {
           </>
         ) : null}
       </StatGrid>
-
-      <Section title="Brief">
-        <DetailList
-          items={[
-            { label: "Tujuan", value: c.goal },
-            { label: "Audiens", value: c.audience },
-            { label: "Channel", value: channelsText(c.channels) },
-            { label: "Bahasa", value: languageLabels[c.language] ?? c.language },
-            { label: "Tone", value: c.tone },
-            { label: "CTA", value: c.cta },
-          ]}
-        />
-      </Section>
 
       <Section title="Storyboard">
         {!storyboards || storyboards.ads.length === 0 ? (
@@ -138,6 +123,19 @@ export function CampaignPage() {
             })}
           </DataList>
         )}
+      </Section>
+
+      <Section title="Brief">
+        <DetailList
+          items={[
+            { label: "Tujuan", value: c.goal },
+            { label: "Audiens", value: c.audience },
+            { label: "Channel", value: channelsText(c.channels) },
+            { label: "Bahasa", value: languageLabels[c.language] ?? c.language },
+            { label: "Tone", value: c.tone },
+            { label: "CTA", value: c.cta },
+          ]}
+        />
       </Section>
 
       <Section title="Character default">

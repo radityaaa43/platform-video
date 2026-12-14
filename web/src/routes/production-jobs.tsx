@@ -1,3 +1,4 @@
+import { ChevronRightIcon } from "lucide-react";
 import { useEffect } from "react";
 import { useLocation, useRevalidator } from "react-router";
 
@@ -5,6 +6,7 @@ import type { components } from "@/api/schema";
 import { DataList } from "@/design-system/components/data-list";
 import { Section } from "@/design-system/components/section";
 import { StatusBadge, type Tone } from "@/design-system/components/status-badge";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/design-system/ui/collapsible";
 import { Progress } from "@/design-system/ui/progress";
 import { ShotLimit } from "@/routes/generation-limit";
 import { money } from "@/lib/money";
@@ -32,6 +34,7 @@ const statusLabels: Record<RenderJob["status"], { label: string; tone: Tone }> =
   failed: { label: "Gagal", tone: "fail" },
   cancelled: { label: "Dibatalkan", tone: "neutral" },
 };
+const running: RenderJob["status"][] = ["queued", "submitting", "pending_provider", "processing", "needs_reconciliation"];
 const POLL_MS = 2000;
 
 /** One row of a Shot's group: what it is on the left, and on the right its Provider, estimate / actual cost and status. On a phone the status stays on the first line and the rest is one muted line under it. */
@@ -85,9 +88,23 @@ export function ProductionSection({ production, shots, versionId, canManage, cos
           const takes = production.takes.filter((t) => t.shotId === shot.id).length;
           const nth = (j: RenderJob) => jobs.filter((x) => x.step === j.step).indexOf(j) + 1;
           const limit = production.shots.find((s) => s.shotId === shot.id);
+          const failed = jobs.filter((j) => j.status === "failed").length;
+          const active = jobs.filter((j) => running.includes(j.status)).length;
           return (
-            <div key={shot.id} id={`shot-${shot.id}`} tabIndex={-1} className="scroll-mt-20 flex flex-col gap-1 outline-none md:grid md:grid-cols-[minmax(0,1fr)_auto] md:items-center">
-              <h3 className="font-semibold">{`Shot ${shot.position}, ${roleLabels[shot.role]}`}</h3>
+            <Collapsible key={shot.id} id={`shot-${shot.id}`} tabIndex={-1} className="scroll-mt-20 flex flex-col gap-1 outline-none md:grid md:grid-cols-[minmax(0,1fr)_auto] md:items-center">
+              <div className="flex min-w-0 flex-col">
+                <h3 className="font-semibold">
+                  <CollapsibleTrigger className="group flex min-h-11 w-full items-center gap-2 rounded-md text-left md:min-h-9">
+                    <ChevronRightIcon className="size-4 shrink-0 text-muted-foreground transition-transform group-data-[panel-open]:rotate-90" aria-hidden="true" />
+                    {`Shot ${shot.position}, ${roleLabels[shot.role]}`}
+                  </CollapsibleTrigger>
+                </h3>
+                <p className="flex flex-wrap items-center gap-x-2 gap-y-1 pl-6 text-meta text-muted-foreground tabular-nums">
+                  {real ? (takes > 0 ? `${takes} Take` : "Menunggu klip") : `${jobs.filter((j) => j.status === "succeeded").length} dari ${jobs.length} job selesai`}
+                  {failed > 0 ? <StatusBadge tone="fail">{`${failed} gagal`}</StatusBadge> : null}
+                  {active > 0 ? <StatusBadge tone="info">{`${active} berjalan`}</StatusBadge> : null}
+                </p>
+              </div>
               {limit ? (
                 <ShotLimit
                   label={`Shot ${shot.position}, ${roleLabels[shot.role]}`}
@@ -98,38 +115,38 @@ export function ProductionSection({ production, shots, versionId, canManage, cos
                   inFlight={jobs.some((j) => !["succeeded", "failed", "cancelled"].includes(j.status))}
                 />
               ) : null}
-              <div className="md:col-span-2">
-              <DataList>
-                {real ? (
-                  <Row
-                    name={routeLabels.real_footage}
-                    detail="Tanpa Render Job. Klip berlisensi yang diimpor menjadi Take."
-                    status={<StatusBadge tone={takes > 0 ? "pass" : "waiting"}>{takes > 0 ? `${takes} Take` : "Menunggu klip"}</StatusBadge>}
-                  />
-                ) : (
-                  jobs.map((j) => {
-                    const status = statusLabels[j.status];
-                    const est = money(j.estimatedMicros);
-                    const act = j.actualMicros != null ? money(j.actualMicros) : null;
-                    return (
-                      <Row
-                        key={j.id}
-                        name={jobs.filter((x) => x.step === j.step).length > 1 ? `${stepLabels[j.step]} ${nth(j)}` : stepLabels[j.step]}
-                        detail={
-                          <>
-                            <span>Provider {j.provider}</span>
-                            <span aria-hidden="true">{`${est} / ${act ?? "—"}`}</span>
-                            <span className="sr-only">{act ? `Perkiraan ${est}, aktual ${act}` : `Perkiraan ${est}, aktual belum ada`}</span>
-                          </>
-                        }
-                        status={<StatusBadge tone={status.tone}>{status.label}</StatusBadge>}
-                      />
-                    );
-                  })
-                )}
-              </DataList>
-              </div>
-            </div>
+              <CollapsibleContent className="md:col-span-2">
+                <DataList>
+                  {real ? (
+                    <Row
+                      name={routeLabels.real_footage}
+                      detail="Tanpa Render Job. Klip berlisensi yang diimpor menjadi Take."
+                      status={<StatusBadge tone={takes > 0 ? "pass" : "waiting"}>{takes > 0 ? `${takes} Take` : "Menunggu klip"}</StatusBadge>}
+                    />
+                  ) : (
+                    jobs.map((j) => {
+                      const status = statusLabels[j.status];
+                      const est = money(j.estimatedMicros);
+                      const act = j.actualMicros != null ? money(j.actualMicros) : null;
+                      return (
+                        <Row
+                          key={j.id}
+                          name={jobs.filter((x) => x.step === j.step).length > 1 ? `${stepLabels[j.step]} ${nth(j)}` : stepLabels[j.step]}
+                          detail={
+                            <>
+                              <span>Provider {j.provider}</span>
+                              <span aria-hidden="true">{`${est} / ${act ?? "—"}`}</span>
+                              <span className="sr-only">{act ? `Perkiraan ${est}, aktual ${act}` : `Perkiraan ${est}, aktual belum ada`}</span>
+                            </>
+                          }
+                          status={<StatusBadge tone={status.tone}>{status.label}</StatusBadge>}
+                        />
+                      );
+                    })
+                  )}
+                </DataList>
+              </CollapsibleContent>
+            </Collapsible>
           );
         })}
       </div>

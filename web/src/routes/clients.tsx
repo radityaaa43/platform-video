@@ -5,7 +5,7 @@ import { api } from "@/api/client";
 import { CostLabel } from "@/design-system/components/cost-label";
 import { DataList, DataListRow } from "@/design-system/components/data-list";
 import { EmptyState } from "@/design-system/components/empty-state";
-import { Monogram } from "@/design-system/components/monogram";
+import { Monogram, monogramTiles } from "@/design-system/components/monogram";
 import { PageHeader } from "@/design-system/components/page-header";
 import { Button } from "@/design-system/ui/button";
 import { toast } from "@/design-system/ui/sonner";
@@ -32,6 +32,7 @@ export async function clientsAction({ request }: ActionFunctionArgs): Promise<Na
 
 export function ClientsPage() {
   const { clients } = useLoaderData<typeof clientsLoader>();
+  const tiles = monogramTiles(clients);
   return (
     <div className="flex w-full flex-col gap-6">
       <PageHeader
@@ -57,7 +58,7 @@ export function ClientsPage() {
       ) : (
         <DataList>
           {clients.map((c) => (
-            <DataListRow key={c.id} to={`/clients/${c.id}`} leading={<Monogram id={c.id} name={c.name} />} title={c.name} trailing={<><span>{`${c.brandCount} Brand`}</span><CostLabel totals={c.cost} /></>} />
+            <DataListRow key={c.id} to={`/clients/${c.id}`} leading={<Monogram id={c.id} name={c.name} tile={tiles.get(c.id)} />} title={c.name} trailing={<><span>{`${c.brandCount} Brand`}</span><CostLabel totals={c.cost} /></>} />
           ))}
         </DataList>
       )}

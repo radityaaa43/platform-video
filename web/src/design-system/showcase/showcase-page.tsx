@@ -1,5 +1,5 @@
 import { useId, useState } from "react";
-import { MoreHorizontalIcon, PlusIcon } from "lucide-react";
+import { ChevronRightIcon, MoreHorizontalIcon, PlusIcon } from "lucide-react";
 import { toast } from "sonner";
 
 import { BrandNav } from "@/design-system/components/brand-nav";
@@ -10,7 +10,7 @@ import { DurationTimeline } from "@/design-system/components/duration-timeline";
 import { EmptyState } from "@/design-system/components/empty-state";
 import { CostLabel } from "@/design-system/components/cost-label";
 import { EntityCard, EntityGrid } from "@/design-system/components/entity-card";
-import { Monogram } from "@/design-system/components/monogram";
+import { Monogram, monogramTiles } from "@/design-system/components/monogram";
 import { PageHeader } from "@/design-system/components/page-header";
 import { GateChecklist } from "@/design-system/components/gate-checklist";
 import { NotificationBell } from "@/design-system/components/notification-bell";
@@ -51,6 +51,7 @@ import { Switch } from "@/design-system/ui/switch";
 import { Spinner } from "@/design-system/ui/spinner";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/design-system/ui/table";
 import { Textarea } from "@/design-system/ui/textarea";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/design-system/ui/collapsible";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/design-system/ui/tabs";
 import { ToggleGroup, ToggleGroupItem } from "@/design-system/ui/toggle-group";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/design-system/ui/tooltip";
@@ -236,6 +237,19 @@ function ThemePanel({ theme, label }: { theme: "light" | "dark"; label: string }
         </Tabs>
       </Section>
 
+      <Section title="Collapsible">
+        <Collapsible className="flex flex-col gap-1">
+          <h3 className="font-semibold">
+            <CollapsibleTrigger className="group flex min-h-11 w-full items-center gap-2 rounded-md text-left md:min-h-9">
+              <ChevronRightIcon className="size-4 shrink-0 text-muted-foreground transition-transform group-data-[panel-open]:rotate-90" aria-hidden="true" />
+              Shot 1, Hook
+            </CollapsibleTrigger>
+          </h3>
+          <p className="pl-6 text-meta text-muted-foreground">5 dari 5 job selesai</p>
+          <CollapsibleContent className="pl-6 text-sm">Keyframe, Voice dan Talking video milik Shot ini.</CollapsibleContent>
+        </Collapsible>
+      </Section>
+
       <Section title="Table">
         <Table>
           <TableHeader>
@@ -268,6 +282,10 @@ function ThemePanel({ theme, label }: { theme: "light" | "dark"; label: string }
           </Avatar>
           {[1, 2, 3, 4, 5, 6].map((id) => (
             <Monogram key={id} id={id} name={`Brand ${id}`} />
+          ))}
+          {/* Same initials, colliding ids (1 and 7): monogramTiles moves the second one to another tile. */}
+          {[1, 7].map((id) => (
+            <Monogram key={`same-${id}`} id={id} name={id === 1 ? "Brand Katalog" : "Brand Kosong"} tile={monogramTiles([{ id: 1, name: "Brand Katalog" }, { id: 7, name: "Brand Kosong" }]).get(id)} />
           ))}
         </div>
         <Separator />

@@ -5,7 +5,7 @@ import { api } from "@/api/client";
 import { CostLabel, hasCost } from "@/design-system/components/cost-label";
 import { EmptyState } from "@/design-system/components/empty-state";
 import { EntityCard, EntityGrid } from "@/design-system/components/entity-card";
-import { Monogram } from "@/design-system/components/monogram";
+import { Monogram, monogramTiles } from "@/design-system/components/monogram";
 import { PageHeader } from "@/design-system/components/page-header";
 import { Section } from "@/design-system/components/section";
 import { Button } from "@/design-system/ui/button";
@@ -57,6 +57,7 @@ export function ClientPage() {
       }
     />
   );
+  const tiles = monogramTiles(client.brands);
   return (
     <div className="flex w-full flex-col gap-6">
       <PageHeader
@@ -113,7 +114,7 @@ export function ClientPage() {
                 key={b.id}
                 to={`/clients/${client.id}/brands/${b.id}`}
                 name={b.name}
-                mark={<Monogram id={b.id} name={b.name} className="size-16 rounded-[1rem] text-xl" />}
+                mark={<Monogram id={b.id} name={b.name} tile={tiles.get(b.id)} className="size-16 rounded-[1rem] text-xl" />}
                 meta={hasCost(b.cost) ? <CostLabel totals={b.cost} /> : undefined}
               />
             ))}
