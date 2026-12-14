@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { serverEnv } from "../playwright.config";
 
 // Runs after workflow-storyboards-lock.spec.ts (files run alphabetically, one worker): Variant 1 of the Ad
-// "Serum Rose lembap 14 hari" is locked and its 13 Render Jobs are done, so every voice-over Shot has used 1 of its 2
+// "Serum Rose lembap 14 hari" is locked and its 19 Render Jobs are done, so every voice-over Shot has used 1 of its 2
 // action attempts under the default Generation Limit.
 const password = "correct horse battery";
 const editorEmail = "editor@katalog.test";
@@ -57,16 +57,16 @@ test("an Editor regenerates one Shot into a new Take, and a Shot at its Generati
   test.setTimeout(120_000);
   const e = await newEditor(browser);
   await openStoryboard(e);
-  await expect(production(e).getByText("13 dari 13 Render Job selesai")).toBeVisible({ timeout: 60_000 });
+  await expect(production(e).getByText("19 dari 19 Render Job selesai")).toBeVisible({ timeout: 60_000 });
   const demo = group(e, shotName);
   await expect(demo.getByText("Percobaan 1 dari 2")).toBeVisible();
   await expect(demo.getByText("Perkiraan US$0,30", { exact: true })).toBeVisible(); // the estimate is information, beside the button
   await expect(e.getByRole("button", { name: "Notifikasi" })).toBeVisible();
   await expectNoAxeViolations(e);
 
-  // Selective Regeneration: only this Shot gets a new job, so 14 jobs in all.
+  // Selective Regeneration: only this Shot gets a new job, so 20 jobs in all.
   await demo.getByRole("button", { name: `Generate ulang ${shotName}` }).click();
-  await expect(production(e).getByText("14 dari 14 Render Job selesai")).toBeVisible({ timeout: 60_000 });
+  await expect(production(e).getByText("20 dari 20 Render Job selesai")).toBeVisible({ timeout: 60_000 });
   await expect(demo.getByText("Percobaan 2 dari 2")).toBeVisible();
   await expect(demo.getByRole("listitem")).toHaveCount(4); // 2 stills and 2 videos
   await expect(group(e, "Shot 2, Product reveal").getByRole("listitem")).toHaveCount(3);
@@ -76,7 +76,7 @@ test("an Editor regenerates one Shot into a new Take, and a Shot at its Generati
   await expect(demo.getByText("Menunggu perpanjangan batas")).toBeVisible();
   await expect(demo.getByText(/Batas generasi tercapai/)).toBeVisible();
   await expect(demo.getByRole("button", { name: `Generate ulang ${shotName}` })).toHaveCount(0);
-  await expect(production(e).getByText("14 dari 14 Render Job selesai")).toBeVisible();
+  await expect(production(e).getByText("20 dari 20 Render Job selesai")).toBeVisible();
   const bell = e.getByRole("button", { name: "Notifikasi, 1 belum dibaca" });
   await expect(bell).toBeVisible();
   await bell.click();
@@ -124,7 +124,7 @@ test("an Editor extends the limit with no approval and the Shot resumes", async 
   await expect(e.getByRole("dialog")).toHaveCount(0);
 
   // The waiting attempt runs: a third video, within the raised limit of 3, and the notification is resolved.
-  await expect(production(e).getByText("15 dari 15 Render Job selesai")).toBeVisible({ timeout: 60_000 });
+  await expect(production(e).getByText("21 dari 21 Render Job selesai")).toBeVisible({ timeout: 60_000 });
   const demo = group(e, shotName);
   await expect(demo.getByText("Percobaan 3 dari 3")).toBeVisible();
   await expect(demo.getByText("Menunggu perpanjangan batas")).toHaveCount(0);
