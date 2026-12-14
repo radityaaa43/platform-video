@@ -61,6 +61,7 @@ async function openStoryboard(page: Page) {
   await page.getByRole("link", { name: /Peluncuran Serum Rose/ }).click();
   await page.getByRole("link", { name: new RegExp(message) }).click();
   await expect(page.getByRole("heading", { name: "Storyboard", level: 1 })).toBeVisible();
+  await page.getByRole("tab", { name: "Video", exact: true }).click(); // the Video Version section lives in the Video tab
 }
 
 const section = (page: Page) => page.getByRole("region", { name: "Video Version" });
