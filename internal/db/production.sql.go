@@ -104,6 +104,33 @@ func (q *Queries) CreateShotRenderJob(ctx context.Context, arg CreateShotRenderJ
 	return i, err
 }
 
+const getShotAudioTake = `-- name: GetShotAudioTake :one
+SELECT t.id, t.uri, t.duration_ms
+FROM takes t JOIN render_jobs j ON j.id = t.render_job_id
+WHERE t.shot_id = $1 AND t.brand_id = $2 AND t.kind = 'audio' AND j.step = 'voice' AND j.status = 'succeeded'
+ORDER BY t.id
+LIMIT 1
+`
+
+type GetShotAudioTakeParams struct {
+	ShotID  pgtype.Int8
+	BrandID pgtype.Int8
+}
+
+type GetShotAudioTakeRow struct {
+	ID         int64
+	Uri        string
+	DurationMs int64
+}
+
+// The locked audio of a Shot: the Take of its succeeded voice job. A Take never changes, so it stays the same audio.
+func (q *Queries) GetShotAudioTake(ctx context.Context, arg GetShotAudioTakeParams) (GetShotAudioTakeRow, error) {
+	row := q.db.QueryRow(ctx, getShotAudioTake, arg.ShotID, arg.BrandID)
+	var i GetShotAudioTakeRow
+	err := row.Scan(&i.ID, &i.Uri, &i.DurationMs)
+	return i, err
+}
+
 const getShotForProduction = `-- name: GetShotForProduction :one
 SELECT s.id, s.role, s.framing, s.action, s.audio_mode, s.production_route, s.duration_seconds,
        s.sku_asset_id, s.scene_version_id, a.character_version_id,
@@ -147,6 +174,35 @@ func (q *Queries) GetShotForProduction(ctx context.Context, arg GetShotForProduc
 		&i.CharacterVersionID,
 		&i.SourceAssetIds,
 	)
+	return i, err
+}
+
+const getShotVoice = `-- name: GetShotVoice :one
+SELECT s.dialogue, c.language, k.voice_version_id
+FROM shots s
+JOIN ads a ON a.id = s.ad_id AND a.brand_id = s.brand_id
+JOIN campaigns c ON c.id = a.campaign_id AND c.brand_id = a.brand_id
+JOIN character_checks k ON k.character_version_id = a.character_version_id AND k.check_key = 'voice_version'
+WHERE s.id = $1 AND s.brand_id = $2
+`
+
+type GetShotVoiceParams struct {
+	ID      int64
+	BrandID int64
+}
+
+type GetShotVoiceRow struct {
+	Dialogue       string
+	Language       string
+	VoiceVersionID pgtype.Int8
+}
+
+// What a Talking Shot's voice job needs: the dialogue, the Campaign's language and the Voice Version that the Character
+// Version's gate recorded. A locked Character Version always has one.
+func (q *Queries) GetShotVoice(ctx context.Context, arg GetShotVoiceParams) (GetShotVoiceRow, error) {
+	row := q.db.QueryRow(ctx, getShotVoice, arg.ID, arg.BrandID)
+	var i GetShotVoiceRow
+	err := row.Scan(&i.Dialogue, &i.Language, &i.VoiceVersionID)
 	return i, err
 }
 

@@ -330,10 +330,19 @@ func TestCampaignCreationAndEditsAreAudited(t *testing.T) {
 }
 
 // lockSQL locks the only version of a Character straight in the database: no route locks an Agency-owned Character
-// yet, and the gate itself is proven elsewhere.
+// yet, and the gate itself is proven elsewhere. A locked version has passed that gate, so it also carries the Voice
+// Version its gate recorded (Indonesian), which a Talking Shot's audio is made from.
 func (e *env) lockSQL(characterID int64) {
 	e.t.Helper()
 	if _, err := e.pool.Exec(e.t.Context(), `UPDATE character_versions SET locked_by = created_by, locked_at = now() WHERE character_id = $1`, characterID); err != nil {
+		e.t.Fatal(err)
+	}
+	if _, err := e.pool.Exec(e.t.Context(), `WITH cv AS (SELECT id, brand_id, created_by FROM character_versions WHERE character_id = $1),
+		v AS (INSERT INTO voices (brand_id, name, created_by) SELECT brand_id, 'Suara ' || $1::text, created_by FROM cv RETURNING id, brand_id, created_by),
+		vv AS (INSERT INTO voice_versions (brand_id, voice_id, version, language, object_key, original_filename, content_type, size_bytes, sha256, created_by)
+			SELECT brand_id, id, 1, 'id', 'voices/sample', 'sample.wav', 'audio/wave', 1, repeat('0', 64), created_by FROM v RETURNING id)
+		INSERT INTO character_checks (brand_id, character_version_id, check_key, voice_version_id, recorded_by)
+		SELECT cv.brand_id, cv.id, 'voice_version', vv.id, cv.created_by FROM cv, vv`, characterID); err != nil {
 		e.t.Fatal(err)
 	}
 }

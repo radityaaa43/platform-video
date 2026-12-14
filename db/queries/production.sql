@@ -89,3 +89,21 @@ UPDATE render_jobs
 SET status = 'cancelled', failure_code = @failure_code, failure_message = @failure_message,
     actual_cost_micros = 0, cost_source = 'provider', completed_at = now(), updated_at = now()
 WHERE id = @id AND status = 'queued';
+
+-- name: GetShotVoice :one
+-- What a Talking Shot's voice job needs: the dialogue, the Campaign's language and the Voice Version that the Character
+-- Version's gate recorded. A locked Character Version always has one.
+SELECT s.dialogue, c.language, k.voice_version_id
+FROM shots s
+JOIN ads a ON a.id = s.ad_id AND a.brand_id = s.brand_id
+JOIN campaigns c ON c.id = a.campaign_id AND c.brand_id = a.brand_id
+JOIN character_checks k ON k.character_version_id = a.character_version_id AND k.check_key = 'voice_version'
+WHERE s.id = @id AND s.brand_id = @brand_id;
+
+-- name: GetShotAudioTake :one
+-- The locked audio of a Shot: the Take of its succeeded voice job. A Take never changes, so it stays the same audio.
+SELECT t.id, t.uri, t.duration_ms
+FROM takes t JOIN render_jobs j ON j.id = t.render_job_id
+WHERE t.shot_id = @shot_id AND t.brand_id = @brand_id AND t.kind = 'audio' AND j.step = 'voice' AND j.status = 'succeeded'
+ORDER BY t.id
+LIMIT 1;

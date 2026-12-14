@@ -104,16 +104,13 @@ type Estimate struct {
 	PerVariantMicros int64
 }
 
-// speechCharsPerSecond is the planning assumption behind a voice estimate: about 150 words a minute.
-const speechCharsPerSecond = 15
-
 func (s *Service) estimate() Estimate {
 	e := s.estimator()
 	out := Estimate{Currency: "USD"}
 	for _, sl := range template {
 		m := e.EstimateVideoMicros(provider.TalkingVideo{AudioDurationMs: int64(sl.seconds) * 1000})
 		if sl.audio != "silent" {
-			m += e.EstimateVoiceMicros(provider.Speech{Text: strings.Repeat("x", sl.seconds*speechCharsPerSecond)})
+			m += e.EstimateVoiceMicros(provider.Speech{Text: strings.Repeat("x", sl.seconds*production.SpeechCharsPerSecond)})
 		}
 		if sl.shared {
 			out.SharedMicros += m

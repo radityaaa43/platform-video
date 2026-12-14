@@ -18,14 +18,23 @@ import (
 	"github.com/radityaaa43/platform-video/internal/provider"
 )
 
-// KeyframeCandidates is how many stills each Shot gets (Workflow V2 Step 08 asks for 2 to 4).
-const KeyframeCandidates = 2
+// KeyframeCandidates is how many stills each Shot gets (Workflow V2 Step 08 asks for 2 to 4). TalkingCandidates is how
+// many talking videos a Talking Shot gets from its locked audio (Step 10).
+const (
+	KeyframeCandidates = 2
+	TalkingCandidates  = 2
+)
+
+// SpeechCharsPerSecond is the planning assumption behind a voice estimate: about 150 words a minute.
+const SpeechCharsPerSecond = 15
 
 // Step names of the Render Jobs of automatic production.
 const (
 	StepKeyframe       = "keyframe"
 	StepImageToVideo   = "image_to_video"
 	StepMotionTransfer = "motion_transfer"
+	StepVoice          = "voice"
+	StepTalkingVideo   = "talking_video"
 )
 
 // KeyframeProvider generates the stills of a Shot. Like every paid Provider it honors the idempotency key, so Find can
@@ -49,20 +58,32 @@ type ActionProvider interface {
 	Download(context.Context, string) ([]byte, error)
 }
 
-// Estimator prices the Render Jobs of a Shot. It makes no call: both methods are arithmetic on a unit rate.
+// TalkingShotProvider is a TalkingVideoProvider that also says whether it holds the work of an idempotency key, so a
+// submit that timed out is reconciled and never repeated.
+type TalkingShotProvider interface {
+	TalkingVideoProvider
+	Find(ctx context.Context, idempotencyKey string) (externalID string, found bool, err error)
+}
+
+// Estimator prices the Render Jobs of a Shot. It makes no call: every method is arithmetic on a unit rate.
 type Estimator interface {
 	EstimateKeyframeMicros(provider.Keyframe) int64
 	EstimateActionMicros(provider.ActionVideo) int64
+	EstimateVoiceMicros(provider.Speech) int64
+	EstimateVideoMicros(provider.TalkingVideo) int64
 }
 
-// ShotPlan is what a Shot needs from Providers: Keyframes stills, then one Action job (a step name, or "" for none).
+// ShotPlan is what a Shot needs from Providers: Keyframes stills, then one Action job (a step name, or "" for none). A
+// Talking Shot has a Voice job instead, and Talking candidates once its audio and a still exist.
 type ShotPlan struct {
 	Keyframes int
 	Action    string
+	Voice     bool
+	Talking   int
 }
 
-// PlanFor decides the Render Jobs of a Shot by its Production Route (Workflow V2 Steps 08 and 09). Real Footage needs
-// none: an Editor imports a licensed clip as a Take. A Talking Shot's clip is made from locked audio, not here.
+// PlanFor decides the Render Jobs of a Shot by its Production Route (Workflow V2 Steps 08 to 10). Real Footage needs
+// none: an Editor imports a licensed clip as a Take. A Talking Shot's clips are made from its locked audio (ADR 0009).
 func PlanFor(route, audioMode string) ShotPlan {
 	if route == "real_footage" {
 		return ShotPlan{}
@@ -70,6 +91,7 @@ func PlanFor(route, audioMode string) ShotPlan {
 	p := ShotPlan{Keyframes: KeyframeCandidates}
 	switch {
 	case audioMode == "talking":
+		p.Voice, p.Talking = true, TalkingCandidates
 	case route == "motion_transfer":
 		p.Action = StepMotionTransfer
 	default:
@@ -80,10 +102,14 @@ func PlanFor(route, audioMode string) ShotPlan {
 
 // Jobs is how many Render Jobs the plan creates.
 func (p ShotPlan) Jobs() int32 {
+	n := int32(p.Keyframes + p.Talking)
 	if p.Action != "" {
-		return int32(p.Keyframes) + 1
+		n++
 	}
-	return int32(p.Keyframes)
+	if p.Voice {
+		n++
+	}
+	return n
 }
 
 // Micros is the information-only estimate of the plan for a Shot lasting seconds, in US$ micros.
@@ -92,6 +118,10 @@ func (p ShotPlan) Micros(e Estimator, seconds int) int64 {
 	if p.Action != "" {
 		m += e.EstimateActionMicros(provider.ActionVideo{Route: p.Action, DurationSeconds: seconds})
 	}
+	if p.Voice {
+		m += e.EstimateVoiceMicros(provider.Speech{Text: strings.Repeat("x", seconds*SpeechCharsPerSecond)})
+	}
+	m += int64(p.Talking) * e.EstimateVideoMicros(provider.TalkingVideo{AudioDurationMs: int64(seconds) * 1000})
 	return m
 }
 
@@ -112,6 +142,22 @@ type ActionInput struct {
 	Prompt          string  `json:"prompt"`
 	DurationSeconds int     `json:"duration_seconds"`
 	SourceAssetIDs  []int64 `json:"source_asset_ids,omitempty"`
+}
+
+// VoiceInput is what a voice Render Job is idempotent over: the pinned Voice Version and the words to say.
+type VoiceInput struct {
+	provider.Speech
+	ShotID         int64 `json:"shot_id"`
+	VoiceVersionID int64 `json:"voice_version_id"`
+}
+
+// TalkingShotInput is what a talking Render Job is idempotent over: the Shot's locked audio Take and the still the
+// candidate animates.
+type TalkingShotInput struct {
+	ShotID         int64 `json:"shot_id"`
+	Candidate      int   `json:"candidate"`
+	AudioTakeID    int64 `json:"audio_take_id"`
+	KeyframeTakeID int64 `json:"keyframe_take_id"`
 }
 
 // RenderArgs is the River job of one Render Job. The job is idempotent: running it again finds the Render Job where the
@@ -144,6 +190,11 @@ func (r *Runner) StartVersion(ctx context.Context, tx pgx.Tx, brandID, versionID
 		return err
 	}
 	for _, sh := range shots {
+		if PlanFor(sh.ProductionRoute, sh.AudioMode).Voice {
+			if err := r.startVoice(ctx, tx, owner, sh.ID); err != nil {
+				return err
+			}
+		}
 		for c := 1; c <= PlanFor(sh.ProductionRoute, sh.AudioMode).Keyframes; c++ {
 			in := KeyframeInput{ShotID: sh.ID, Candidate: c, Prompt: prompt(sh.Framing, sh.Action), CharacterVersionID: sh.CharacterVersionID,
 				SceneVersionID: sh.SceneVersionID.Int64, SKUAssetID: sh.SkuAssetID.Int64}
@@ -154,6 +205,19 @@ func (r *Runner) StartVersion(ctx context.Context, tx pgx.Tx, brandID, versionID
 		}
 	}
 	return nil
+}
+
+// startVoice queues the voice Render Job of a Talking Shot: its dialogue, in the Campaign's language, spoken with the
+// Voice Version the Character Version's gate pinned. Talking jobs wait for the audio it makes.
+func (r *Runner) startVoice(ctx context.Context, tx pgx.Tx, o jobOwner, shotID int64) error {
+	v, err := db.New(tx).GetShotVoice(ctx, db.GetShotVoiceParams{ID: shotID, BrandID: o.brandID})
+	if err != nil {
+		return fmt.Errorf("the Character Version of Shot %d has no locked Voice Version: %w", shotID, err)
+	}
+	// shortcut: the vendor voice ID is the Voice Version ID until a live adapter maps Voice Versions to vendor voices.
+	in := VoiceInput{Speech: provider.Speech{VoiceID: fmt.Sprint(v.VoiceVersionID.Int64), Language: v.Language, Text: strings.TrimSpace(v.Dialogue)},
+		ShotID: shotID, VoiceVersionID: v.VoiceVersionID.Int64}
+	return r.createJob(ctx, tx, o, shotID, StepVoice, fmt.Sprintf("shot-%d-voice", shotID), r.Voice.Name(), r.Voice.EstimateVoiceMicros(in.Speech), in)
 }
 
 // createJob records one Render Job with its Cost Entry (the estimate, before any submit) and queues its River job. An
@@ -205,6 +269,9 @@ func (r *Runner) afterKeyframe(ctx context.Context, job db.RenderJob) error {
 	if err != nil {
 		return err
 	}
+	if PlanFor(sh.ProductionRoute, sh.AudioMode).Talking > 0 {
+		return r.startTalking(ctx, job, sh, first)
+	}
 	step := PlanFor(sh.ProductionRoute, sh.AudioMode).Action
 	if first == 0 || step == "" {
 		return nil
@@ -214,6 +281,32 @@ func (r *Runner) afterKeyframe(ctx context.Context, job db.RenderJob) error {
 	owner := jobOwner{job.BrandID.Int64, job.CampaignID.Int64, job.VariantID.Int64, job.RequestedBy.Int64}
 	return pgx.BeginFunc(ctx, r.Pool, func(tx pgx.Tx) error {
 		return r.createJob(ctx, tx, owner, sh.ID, step, fmt.Sprintf("shot-%d-%s", sh.ID, step), r.Actions.Name(), est, in)
+	})
+}
+
+// startTalking queues the talking candidates of a Shot from its locked audio and its first succeeded still. It runs when
+// a still or the voice job ends; whichever ends last finds both and creates the jobs, the other finds one missing and does
+// nothing.
+func (r *Runner) startTalking(ctx context.Context, job db.RenderJob, sh shotRow, still int64) error {
+	if still == 0 {
+		return nil
+	}
+	audio, err := db.New(r.Pool).GetShotAudioTake(ctx, db.GetShotAudioTakeParams{ShotID: job.ShotID, BrandID: job.BrandID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	} else if err != nil {
+		return err
+	}
+	est := r.Talking.EstimateVideoMicros(provider.TalkingVideo{AudioDurationMs: audio.DurationMs})
+	owner := jobOwner{job.BrandID.Int64, job.CampaignID.Int64, job.VariantID.Int64, job.RequestedBy.Int64}
+	return pgx.BeginFunc(ctx, r.Pool, func(tx pgx.Tx) error {
+		for c := 1; c <= TalkingCandidates; c++ {
+			in := TalkingShotInput{ShotID: sh.ID, Candidate: c, AudioTakeID: audio.ID, KeyframeTakeID: still}
+			if err := r.createJob(ctx, tx, owner, sh.ID, StepTalkingVideo, fmt.Sprintf("shot-%d-talking-%d", sh.ID, c), r.Talking.Name(), est, in); err != nil {
+				return err
+			}
+		}
+		return nil
 	})
 }
 

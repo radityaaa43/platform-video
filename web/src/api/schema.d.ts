@@ -2322,7 +2322,7 @@ export interface components {
             /** Format: int64 */
             variantId: number;
             /** @enum {string} */
-            step: "keyframe" | "image_to_video" | "motion_transfer";
+            step: "keyframe" | "image_to_video" | "motion_transfer" | "voice" | "talking_video";
             /** @enum {string} */
             status: "queued" | "submitting" | "pending_provider" | "processing" | "needs_reconciliation" | "succeeded" | "failed" | "cancelled";
             provider: string;

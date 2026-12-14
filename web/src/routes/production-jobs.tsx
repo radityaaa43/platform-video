@@ -14,7 +14,13 @@ type RenderJob = components["schemas"]["ProductionRenderJob"];
 const usd = new Intl.NumberFormat("id-ID", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 4 });
 const money = (micros: number) => usd.format(micros / 1_000_000);
 
-const stepLabels: Record<RenderJob["step"], string> = { keyframe: "Keyframe", image_to_video: "Image-to-video", motion_transfer: "Motion Transfer" };
+const stepLabels: Record<RenderJob["step"], string> = {
+  keyframe: "Keyframe",
+  image_to_video: "Image-to-video",
+  motion_transfer: "Motion Transfer",
+  voice: "Voice",
+  talking_video: "Talking video",
+};
 const statusLabels: Record<RenderJob["status"], { label: string; tone: Tone }> = {
   queued: { label: "Dalam antrean", tone: "info" },
   submitting: { label: "Mengirim", tone: "info" },
@@ -72,7 +78,7 @@ export function ProductionSection({ production, shots }: { production: Productio
           const real = shot.productionRoute === "real_footage";
           if (!real && jobs.length === 0) return null;
           const takes = production.takes.filter((t) => t.shotId === shot.id).length;
-          const stills = jobs.filter((x) => x.step === "keyframe");
+          const nth = (j: RenderJob) => jobs.filter((x) => x.step === j.step).indexOf(j) + 1;
           return (
             <div key={shot.id} className="flex flex-col gap-1">
               <h3 className="font-semibold">{`Shot ${shot.position}, ${roleLabels[shot.role]}`}</h3>
@@ -91,7 +97,7 @@ export function ProductionSection({ production, shots }: { production: Productio
                     return (
                       <Row
                         key={j.id}
-                        name={j.step === "keyframe" ? `${stepLabels.keyframe} ${stills.indexOf(j) + 1}` : stepLabels[j.step]}
+                        name={j.step === "keyframe" || j.step === "talking_video" ? `${stepLabels[j.step]} ${nth(j)}` : stepLabels[j.step]}
                         detail={
                           <>
                             <span>Provider {j.provider}</span>

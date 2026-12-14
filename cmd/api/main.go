@@ -141,7 +141,7 @@ func serve(ctx context.Context, cfg config, ids *identity.Service, store storage
 	// inserts; cmd/worker works the jobs and picks the Provider. The fakes here are the rate card for the estimate and
 	// Provider name stored on each job; they generate nothing. A live Provider needs its own adapter behind the CLI's
 	// --live --max-cost.
-	inserter, err := production.NewInserter(&production.Service{Pool: ids.Pool, Storage: store}, provider.NewFakeKeyframes(), provider.NewFakeActions())
+	inserter, err := production.NewInserter(&production.Service{Pool: ids.Pool, Storage: store}, provider.NewFakeKeyframes(), provider.NewFakeActions(), &provider.Fake{}, provider.NewFakeTalking())
 	if err != nil {
 		return err
 	}

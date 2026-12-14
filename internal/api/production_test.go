@@ -34,9 +34,11 @@ func (l *lazyStarter) StartVersion(ctx context.Context, tx pgx.Tx, brandID, vers
 // with work, or leave the jobs queued.
 type productionFixture struct {
 	*storyboardFixture
-	kf     *provider.FakeKeyframes
-	act    *provider.FakeActions
-	runner *production.Runner
+	kf      *provider.FakeKeyframes
+	act     *provider.FakeActions
+	voice   *provider.Fake
+	talking *provider.FakeTalking
+	runner  *production.Runner
 }
 
 func newProductionFixture(t *testing.T, wrap func(*provider.FakeKeyframes) production.KeyframeProvider) *productionFixture {
@@ -51,19 +53,19 @@ func newIdleProductionFixture(t *testing.T, wrap func(*provider.FakeKeyframes) p
 	t.Helper()
 	lazy := &lazyStarter{}
 	var store storage.Storage
-	f := &productionFixture{kf: provider.NewFakeKeyframes(), act: provider.NewFakeActions()}
+	f := &productionFixture{kf: provider.NewFakeKeyframes(), act: provider.NewFakeActions(), voice: &provider.Fake{}, talking: provider.NewFakeTalking()}
 	f.storyboardFixture = newStoryboardFixture(t, func(c *api.Config) { c.Production, store = lazy, c.Storage })
 	var kf production.KeyframeProvider = f.kf
 	if wrap != nil {
 		kf = wrap(f.kf)
 	}
 	svc := &production.Service{Pool: f.e.pool, Storage: store}
-	in, err := production.NewInserter(svc, f.kf, f.act)
+	in, err := production.NewInserter(svc, f.kf, f.act, f.voice, f.talking)
 	if err != nil {
 		t.Fatal(err)
 	}
 	lazy.r = in
-	f.runner, err = production.NewRunner(svc, kf, f.act, 10*time.Millisecond)
+	f.runner, err = production.NewRunner(svc, kf, f.act, f.voice, f.talking, 10*time.Millisecond)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -112,7 +114,8 @@ type takeJSON struct {
 }
 
 // shotsForProduction fills every Shot as readyShots does, but the shared Shots have a voice-over, so they need an
-// action job after their keyframes; the hook and CTA talk, so they stop at keyframes (their clips come from audio).
+// action job after their keyframes; the hook and CTA talk, so their clips come from audio made first: a voice job, then
+// two talking candidates.
 func (f *productionFixture) shotsForProduction(ad adDetailJSON, routes map[string]string) []versionJSON {
 	f.e.t.Helper()
 	vs := f.versions(f.other, ad)
@@ -177,12 +180,13 @@ func TestLockingStartsProductionAndEachResultIsANewTake(t *testing.T) {
 	v := f.shotsForProduction(f.ad(f.other, "Pesan", 1), nil)[0]
 
 	locked, st := f.other.lockStoryboard(f.brandID, v.ID)
-	if st != http.StatusOK || locked.Plan.RenderJobs != 13 {
+	if st != http.StatusOK || locked.Plan.RenderJobs != 19 {
 		t.Fatalf("lock: status %d, plan %+v", st, locked.Plan)
 	}
-	// No further user action: hook and CTA make two keyframes each, the three voice-over Shots two keyframes and an action video.
-	p := f.await(v.ID, 13)
-	if got := countSteps(p.Production.RenderJobs); got["keyframe"] != 10 || got["image_to_video"] != 3 {
+	// No further user action: hook and CTA make two keyframes, a voice and two talking candidates each, the three voice-over
+	// Shots two keyframes and an action video.
+	p := f.await(v.ID, 19)
+	if got := countSteps(p.Production.RenderJobs); got["keyframe"] != 10 || got["image_to_video"] != 3 || got["voice"] != 2 || got["talking_video"] != 4 {
 		t.Errorf("steps: %v", got)
 	}
 	for _, j := range p.Production.RenderJobs {
@@ -197,14 +201,14 @@ func TestLockingStartsProductionAndEachResultIsANewTake(t *testing.T) {
 		}
 		kinds[tk.Kind]++
 	}
-	if len(p.Production.Takes) != 13 || kinds["image"] != 10 || kinds["video"] != 3 {
+	if len(p.Production.Takes) != 19 || kinds["image"] != 10 || kinds["video"] != 7 || kinds["audio"] != 2 {
 		t.Errorf("takes: %v", kinds)
 	}
-	if n := f.e.count(`SELECT count(*) FROM cost_entries WHERE actual_micros IS NOT NULL`); n != 13 {
+	if n := f.e.count(`SELECT count(*) FROM cost_entries WHERE actual_micros IS NOT NULL`); n != 19 {
 		t.Errorf("%d Cost Entries with an actual cost, want one per Render Job", n)
 	}
 	// The Render Job names its Brand, Campaign, Variant and Shot.
-	if n := f.e.count(`SELECT count(*) FROM render_jobs WHERE brand_id = $1 AND campaign_id = $2 AND variant_id = $3 AND shot_id IS NOT NULL`, f.brandID, f.campaignID, v.VariantID); n != 13 {
+	if n := f.e.count(`SELECT count(*) FROM render_jobs WHERE brand_id = $1 AND campaign_id = $2 AND variant_id = $3 AND shot_id IS NOT NULL`, f.brandID, f.campaignID, v.VariantID); n != 19 {
 		t.Errorf("%d jobs attributed", n)
 	}
 	// Vendor cost stays with Agency staff.
@@ -220,14 +224,14 @@ func TestSharedShotsAreProducedAndChargedOnce(t *testing.T) {
 	f.lock(vs[0])
 	f.lock(vs[1])
 
-	// Variant 1 pays for the three shared Shots (3 jobs each) and its hook and CTA (2 each); Variant 2 only its own hook and CTA.
-	f.await(vs[0].ID, 13)
-	second := f.await(vs[1].ID, 13)
-	if n := f.e.count(`SELECT count(*) FROM render_jobs`); n != 17 {
-		t.Errorf("%d Render Jobs for two Variants, want 17", n)
+	// Variant 1 pays for the three shared Shots (3 jobs each) and its hook and CTA (5 each); Variant 2 only its own hook and CTA.
+	f.await(vs[0].ID, 19)
+	second := f.await(vs[1].ID, 19)
+	if n := f.e.count(`SELECT count(*) FROM render_jobs`); n != 29 {
+		t.Errorf("%d Render Jobs for two Variants, want 29", n)
 	}
-	if got := f.kf.Generations() + f.act.Generations(); got != 17 {
-		t.Errorf("the Providers generated %d times, want once per job (17)", got)
+	if got := f.kf.Generations() + f.act.Generations() + f.voice.Generations() + f.talking.Generations(); got != 29 {
+		t.Errorf("the Providers generated %d times, want once per job (29)", got)
 	}
 	for _, sh := range vs[1].Shots {
 		own := sh.Role == "hook" || sh.Role == "cta"
@@ -238,14 +242,14 @@ func TestSharedShotsAreProducedAndChargedOnce(t *testing.T) {
 		}
 		want := 3
 		if own {
-			want = 2
+			want = 5
 		}
 		if jobs != want || entries != want || (own && other != want) || (!own && other != 0) {
 			t.Errorf("%s: %d jobs, %d Cost Entries, %d attributed to Variant 2; want %d each, shared ones attributed to Variant 1", sh.Role, jobs, entries, other, want)
 		}
 	}
 	// Variant 2 sees the shared Shots' jobs, created by Variant 1's lock.
-	if n := len(second.Production.RenderJobs); n != 13 {
+	if n := len(second.Production.RenderJobs); n != 19 {
 		t.Errorf("Variant 2 lists %d jobs", n)
 	}
 }
@@ -257,18 +261,20 @@ func TestATimeoutAfterSubmitIsReconciledWithoutASecondGenerationOrCharge(t *test
 	f.kf.AmbiguousOnce(fmt.Sprintf("shot-%d-keyframe-1", hook))        // accepted, then the call timed out
 	f.kf.LostOnce(fmt.Sprintf("shot-%d-keyframe-2", hook))             // never delivered: reconciliation finds nothing, a new submit is safe
 	f.act.AmbiguousOnce(fmt.Sprintf("shot-%d-image_to_video", reveal)) // the paid action video times out after submit
+	f.talking.AmbiguousOnce(fmt.Sprintf("shot-%d-talking-2", hook))    // so does a talking candidate
 
 	f.lock(v)
-	p := f.await(v.ID, 13)
+	p := f.await(v.ID, 19)
 
 	for _, j := range p.Production.RenderJobs {
 		if j.Status != "succeeded" || j.ActualMicros == nil || *j.ActualMicros != j.EstimatedMicros {
 			t.Errorf("job %+v", j)
 		}
 	}
-	// One generation per operation, however many submits it took: the 10 stills and 3 videos were each made once.
-	if f.kf.Generations() != 10 || f.act.Generations() != 3 {
-		t.Errorf("generations: %d stills, %d videos", f.kf.Generations(), f.act.Generations())
+	// One generation per operation, however many submits it took: the 10 stills, 3 action videos, 2 voices and
+	// 4 talking videos were each made once.
+	if f.kf.Generations() != 10 || f.act.Generations() != 3 || f.voice.Generations() != 2 || f.talking.Generations() != 4 {
+		t.Errorf("generations: %d stills, %d videos, %d voices, %d talking videos", f.kf.Generations(), f.act.Generations(), f.voice.Generations(), f.talking.Generations())
 	}
 	if f.kf.Calls() != 11 { // the lost submit reached no vendor but is counted by the fake as a call; the accepted one was found, not repeated
 		t.Errorf("keyframe submits: %d", f.kf.Calls())
@@ -277,10 +283,10 @@ func TestATimeoutAfterSubmitIsReconciledWithoutASecondGenerationOrCharge(t *test
 	if err := f.e.pool.QueryRow(t.Context(), `SELECT sum(actual_micros), sum(estimated_micros) FROM cost_entries`).Scan(&sum, &est); err != nil || sum != est {
 		t.Errorf("charged %d for an estimate of %d: %v", sum, est, err)
 	}
-	if n := f.e.count(`SELECT count(*) FROM render_job_attempts WHERE action = 'reconcile'`); n != 3 {
-		t.Errorf("%d reconcile attempts, want 3", n)
+	if n := f.e.count(`SELECT count(*) FROM render_job_attempts WHERE action = 'reconcile'`); n != 4 {
+		t.Errorf("%d reconcile attempts, want 4", n)
 	}
-	if n := f.e.count(`SELECT count(*) FROM render_job_attempts WHERE outcome = 'ambiguous'`); n != 3 {
+	if n := f.e.count(`SELECT count(*) FROM render_job_attempts WHERE outcome = 'ambiguous'`); n != 4 {
 		t.Errorf("%d ambiguous submits recorded", n)
 	}
 }
@@ -292,7 +298,7 @@ func TestARefusedStillDoesNotStrandTheShotsActionJob(t *testing.T) {
 	f.kf.Reject(fmt.Sprintf("shot-%d-keyframe-1", reveal))
 
 	f.lock(v)
-	p := f.await(v.ID, 13) // the other candidate still gets its action video
+	p := f.await(v.ID, 19) // the other candidate still gets its action video
 	var failed, succeeded int
 	for _, j := range p.Production.RenderJobs {
 		switch j.Status {
@@ -305,7 +311,7 @@ func TestARefusedStillDoesNotStrandTheShotsActionJob(t *testing.T) {
 			succeeded++
 		}
 	}
-	if failed != 1 || succeeded != 12 {
+	if failed != 1 || succeeded != 18 {
 		t.Errorf("%d failed, %d succeeded", failed, succeeded)
 	}
 }
@@ -314,7 +320,7 @@ func TestADuplicateCompletionRecordsOneCostEntryAndOneTake(t *testing.T) {
 	f := newProductionFixture(t, nil)
 	v := f.shotsForProduction(f.ad(f.other, "Pesan", 1), nil)[0]
 	f.lock(v)
-	p := f.await(v.ID, 13)
+	p := f.await(v.ID, 19)
 
 	job := p.Production.RenderJobs[0]
 	for i := 0; i < 2; i++ { // a repeated callback, or a second worker finishing the same job
@@ -342,7 +348,7 @@ func TestCostNeverBlocksAJob(t *testing.T) {
 	f := newProductionFixture(t, func(k *provider.FakeKeyframes) production.KeyframeProvider { return expensiveStills{k} })
 	v := f.shotsForProduction(f.ad(f.other, "Pesan", 1), nil)[0]
 	f.lock(v)
-	p := f.await(v.ID, 13)
+	p := f.await(v.ID, 19)
 	for _, j := range p.Production.RenderJobs {
 		if j.Status != "succeeded" {
 			t.Errorf("job %+v", j)
@@ -376,11 +382,11 @@ func TestRealFootageShotsTakeALicensedClipAsATakeInsteadOfARenderJob(t *testing.
 		t.Fatalf("import before the lock: status %d, %s", st, f.other.body)
 	}
 	locked, _ := f.other.lockStoryboard(f.brandID, v.ID)
-	// The Real Footage Shot has no Render Job: 13 - 3 = 10.
-	if locked.Plan.RenderJobs != 10 || locked.Plan.Shots[2].RenderJobs != 0 {
+	// The Real Footage Shot has no Render Job: 19 - 3 = 16.
+	if locked.Plan.RenderJobs != 16 || locked.Plan.Shots[2].RenderJobs != 0 {
 		t.Errorf("plan: %+v", locked.Plan)
 	}
-	f.await(v.ID, 10)
+	f.await(v.ID, 16)
 	if n := f.e.count(`SELECT count(*) FROM render_jobs WHERE shot_id = $1`, demo); n != 0 {
 		t.Errorf("the Real Footage Shot has %d Render Jobs", n)
 	}
@@ -392,8 +398,8 @@ func TestRealFootageShotsTakeALicensedClipAsATakeInsteadOfARenderJob(t *testing.
 	if st := f.other.importFootage(f.brandID, demo, "Lisensi stok #43", "clip.mp4", clip, &second); st != http.StatusCreated || second.ID == first.ID {
 		t.Fatalf("a second import is a new Take: status %d, %s", st, f.other.body)
 	}
-	p := f.await(v.ID, 10)
-	if n := len(p.Production.Takes); n != 12 { // 10 generated and 2 imported
+	p := f.await(v.ID, 16)
+	if n := len(p.Production.Takes); n != 18 { // 16 generated and 2 imported
 		t.Errorf("%d Takes", n)
 	}
 	if a := f.e.auditActions(f.brandID, "take.imported"); len(a) != 2 {
@@ -438,13 +444,101 @@ func TestAJobIsCancelledBeforeAnySubmitWhenTheAssignmentThatAskedForItIsGone(t *
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
-	if n := f.e.count(`SELECT count(*) FROM render_jobs WHERE brand_id = $1 AND status = 'cancelled' AND failure_code = 'assignment_revoked' AND actual_cost_micros = 0`, f.brandID); n != 10 {
-		t.Errorf("%d cancelled jobs, want the 10 keyframes", n)
+	if n := f.e.count(`SELECT count(*) FROM render_jobs WHERE brand_id = $1 AND status = 'cancelled' AND failure_code = 'assignment_revoked' AND actual_cost_micros = 0`, f.brandID); n != 12 {
+		t.Errorf("%d cancelled jobs, want the 10 keyframes and 2 voices", n)
 	}
-	if n := f.e.count(`SELECT count(*) FROM cost_entries WHERE actual_micros = 0`); n != 10 {
+	if n := f.e.count(`SELECT count(*) FROM cost_entries WHERE actual_micros = 0`); n != 12 {
 		t.Errorf("%d Cost Entries closed at 0", n)
 	}
-	if g := f.kf.Generations() + f.act.Generations(); g != 0 {
+	if g := f.kf.Generations() + f.act.Generations() + f.voice.Generations() + f.talking.Generations(); g != 0 {
 		t.Errorf("%d generations were paid for after the assignment was revoked", g)
+	}
+}
+
+func TestTalkingShotsMakeLockedAudioFirstThenTwoTalkingCandidatesAsSeparateTakes(t *testing.T) {
+	f := newProductionFixture(t, nil)
+	v := f.shotsForProduction(f.ad(f.other, "Pesan", 1), nil)[0]
+	hook := v.Shots[0].ID // "Varian 1 hook", three words
+	f.lock(v)
+	f.await(v.ID, 19)
+
+	// The voice Render Job is made from the Character's Voice Version, and every talking job starts after it ended.
+	if n := f.e.count(`SELECT count(*) FROM render_jobs j JOIN character_checks k ON k.check_key = 'voice_version'
+		WHERE j.shot_id = $1 AND j.step = 'voice' AND (j.input->>'voice_version_id')::bigint = k.voice_version_id AND j.input->>'language' = 'id'`, hook); n != 1 {
+		t.Errorf("%d voice jobs from the locked Voice Version", n)
+	}
+	if n := f.e.count(`SELECT count(*) FROM render_jobs t JOIN render_jobs a ON a.shot_id = t.shot_id AND a.step = 'voice'
+		WHERE t.step = 'talking_video' AND t.created_at >= a.completed_at`); n != 4 {
+		t.Errorf("%d talking jobs queued after their voice job ended, want 4", n)
+	}
+	// The actual audio duration sits on the audio Take (the fake speaks 400 ms a word, 1 s at least) and prices the talking job.
+	var audioID, audioMs int64
+	if err := f.e.pool.QueryRow(t.Context(), `SELECT id, duration_ms FROM takes WHERE shot_id = $1 AND kind = 'audio'`, hook).Scan(&audioID, &audioMs); err != nil || audioMs != 1200 {
+		t.Fatalf("audio Take %d of %d ms: %v", audioID, audioMs, err)
+	}
+	// Two talking candidates, both from that audio and its Shot, each ending as its own video Take.
+	if n := f.e.count(`SELECT count(*) FROM render_jobs j JOIN takes t ON t.render_job_id = j.id
+		WHERE j.shot_id = $1 AND j.step = 'talking_video' AND (j.input->>'audio_take_id')::bigint = $2
+		  AND t.kind = 'video' AND t.shot_id = $1 AND j.estimated_cost_micros = 120000 AND j.actual_cost_micros = 120000`, hook, audioID); n != 2 {
+		t.Errorf("%d talking jobs with their own Take from the Shot's audio, want 2", n)
+	}
+	if n := f.e.count(`SELECT count(DISTINCT checksum) FROM takes WHERE shot_id = $1 AND kind = 'video'`, hook); n != 2 {
+		t.Errorf("%d distinct talking Takes", n)
+	}
+}
+
+func TestATalkingJobWithoutTheLockedAudioOfItsShotIsRefused(t *testing.T) {
+	f := newProductionFixture(t, nil)
+	v := f.shotsForProduction(f.ad(f.other, "Pesan", 1), nil)[0]
+	hook, cta := v.Shots[0].ID, v.Shots[4].ID
+	f.lock(v)
+	f.await(v.ID, 19)
+	calls := f.talking.Calls()
+
+	var otherAudio, still int64
+	if err := f.e.pool.QueryRow(t.Context(), `SELECT (SELECT id FROM takes WHERE shot_id = $2 AND kind = 'audio'), (SELECT id FROM takes WHERE shot_id = $1 AND kind = 'image' LIMIT 1)`, hook, cta).Scan(&otherAudio, &still); err != nil {
+		t.Fatal(err)
+	}
+	for op, audio := range map[string]int64{"no-audio": 0, "another-shots-audio": otherAudio} {
+		var id int64
+		if err := f.e.pool.QueryRow(t.Context(), `INSERT INTO render_jobs (operation_id, step, provider, status, input, input_checksum, live, estimated_cost_micros, max_cost_micros,
+				brand_id, campaign_id, variant_id, shot_id, requested_by)
+			SELECT $2, 'talking_video', 'fake', 'queued', jsonb_build_object('shot_id', shot_id, 'candidate', 3, 'audio_take_id', $3::bigint, 'keyframe_take_id', $4::bigint), 'x', false, 0, 0,
+				brand_id, campaign_id, variant_id, shot_id, requested_by FROM render_jobs WHERE shot_id = $1 AND step = 'voice' RETURNING id`, hook, op, audio, still).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := f.runner.Client.Insert(t.Context(), production.RenderArgs{RenderJobID: id}, nil); err != nil {
+			t.Fatal(err)
+		}
+		deadline := time.Now().Add(20 * time.Second)
+		for f.e.count(`SELECT count(*) FROM render_jobs WHERE id = $1 AND status = 'failed' AND actual_cost_micros = 0`, id) == 0 {
+			if time.Now().After(deadline) {
+				t.Fatalf("%s: the talking job was not refused", op)
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+	}
+	if f.talking.Calls() != calls {
+		t.Errorf("%d talking submits reached the Provider for jobs without the Shot's locked audio", f.talking.Calls()-calls)
+	}
+}
+
+func TestATimeoutOfTheVoiceProviderIsNeverRetriedAndStartsNoTalkingJob(t *testing.T) {
+	f := newIdleProductionFixture(t, nil)
+	f.voice.Mode = provider.FakeAmbiguous // every voice call times out after the Provider accepted it
+	f.work()
+	v := f.shotsForProduction(f.ad(f.other, "Pesan", 1), nil)[0]
+	f.lock(v)
+
+	deadline := time.Now().Add(20 * time.Second)
+	for f.e.count(`SELECT count(*) FROM render_jobs WHERE step = 'voice' AND status = 'needs_reconciliation'`) < 2 {
+		if time.Now().After(deadline) {
+			t.Fatal("the voice jobs never waited for reconciliation")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	time.Sleep(500 * time.Millisecond) // a worker that retried would have called again by now
+	if f.voice.Calls() != 2 || f.e.count(`SELECT count(*) FROM render_jobs WHERE step = 'talking_video'`) != 0 {
+		t.Errorf("%d voice calls, talking jobs queued without audio", f.voice.Calls())
 	}
 }

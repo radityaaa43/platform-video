@@ -37,17 +37,17 @@ func main() {
 }
 
 // providers picks the Providers for env. A live Provider is never a default, and none is configurable yet.
-func providers(env string) (production.KeyframeProvider, production.ActionProvider, error) {
+func providers(env string) (production.KeyframeProvider, production.ActionProvider, production.VoiceProvider, production.TalkingShotProvider, error) {
 	switch env {
 	case "development", "test":
-		return provider.NewFakeKeyframes(), provider.NewFakeActions(), nil
+		return provider.NewFakeKeyframes(), provider.NewFakeActions(), &provider.Fake{}, provider.NewFakeTalking(), nil
 	}
-	return nil, nil, fmt.Errorf("no live Provider is configured for APP_ENV=%q and fakes are allowed only in development and test; Render Jobs stay queued", env)
+	return nil, nil, nil, nil, fmt.Errorf("no live Provider is configured for APP_ENV=%q and fakes are allowed only in development and test; Render Jobs stay queued", env)
 }
 
 func run(ctx context.Context, getenv func(string) string) error {
 	env, url, dir := getenv("APP_ENV"), getenv("DATABASE_URL"), getenv("STORAGE_DIR")
-	kf, act, err := providers(env)
+	kf, act, voice, talking, err := providers(env)
 	if err != nil {
 		return err
 	}
@@ -68,7 +68,7 @@ func run(ctx context.Context, getenv func(string) string) error {
 		return err
 	}
 	defer pool.Close()
-	runner, err := production.NewRunner(&production.Service{Pool: pool, Storage: store}, kf, act, time.Second)
+	runner, err := production.NewRunner(&production.Service{Pool: pool, Storage: store}, kf, act, voice, talking, time.Second)
 	if err != nil {
 		return err
 	}
