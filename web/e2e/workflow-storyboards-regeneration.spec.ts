@@ -80,7 +80,8 @@ test("an Editor regenerates one Shot into a new Take, and a Shot at its Generati
   const bell = e.getByRole("button", { name: "Notifikasi, 1 belum dibaca" });
   await expect(bell).toBeVisible();
   await bell.click();
-  await expect(e.getByRole("link", { name: /Batas generasi tercapai/ })).toContainText(`Shot 3, Variant 1, Peluncuran Serum Rose, Brand Katalog`);
+  await expect(e.getByRole("link", { name: /Shot 3 mencapai batas generasi/ })).toContainText(`Variant 1, Peluncuran Serum Rose, Brand Katalog`);
+  await expect(e.getByRole("link", { name: /Shot 3 mencapai batas generasi/ }).locator("time")).toHaveText(/\d{4}, \d{2}\.\d{2}/); // a date and time
   await expectNoAxeViolations(e);
 });
 
@@ -95,7 +96,7 @@ for (const theme of themes) {
       await shot(page, `stopped-${theme}-${screen.width}`);
 
       await page.getByRole("button", { name: "Notifikasi, 1 belum dibaca" }).click();
-      await expect(page.getByRole("link", { name: /Batas generasi tercapai/ })).toBeVisible();
+      await expect(page.getByRole("link", { name: /mencapai batas generasi/ })).toBeVisible();
       await expectNoHorizontalOverflow(page);
       await expectNoAxeViolations(page);
       await shot(page, `bell-${theme}-${screen.width}`);
@@ -116,7 +117,7 @@ test("an Editor extends the limit with no approval and the Shot resumes", async 
 
   // The bell's notification links to its Shot's group, focuses it, and is marked read.
   await e.getByRole("button", { name: "Notifikasi, 1 belum dibaca" }).click();
-  await e.getByRole("link", { name: /Batas generasi tercapai/ }).click();
+  await e.getByRole("link", { name: /mencapai batas generasi/ }).click();
   await expect(e).toHaveURL(/#shot-\d+$/);
   await expect(e.locator(":focus")).toHaveAttribute("id", /^shot-\d+$/);
   await expect(e.locator(":focus").getByRole("heading", { name: shotName, level: 3 })).toBeVisible();

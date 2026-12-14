@@ -82,11 +82,20 @@ const auditActions: Record<string, string> = {
   "auth.sign_out": "Keluar",
   "brand.created": "Brand dibuat",
   "brand_mandate.changed": "Brand Mandate diubah",
+  "campaign.created": "Campaign dibuat",
+  "campaign.updated": "Campaign diubah",
   "brand_assignment.granted": "Peran Brand diberikan",
   "brand_assignment.revoked": "Peran Brand dicabut",
   "brand_assignment.self_assigned": "Menetapkan diri ke Brand",
   "client.created": "Client dibuat",
   "client.renamed": "Client diganti nama",
+  "character.check_recorded": "Pemeriksaan Character dicatat",
+  "character.created": "Character dibuat",
+  "character.image_added": "Gambar Character ditambahkan",
+  "character.version_locked": "Versi Character dikunci",
+  "claim.created": "Approved Claim dibuat",
+  "claim.revoked": "Approved Claim dicabut",
+  "claim.versioned": "Versi Approved Claim dibuat",
   "invitation.accepted": "Undangan diterima",
   "invitation.created": "Undangan dibuat",
   "invitation.issued": "Undangan Agency Admin dibuat",
@@ -94,16 +103,147 @@ const auditActions: Record<string, string> = {
   "product.created": "Product dibuat",
   "reference.downloaded": "Referensi diunduh",
   "reference.imported": "Referensi diimpor",
+  "scene.created": "Scene dibuat",
+  "scene.version_created": "Versi Scene dibuat",
   "shot.duplicated": "Shot diduplikat",
+  "shot.forked": "Shot di-fork",
+  "shot.limit_extended": "Batas generasi Shot diperpanjang",
   "shot.updated": "Shot diubah",
   "sku.created": "SKU dibuat",
   "storyboard.created": "Storyboard dibuat",
+  "storyboard.draft_failed": "Draf storyboard gagal",
+  "storyboard.locked": "Storyboard Version dikunci",
   "storyboard.reordered": "Urutan Shot diubah",
+  "take.imported": "Take diimpor",
+  "take.reviewed": "Take diperiksa QC",
+  "take.selected": "Take dipilih",
+  "usage_grant.created": "Usage Grant dicatat",
+  "usage_grant.revoked": "Usage Grant dicabut",
   "user.agency_role_granted": "Peran Agency diberikan",
   "user.disabled": "Akun dinonaktifkan",
+  "video_version.assembled": "Video Version dirakit",
+  "video_version.assembly_failed": "Perakitan Video Version gagal",
+  "video_version.downloaded": "Video Version diunduh",
+  "video_version.reassembly_requested": "Perakitan ulang diminta",
+  "voice.created": "Voice dibuat",
+  "voice.version_locked": "Versi Voice dikunci",
 };
 
-/** Indonesian label of an audit action; an action the app gains later shows its code until it is listed here. */
+/** Indonesian label of an audit action; an action the app gains later reads "Aktivitas lain" (other activity) until it is listed here. */
 export function auditActionLabel(action: string): string {
-  return auditActions[action] ?? action;
+  return auditActions[action] ?? "Aktivitas lain";
 }
+
+/** The Brand area an audit route pattern belongs to: the segment after `{brandID}`. */
+const auditAreas: Record<string, string> = {
+  mandate: "Brand Mandate",
+  products: "Product",
+  skus: "SKU",
+  scenes: "Scene",
+  characters: "Character",
+  voices: "Voice",
+  claims: "Approved Claim",
+  "usage-grants": "Usage Grant",
+  campaigns: "Campaign",
+  storyboards: "Storyboard",
+  takes: "Take",
+  "video-versions": "Video Version",
+  assignments: "peran Brand",
+  invitations: "undangan Brand",
+};
+
+const characterChecks: Record<string, string> = {
+  skin_texture: "tekstur kulit",
+  reference_angles: "sudut referensi",
+  scene_test: "uji Scene",
+  voice_version: "Voice Version",
+  lip_sync: "lip-sync",
+};
+
+const generationSteps: Record<string, string> = { keyframe: "gambar awal", action: "aksi", talking: "bicara" };
+
+type Metadata = Record<string, string>;
+const quoted = (name?: string) => (name ? ` \u201c${name}\u201d` : "");
+const role = (r?: string) => (r && (brandRoleLabel[r] ?? roleLabel[r])) || "yang dipilih";
+const created = (kind: string) => (m: Metadata) => `${kind}${quoted(m.name)} dibuat.`;
+
+/** What a Brand route in the audit trail was about, as a sentence: "Mencoba membuka Brand Mandate di Brand ID 15 tanpa izin." ("Tried to open the Brand Mandate in Brand ID 15 without permission.") The Brand ID is the evidence: the Brand may not exist. */
+function deniedDetail(m: Metadata, subjectId?: number | null): string {
+  const parts = (m.route ?? "").split("/");
+  const area = auditAreas[parts[parts.indexOf("{brandID}") + 1] ?? ""] ?? "data Brand";
+  const attempt = `Mencoba ${m.method === "GET" ? "membuka" : "mengubah"} ${area}${subjectId ? ` di Brand ID ${subjectId}` : ""}`;
+  return m.status === "404" ? `${attempt}, tetapi datanya tidak tersedia bagi akun ini.` : `${attempt} tanpa izin.`;
+}
+
+function reviewedDetail(m: Metadata): string {
+  if (m.result !== "FAIL") return "Take lulus QC.";
+  const failed = (m.failed_aspects ?? "").split(",").filter(Boolean).map((k) => (k in qcAspectLabel ? qcAspectLabel[k as keyof typeof qcAspectLabel] : "aspek lain"));
+  return failed.length ? `Take gagal QC pada ${failed.join(", ")}.` : "Take gagal QC.";
+}
+
+/** The sentence under an audit action's label. Never an id, a key or a route: an action without one shows nothing. */
+const auditDetails: Record<string, (m: Metadata, subjectId?: number | null) => string> = {
+  "access.denied": deniedDetail,
+  "brand.created": created("Brand"),
+  "brand_assignment.granted": (m) => `Peran ${role(m.role)} diberikan.`,
+  "brand_assignment.revoked": (m) => `Peran ${role(m.role)} dicabut.`,
+  "brand_assignment.self_assigned": (m) => `Menetapkan diri sebagai ${role(m.role)}.`,
+  "campaign.created": created("Campaign"),
+  "campaign.updated": () => "Brief Campaign diperbarui.",
+  "brand_mandate.changed": (m) => `Brand Mandate versi ${m.previousVersion} diganti versi ${m.version}.`,
+  "character.check_recorded": (m) => `Pemeriksaan ${characterChecks[m.check ?? ""] ?? "Character"} dicatat.`,
+  "character.created": created("Character"),
+  "character.image_added": (m) => `Gambar${quoted(m.filename)} ditambahkan.`,
+  "character.version_locked": (m) => `Versi ${m.version} dikunci.`,
+  "claim.created": (m) => `Approved Claim versi ${m.version} dibuat.`,
+  "claim.versioned": (m) => `Approved Claim versi ${m.version} dibuat.`,
+  "client.created": created("Client"),
+  "client.renamed": (m) => `Client diganti nama menjadi${quoted(m.name)}.`,
+  "invitation.created": (m) => `Undangan untuk ${m.email} sebagai ${role(m.role)}.`,
+  "invitation.issued": () => "Undangan untuk Agency Admin pertama.",
+  "invitation.revoked": (m) => `Undangan untuk ${m.email} sebagai ${role(m.role)} dibatalkan.`,
+  "product.created": created("Product"),
+  "reference.downloaded": (m) => `Referensi SKU versi ${m.version} diunduh.`,
+  "reference.imported": (m) => `Referensi${quoted(m.filename)} diimpor sebagai versi ${m.version}.`,
+  "scene.created": created("Scene"),
+  "scene.version_created": (m) => `Versi ${m.version} dari berkas${quoted(m.filename)} dibuat.`,
+  "shot.duplicated": () => "Shot disalin.",
+  "shot.forked": () => "Shot dibuat dari spesifikasi kreatif yang diubah.",
+  "shot.limit_extended": (m) => `Batas generasi tahap ${generationSteps[m.step ?? ""] ?? "ini"} diperpanjang.`,
+  "sku.created": created("SKU"),
+  "storyboard.created": (m) => `${m.mode === "ai" ? "Draf AI" : "Ditulis sendiri"}, ${m.variants} Variant.`,
+  "storyboard.draft_failed": () => "Draf AI tidak disimpan.",
+  "take.imported": (m) => `Take${quoted(m.filename)} diimpor.`,
+  "take.reviewed": reviewedDetail,
+  "take.selected": () => "Take dipilih untuk dirakit.",
+  "usage_grant.created": (m) => `Izin ${m.assetKind === "voice" ? "Voice" : "Character"} dicatat.`,
+  "usage_grant.revoked": (m) => `Izin ${m.assetKind === "voice" ? "Voice" : "Character"} dicabut.`,
+  "user.agency_role_granted": (m) => `Peran Agency: ${role(m.agencyRole)}.`,
+  "video_version.assembled": (m) => `Video Version ${m.version} dirakit.`,
+  "video_version.assembly_failed": () => "Perakitan gagal.",
+  "video_version.downloaded": (m) => `Video Version ${m.version} diunduh.`,
+  "video_version.reassembly_requested": () => "Perakitan diulang setelah gagal.",
+  "voice.created": created("Voice"),
+  "voice.version_locked": (m) => `Versi ${m.version} dikunci.`,
+};
+
+export function auditDetail(action: string, metadata: Metadata, subjectId?: number | null): string {
+  return auditDetails[action]?.(metadata, subjectId) ?? "";
+}
+
+/** Indonesian label of each QC aspect, by the API's aspect key. One map for every QC form: the Final Video QC aspects join it here. */
+export const qcAspectLabel = {
+  identity: "Identitas",
+  anatomy: "Anatomi",
+  contact: "Kontak fisik",
+  sku_colour_logo: "Warna dan logo SKU",
+  claims: "Klaim",
+  rights: "Hak pakai",
+  lip_sync: "Sinkronisasi bibir",
+  continuity: "Kontinuitas",
+  audio: "Audio",
+  subtitles: "Subtitel",
+  cta: "Ajakan bertindak",
+  ai_disclosure: "AI Disclosure",
+  export_spec: "Spesifikasi ekspor",
+} as const;

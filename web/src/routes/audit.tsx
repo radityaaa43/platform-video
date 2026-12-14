@@ -8,7 +8,7 @@ import { PageHeader } from "@/design-system/components/page-header";
 import { Field, FieldLabel } from "@/design-system/ui/field";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/design-system/ui/select";
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/design-system/ui/table";
-import { auditActionLabel } from "@/messages";
+import { auditActionLabel, auditDetail } from "@/messages";
 
 const number = (v: string | null) => (v ? Number(v) : undefined);
 
@@ -115,16 +115,14 @@ export function AuditPage() {
                       <Badge variant={e.action === "access.denied" ? "destructive" : "outline"} className="self-start">
                         {auditActionLabel(e.action)}
                       </Badge>
-                      <span className="text-xs break-all text-muted-foreground">
-                        {[`${e.subjectType}${e.subjectId ? ` #${e.subjectId}` : ""}`, ...Object.entries(e.metadata).map(([k, v]) => `${k}: ${v}`)].join(" · ")}
-                      </span>
+                      <span className="text-xs break-words text-muted-foreground empty:hidden">{auditDetail(e.action, e.metadata, e.subjectId)}</span>
                       <span className="text-xs break-words md:hidden">
                         {e.actorEmail ?? "Sistem"}
                         {e.brandName ? ` · ${e.brandName}` : ""}
                       </span>
                     </div>
                   </TableCell>
-                  <TableCell className="align-top break-all whitespace-normal max-md:hidden">{e.actorEmail ?? "Sistem"}</TableCell>
+                  <TableCell className="align-top break-words whitespace-normal max-md:hidden">{e.actorEmail ?? "Sistem"}</TableCell>
                   <TableCell className="align-top whitespace-normal max-md:hidden">{e.brandName ?? "-"}</TableCell>
                 </TableRow>
               ))}

@@ -1,14 +1,15 @@
+import { qcAspectLabel } from "@/messages";
 import type { Verdict } from "@/routes/qc-form";
 
 /** The critical aspects of Final Video QC, in the order a reviewer works through them. `key` is the API's aspect name. */
 export const finalAspects = [
-  { key: "continuity", label: "Continuity", hint: "Karakter, produk, pakaian, dan pencahayaan konsisten dari Shot ke Shot." },
-  { key: "audio", label: "Audio", hint: "Suara jelas dan seimbang, tanpa potongan atau noise." },
-  { key: "subtitles", label: "Subtitel", hint: "Teks sama dengan ucapan, terbaca, dan tidak terpotong." },
-  { key: "cta", label: "CTA", hint: "Ajakan bertindak jelas dan benar." },
-  { key: "ai_disclosure", label: "AI Disclosure", hint: "Penanda konten AI ada dan sesuai aturan kanal." },
-  { key: "claims", label: "Claims", hint: "Ucapan dan teks hanya memuat Approved Claim." },
-  { key: "export_spec", label: "Spesifikasi ekspor", hint: "Rasio 9:16, resolusi, codec, dan durasi sesuai kanal." },
+  { key: "continuity", label: qcAspectLabel.continuity, hint: "Karakter, produk, pakaian, dan pencahayaan konsisten dari Shot ke Shot." },
+  { key: "audio", label: qcAspectLabel.audio, hint: "Suara jelas dan seimbang, tanpa potongan atau noise." },
+  { key: "subtitles", label: qcAspectLabel.subtitles, hint: "Teks sama dengan ucapan, terbaca, dan tidak terpotong." },
+  { key: "cta", label: qcAspectLabel.cta, hint: "Ajakan bertindak jelas dan benar." },
+  { key: "ai_disclosure", label: qcAspectLabel.ai_disclosure, hint: "Penanda konten AI ada dan sesuai aturan kanal." },
+  { key: "claims", label: qcAspectLabel.claims, hint: "Ucapan dan teks hanya memuat Approved Claim." },
+  { key: "export_spec", label: qcAspectLabel.export_spec, hint: "Rasio 9:16, resolusi, codec, dan durasi sesuai kanal." },
 ] as const;
 
 export type FinalAspectKey = (typeof finalAspects)[number]["key"];

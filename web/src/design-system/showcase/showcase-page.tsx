@@ -402,8 +402,8 @@ function ThemePanel({ theme, label }: { theme: "light" | "dark"; label: string }
           <NotificationBell
             unread={2}
             items={[
-              { id: 1, title: "Batas generasi tercapai", detail: "Shot 2, Variant 1, Kampanye Contoh, Brand Contoh", to: "#", read: false },
-              { id: 2, title: "Batas generasi tercapai", detail: "Shot 4, Variant 2, Kampanye Contoh, Brand Contoh", to: "#", read: true },
+              { id: 1, title: "Shot 2 mencapai batas generasi", detail: "Variant 1, Kampanye Contoh, Brand Contoh", createdAt: "2026-12-15T09:30:00Z", to: "#", read: false },
+              { id: 2, title: "Shot 4 mencapai batas generasi", detail: "Variant 2, Kampanye Contoh, Brand Contoh", createdAt: "2026-12-14T16:05:00Z", to: "#", read: true },
             ]}
           />
           <NotificationBell unread={0} items={[]} />

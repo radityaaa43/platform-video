@@ -42,6 +42,10 @@ export async function grantsAction({ params, request }: ActionFunctionArgs): Pro
   return error ? { error: errorMessage(error.error) } : { ok: true };
 }
 
+/** The asset a grant covers, as words: "Voice (suara) Nadia Indonesia". A grant may cite an asset that is gone ("aset tidak ditemukan", asset not found). */
+const assetLabel = (g: { assetKind: string; assetName: string | null }) =>
+  g.assetName ? `${assetKindLabel[g.assetKind]} ${g.assetName}` : `${assetKindLabel[g.assetKind]}, aset tidak ditemukan`;
+
 /** A Brand's Usage Grants. Without `canManage` the page is read-only: no change control is rendered. */
 export function UsageGrantsPage() {
   const { brand, canManage, grants } = useLoaderData<typeof grantsLoader>();
@@ -78,7 +82,7 @@ export function UsageGrantsPage() {
               key={g.id}
               title={
                 <>
-                  {assetKindLabel[g.assetKind]} <span className="text-muted-foreground">#{g.assetId}</span>
+                  {g.assetName ?? assetKindLabel[g.assetKind]} <span className="text-muted-foreground">{g.assetName ? assetKindLabel[g.assetKind] : "aset tidak ditemukan"}</span>
                 </>
               }
               meta={
@@ -93,11 +97,11 @@ export function UsageGrantsPage() {
                   {canManage && g.status !== "revoked" ? (
                     <RevokeDialog
                       title="Cabut Usage Grant"
-                      description={`Izin ${assetKindLabel[g.assetKind]} #${g.assetId} untuk ${brand.name} dihentikan. Izin lain untuk Character atau Voice yang sama tidak ikut dicabut.`}
+                      description={`Izin ${assetLabel(g)} untuk ${brand.name} dihentikan. Izin lain untuk Character atau Voice yang sama tidak ikut dicabut.`}
                       confirmLabel="Cabut izin"
                       hidden={{ intent: "revoke", grantId: String(g.id) }}
                       trigger={
-                        <Button variant="destructive" size="sm" aria-label={`Cabut izin ${assetKindLabel[g.assetKind]} #${g.assetId}`} className="max-md:h-11">
+                        <Button variant="destructive" size="sm" aria-label={`Cabut izin ${assetLabel(g)}`} className="max-md:h-11">
                           Cabut
                         </Button>
                       }

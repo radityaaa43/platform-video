@@ -25,6 +25,8 @@ test("first Agency Admin accepts the Invitation, signs in, sees Clients and sign
     await page.goto("/clients");
     await expect(page).toHaveURL(/\/login$/);
     await expect(page.getByRole("heading", { name: "Masuk ke Studio" })).toBeVisible();
+    await expect(page.getByText("Akun dibuat lewat undangan. Belum punya akun? Hubungi Agency Admin Anda.")).toBeVisible();
+    if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/t82-login.png`, fullPage: true });
     await expectNoAxeViolations(page);
   });
 

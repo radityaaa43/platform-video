@@ -9,6 +9,9 @@ function useErrorCopy() {
   if (status === 404 || status === 403) {
     return { retry: false, title: "Halaman tidak ditemukan", description: "Alamat ini tidak ada atau Anda tidak punya akses." };
   }
+  if (status >= 500) {
+    return { retry: true, title: "Halaman gagal dimuat", description: "Server tidak bisa memuat halaman ini. Coba lagi sebentar lagi." };
+  }
   return { retry: true, title: "Halaman gagal dimuat", description: "Periksa koneksi Anda, lalu muat ulang halaman." };
 }
 

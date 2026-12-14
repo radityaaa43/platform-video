@@ -30,7 +30,7 @@ export function LoginPage() {
   const submitting = useNavigation().state === "submitting";
   const [params] = useSearchParams();
   return (
-    <AuthShell title="Masuk ke Studio">
+    <AuthShell title="Masuk ke Studio" description="Akun dibuat lewat undangan. Belum punya akun? Hubungi Agency Admin Anda.">
       {params.get("accepted") ? (
         <Alert role="status">
           <AlertDescription>Kata sandi tersimpan. Masuk dengan email dan kata sandi baru Anda.</AlertDescription>

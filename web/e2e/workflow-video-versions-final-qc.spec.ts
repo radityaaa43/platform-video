@@ -105,7 +105,7 @@ test("the Variant page shows the failed Final Video QC and that the Video Versio
   await expect(s.getByRole("heading", { name: "Final Video QC" })).toBeVisible();
   await expect(s.getByText("Gagal", { exact: true }).first()).toBeVisible();
   await expect(s.getByText("Belum bisa dikemas", { exact: true })).toBeVisible();
-  await expect(s.getByRole("listitem").filter({ hasText: /^CTA\s*Gagal$/ })).toHaveCount(1);
+  await expect(s.getByRole("listitem").filter({ hasText: /^Ajakan bertindak\s*Gagal$/ })).toHaveCount(1);
   await expect(s.getByText("qc@katalog.test")).toBeVisible();
   await expectNoAxeViolations(e);
   await expectNoHorizontalOverflow(e);

@@ -223,6 +223,30 @@ test("an Account Manager builds a Voice and a Character, passes the five checks 
     await expectNoHorizontalOverflow(m);
   });
 
+  await test.step("a Usage Grant names its Voice, not its id", async () => {
+    await openLibrary(m, "Voice");
+    const src = await m.getByLabel("Pratinjau Nadia Indonesia, versi 1").getAttribute("src");
+    const voiceId = src?.match(/\/voices\/(\d+)\//)?.[1] ?? "";
+    expect(voiceId).not.toBe("");
+    await m.getByRole("navigation", { name: "Klaim & izin" }).getByRole("link", { name: "Usage Grant" }).click();
+    await m.getByRole("button", { name: "Catat Usage Grant" }).click();
+    const dialog = m.getByRole("dialog");
+    await dialog.getByRole("radio", { name: "Voice (suara)" }).click();
+    await dialog.getByLabel("ID Character atau Voice").fill(voiceId);
+    await dialog.getByLabel("Lingkup izin").fill("Iklan skincare");
+    await dialog.getByLabel("Berlaku mulai").fill("2020-01-01T00:00");
+    await dialog.getByLabel("Berlaku sampai").fill("2099-01-01T00:00");
+    await dialog.getByRole("button", { name: "Simpan Usage Grant" }).click();
+    await expect(dialog).toBeHidden();
+    const grant = m.getByRole("listitem").filter({ hasText: "Nadia Indonesia" }).first();
+    await expect(grant).toContainText("Voice (suara)");
+    await expect(grant).toContainText("Berlaku 1 Jan 2020 sampai 1 Jan 2099");
+    await expect(grant).not.toContainText(/#\d|\d{2}\.\d{2}/); // no id, no clock time
+    await expect(grant.getByRole("button", { name: "Cabut izin Voice (suara) Nadia Indonesia" })).toBeVisible();
+    await expectNoAxeViolations(m);
+    await shot(m, "grants-light");
+  });
+
   await test.step("a Client Viewer reads the Library but has no change control", async () => {
     const viewer = await newPerson(browser, viewerEmail);
     const v = viewer.page;

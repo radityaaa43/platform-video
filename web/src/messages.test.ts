@@ -1,0 +1,54 @@
+import { describe, expect, it } from "vitest";
+
+import { auditActionLabel, auditDetail, qcAspectLabel } from "@/messages";
+
+// Every action the API records today (internal/**: audit.Record and the identity audit helper).
+const recordedActions = [
+  "access.denied", "auth.sign_in", "auth.sign_out", "brand.created", "brand_assignment.granted", "brand_assignment.revoked",
+  "brand_assignment.self_assigned", "brand_mandate.changed", "campaign.created", "campaign.updated", "character.check_recorded", "character.created", "character.image_added",
+  "character.version_locked", "claim.created", "claim.revoked", "claim.versioned", "client.created", "client.renamed",
+  "invitation.accepted", "invitation.created", "invitation.issued", "invitation.revoked", "product.created", "reference.downloaded",
+  "reference.imported", "scene.created", "scene.version_created", "shot.duplicated", "shot.forked", "shot.limit_extended", "shot.updated",
+  "sku.created", "storyboard.created", "storyboard.draft_failed", "storyboard.locked", "storyboard.reordered", "take.imported",
+  "take.reviewed", "take.selected", "usage_grant.created", "usage_grant.revoked", "user.agency_role_granted", "user.disabled",
+  "video_version.assembled", "video_version.assembly_failed", "video_version.downloaded", "video_version.reassembly_requested",
+  "voice.created", "voice.version_locked",
+];
+
+describe("audit trail labels", () => {
+  it("labels every recorded action in Indonesian, never by its code", () => {
+    for (const action of recordedActions) expect(auditActionLabel(action), action).not.toMatch(/[._]/);
+    expect(auditActionLabel("something.new")).toBe("Aktivitas lain");
+  });
+
+  it("describes an event as a sentence without ids, keys or routes", () => {
+    expect(auditDetail("brand.created", { name: "Kopi Senja" })).toBe("Brand \u201cKopi Senja\u201d dibuat.");
+    expect(auditDetail("invitation.created", { email: "tim@kopi.test", role: "editor" })).toBe("Undangan untuk tim@kopi.test sebagai Editor.");
+    expect(auditDetail("brand_assignment.granted", { userId: "5", role: "qc_reviewer" })).toBe("Peran QC Reviewer diberikan.");
+    expect(auditDetail("take.reviewed", { result: "FAIL", failed_aspects: "identity,lip_sync", shot_id: "9", kind: "human" })).toBe(
+      "Take gagal QC pada Identitas, Sinkronisasi bibir.",
+    );
+    expect(auditDetail("auth.sign_in", {})).toBe("");
+  });
+
+  it("reads a denied request as what was attempted, not the route", () => {
+    const route = "/api/v1/brands/{brandID}/mandate";
+    expect(auditDetail("access.denied", { route, method: "GET", status: "403" }, 15)).toBe("Mencoba membuka Brand Mandate di Brand ID 15 tanpa izin.");
+    expect(auditDetail("access.denied", { route, method: "GET", status: "404" }, 77777)).toBe("Mencoba membuka Brand Mandate di Brand ID 77777, tetapi datanya tidak tersedia bagi akun ini.");
+    expect(auditDetail("access.denied", { route: "/api/v1/brands/{brandID}/zzz", method: "POST", status: "403" })).toBe("Mencoba mengubah data Brand tanpa izin.");
+  });
+
+  it("gives every recorded action a detail that holds no raw key", () => {
+    const meta = { name: "N", email: "a@b.test", role: "editor", route: "/api/v1/brands/{brandID}/products", method: "GET", status: "403", version: "1", previousVersion: "1", mode: "ai", variants: "2", step: "action", check: "lip_sync", assetKind: "voice" };
+    for (const action of recordedActions) expect(auditDetail(action, meta), action).not.toMatch(/\{|\/api|_id|undefined|#\d/);
+  });
+});
+
+describe("QC aspect labels", () => {
+  it("are Indonesian, with English only for the terms GLOSSARY.md defines", () => {
+    expect(Object.values(qcAspectLabel)).toEqual([
+      "Identitas", "Anatomi", "Kontak fisik", "Warna dan logo SKU", "Klaim", "Hak pakai", "Sinkronisasi bibir",
+      "Kontinuitas", "Audio", "Subtitel", "Ajakan bertindak", "AI Disclosure", "Spesifikasi ekspor",
+    ]);
+  });
+});
