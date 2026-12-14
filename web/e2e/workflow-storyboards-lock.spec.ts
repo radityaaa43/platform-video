@@ -24,8 +24,8 @@ async function expectNoHorizontalOverflow(page: Page) {
 }
 
 /** When SHOTS_DIR is set, saves a screenshot named t20-<name>.png there. */
-async function shot(page: Page, name: string) {
-  if (process.env.SHOTS_DIR) await page.screenshot({ path: join(process.env.SHOTS_DIR, `t20-${name}.png`), fullPage: true });
+async function shot(page: Page, name: string, ticket = "t20") {
+  if (process.env.SHOTS_DIR) await page.screenshot({ path: join(process.env.SHOTS_DIR, `${ticket}-${name}.png`), fullPage: true });
 }
 
 async function newPerson(browser: Browser, email: string, viewport: { width: number; height: number } = screens[0], colorScheme: "light" | "dark" = "light") {
@@ -104,7 +104,7 @@ test("an Editor locks a Variant only when the Step 06 gate holds, reads it as lo
   // The confirmation shows what the lock implies; a raw draft is then refused with every unmet condition.
   await e.getByRole("button", { name: "Kunci Storyboard Version" }).click();
   const confirm = e.getByRole("dialog");
-  await expect(confirm.getByText("10 Render Job baru untuk Storyboard Version ini.")).toBeVisible();
+  await expect(confirm.getByText("13 Render Job baru untuk Storyboard Version ini.")).toBeVisible();
   await expect(confirm.getByText(/Perkiraan biaya US\$/)).toBeVisible(); // information only, for staff
   await expectNoAxeViolations(e);
   await confirm.getByRole("button", { name: "Kunci versi" }).click();
@@ -124,7 +124,7 @@ test("an Editor locks a Variant only when the Step 06 gate holds, reads it as lo
   await expect(e.getByRole("alert").filter({ hasText: "Versi 1 terkunci" })).toContainText(`Dikunci oleh ${editorEmail}`);
   await expect(e.getByText("Versi 1 terkunci").first()).toBeVisible();
   await expect(e.getByRole("button", { name: /^(Ubah|Duplikat|Naikkan|Turunkan|Kunci)/ })).toHaveCount(0);
-  await expect(e.getByText("10 Render Job baru untuk Storyboard Version ini.")).toBeVisible();
+  await expect(e.getByText("13 Render Job baru untuk Storyboard Version ini.")).toBeVisible();
   await expectNoAxeViolations(e);
 
   // Variant 2 has the same three shared Shots, already produced for Variant 1: only its hook and CTA are new.
@@ -160,6 +160,24 @@ test("an Editor locks a Variant only when the Step 06 gate holds, reads it as lo
   await expect(e.getByText("Fork", { exact: true })).toHaveCount(0);
 });
 
+test("locking starts production by itself and the Variant page shows each Render Job to an Editor", async ({ browser }) => {
+  const e = await newPerson(browser, editorEmail);
+  await openStoryboard(e);
+  // Variant 1 was locked above: its fake keyframes and action videos finish with no further action.
+  const production = e.getByRole("region", { name: "Produksi" });
+  await expect(production.getByText("13 dari 13 Render Job selesai.")).toBeVisible({ timeout: 60_000 });
+  const keyframe = production.getByRole("listitem").filter({ hasText: "Shot 1, Hook: Keyframe 1" });
+  await expect(keyframe).toContainText("Selesai");
+  await expect(keyframe).toContainText("Provider fake");
+  await expect(keyframe).toContainText("Perkiraan US$0,04, aktual US$0,04");
+  await expect(production.getByRole("listitem").filter({ hasText: "Shot 3, Demonstration: Image-to-video" })).toContainText("aktual US$0,30");
+  await expectNoAxeViolations(e);
+
+  // Variant 2 shows the shared Shots' jobs, made once for Variant 1, with its own hook and CTA.
+  await openVariant(e, 2);
+  await expect(production.getByText("13 dari 13 Render Job selesai.")).toBeVisible({ timeout: 60_000 });
+});
+
 test("a Client Viewer reads a locked Storyboard Version with no control and no cost", async ({ browser }) => {
   const v = await newPerson(browser, viewerEmail);
   await openStoryboard(v);
@@ -177,6 +195,8 @@ for (const theme of themes) {
       await expectNoHorizontalOverflow(page);
       await expectNoAxeViolations(page);
       await shot(page, `locked-${theme}-${screen.width}`);
+      await expect(page.getByRole("region", { name: "Produksi" }).getByText("13 dari 13 Render Job selesai.")).toBeVisible({ timeout: 60_000 });
+      await shot(page, `production-${theme}-${screen.width}`, "t22");
 
       await openVariant(page, 3);
       await page.getByRole("button", { name: "Kunci Storyboard Version" }).click();
