@@ -1,4 +1,4 @@
-import { BoxesIcon, FileCheck2Icon, ImageIcon, ShieldCheckIcon, type LucideIcon } from "lucide-react";
+import { BoxesIcon, FileCheck2Icon, ImageIcon, ShieldCheckIcon, SlidersHorizontalIcon, type LucideIcon } from "lucide-react";
 import { NavLink, matchPath, useLocation } from "react-router";
 
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@/design-system/ui/sidebar";
@@ -23,6 +23,10 @@ const groups: { label: string; entries: Entry[] }[] = [
       { label: "Approved Claim", to: "claims", icon: FileCheck2Icon },
       { label: "Usage Grant", to: "usage-grants", icon: ShieldCheckIcon },
     ],
+  },
+  {
+    label: "Kelola",
+    entries: [{ label: "Pengaturan Brand", to: "settings", icon: SlidersHorizontalIcon }],
   },
 ];
 

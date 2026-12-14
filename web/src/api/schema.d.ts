@@ -784,10 +784,116 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/brands/{brandId}/mandate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+            };
+            cookie?: never;
+        };
+        /**
+         * The Brand Mandate version in force, which decisions record. Every role assigned on the Brand may read it
+         *     (an Agency Admin needs an assignment too); another Brand's mandate, or a missing one, gets 404. Candidates,
+         *     the people who may be authorized as Brand Approvers and Publishers, are listed only for an Account Manager of the Brand.
+         */
+        get: operations["getMandate"];
+        /**
+         * Replace the settings with a new mandate version, based on the version the caller saw (baseVersion). Only an
+         *     Account Manager assigned to the Brand may; other roles get 403. Never edits a version: it creates the next one
+         *     and records brand_mandate.changed. 409 mandate_changed when baseVersion is no longer the version in force.
+         *     Authorized people must hold the matching Brand role (else 400). Needs X-CSRF-Token.
+         */
+        put: operations["changeMandate"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/brands/{brandId}/mandate/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+            };
+            cookie?: never;
+        };
+        /** Every mandate version of the Brand, newest first, as it was written. Same access as reading the mandate. */
+        get: operations["listMandateVersions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        MandatePerson: {
+            /** Format: int64 */
+            id: number;
+            email: string;
+        };
+        /** @description Attempts allowed per Shot for each step type; failed attempts count. Each value is 1 to 10. */
+        GenerationLimit: {
+            /** @description Keyframe stills first generated; not above stillsMax. */
+            stillsMin: number;
+            stillsMax: number;
+            talkingTakes: number;
+            actionCorrectionRounds: number;
+        };
+        /** @description One immutable version. A new Brand starts at version 1, the default mandate. */
+        MandateVersion: {
+            version: number;
+            /** Format: date-time */
+            createdAt: string;
+            /** @description Email of the Account Manager who wrote it; null for version 1. */
+            createdBy: string | null;
+            /** @description One switch for Brand Approval and human QC (ADR 0011). Off: Automated QC decides and packages need no Brand Approver. */
+            approvalAndQcRequired: boolean;
+            /**
+             * @description Whether one or every authorized Brand Approver must approve. Kept but unused while approvalAndQcRequired is off.
+             * @enum {string}
+             */
+            approvalPolicy: "any" | "all";
+            /** @description A QC Reviewer may not pass a Take they created. Applies to human QC only. */
+            segregationOfDuties: boolean;
+            /** @description Packages that passed QC and any required Approval are sent without a Publisher (ADR 0012). */
+            autoPublication: boolean;
+            generationLimit: components["schemas"]["GenerationLimit"];
+            brandApprovers: components["schemas"]["MandatePerson"][];
+            publishers: components["schemas"]["MandatePerson"][];
+        };
+        BrandMandate: {
+            brand: components["schemas"]["Brand"];
+            /** @description True for an Account Manager assigned to the Brand. */
+            canManage: boolean;
+            version: components["schemas"]["MandateVersion"];
+            /** @description Active people holding the role on the Brand. Empty unless canManage. */
+            candidates: {
+                brandApprovers: components["schemas"]["MandatePerson"][];
+                publishers: components["schemas"]["MandatePerson"][];
+            };
+        };
+        ChangeMandate: {
+            /** @description The version the change was made from. */
+            baseVersion: number;
+            approvalAndQcRequired: boolean;
+            /** @enum {string} */
+            approvalPolicy: "any" | "all";
+            segregationOfDuties: boolean;
+            autoPublication: boolean;
+            generationLimit: components["schemas"]["GenerationLimit"];
+            brandApproverIds: number[];
+            publisherIds: number[];
+        };
         Error: {
             error: string;
         };
@@ -1208,7 +1314,7 @@ export interface components {
         /**
          * @description Error code: unauthenticated, bad_credentials, bad_origin, bad_csrf_token, invalid_input,
          *     invitation_not_found, invitation_used, invitation_revoked, invitation_expired, invitation_wrong_email, assignment_not_allowed, email_taken,
-         *     already_assigned, user_not_found, cannot_disable_self,
+         *     already_assigned, user_not_found, cannot_disable_self, mandate_changed,
          *     forbidden, not_found, name_taken, already_revoked, too_many_attempts, internal_error, and for a rejected reference
          *     import: file_too_large, unsupported_type, invalid_image, invalid_video.
          */
@@ -2440,6 +2546,87 @@ export interface operations {
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
+        };
+    };
+    getMandate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The mandate in force. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrandMandate"];
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    changeMandate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangeMandate"];
+            };
+        };
+        responses: {
+            /** @description The new version, now in force. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MandateVersion"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    listMandateVersions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The versions. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        versions: components["schemas"]["MandateVersion"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
         };
     };
 }

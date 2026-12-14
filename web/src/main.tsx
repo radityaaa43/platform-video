@@ -7,6 +7,7 @@ import type { CrumbHandle } from "@/lib/crumbs";
 import { AppLayout, appLoader, signOutAction } from "@/routes/app-layout";
 import { BrandPage, brandAction, brandLoader } from "@/routes/brand";
 import { AuditPage, auditLoader } from "@/routes/audit";
+import { BrandSettingsPage, brandSettingsAction, brandSettingsLoader } from "@/routes/brand-settings";
 import { BrandsPage, brandsLoader } from "@/routes/brands";
 import { ClaimsPage, claimsAction, claimsLoader } from "@/routes/claims";
 import { ClientPage, clientAction, clientLoader } from "@/routes/client";
@@ -67,6 +68,21 @@ const router = createBrowserRouter([
             action: scenesAction,
             handle: {
               crumb: () => "Scene",
+              parents: (params, data) => {
+                const brand = (data as { brand: { name: string } } | undefined)?.brand;
+                return brand ? [{ to: `/brands/${params.brandId}/products`, label: brand.name }] : [];
+              },
+            } satisfies CrumbHandle,
+            ErrorBoundary: PageError,
+          },
+          {
+            id: "settings",
+            path: ":brandId/settings",
+            Component: BrandSettingsPage,
+            loader: brandSettingsLoader,
+            action: brandSettingsAction,
+            handle: {
+              crumb: () => "Pengaturan Brand",
               parents: (params, data) => {
                 const brand = (data as { brand: { name: string } } | undefined)?.brand;
                 return brand ? [{ to: `/brands/${params.brandId}/products`, label: brand.name }] : [];

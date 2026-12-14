@@ -1,0 +1,307 @@
+import { InfoIcon } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Form, Link, redirect, useActionData, useLoaderData, useNavigation, type ActionFunctionArgs, type LoaderFunctionArgs } from "react-router";
+
+import { api } from "@/api/client";
+import { DataList, DataListRow } from "@/design-system/components/data-list";
+import { PageHeader } from "@/design-system/components/page-header";
+import { Section } from "@/design-system/components/section";
+import { Alert, AlertDescription, AlertTitle } from "@/design-system/ui/alert";
+import { Badge } from "@/design-system/ui/badge";
+import { Button } from "@/design-system/ui/button";
+import { Checkbox } from "@/design-system/ui/checkbox";
+import { Field, FieldContent, FieldDescription, FieldLabel, FieldLegend, FieldSet } from "@/design-system/ui/field";
+import { Input } from "@/design-system/ui/input";
+import { RadioGroup, RadioGroupItem } from "@/design-system/ui/radio-group";
+import { toast } from "@/design-system/ui/sonner";
+import { Switch } from "@/design-system/ui/switch";
+import { errorMessage } from "@/messages";
+
+export async function brandSettingsLoader({ params }: LoaderFunctionArgs) {
+  const { data, response } = await api.GET("/brands/{brandId}/mandate", { params: { path: { brandId: Number(params.brandId) } } });
+  if (response.status === 401) throw redirect("/login");
+  if (!data) throw new Response(null, { status: response.status });
+  return data;
+}
+
+/** What the action answers a save with: the new version number, or a message to show. */
+export type SettingsResult = { saved: number } | { error: string };
+
+const invalidLimit = "Batas Generation Limit harus berupa angka bulat 1 sampai 10, dan Still minimal tidak boleh lebih besar dari Still maksimal.";
+
+export async function brandSettingsAction({ params, request }: ActionFunctionArgs): Promise<SettingsResult> {
+  const form = await request.formData();
+  const limit = {
+    stillsMin: Number(form.get("stillsMin")),
+    stillsMax: Number(form.get("stillsMax")),
+    talkingTakes: Number(form.get("talkingTakes")),
+    actionCorrectionRounds: Number(form.get("actionCorrectionRounds")),
+  };
+  if (!Object.values(limit).every((n) => Number.isInteger(n) && n >= 1 && n <= 10) || limit.stillsMin > limit.stillsMax) return { error: invalidLimit };
+  const ids = (name: string) => form.getAll(name).map(Number);
+  const { data, error, response } = await api.PUT("/brands/{brandId}/mandate", {
+    params: { path: { brandId: Number(params.brandId) } },
+    body: {
+      baseVersion: Number(form.get("baseVersion")),
+      approvalAndQcRequired: form.get("approvalAndQcRequired") === "true",
+      approvalPolicy: form.get("approvalPolicy") === "all" ? "all" : "any",
+      segregationOfDuties: form.get("segregationOfDuties") === "true",
+      autoPublication: form.get("autoPublication") === "true",
+      generationLimit: limit,
+      brandApproverIds: ids("brandApproverIds"),
+      publisherIds: ids("publisherIds"),
+    },
+  });
+  if (response.status === 401) throw redirect("/login");
+  return data ? { saved: data.version } : { error: errorMessage(error?.error) };
+}
+
+const dateTime = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short" });
+
+type Mandate = Awaited<ReturnType<typeof brandSettingsLoader>>;
+
+/** The settings of a version as form state; the form is dirty while its state differs from this. */
+function toDraft({ version }: Mandate) {
+  return {
+    approvalAndQcRequired: version.approvalAndQcRequired,
+    approvalPolicy: version.approvalPolicy,
+    segregationOfDuties: version.segregationOfDuties,
+    autoPublication: version.autoPublication,
+    stillsMin: String(version.generationLimit.stillsMin),
+    stillsMax: String(version.generationLimit.stillsMax),
+    talkingTakes: String(version.generationLimit.talkingTakes),
+    actionCorrectionRounds: String(version.generationLimit.actionCorrectionRounds),
+    brandApproverIds: version.brandApprovers.map((p) => p.id).sort((a, b) => a - b),
+    publisherIds: version.publishers.map((p) => p.id).sort((a, b) => a - b),
+  };
+}
+
+/** The Brand Mandate: an Account Manager of the Brand changes it, every other role reads it. */
+export function BrandSettingsPage() {
+  const mandate = useLoaderData<typeof brandSettingsLoader>();
+  const result = useActionData<SettingsResult>();
+  const { brand, canManage, version } = mandate;
+  const saved = result && "saved" in result ? result.saved : undefined;
+  useEffect(() => {
+    if (saved) toast(`Versi ${saved} tersimpan dan berlaku sekarang.`);
+  }, [saved]);
+  return (
+    <div className="flex w-full max-w-3xl flex-col gap-6">
+      <PageHeader
+        back={{ to: `/brands/${brand.id}/products`, label: brand.name }}
+        title="Pengaturan Brand"
+        description={`Aturan persetujuan, QC, dan publikasi untuk ${brand.name}.`}
+      />
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-meta text-muted-foreground">
+        <Badge variant="secondary">Versi {version.version}</Badge>
+        <span>{version.createdBy ? `Diubah oleh ${version.createdBy} pada ${dateTime.format(new Date(version.createdAt))}` : "Pengaturan awal Brand"}</span>
+      </div>
+      {canManage ? null : (
+        <Alert role="status">
+          <InfoIcon />
+          <AlertTitle>Hanya bisa dilihat</AlertTitle>
+          <AlertDescription>
+            Brand Mandate hanya bisa diubah oleh Account Manager Brand ini, karena aturan ini menentukan siapa yang menyetujui dan memublikasikan video. Minta
+            Account Manager Brand ini jika Anda perlu perubahan.
+          </AlertDescription>
+        </Alert>
+      )}
+      {/* A new version remounts the form, so its state always starts from the version in force. */}
+      <MandateForm key={version.version} mandate={mandate} error={result && "error" in result ? result.error : undefined} />
+    </div>
+  );
+}
+
+function SwitchRow({ id, label, description, checked, disabled, onChange }: { id: string; label: string; description: string; checked: boolean; disabled: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <DataListRow
+      title={<label htmlFor={id}>{label}</label>}
+      meta={<span id={`${id}-help`}>{description}</span>}
+      trailing={<Switch id={id} checked={checked} disabled={disabled} onCheckedChange={onChange} aria-describedby={`${id}-help`} />}
+    />
+  );
+}
+
+function MandateForm({ mandate, error }: { mandate: Mandate; error: string | undefined }) {
+  const { brand, canManage, version, candidates } = mandate;
+  // A person who lost the role or was disabled is no longer a candidate; the server refuses them, so a change drops them.
+  const [draft, setDraft] = useState(() => {
+    const d = toDraft(mandate);
+    if (!canManage) return d;
+    const keep = (ids: number[], list: { id: number }[]) => ids.filter((id) => list.some((p) => p.id === id));
+    return { ...d, brandApproverIds: keep(d.brandApproverIds, candidates.brandApprovers), publisherIds: keep(d.publisherIds, candidates.publishers) };
+  });
+  const set = <K extends keyof typeof draft>(key: K, value: (typeof draft)[K]) => setDraft((d) => ({ ...d, [key]: value }));
+  const saving = useNavigation().state !== "idle";
+  const dirty = JSON.stringify(draft) !== JSON.stringify(toDraft(mandate));
+  const toggle = (key: "brandApproverIds" | "publisherIds", id: number, on: boolean) =>
+    set(key, (on ? [...draft[key], id] : draft[key].filter((x) => x !== id)).sort((a, b) => a - b));
+  const limits = [
+    ["stillsMin", "Still per Shot, minimal"],
+    ["stillsMax", "Still per Shot, maksimal"],
+    ["talkingTakes", "Take bicara per Shot"],
+    ["actionCorrectionRounds", "Ronde koreksi aksi per Shot"],
+  ] as const;
+  const people = [
+    { key: "brandApproverIds", legend: "Brand Approver yang berwenang", list: candidates.brandApprovers, current: version.brandApprovers },
+    { key: "publisherIds", legend: "Publisher yang berwenang", list: candidates.publishers, current: version.publishers },
+  ] as const;
+  return (
+    <Form method="post" className="flex flex-col gap-8" noValidate>
+      <input type="hidden" name="baseVersion" value={version.version} />
+      <input type="hidden" name="approvalAndQcRequired" value={String(draft.approvalAndQcRequired)} />
+      <input type="hidden" name="approvalPolicy" value={draft.approvalPolicy} />
+      <input type="hidden" name="segregationOfDuties" value={String(draft.segregationOfDuties)} />
+      <input type="hidden" name="autoPublication" value={String(draft.autoPublication)} />
+      {draft.brandApproverIds.map((id) => (
+        <input key={id} type="hidden" name="brandApproverIds" value={id} />
+      ))}
+      {draft.publisherIds.map((id) => (
+        <input key={id} type="hidden" name="publisherIds" value={id} />
+      ))}
+
+      <Section title="Persetujuan dan QC">
+        <DataList>
+          <SwitchRow
+            id="approval-and-qc"
+            label="Approval Brand dan QC manusia wajib"
+            description="Aktif: QC Reviewer meloloskan Take dan video akhir, lalu Brand Approver menyetujui setiap paket. Nonaktif: Automated QC yang memutuskan dan paket tidak membutuhkan Brand Approver."
+            checked={draft.approvalAndQcRequired}
+            disabled={!canManage}
+            onChange={(v) => set("approvalAndQcRequired", v)}
+          />
+          {draft.approvalAndQcRequired ? (
+            <>
+              <li className="py-3">
+                <FieldSet>
+                  <FieldLegend variant="label">Approval Policy</FieldLegend>
+                  <RadioGroup value={draft.approvalPolicy} onValueChange={(v) => set("approvalPolicy", v === "all" ? "all" : "any")} disabled={!canManage} aria-label="Approval Policy">
+                    <Field orientation="horizontal" className="items-start">
+                      <RadioGroupItem id="policy-any" value="any" />
+                      <FieldContent>
+                        <FieldLabel htmlFor="policy-any" className="font-normal">
+                          Salah satu Brand Approver
+                        </FieldLabel>
+                        <FieldDescription>Satu persetujuan sudah cukup. Satu Revision Request tetap menahan paket.</FieldDescription>
+                      </FieldContent>
+                    </Field>
+                    <Field orientation="horizontal" className="items-start">
+                      <RadioGroupItem id="policy-all" value="all" />
+                      <FieldContent>
+                        <FieldLabel htmlFor="policy-all" className="font-normal">
+                          Semua Brand Approver
+                        </FieldLabel>
+                        <FieldDescription>Setiap Brand Approver yang berwenang harus menyetujui.</FieldDescription>
+                      </FieldContent>
+                    </Field>
+                  </RadioGroup>
+                </FieldSet>
+              </li>
+              <SwitchRow
+                id="segregation"
+                label="Segregation of Duties"
+                description="QC Reviewer tidak boleh meloloskan Take yang ia buat sendiri. Berlaku untuk QC manusia."
+                checked={draft.segregationOfDuties}
+                disabled={!canManage}
+                onChange={(v) => set("segregationOfDuties", v)}
+              />
+            </>
+          ) : null}
+        </DataList>
+      </Section>
+
+      <Section title="Publikasi">
+        <DataList>
+          <SwitchRow
+            id="auto-publication"
+            label="Auto Publication"
+            description="Paket yang lolos QC dan Approval yang diwajibkan dikirim tanpa Publisher, setelah hak dan klaim divalidasi ulang. TikTok tetap menerima paket siap unggah sampai audit Direct Post lolos."
+            checked={draft.autoPublication}
+            disabled={!canManage}
+            onChange={(v) => set("autoPublication", v)}
+          />
+        </DataList>
+      </Section>
+
+      <Section title="Generation Limit">
+        <p className="text-sm text-muted-foreground">Batas percobaan per Shot untuk tiap langkah. Percobaan yang gagal ikut dihitung. Isi angka 1 sampai 10.</p>
+        <div className="grid gap-4 sm:grid-cols-2">
+          {limits.map(([key, label]) => (
+            <Field key={key}>
+              <FieldLabel htmlFor={`limit-${key}`}>{label}</FieldLabel>
+              <Input
+                id={`limit-${key}`}
+                name={key}
+                type="number"
+                inputMode="numeric"
+                min={1}
+                max={10}
+                value={draft[key]}
+                disabled={!canManage}
+                onChange={(e) => set(key, e.target.value)}
+                className="max-md:h-11"
+              />
+            </Field>
+          ))}
+        </div>
+      </Section>
+
+      <Section title="Orang yang berwenang">
+        <p className="text-sm text-muted-foreground">Hanya orang yang dipilih di sini yang dapat memutuskan atas nama mandat ini. Pilihan diambil dari peran mereka di Brand.</p>
+        <div className="flex flex-col gap-6">
+          {people.map(({ key, legend, list, current }) => (
+            <FieldSet key={key}>
+              <FieldLegend variant="label">{legend}</FieldLegend>
+              {canManage ? (
+                list.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">
+                    Belum ada yang memegang peran ini. Beri peran di{" "}
+                    <Link to={`/clients/${brand.clientId}/brands/${brand.id}`} className="font-medium text-primary underline underline-offset-4">
+                      halaman anggota Brand
+                    </Link>
+                    .
+                  </p>
+                ) : (
+                  <div className="flex flex-col gap-3">
+                    {list.map((p) => (
+                      <Field key={p.id} orientation="horizontal">
+                        <Checkbox id={`${key}-${p.id}`} checked={draft[key].includes(p.id)} onCheckedChange={(on) => toggle(key, p.id, on)} />
+                        <FieldLabel htmlFor={`${key}-${p.id}`} className="font-normal break-all">
+                          {p.email}
+                        </FieldLabel>
+                      </Field>
+                    ))}
+                  </div>
+                )
+              ) : current.length === 0 ? (
+                <p className="text-sm text-muted-foreground">Belum ada yang dipilih.</p>
+              ) : (
+                <ul className="flex flex-col gap-1 text-sm">
+                  {current.map((p) => (
+                    <li key={p.id} className="break-all">
+                      {p.email}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </FieldSet>
+          ))}
+        </div>
+      </Section>
+
+      {error ? (
+        <Alert variant="destructive" role="alert">
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
+      ) : null}
+      {canManage ? (
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+          <Button type="submit" disabled={!dirty} loading={saving} className="max-md:h-11">
+            Simpan sebagai versi baru
+          </Button>
+          <p className="text-sm text-muted-foreground">Setiap perubahan membuat versi baru dan tercatat di jejak audit. Versi lama tidak berubah.</p>
+        </div>
+      ) : null}
+    </Form>
+  );
+}

@@ -235,7 +235,7 @@ func TestDeniedBrandAccessIsRecordedAsAProbingAttempt(t *testing.T) {
 // that is missing here, and when an action here leaves no entry.
 var auditedActions = []string{
 	"access.denied", "auth.sign_in", "auth.sign_out",
-	"brand.created", "brand_assignment.granted", "brand_assignment.revoked", "brand_assignment.self_assigned",
+	"brand.created", "brand_assignment.granted", "brand_assignment.revoked", "brand_assignment.self_assigned", "brand_mandate.changed",
 	"client.created", "client.renamed",
 	"invitation.accepted", "invitation.created", "invitation.issued", "invitation.revoked",
 	"claim.created", "claim.revoked", "claim.versioned",
@@ -325,6 +325,9 @@ func (e *env) driveEveryAuditedAction() (secrets []string) {
 	}
 	if _, st := admin.revokeGrant(brand.ID, grant.ID); st != http.StatusOK { // usage_grant.revoked
 		t.Fatalf("usage grant revoke: status %d", st)
+	}
+	if _, st := manager.putMandate(brand.ID, defaultMandate(1)); st != http.StatusOK { // brand_mandate.changed
+		t.Fatalf("change mandate: status %d", st)
 	}
 	editor.catalog(999999) // access.denied
 

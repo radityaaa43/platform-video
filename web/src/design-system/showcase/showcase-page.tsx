@@ -20,8 +20,8 @@ import { Avatar, AvatarFallback } from "@/design-system/ui/avatar";
 import { Badge } from "@/design-system/ui/badge";
 import { Breadcrumb, BreadcrumbEllipsis, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from "@/design-system/ui/breadcrumb";
 import { Button } from "@/design-system/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/design-system/ui/card";
 import { Checkbox } from "@/design-system/ui/checkbox";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/design-system/ui/card";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/design-system/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/design-system/ui/dropdown-menu";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/design-system/ui/empty";
@@ -36,6 +36,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Separator } from "@/design-system/ui/separator";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/design-system/ui/sheet";
 import { Skeleton } from "@/design-system/ui/skeleton";
+import { Switch } from "@/design-system/ui/switch";
 import { Spinner } from "@/design-system/ui/spinner";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/design-system/ui/table";
 import { Textarea } from "@/design-system/ui/textarea";
@@ -143,6 +144,28 @@ function ThemePanel({ theme, label }: { theme: "light" | "dark"; label: string }
             </Field>
           ))}
         </RadioGroup>
+      </Section>
+
+      <Section title="Switch">
+        <FieldGroup>
+          {[
+            { key: "on", label: "Aktif", checked: true },
+            { key: "off", label: "Nonaktif", checked: false },
+          ].map(({ key, label, checked }) => (
+            <Field key={key} orientation="horizontal">
+              <Switch id={`${uid}-switch-${key}`} defaultChecked={checked} />
+              <FieldLabel htmlFor={`${uid}-switch-${key}`} className="font-normal">
+                Switch {label}
+              </FieldLabel>
+            </Field>
+          ))}
+          <Field orientation="horizontal">
+            <Switch id={`${uid}-switch-disabled`} disabled defaultChecked />
+            <FieldLabel htmlFor={`${uid}-switch-disabled`} className="font-normal">
+              Switch tidak bisa diubah
+            </FieldLabel>
+          </Field>
+        </FieldGroup>
       </Section>
 
       <Section title="Select">
