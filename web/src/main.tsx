@@ -21,11 +21,13 @@ import { DesignSystemPage } from "@/design-system/showcase/showcase-page";
 import { InvitationPage, invitationAction, invitationLoader } from "@/routes/invitation";
 import { LoginPage, loginAction } from "@/routes/login";
 import { ProductsPage, productsAction, productsLoader } from "@/routes/products";
+import { QCPage, qcAction, qcLoader } from "@/routes/qc";
 import { StoryboardPage, createStoryboardAction, storyboardAction, storyboardLoader } from "@/routes/storyboard";
 import { ScenesPage, scenesAction, scenesLoader } from "@/routes/scenes";
 import { PageError, RouteError } from "@/routes/route-error";
 import { SearchPage, searchLoader } from "@/routes/search";
 import { SkuPage, skuAction, skuLoader } from "@/routes/sku";
+import { selectTakeAction } from "@/routes/take-selection";
 import { UsageGrantsPage, grantsAction, grantsLoader } from "@/routes/usage-grants";
 import { UsersPage, usersAction, usersLoader } from "@/routes/users";
 import { VoicesPage, voicesAction, voicesLoader } from "@/routes/voices";
@@ -148,6 +150,12 @@ const router = createBrowserRouter([
             ErrorBoundary: PageError,
           },
           {
+            // No page of its own: "Pilih" on a Take of a Shot puts the choice here.
+            path: ":brandId/shots/:shotId/selected-take",
+            action: selectTakeAction,
+            ErrorBoundary: PageError,
+          },
+          {
             // No page of its own: "Buat storyboard" posts here and is sent on to the new storyboard.
             path: ":brandId/campaigns/:campaignId/storyboards",
             loader: ({ params }) => redirect(`/brands/${params.brandId}/campaigns/${params.campaignId}`),
@@ -231,6 +239,7 @@ const router = createBrowserRouter([
         ],
       },
       { path: "search", Component: SearchPage, loader: searchLoader, handle: { crumb: () => "Cari" } satisfies CrumbHandle, ErrorBoundary: PageError },
+      { path: "qc", Component: QCPage, loader: qcLoader, action: qcAction, handle: { crumb: () => "Antrean QC" } satisfies CrumbHandle, ErrorBoundary: PageError },
       { path: "audit", Component: AuditPage, loader: auditLoader, handle: { crumb: () => "Jejak audit" } satisfies CrumbHandle, ErrorBoundary: PageError },
       { path: "users", Component: UsersPage, loader: usersLoader, action: usersAction, handle: { crumb: () => "Pengguna" } satisfies CrumbHandle, ErrorBoundary: PageError },
       {

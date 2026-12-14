@@ -1,0 +1,230 @@
+import { expect, test, type Browser, type Page } from "@playwright/test";
+import { expectNoAxeViolations } from "./axe";
+import { join } from "node:path";
+
+import { serverEnv } from "../playwright.config";
+
+// Runs after workflow-storyboards-lock.spec.ts (files run alphabetically, one worker): Brand Katalog has its Account
+// Manager, its Editor and Variants 1 and 2 locked, whose fake Provider has finished. The three Shots they share each
+// have one video Take, made on the Editor's lock. This file adds a QC Reviewer, works the queue and picks Selected Takes.
+const adminEmail = "admin@agency.test";
+const managerEmail = "manager@katalog.test";
+const editorEmail = "editor@katalog.test";
+const reviewerEmail = "qc@katalog.test";
+const password = "correct horse battery";
+const message = "Serum Rose lembap 14 hari";
+
+const themes = ["light", "dark"] as const;
+const screens = [
+  { width: 1440, height: 900 },
+  { width: 390, height: 844 },
+] as const;
+
+async function expectNoHorizontalOverflow(page: Page) {
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(overflow).toBeLessThanOrEqual(0);
+}
+
+/** When SHOTS_DIR is set, saves a screenshot named t26-<name>.png there. The app scrolls inside its own panel, so the window is made tall for the shot. */
+async function shot(page: Page, name: string, height = 1700) {
+  if (!process.env.SHOTS_DIR) return;
+  const size = page.viewportSize()!;
+  await page.setViewportSize({ width: size.width, height });
+  await page.screenshot({ path: join(process.env.SHOTS_DIR, `t26-${name}.png`) });
+  await page.setViewportSize(size);
+}
+
+async function newPerson(browser: Browser, email: string, viewport: { width: number; height: number } = screens[0], colorScheme: "light" | "dark" = "light") {
+  const context = await browser.newContext({ baseURL: serverEnv.PUBLIC_URL, locale: "id-ID", viewport, colorScheme });
+  const page = await context.newPage();
+  await page.goto("/login");
+  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Kata sandi", { exact: true }).fill(password);
+  await page.getByRole("button", { name: "Masuk" }).click();
+  await expect(page).not.toHaveURL(/\/login/);
+  return page;
+}
+
+async function openStoryboard(page: Page) {
+  await page.goto("/brands");
+  await page.getByRole("link", { name: /Brand Katalog/ }).click();
+  await expect(page).toHaveURL(/\/brands\/\d+\/products$/);
+  await page.goto(page.url().replace(/products$/, "campaigns"));
+  await page.getByRole("link", { name: /Peluncuran Serum Rose/ }).click();
+  await page.getByRole("link", { name: new RegExp(message) }).click();
+  await expect(page.getByRole("heading", { name: "Storyboard", level: 1 })).toBeVisible();
+}
+
+const brandIdOf = (page: Page) => Number(page.url().match(/\/brands\/(\d+)/)![1]);
+
+/** The Take rows of one Shot in the Editor's "Selected Take" section. */
+const takeSection = (page: Page) => page.getByRole("region", { name: "Selected Take" });
+const shotRows = (page: Page, role: string) =>
+  takeSection(page).locator("div").filter({ has: page.getByRole("heading", { name: new RegExp(`^Shot \\d+, ${role}$`), level: 3 }) }).last().getByRole("listitem");
+
+let passedRole = ""; // the Shot whose Take the reviewer passed
+let failedRole = ""; // the Shot whose Take the reviewer failed
+
+test("a person who is not a QC Reviewer sees an empty queue", async ({ browser }) => {
+  const e = await newPerson(browser, editorEmail);
+  await e.getByRole("navigation", { name: "Navigasi utama" }).getByRole("link", { name: "Antrean QC" }).click();
+  await expect(e.getByRole("heading", { name: "Antrean QC", level: 1 })).toBeVisible();
+  await expect(e.getByText("Tidak ada Take yang menunggu")).toBeVisible();
+  await expect(e.getByRole("listbox")).toHaveCount(0);
+  await expectNoAxeViolations(e);
+});
+
+test("the Agency Admin invites a QC Reviewer to Brand Katalog", async ({ browser }) => {
+  const admin = await newPerson(browser, adminEmail);
+  await admin.goto("/clients");
+  await admin.getByRole("link", { name: /Mitra Katalog/ }).click();
+  await admin.getByRole("link", { name: /Brand Katalog/ }).click();
+  await admin.getByRole("button", { name: "Undang orang" }).click();
+  const dialog = admin.getByRole("dialog");
+  await dialog.getByLabel("Email").fill(reviewerEmail);
+  await dialog.getByRole("radio", { name: "QC Reviewer" }).click();
+  await dialog.getByRole("button", { name: "Buat undangan" }).click();
+  const link = await dialog.getByLabel("Tautan undangan").inputValue();
+  await dialog.getByRole("button", { name: "Selesai" }).click();
+
+  const context = await browser.newContext({ baseURL: serverEnv.PUBLIC_URL, locale: "id-ID" });
+  const page = await context.newPage();
+  await page.goto(link);
+  await page.getByLabel("Kata sandi baru").fill(password);
+  await page.getByLabel("Ulangi kata sandi").fill(password);
+  await page.getByRole("button", { name: "Simpan kata sandi" }).click();
+  await expect(page).toHaveURL(/\/login\?accepted=1$/);
+});
+
+test("a QC Reviewer works the queue with the keyboard: j and k, arrows, Enter, per-aspect PASS and FAIL", async ({ browser }) => {
+  const p = await newPerson(browser, reviewerEmail);
+  await p.getByRole("navigation", { name: "Navigasi utama" }).getByRole("link", { name: "Antrean QC" }).click();
+  await expect(p.getByRole("heading", { name: "Antrean QC", level: 1 })).toBeVisible();
+  const options = p.getByRole("option");
+  const queued = await options.count();
+  expect(queued).toBeGreaterThanOrEqual(3); // the three shared Shots of Brand Katalog
+  await shot(p, "queue-full");
+  await expectNoAxeViolations(p);
+
+  // One tab stop on the list, with a visible focus ring; j, k and the arrows move the selection and the focus.
+  await options.first().focus();
+  await expect(options.first()).toBeFocused();
+  await p.keyboard.press("j");
+  await expect(options.nth(1)).toHaveAttribute("aria-selected", "true");
+  await expect(options.nth(1)).toBeFocused();
+  await expect(options.first()).toHaveAttribute("aria-selected", "false");
+  expect(await options.nth(1).evaluate((el) => getComputedStyle(el).boxShadow)).not.toBe("none"); // the focus ring after a key press
+  await p.keyboard.press("k");
+  await expect(options.first()).toBeFocused();
+  await p.keyboard.press("ArrowDown");
+  await expect(options.nth(1)).toBeFocused();
+  await p.keyboard.press("ArrowUp");
+  await expect(options.first()).toBeFocused();
+  await p.keyboard.press("End");
+  await expect(options.nth(queued - 1)).toBeFocused();
+  await p.keyboard.press("Home");
+  await expect(options.first()).toBeFocused();
+
+  // Enter moves on to the review form; nothing can be saved until every aspect is judged or one fails.
+  passedRole = (await options.first().innerText()).split("\n")[0]!.replace("Shot ", "");
+  failedRole = (await options.nth(1).innerText()).split("\n")[0]!.replace("Shot ", "");
+  await p.keyboard.press("Enter");
+  await expect(p.getByRole("button", { name: "Identity: lulus" })).toBeFocused();
+  await expect(p.getByRole("button", { name: "Simpan keputusan" })).toBeDisabled();
+  await expect(p.getByText("7 aspek belum dinilai.")).toBeVisible();
+  await p.getByRole("button", { name: "Semua lulus" }).click();
+  await expect(p.getByText("Hasil: Lulus.")).toBeVisible();
+  await shot(p, "review-pass");
+  await p.getByRole("button", { name: "Simpan keputusan" }).click();
+  await expect(p.getByText("Keputusan QC tersimpan")).toBeVisible();
+  await expect(options).toHaveCount(queued - 1);
+  await expect(options.first()).toBeFocused(); // the next Take is one key away
+
+  // One FAIL is enough, and it holds the Shot.
+  await expect(options.first()).toContainText(failedRole);
+  await p.getByRole("button", { name: "Lip-sync: gagal" }).click();
+  await expect(p.getByText("Hasil: Gagal.")).toBeVisible();
+  await shot(p, "review-fail");
+  await expectNoAxeViolations(p);
+  await p.getByRole("button", { name: "Simpan keputusan" }).click();
+  await expect(options).toHaveCount(queued - 2);
+});
+
+test("an Editor picks a Selected Take among PASS Takes only, and the shared Shot keeps it in every Variant", async ({ browser }) => {
+  const e = await newPerson(browser, editorEmail);
+  await openStoryboard(e);
+  await expect(takeSection(e)).toBeVisible();
+
+  const passed = shotRows(e, passedRole).first();
+  await expect(passed).toContainText("QC lulus");
+  await expect(shotRows(e, failedRole).first()).toContainText("QC gagal");
+  await expect(shotRows(e, failedRole).first().getByRole("button", { name: /Pilih/ })).toHaveCount(0);
+  // A Take nobody has reviewed cannot be picked either.
+  const unreviewed = takeSection(e).getByRole("listitem").filter({ hasText: "Belum ditinjau" });
+  await expect(unreviewed.first()).toBeVisible();
+  await expect(unreviewed.getByRole("button", { name: /Pilih/ })).toHaveCount(0);
+  await expectNoAxeViolations(e);
+
+  await passed.getByRole("button", { name: /^Pilih Take 1/ }).click();
+  await expect(passed).toContainText("Selected Take");
+  await expect(passed.getByRole("button", { name: /Pilih/ })).toHaveCount(0);
+  await shot(e, "selected-take", 2600);
+
+  // Variant 2 lists the same shared Shot, so it shows the same Selected Take.
+  await e.getByRole("navigation", { name: "Variant" }).getByRole("link", { name: /Variant 2/ }).click();
+  await expect(e.getByRole("navigation", { name: "Variant" }).getByRole("link", { name: /Variant 2/ })).toHaveAttribute("aria-current", "page");
+  await expect(shotRows(e, passedRole).first()).toContainText("Selected Take");
+});
+
+test("with Segregation of Duties on, a QC Reviewer cannot review a Take they created", async ({ browser }) => {
+  // The Editor locked both Variants, so they created every Take. Give them the QC Reviewer role too.
+  const admin = await newPerson(browser, adminEmail);
+  const e = await newPerson(browser, editorEmail);
+  await openStoryboard(e);
+  const brandId = brandIdOf(e);
+  const { csrfToken } = (await (await admin.request.get("/api/v1/session")).json()) as { csrfToken: string };
+  const granted = await admin.request.post(`/api/v1/brands/${brandId}/assignments`, {
+    headers: { "X-CSRF-Token": csrfToken, Origin: serverEnv.PUBLIC_URL },
+    data: { email: editorEmail, role: "qc_reviewer" },
+  });
+  expect(granted.status()).toBe(204);
+
+  const mandate = async (on: boolean) => {
+    const m = await newPerson(browser, managerEmail);
+    await m.goto(`/brands/${brandId}/settings`);
+    const sod = m.getByRole("switch", { name: "Segregation of Duties" });
+    if ((await sod.isChecked()) !== on) await sod.click();
+    await m.getByRole("button", { name: "Simpan sebagai versi baru" }).click();
+    await expect(m.getByText(/Versi \d+ tersimpan dan berlaku sekarang\./)).toBeVisible();
+    await m.context().close();
+  };
+
+  await mandate(true);
+  await e.goto("/qc");
+  await expect(e.getByRole("option").first()).toBeVisible();
+  await expect(e.getByText("Take ini tidak bisa Anda tinjau")).toBeVisible();
+  await expect(e.getByRole("button", { name: "Simpan keputusan" })).toHaveCount(0);
+  await shot(e, "segregation-of-duties");
+  await expectNoAxeViolations(e);
+  await mandate(false); // leave the Brand as it was found
+});
+
+for (const theme of themes) {
+  for (const screen of screens) {
+    test(`the QC queue and the Selected Take section are accessible and fit the screen, ${theme} theme, ${screen.width} px`, async ({ browser }) => {
+      const reviewer = await newPerson(browser, reviewerEmail, screen, theme);
+      await reviewer.goto("/qc");
+      await expect(reviewer.getByRole("option").first()).toBeVisible();
+      await expectNoHorizontalOverflow(reviewer);
+      await expectNoAxeViolations(reviewer);
+      await shot(reviewer, `qc-${theme}-${screen.width}`);
+
+      const editor = await newPerson(browser, editorEmail, screen, theme);
+      await openStoryboard(editor);
+      await expect(takeSection(editor)).toBeVisible();
+      await expectNoHorizontalOverflow(editor);
+      await expectNoAxeViolations(editor);
+      await shot(editor, `variant-takes-${theme}-${screen.width}`, 2600);
+    });
+  }
+}
