@@ -124,7 +124,13 @@ function SwitchRow({ id, label, description, checked, disabled, onChange }: { id
 
 function MandateForm({ mandate, error }: { mandate: Mandate; error: string | undefined }) {
   const { brand, canManage, version, candidates } = mandate;
-  const [draft, setDraft] = useState(() => toDraft(mandate));
+  // A person who lost the role or was disabled is no longer a candidate; the server refuses them, so a change drops them.
+  const [draft, setDraft] = useState(() => {
+    const d = toDraft(mandate);
+    if (!canManage) return d;
+    const keep = (ids: number[], list: { id: number }[]) => ids.filter((id) => list.some((p) => p.id === id));
+    return { ...d, brandApproverIds: keep(d.brandApproverIds, candidates.brandApprovers), publisherIds: keep(d.publisherIds, candidates.publishers) };
+  });
   const set = <K extends keyof typeof draft>(key: K, value: (typeof draft)[K]) => setDraft((d) => ({ ...d, [key]: value }));
   const saving = useNavigation().state !== "idle";
   const dirty = JSON.stringify(draft) !== JSON.stringify(toDraft(mandate));
