@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { createStoryboard, draftCostText, emptyMessage, estimateText, readShot } from "@/routes/storyboard-form";
+import { adProgress, createStoryboard, draftCostText, emptyMessage, estimateText, readShot } from "@/routes/storyboard-form";
 
 const form = (fields: Record<string, string | string[]>) => {
   const f = new FormData();
@@ -48,5 +48,26 @@ describe("createStoryboard", () => {
 describe("draftCostText", () => {
   it("shows the actual price first and the estimate beside it, in US dollars", () => {
     expect(draftCostText({ estimatedMicros: 40_000, actualMicros: 45_000 })).toMatch(/^US\$\s?0,05 \(perkiraan US\$\s?0,04\)$/);
+  });
+});
+
+describe("adProgress", () => {
+  const of = (...states: ("draft" | "locked" | "video_ready")[]) => states.map((state) => ({ state }));
+
+  it("is a draft while any Variant is, and counts what is left to lock", () => {
+    expect(adProgress(of("draft", "locked", "video_ready"), true)).toEqual({ label: "Draf", tone: "waiting", next: "1 dari 3 Variant belum dikunci. Lengkapi Shot, lalu kunci versinya." });
+  });
+
+  it("tells a role that cannot edit to wait for the Editor", () => {
+    expect(adProgress(of("draft", "draft"), false).next).toBe("2 dari 2 Variant menunggu Editor mengunci.");
+  });
+
+  it("is locked once every Variant is, then says how many Video Versions are there", () => {
+    expect(adProgress(of("locked", "locked"), true)).toMatchObject({ label: "Terkunci", tone: "info", next: "Sudah dikunci dan masuk produksi." });
+    expect(adProgress(of("locked", "video_ready"), true).next).toBe("1 dari 2 Variant punya Video Version.");
+  });
+
+  it("is ready once every Variant has a Video Version", () => {
+    expect(adProgress(of("video_ready", "video_ready"), true)).toMatchObject({ label: "Video siap", tone: "pass" });
   });
 });

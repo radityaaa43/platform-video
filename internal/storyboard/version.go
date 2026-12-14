@@ -96,6 +96,9 @@ type VersionView struct {
 	// DraftedByAI marks a version the script planner drafted: an Editor must review and lock it before production.
 	DraftedByAI bool
 	Draft       *Draft // what the draft cost; nil for roles that may not see cost (ADR 0013)
+	// LockGaps are the Step 06 conditions the draft does not meet yet, the same list a refused lock returns. It is nil for a
+	// locked version and for roles that may not lock; empty when the draft can be locked.
+	LockGaps []GateGap
 }
 
 // RenderJob is one unit of paid work for a Shot, as the Variant page shows it. ActualMicros is nil until the job ends.
@@ -199,7 +202,11 @@ func (s *Service) Version(ctx context.Context, actor access.Actor, brandID, vers
 	if err != nil {
 		return VersionView{}, err
 	}
-	return s.loadVersion(ctx, q, brand, versionID)
+	v, err := s.loadVersion(ctx, q, brand, versionID)
+	if err == nil && v.CanManage && v.LockedAt == nil {
+		v.LockGaps, err = s.gaps(ctx, q, actor, v, v.VariantID)
+	}
+	return v, err
 }
 
 // loadVersion is versionView with the Render Job plan.

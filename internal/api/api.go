@@ -523,15 +523,7 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.Is(err, storyboard.ErrPlannerUnavailable):
 		writeError(w, http.StatusServiceUnavailable, "planner_unavailable")
 	case errors.As(err, &storyboardGate):
-		missing := []map[string]any{}
-		for _, g := range storyboardGate.Missing {
-			gap := map[string]any{"check": g.Check, "message": g.Message}
-			if g.ShotID != 0 {
-				gap["shotId"] = g.ShotID
-			}
-			missing = append(missing, gap)
-		}
-		writeJSON(w, http.StatusConflict, map[string]any{"error": "gate_failed", "missing": missing})
+		writeJSON(w, http.StatusConflict, map[string]any{"error": "gate_failed", "missing": lockGapsJSON(storyboardGate.Missing)})
 	case errors.Is(err, production.ErrNotRegenerable):
 		writeError(w, http.StatusConflict, "not_regenerable")
 	case errors.Is(err, production.ErrAttemptInFlight):

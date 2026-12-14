@@ -4,6 +4,7 @@ import { redirect } from "react-router";
 
 import { api } from "@/api/client";
 import type { components } from "@/api/schema";
+import type { Tone } from "@/design-system/components/status-badge";
 import { money } from "@/lib/money";
 import { errorMessage } from "@/messages";
 
@@ -12,6 +13,7 @@ export type StoryboardOptions = components["schemas"]["StoryboardOptions"];
 export type StoryboardEstimate = components["schemas"]["StoryboardEstimate"];
 export type StoryboardPlan = components["schemas"]["StoryboardPlan"];
 export type GateGap = components["schemas"]["StoryboardGateGap"];
+type Variant = components["schemas"]["Variant"];
 type ShotInput = components["schemas"]["ShotInput"];
 
 export const roleLabels: Record<string, string> = {
@@ -147,6 +149,17 @@ export async function reorderShots(brandId: number, versionId: number, shotIds: 
   return error ? { error: errorMessage(error.error) } : {};
 }
 
+
+/** Where an Ad stands, read from its Variants: the badge and the one-line next step on the Campaign page. The least advanced Variant sets the badge. */
+export function adProgress(variants: Pick<Variant, "state">[], canManage: boolean): { label: string; tone: Tone; next: string } {
+  const total = variants.length;
+  const count = (state: string) => variants.filter((v) => v.state === state).length;
+  const drafts = count("draft");
+  if (drafts > 0) return { label: "Draf", tone: "waiting", next: canManage ? `${drafts} dari ${total} Variant belum dikunci. Lengkapi Shot, lalu kunci versinya.` : `${drafts} dari ${total} Variant menunggu Editor mengunci.` };
+  const videos = count("video_ready");
+  if (videos === total) return { label: "Video siap", tone: "pass", next: "Buka Variant untuk melihat Video Version." };
+  return { label: "Terkunci", tone: "info", next: videos > 0 ? `${videos} dari ${total} Variant punya Video Version.` : "Sudah dikunci dan masuk produksi." };
+}
 
 /** The information-only estimate for `variants` Variants: the shared Shots once, plus each Variant's own. */
 export function estimateText(e: StoryboardEstimate, variants: number) {

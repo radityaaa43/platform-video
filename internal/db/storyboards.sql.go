@@ -694,7 +694,9 @@ func (q *Queries) ListAdSKUs(ctx context.Context, arg ListAdSKUsParams) ([]ListA
 
 const listAdVariants = `-- name: ListAdVariants :many
 SELECT v.id, v.ad_id, v.position, sv.id AS storyboard_version_id, sv.version,
-       COALESCE(sum(s.duration_seconds), 0)::int AS total_seconds, count(s.id)::int AS shot_count
+       COALESCE(sum(s.duration_seconds), 0)::int AS total_seconds, count(s.id)::int AS shot_count,
+       (sv.locked_at IS NOT NULL)::boolean AS locked,
+       EXISTS (SELECT 1 FROM video_versions vv WHERE vv.storyboard_version_id = sv.id) AS has_video
 FROM variants v
 JOIN storyboard_versions sv ON sv.variant_id = v.id AND sv.brand_id = v.brand_id
              AND sv.version = (SELECT max(x.version) FROM storyboard_versions x WHERE x.variant_id = v.id)
@@ -718,9 +720,12 @@ type ListAdVariantsRow struct {
 	Version             int32
 	TotalSeconds        int32
 	ShotCount           int32
+	Locked              bool
+	HasVideo            bool
 }
 
-// Each Variant of the given Ads with its latest Storyboard Version and the timeline total of that version.
+// Each Variant of the given Ads with its latest Storyboard Version, the timeline total of that version, whether it is
+// locked and whether a Video Version was assembled from it.
 func (q *Queries) ListAdVariants(ctx context.Context, arg ListAdVariantsParams) ([]ListAdVariantsRow, error) {
 	rows, err := q.db.Query(ctx, listAdVariants, arg.BrandID, arg.AdIds)
 	if err != nil {
@@ -738,6 +743,8 @@ func (q *Queries) ListAdVariants(ctx context.Context, arg ListAdVariantsParams) 
 			&i.Version,
 			&i.TotalSeconds,
 			&i.ShotCount,
+			&i.Locked,
+			&i.HasVideo,
 		); err != nil {
 			return nil, err
 		}

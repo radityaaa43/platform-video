@@ -133,7 +133,7 @@ const router = createBrowserRouter([
             loader: storyboardLoader,
             action: storyboardAction,
             handle: {
-              crumb: () => "Storyboard",
+              crumb: (data) => (data as { ad: { coreMessage: string } } | undefined)?.ad.coreMessage,
               parents: (params, data) => {
                 const d = data as { brand: { name: string }; campaign: { name: string } } | undefined;
                 return d

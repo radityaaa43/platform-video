@@ -2724,7 +2724,7 @@ components:
         variants: { type: integer, minimum: 1, maximum: 10, description: "The number of Variants, X." }
     Variant:
       type: object
-      required: [id, position, storyboardVersionId, version, totalSeconds, shots]
+      required: [id, position, storyboardVersionId, version, totalSeconds, shots, state]
       properties:
         id: { type: integer, format: int64 }
         position: { type: integer, description: Counted from 1 within the Ad. }
@@ -2732,6 +2732,7 @@ components:
         version: { type: integer }
         totalSeconds: { type: integer, description: "The timeline total of the version, in seconds." }
         shots: { type: integer }
+        state: { type: string, enum: [draft, locked, video_ready], description: "How far the latest Storyboard Version has come. video_ready needs a Video Version and a role that may see video; others read locked." }
         cost:
           description: The cost of the Shots this Variant owns, never the shared ones. Omitted for a role that may not see cost.
           allOf: [{ $ref: "#/components/schemas/CostTotals" }]
@@ -3245,6 +3246,10 @@ components:
         lockedAt: { type: [string, "null"], format: date-time, description: null while the version is a draft. }
         lockedBy: { type: [string, "null"], description: The email of the person who locked it. }
         plan: { $ref: "#/components/schemas/StoryboardPlan" }
+        lockGaps:
+          type: array
+          description: "The Step 06 conditions a draft does not meet yet, the same list a refused lock returns (gate_failed). Empty when the draft can be locked. Absent for a locked version and for roles that may not lock. The lock still checks again."
+          items: { $ref: "#/components/schemas/StoryboardGateGap" }
         production: { $ref: "#/components/schemas/StoryboardProduction" }
         video: { $ref: "#/components/schemas/StoryboardVideo" }
         brand: { $ref: "#/components/schemas/Brand" }

@@ -109,13 +109,9 @@ export function StoryboardPage() {
     <div className="flex w-full flex-col gap-6">
       <PageHeader
         back={{ to: `/brands/${brand.id}/campaigns/${campaign.id}`, label: campaign.name }}
-        title="Storyboard"
+        title={ad.coreMessage}
         actions={<StatusBadge tone={locked ? "pass" : "waiting"}>{locked ? `Versi ${version.version} terkunci` : `Versi ${version.version}, draf`}</StatusBadge>}
-        description={
-          <>
-            Pesan inti: <span className="text-foreground">{ad.coreMessage}</span>
-          </>
-        }
+        description={`Storyboard, ${ad.variants.length} Variant, target ${campaign.targetDurationSeconds} detik.`}
       />
 
       <nav aria-label="Variant" className="flex flex-wrap gap-2">
@@ -236,7 +232,7 @@ export function StoryboardPage() {
             </DataList>
           </Section>
 
-          {!locked ? <LockPanel versionId={version.id} version={version.version} locked={false} editable={canManage} plan={version.plan} shots={shots} /> : null}
+          {!locked ? <LockPanel versionId={version.id} version={version.version} locked={false} editable={canManage} plan={version.plan} shots={shots} lockGaps={version.lockGaps} /> : null}
 
           <Section title="Dipakai semua Variant">
             <p className="text-meta text-muted-foreground">
