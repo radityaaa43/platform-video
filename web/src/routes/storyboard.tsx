@@ -12,7 +12,8 @@ import { Alert, AlertDescription, AlertTitle } from "@/design-system/ui/alert";
 import { Button, buttonVariants } from "@/design-system/ui/button";
 import { cn } from "@/lib/utils";
 import { ShotDialog } from "@/routes/shot-dialog";
-import { audioLabels, createStoryboard, draftCostText, duplicateShot, reorderShots, roleLabels, routeLabels, saveShot, type CreateResult, type MoveResult, type Shot, type ShotResult } from "@/routes/storyboard-form";
+import { LockPanel } from "@/routes/storyboard-lock";
+import { audioLabels, createStoryboard, draftCostText, duplicateShot, lockStoryboard, reorderShots, roleLabels, routeLabels, saveShot, type CreateResult, type LockResult, type MoveResult, type Shot, type ShotResult } from "@/routes/storyboard-form";
 
 export async function storyboardLoader({ params, request }: LoaderFunctionArgs) {
   const path = { brandId: Number(params.brandId), campaignId: Number(params.campaignId) };
@@ -33,8 +34,8 @@ export async function createStoryboardAction({ params, request }: ActionFunction
   return createStoryboard(Number(params.brandId), Number(params.campaignId), await request.formData());
 }
 
-/** The form's `intent` says which request this is: save a Shot, duplicate one, or set a new order. */
-export async function storyboardAction({ params, request }: ActionFunctionArgs): Promise<ShotResult | MoveResult> {
+/** The form's `intent` says which request this is: save a Shot, duplicate one, set a new order, or lock the version. */
+export async function storyboardAction({ params, request }: ActionFunctionArgs): Promise<ShotResult | MoveResult | LockResult> {
   const form = await request.formData();
   const brandId = Number(params.brandId);
   const versionId = Number(form.get("versionId"));
@@ -43,6 +44,8 @@ export async function storyboardAction({ params, request }: ActionFunctionArgs):
       return saveShot(brandId, versionId, form);
     case "duplicate":
       return duplicateShot(brandId, versionId, Number(form.get("shotId")));
+    case "lock":
+      return lockStoryboard(brandId, versionId);
     case "reorder":
       return reorderShots(brandId, versionId, String(form.get("shotIds") ?? "").split(",").map(Number));
     default:
@@ -59,6 +62,7 @@ export function StoryboardPage() {
   const busy = fetcher.state !== "idle";
   const shots = version.shots;
   const options = version.options;
+  const locked = version.lockedAt != null;
 
   const move = (index: number, direction: -1 | 1) => {
     const ids = shots.map((s) => s.id);
@@ -72,6 +76,7 @@ export function StoryboardPage() {
       <PageHeader
         back={{ to: `/brands/${brand.id}/campaigns/${campaign.id}`, label: campaign.name }}
         title="Storyboard"
+        actions={<StatusBadge tone={locked ? "pass" : "waiting"}>{locked ? `Versi ${version.version} terkunci` : `Versi ${version.version}, draf`}</StatusBadge>}
         description={
           <>
             Pesan inti: <span className="text-foreground">{ad.coreMessage}</span>
@@ -102,6 +107,7 @@ export function StoryboardPage() {
           </AlertDescription>
         </Alert>
       ) : null}
+      {locked ? <LockPanel versionId={version.id} version={version.version} locked lockedAt={version.lockedAt} lockedBy={version.lockedBy} editable={canManage} plan={version.plan} shots={shots} /> : null}
 
       <Section title="Linimasa">
         <DurationTimeline segments={shots.map((s) => ({ id: s.id, label: `${roleLabels[s.role]}`, seconds: s.durationSeconds }))} targetSeconds={campaign.targetDurationSeconds} />
@@ -116,22 +122,25 @@ export function StoryboardPage() {
         <DataList>
           {shots.map((s, i) => (
             <ReorderRow
-              key={s.id}
+              key={s.position} // a fork takes its original's place, so the form that saved it stays mounted to say so
+              id={`shot-${s.id}`}
               position={s.position}
               count={shots.length}
               label={label(s)}
               disabled={busy}
-              onMove={canManage ? (d) => move(i, d) : undefined}
+              onMove={canManage && !locked ? (d) => move(i, d) : undefined}
               title={
                 <span className="flex flex-wrap items-center gap-2">
                   {roleLabels[s.role]}
                   <StatusBadge tone={s.usedBy > 1 ? "info" : "neutral"}>{s.usedBy > 1 ? `Dibagikan ke ${s.usedBy} Variant` : "Milik Variant ini"}</StatusBadge>
+                  {s.parentShotId ? <StatusBadge tone="neutral">Fork</StatusBadge> : null}
                 </span>
               }
               meta={
                 <>
                   <span className="block">{s.action ? snippet(s.action) : "Aksi belum ditulis"}</span>
                   {s.dialogue ? <span className="block">&ldquo;{snippet(s.dialogue)}&rdquo;</span> : null}
+                  {s.claims.length > 0 ? <span className="block">Mengutip: {s.claims.map((c) => snippet(c.text)).join("; ")}</span> : null}
                   <span className="block">
                     {s.sku ? `${s.sku.productName} / ${s.sku.name}${s.skuAsset ? `, aset versi ${s.skuAsset.version}` : ""}` : "SKU belum dipilih"}
                     {s.scene ? `, Scene ${s.scene.name} versi ${s.scene.version}` : ""}
@@ -180,6 +189,8 @@ export function StoryboardPage() {
           ))}
         </DataList>
       </Section>
+
+      {!locked ? <LockPanel versionId={version.id} version={version.version} locked={false} editable={canManage} plan={version.plan} shots={shots} /> : null}
 
       <Section title="Dipakai semua Variant">
         <p className="text-meta text-muted-foreground">

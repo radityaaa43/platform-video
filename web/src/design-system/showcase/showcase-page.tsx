@@ -11,6 +11,7 @@ import { EmptyState } from "@/design-system/components/empty-state";
 import { EntityCard, EntityGrid } from "@/design-system/components/entity-card";
 import { Monogram } from "@/design-system/components/monogram";
 import { PageHeader } from "@/design-system/components/page-header";
+import { GateChecklist } from "@/design-system/components/gate-checklist";
 import { ReorderRow } from "@/design-system/components/reorder-row";
 import { Section } from "@/design-system/components/section";
 import { StatGrid, StatTile } from "@/design-system/components/stat-tile";
@@ -456,6 +457,16 @@ function ThemePanel({ theme, label }: { theme: "light" | "dark"; label: string }
           <ReorderRow position={2} count={3} label="Demonstration" onMove={() => {}} title="Demonstration" meta="Tangan mengoleskan serum" trailing={<StatusBadge tone="info">Real Footage</StatusBadge>} />
           <ReorderRow position={3} count={3} label="CTA" onMove={() => {}} disabled title="CTA" meta="Dinonaktifkan selagi menyimpan" />
         </DataList>
+      </Section>
+
+      <Section title="GateChecklist">
+        <GateChecklist
+          title="Belum bisa dikunci"
+          items={[
+            { key: 1, text: "Total durasi 20 detik belum sama dengan target 30 detik." },
+            { key: 2, text: "Shot 3, Demonstration: tujuan belum ditulis.", to: "#shot-3", toLabel: "Ke Shot 3" },
+          ]}
+        />
       </Section>
 
       <Section title="EmptyState">

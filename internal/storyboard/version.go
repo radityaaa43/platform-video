@@ -2,9 +2,11 @@ package storyboard
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
@@ -22,6 +24,15 @@ type Asset struct {
 	Filename string // only in the choices a form offers
 }
 
+// ClaimRef is an Approved Claim a Shot's script cites, with the text of its newest version.
+type ClaimRef struct {
+	ID   int64
+	Text string
+}
+
+// ErrVersionLocked means the Storyboard Version is locked, so nothing about it may change (HTTP 409).
+var ErrVersionLocked = errors.New("storyboard version is locked")
+
 type SceneRef struct {
 	VersionID, SceneID int64
 	Name               string
@@ -29,10 +40,10 @@ type SceneRef struct {
 }
 
 // Shot is one Shot as one Storyboard Version lists it. VariantID is nil for a Shot the Ad owns and its Variants
-// share; UsedBy counts the Storyboard Versions that list it.
+// share; UsedBy counts the Storyboard Versions that list it. ParentShotID names the Shot this one was forked from.
 type Shot struct {
 	ID                                   int64
-	VariantID                            *int64
+	VariantID, ParentShotID              *int64
 	Role                                 string
 	Position, DurationSeconds, UsedBy    int32
 	Framing, Action, Dialogue, AudioMode string
@@ -42,6 +53,7 @@ type Shot struct {
 	SKUAsset                             *Asset
 	Scene                                *SceneRef
 	SourceAssets                         []Asset
+	Claims                               []ClaimRef
 }
 
 type OptionSKU struct {
@@ -55,14 +67,20 @@ type OptionScene struct {
 	Versions []SceneRef
 }
 
-// Options is what a Shot form offers: the Ad's SKUs with their reference files, and the Brand's Scene versions.
+// Options is what a Shot form offers: the Ad's SKUs with their reference files, the Brand's Scene versions and its
+// Approved Claims that are not revoked.
 type Options struct {
 	SKUs   []OptionSKU
 	Scenes []OptionScene
+	Claims []ClaimRef
 }
 
-// VersionView is one draft Storyboard Version with its Shots in order. Options is nil for roles that may not edit.
+// VersionView is one Storyboard Version with its Shots in order. Options is nil for roles that may not edit and for a
+// locked version. LockedAt and LockedBy (an email) are empty for a draft. Plan is what the lock implies for production.
 type VersionView struct {
+	LockedAt                        *time.Time
+	LockedBy                        string
+	Plan                            Plan
 	Brand                           db.GetBrandAccessRow
 	CanManage                       bool
 	ID, VariantID, AdID, CampaignID int64
@@ -83,7 +101,17 @@ func (s *Service) Version(ctx context.Context, actor access.Actor, brandID, vers
 	if err != nil {
 		return VersionView{}, err
 	}
-	return versionView(ctx, q, brand, versionID)
+	return s.loadVersion(ctx, q, brand, versionID)
+}
+
+// loadVersion is versionView with the Render Job plan.
+func (s *Service) loadVersion(ctx context.Context, q *db.Queries, brand db.GetBrandAccessRow, versionID int64) (VersionView, error) {
+	v, err := versionView(ctx, q, brand, versionID)
+	if err != nil {
+		return v, err
+	}
+	v.Plan, err = s.plan(ctx, q, v)
+	return v, err
 }
 
 func versionView(ctx context.Context, q *db.Queries, brand db.GetBrandAccessRow, versionID int64) (VersionView, error) {
@@ -107,10 +135,13 @@ func versionView(ctx context.Context, q *db.Queries, brand db.GetBrandAccessRow,
 		}
 		out.Draft = &Draft{Provider: d.Provider, Model: d.Model, EstimatedMicros: d.EstimatedCostMicros, ActualMicros: d.ActualCostMicros.Int64}
 	}
+	if v.LockedAt.Valid {
+		out.LockedAt, out.LockedBy = &v.LockedAt.Time, v.LockedBy.String
+	}
 	for _, sh := range shots {
 		out.TotalSeconds += sh.DurationSeconds
 	}
-	if out.CanManage {
+	if out.CanManage && out.LockedAt == nil {
 		if out.Options, err = options(ctx, q, brand.ID, v.AdID); err != nil {
 			return VersionView{}, err
 		}
@@ -127,16 +158,23 @@ func loadShots(ctx context.Context, q *db.Queries, brandID, versionID int64) ([]
 	if err != nil {
 		return nil, err
 	}
+	claims, err := q.ListStoryboardShotClaims(ctx, db.ListStoryboardShotClaimsParams{VersionID: versionID, BrandID: brandID})
+	if err != nil {
+		return nil, err
+	}
 	out := make([]Shot, len(rows))
 	for i, r := range rows {
 		sh := Shot{
 			ID: r.ID, Role: r.Role, Position: r.Position, DurationSeconds: r.DurationSeconds, UsedBy: r.UsedBy,
 			Framing: r.Framing, Action: r.Action, Dialogue: r.Dialogue, AudioMode: r.AudioMode,
 			ProductionRoute: r.ProductionRoute, SuggestedRoute: SuggestRoute(r.Action), RouteChosen: r.RouteChosen,
-			SourceAssets: []Asset{},
+			SourceAssets: []Asset{}, Claims: []ClaimRef{},
 		}
 		if r.VariantID.Valid {
 			sh.VariantID = &r.VariantID.Int64
+		}
+		if r.ParentShotID.Valid {
+			sh.ParentShotID = &r.ParentShotID.Int64
 		}
 		if r.SkuID.Valid {
 			sh.SKU = &SKU{ID: r.SkuID.Int64, Name: r.SkuName.String, ProductName: r.ProductName.String}
@@ -150,6 +188,11 @@ func loadShots(ctx context.Context, q *db.Queries, brandID, versionID int64) ([]
 		for _, a := range sources {
 			if a.ShotID == r.ID {
 				sh.SourceAssets = append(sh.SourceAssets, Asset{ID: a.ID, Version: a.Version, Kind: a.Kind})
+			}
+		}
+		for _, c := range claims {
+			if c.ShotID == r.ID {
+				sh.Claims = append(sh.Claims, ClaimRef{ID: c.ClaimID, Text: c.Text})
 			}
 		}
 		out[i] = sh
@@ -174,7 +217,14 @@ func options(ctx context.Context, q *db.Queries, brandID, adID int64) (*Options,
 	if err != nil {
 		return nil, err
 	}
-	out := &Options{SKUs: []OptionSKU{}, Scenes: []OptionScene{}}
+	claims, err := q.ListShotClaimChoices(ctx, brandID)
+	if err != nil {
+		return nil, err
+	}
+	out := &Options{SKUs: []OptionSKU{}, Scenes: []OptionScene{}, Claims: []ClaimRef{}}
+	for _, c := range claims {
+		out.Claims = append(out.Claims, ClaimRef{ID: c.ID, Text: c.Text})
+	}
 	for _, k := range skus {
 		o := OptionSKU{SKU: SKU{ID: k.ID, Name: k.Name, ProductName: k.ProductName}, Assets: []Asset{}}
 		for _, f := range files {
@@ -196,13 +246,45 @@ func options(ctx context.Context, q *db.Queries, brandID, adID int64) (*Options,
 }
 
 // ShotInput is the specification of one Shot as the Editor writes it. A nil SKU, SKU asset or Scene version means
-// none yet. An empty ProductionRoute follows the suggestion from the action's risk (SuggestRoute).
+// none yet. An empty ProductionRoute follows the suggestion from the action's risk (SuggestRoute). ClaimIDs are the
+// Approved Claims the script cites.
 type ShotInput struct {
 	DurationSeconds                      int
 	Framing, Action, Dialogue, AudioMode string
 	ProductionRoute                      string
 	SKUID, SKUAssetID, SceneVersionID    *int64
 	SourceAssetIDs                       []int64
+	ClaimIDs                             []int64
+}
+
+func sameID(have, want *int64) bool {
+	return (have == nil) == (want == nil) && (have == nil || *have == *want)
+}
+
+// sameSpec reports whether in, with the route it resolves to, leaves the Shot's creative specification as it is.
+// Source assets and Claims are compared as sets; in lists them sorted and without repeats.
+func (sh Shot) sameSpec(in ShotInput, route string) bool {
+	var sku, asset, scene *int64
+	if sh.SKU != nil {
+		sku = &sh.SKU.ID
+	}
+	if sh.SKUAsset != nil {
+		asset = &sh.SKUAsset.ID
+	}
+	if sh.Scene != nil {
+		scene = &sh.Scene.VersionID
+	}
+	sources := make([]int64, len(sh.SourceAssets))
+	for i, a := range sh.SourceAssets {
+		sources[i] = a.ID
+	}
+	claims := make([]int64, len(sh.Claims))
+	for i, c := range sh.Claims {
+		claims[i] = c.ID
+	}
+	return sh.DurationSeconds == int32(in.DurationSeconds) && sh.Framing == in.Framing && sh.Action == in.Action && sh.Dialogue == in.Dialogue &&
+		sh.AudioMode == in.AudioMode && sh.ProductionRoute == route && sameID(sku, in.SKUID) && sameID(asset, in.SKUAssetID) && sameID(scene, in.SceneVersionID) &&
+		slices.Equal(slices.Sorted(slices.Values(sources)), in.SourceAssetIDs) && slices.Equal(claims, in.ClaimIDs)
 }
 
 func ptrInt8(v *int64) pgtype.Int8 {
@@ -213,7 +295,10 @@ func ptrInt8(v *int64) pgtype.Int8 {
 }
 
 // UpdateShot rewrites the specification of a Shot in a draft Storyboard Version. A Shot the Ad owns is shared, so
-// the change shows in every Variant that lists it.
+// the change shows in every draft that lists it. A Shot is used once a locked Storyboard Version lists it: changing
+// its creative specification then never edits it. The change forks it, a new Shot recording the original as its
+// parent, which takes the original's place in this version alone; every other version keeps the original. An
+// unchanged specification is no change.
 func (s *Service) UpdateShot(ctx context.Context, actor access.Actor, brandID, versionID, shotID int64, in ShotInput) (Shot, error) {
 	var out Shot
 	err := pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
@@ -222,7 +307,7 @@ func (s *Service) UpdateShot(ctx context.Context, actor access.Actor, brandID, v
 		if err != nil {
 			return err
 		}
-		v, err := lockedVersion(ctx, q, brandID, versionID)
+		v, err := draftVersion(ctx, q, brandID, versionID)
 		if err != nil {
 			return err
 		}
@@ -231,6 +316,7 @@ func (s *Service) UpdateShot(ctx context.Context, actor access.Actor, brandID, v
 		}
 		in.Action, in.Dialogue = strings.TrimSpace(in.Action), strings.TrimSpace(in.Dialogue)
 		in.SourceAssetIDs = slices.Compact(slices.Sorted(slices.Values(in.SourceAssetIDs)))
+		in.ClaimIDs = slices.Compact(slices.Sorted(slices.Values(in.ClaimIDs)))
 		bad, err := s.check(ctx, q, brandID, v.AdID, in)
 		if err != nil {
 			return err
@@ -242,23 +328,56 @@ func (s *Service) UpdateShot(ctx context.Context, actor access.Actor, brandID, v
 		if !chosen {
 			route = SuggestRoute(in.Action)
 		}
+		target, action := shotID, "shot.updated"
+		// Serialises with a lock of any version listing the Shot, so "used" cannot turn true after this reads it.
+		if err := q.LockShot(ctx, db.LockShotParams{ID: shotID, BrandID: brandID}); err != nil {
+			return err
+		}
+		used, err := q.CountLockedStoryboardUses(ctx, db.CountLockedStoryboardUsesParams{ShotID: shotID, BrandID: brandID})
+		if err != nil {
+			return err
+		}
+		var meta map[string]string
+		if used > 0 {
+			current, err := pick(ctx, q, brandID, versionID, shotID)
+			if err != nil {
+				return err
+			}
+			if current.sameSpec(in, route) {
+				out = current
+				return nil
+			}
+			if target, err = q.ForkShot(ctx, db.ForkShotParams{VariantID: v.VariantID, ID: shotID, BrandID: brandID}); err != nil {
+				return err
+			}
+			if err := q.ReplaceStoryboardShot(ctx, db.ReplaceStoryboardShotParams{NewShotID: target, VersionID: versionID, BrandID: brandID, ShotID: shotID}); err != nil {
+				return err
+			}
+			action, meta = "shot.forked", map[string]string{"from": strconv.FormatInt(shotID, 10)}
+		}
 		if err := q.UpdateShot(ctx, db.UpdateShotParams{
-			ID: shotID, BrandID: brandID, DurationSeconds: int32(in.DurationSeconds), Framing: in.Framing, Action: in.Action, Dialogue: in.Dialogue,
+			ID: target, BrandID: brandID, DurationSeconds: int32(in.DurationSeconds), Framing: in.Framing, Action: in.Action, Dialogue: in.Dialogue,
 			AudioMode: in.AudioMode, ProductionRoute: route, RouteChosen: chosen, SkuID: ptrInt8(in.SKUID), SkuAssetID: ptrInt8(in.SKUAssetID),
 			SceneVersionID: ptrInt8(in.SceneVersionID), UpdatedAt: pgtype.Timestamptz{Time: s.now(), Valid: true},
 		}); err != nil {
 			return err
 		}
-		if err := q.DeleteShotSourceAssets(ctx, db.DeleteShotSourceAssetsParams{ShotID: shotID, BrandID: brandID}); err != nil {
+		if err := q.DeleteShotSourceAssets(ctx, db.DeleteShotSourceAssetsParams{ShotID: target, BrandID: brandID}); err != nil {
 			return err
 		}
-		if err := q.InsertShotSourceAssets(ctx, db.InsertShotSourceAssetsParams{ShotID: shotID, BrandID: brandID, ReferenceFileIds: in.SourceAssetIDs}); err != nil {
+		if err := q.InsertShotSourceAssets(ctx, db.InsertShotSourceAssetsParams{ShotID: target, BrandID: brandID, ReferenceFileIds: in.SourceAssetIDs}); err != nil {
 			return err
 		}
-		if err := audit.Record(ctx, q, audit.Event{Actor: actor.UserID, Action: "shot.updated", Brand: brandID, SubjectType: "shot", SubjectID: shotID}); err != nil {
+		if err := q.DeleteShotClaims(ctx, db.DeleteShotClaimsParams{ShotID: target, BrandID: brandID}); err != nil {
 			return err
 		}
-		out, err = pick(ctx, q, brand.ID, versionID, shotID)
+		if err := q.InsertShotClaims(ctx, db.InsertShotClaimsParams{ShotID: target, BrandID: brandID, ClaimIds: in.ClaimIDs}); err != nil {
+			return err
+		}
+		if err := audit.Record(ctx, q, audit.Event{Actor: actor.UserID, Action: action, Brand: brandID, SubjectType: "shot", SubjectID: target, Metadata: meta}); err != nil {
+			return err
+		}
+		out, err = pick(ctx, q, brand.ID, versionID, target)
 		return err
 	})
 	return out, err
@@ -322,6 +441,17 @@ func (s *Service) check(ctx context.Context, q *db.Queries, brandID, adID int64,
 	} else if err := files("sourceAssetIds", in.SourceAssetIDs); err != nil {
 		return nil, err
 	}
+	if len(in.ClaimIDs) > 10 {
+		bad = append(bad, "claimIds")
+	} else if len(in.ClaimIDs) > 0 {
+		n, err := q.CountBrandClaims(ctx, db.CountBrandClaimsParams{BrandID: brandID, Ids: in.ClaimIDs})
+		if err != nil {
+			return nil, err
+		}
+		if int(n) != len(in.ClaimIDs) {
+			bad = append(bad, "claimIds")
+		}
+	}
 	if in.SceneVersionID != nil {
 		n, err := q.CountBrandSceneVersion(ctx, db.CountBrandSceneVersionParams{ID: *in.SceneVersionID, BrandID: brandID})
 		if err != nil {
@@ -334,10 +464,15 @@ func (s *Service) check(ctx context.Context, q *db.Queries, brandID, adID int64,
 	return bad, nil
 }
 
-// lockedVersion takes the row lock that serializes the edits of one draft, and returns the draft.
-func lockedVersion(ctx context.Context, q *db.Queries, brandID, versionID int64) (db.GetStoryboardVersionRow, error) {
-	if _, err := q.LockStoryboardVersion(ctx, db.LockStoryboardVersionParams{ID: versionID, BrandID: brandID}); err != nil {
+// draftVersion takes the row lock that serializes the edits of one draft, and returns the draft; a locked version
+// is refused with ErrVersionLocked.
+func draftVersion(ctx context.Context, q *db.Queries, brandID, versionID int64) (db.GetStoryboardVersionRow, error) {
+	row, err := q.LockStoryboardVersion(ctx, db.LockStoryboardVersionParams{ID: versionID, BrandID: brandID})
+	if err != nil {
 		return db.GetStoryboardVersionRow{}, notFound(err)
+	}
+	if row.LockedAt.Valid {
+		return db.GetStoryboardVersionRow{}, ErrVersionLocked
 	}
 	v, err := q.GetStoryboardVersion(ctx, db.GetStoryboardVersionParams{ID: versionID, BrandID: brandID})
 	return v, notFound(err)
@@ -361,7 +496,7 @@ func (s *Service) DuplicateShot(ctx context.Context, actor access.Actor, brandID
 		if _, err := authorize(ctx, q, actor, brandID, access.ManageStoryboards); err != nil {
 			return err
 		}
-		v, err := lockedVersion(ctx, q, brandID, versionID)
+		v, err := draftVersion(ctx, q, brandID, versionID)
 		if err != nil {
 			return err
 		}
@@ -381,6 +516,9 @@ func (s *Service) DuplicateShot(ctx context.Context, actor access.Actor, brandID
 			return err
 		}
 		if err := q.CopyShotSourceAssets(ctx, db.CopyShotSourceAssetsParams{NewShotID: copyID, ShotID: shotID, BrandID: brandID}); err != nil {
+			return err
+		}
+		if err := q.CopyShotClaims(ctx, db.CopyShotClaimsParams{NewShotID: copyID, ShotID: shotID, BrandID: brandID}); err != nil {
 			return err
 		}
 		if err := q.ShiftStoryboardShots(ctx, db.ShiftStoryboardShotsParams{VersionID: versionID, BrandID: brandID, Position: pos}); err != nil {
@@ -408,7 +546,7 @@ func (s *Service) Reorder(ctx context.Context, actor access.Actor, brandID, vers
 		if err != nil {
 			return err
 		}
-		if _, err := lockedVersion(ctx, q, brandID, versionID); err != nil {
+		if _, err := draftVersion(ctx, q, brandID, versionID); err != nil {
 			return err
 		}
 		have, err := q.ListStoryboardShotIDs(ctx, db.ListStoryboardShotIDsParams{VersionID: versionID, BrandID: brandID})
@@ -424,7 +562,7 @@ func (s *Service) Reorder(ctx context.Context, actor access.Actor, brandID, vers
 		if err := audit.Record(ctx, q, audit.Event{Actor: actor.UserID, Action: "storyboard.reordered", Brand: brandID, SubjectType: "storyboard_version", SubjectID: versionID}); err != nil {
 			return err
 		}
-		out, err = versionView(ctx, q, brand, versionID)
+		out, err = s.loadVersion(ctx, q, brand, versionID)
 		return err
 	})
 	return out, err

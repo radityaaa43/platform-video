@@ -243,8 +243,8 @@ var auditedActions = []string{
 	"invitation.accepted", "invitation.created", "invitation.issued", "invitation.revoked",
 	"character.check_recorded", "character.created", "character.image_added", "character.version_locked",
 	"claim.created", "claim.revoked", "claim.versioned",
-	"product.created", "reference.downloaded", "reference.imported", "scene.created", "scene.version_created", "shot.duplicated", "shot.updated", "sku.created",
-	"storyboard.created", "storyboard.draft_failed", "storyboard.reordered",
+	"product.created", "reference.downloaded", "reference.imported", "scene.created", "scene.version_created", "shot.duplicated", "shot.forked", "shot.updated", "sku.created",
+	"storyboard.created", "storyboard.draft_failed", "storyboard.locked", "storyboard.reordered",
 	"usage_grant.created", "usage_grant.revoked", "user.agency_role_granted", "user.disabled",
 	"voice.created", "voice.version_locked",
 }
@@ -365,6 +365,14 @@ func (e *env) driveEveryAuditedAction() (secrets []string) {
 	}
 	if _, st := manager.duplicateShot(brand.ID, version.ID, version.Shots[0].ID); st != http.StatusCreated { // shot.duplicated
 		t.Fatalf("shot duplicate: status %d", st)
+	}
+	second, _ := manager.storyboard(brand.ID, ad.Ad.Variants[1].StoryboardVersionID)
+	readyShots(t, manager, brand.ID, sku.ID, second, "Varian 2")
+	if _, st := manager.lockStoryboard(brand.ID, second.ID); st != http.StatusOK { // storyboard.locked
+		t.Fatalf("lock: status %d, %s", st, manager.body)
+	}
+	if _, st := manager.editShot(brand.ID, version.ID, version.Shots[1].ID, shotBody(sku.ID, 0)); st != http.StatusCreated { // shot.forked
+		t.Fatalf("fork: status %d, %s", st, manager.body)
 	}
 	editor.catalog(999999) // access.denied
 

@@ -1,0 +1,192 @@
+import { expect, test, type Browser, type Page } from "@playwright/test";
+import { expectNoAxeViolations } from "./axe";
+import { join } from "node:path";
+
+import { serverEnv } from "../playwright.config";
+
+// Runs after workflow-storyboard.spec.ts (files run alphabetically, one worker): Brand Katalog has its Editor, its
+// Client Viewer and the Campaign "Peluncuran Serum Rose" (target 30 seconds). This file makes its own Ad with 3
+// Variants: Variants 1 and 2 end up locked, Variant 3 stays a draft with unmet conditions.
+const password = "correct horse battery";
+const editorEmail = "editor@katalog.test";
+const viewerEmail = "viewer@katalog.test";
+const message = "Serum Rose lembap 14 hari";
+
+const themes = ["light", "dark"] as const;
+const screens = [
+  { width: 1440, height: 900 },
+  { width: 390, height: 844 },
+] as const;
+
+async function expectNoHorizontalOverflow(page: Page) {
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(overflow).toBeLessThanOrEqual(0);
+}
+
+/** When SHOTS_DIR is set, saves a screenshot named t20-<name>.png there. */
+async function shot(page: Page, name: string) {
+  if (process.env.SHOTS_DIR) await page.screenshot({ path: join(process.env.SHOTS_DIR, `t20-${name}.png`), fullPage: true });
+}
+
+async function newPerson(browser: Browser, email: string, viewport: { width: number; height: number } = screens[0], colorScheme: "light" | "dark" = "light") {
+  const context = await browser.newContext({ baseURL: serverEnv.PUBLIC_URL, locale: "id-ID", viewport, colorScheme });
+  const page = await context.newPage();
+  await page.goto("/login");
+  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Kata sandi", { exact: true }).fill(password);
+  await page.getByRole("button", { name: "Masuk" }).click();
+  await expect(page).not.toHaveURL(/\/login/);
+  return page;
+}
+
+async function openCampaign(page: Page) {
+  await page.goto("/brands");
+  await page.getByRole("link", { name: /Brand Katalog/ }).click();
+  await expect(page).toHaveURL(/\/brands\/\d+\/products$/);
+  if ((page.viewportSize()?.width ?? 1440) < 768) await page.getByRole("button", { name: "Buka atau tutup navigasi" }).click();
+  await page.getByRole("navigation", { name: "Produksi" }).getByRole("link", { name: "Campaign", exact: true }).click();
+  await page.getByRole("link", { name: /Peluncuran Serum Rose/ }).click();
+  await expect(page.getByRole("heading", { name: "Peluncuran Serum Rose", level: 1 })).toBeVisible();
+}
+
+async function openStoryboard(page: Page) {
+  await openCampaign(page);
+  await page.getByRole("link", { name: new RegExp(message) }).click();
+  await expect(page.getByRole("heading", { name: "Storyboard", level: 1 })).toBeVisible();
+}
+
+const openVariant = async (page: Page, n: number) => {
+  const link = page.getByRole("navigation", { name: "Variant" }).getByRole("link", { name: new RegExp(`Variant ${n}`) });
+  await link.click();
+  await expect(link).toHaveAttribute("aria-current", "page");
+};
+
+/** Writes one Shot through its form: a target duration, an action and a dialogue; the SKU's reference file when it has none yet. */
+async function fillShot(page: Page, label: string, f: { seconds: number; action: string; dialogue: string }) {
+  await page.getByRole("button", { name: `Ubah ${label}` }).click();
+  const form = page.getByRole("dialog");
+  await form.getByLabel("Durasi target (detik)").fill(String(f.seconds));
+  await form.getByLabel("Aksi").fill(f.action);
+  await form.getByLabel("Dialog atau voice-over").fill(f.dialogue);
+  const asset = form.getByRole("combobox", { name: "Versi aset SKU" });
+  if ((await asset.innerText()).includes("Belum dipilih")) {
+    await asset.click();
+    await page.getByRole("option").nth(1).click();
+  }
+  await form.getByRole("button", { name: "Simpan Shot" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+}
+
+const shared = [
+  ["Shot 2, Product reveal", "Produk muncul di meja", "Kenalkan serum Rose."],
+  ["Shot 3, Demonstration", "Serum diteteskan ke telapak", "Teteskan dua kali."],
+  ["Shot 4, Result detail", "Pipi tampak lembap", "Lembap sampai malam."],
+] as const;
+
+/** Opens the confirmation and confirms it; the answer shows on the page. */
+async function lock(page: Page) {
+  await page.getByRole("button", { name: "Kunci Storyboard Version" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Kunci versi" }).click();
+}
+
+test("an Editor locks a Variant only when the Step 06 gate holds, reads it as locked, and forks a used Shot", async ({ browser }) => {
+  test.setTimeout(180_000); // ten Shot forms and three Variants in one flow
+  const e = await newPerson(browser, editorEmail);
+  await openCampaign(e);
+  await e.getByRole("button", { name: "Buat storyboard" }).first().click();
+  const create = e.getByRole("dialog");
+  await create.getByLabel("Pesan inti").fill(message);
+  await create.getByLabel("Jumlah Variant (X)").fill("3");
+  await create.getByRole("button", { name: "Buat storyboard" }).click();
+  await expect(e.getByRole("heading", { name: "Storyboard", level: 1 })).toBeVisible();
+  await expect(e.getByText("Versi 1, draf")).toBeVisible();
+
+  // The confirmation shows what the lock implies; a raw draft is then refused with every unmet condition.
+  await e.getByRole("button", { name: "Kunci Storyboard Version" }).click();
+  const confirm = e.getByRole("dialog");
+  await expect(confirm.getByText("10 Render Job baru untuk Storyboard Version ini.")).toBeVisible();
+  await expect(confirm.getByText(/Perkiraan biaya US\$/)).toBeVisible(); // information only, for staff
+  await expectNoAxeViolations(e);
+  await confirm.getByRole("button", { name: "Kunci versi" }).click();
+  const gaps = e.getByRole("alert").filter({ hasText: "Belum bisa dikunci" });
+  await expect(gaps.getByText("Total durasi 20 detik belum sama dengan target 30 detik.")).toBeVisible();
+  await expect(gaps.getByText(/Shot 1, Hook: tujuan belum ditulis/)).toBeVisible();
+  await expect(gaps.getByRole("link", { name: "Ke Shot" })).toHaveCount(5);
+  await expect(e.getByText("Versi 1, draf")).toBeVisible();
+  await expectNoAxeViolations(e);
+
+  // Variant 1: complete every Shot, then the lock holds.
+  await fillShot(e, "Shot 1, Hook", { seconds: 6, action: "Presenter menyapa", dialogue: "Kulit kering lagi?" });
+  for (const [label, action, dialogue] of shared) await fillShot(e, label, { seconds: 6, action, dialogue });
+  await fillShot(e, "Shot 5, CTA", { seconds: 6, action: "Presenter menunjuk tautan", dialogue: "Coba sekarang." });
+  await expect(e.getByText("Total 30 dari target 30 detik")).toBeVisible();
+  await lock(e);
+  await expect(e.getByRole("alert").filter({ hasText: "Versi 1 terkunci" })).toContainText(`Dikunci oleh ${editorEmail}`);
+  await expect(e.getByText("Versi 1 terkunci").first()).toBeVisible();
+  await expect(e.getByRole("button", { name: /^(Ubah|Duplikat|Naikkan|Turunkan|Kunci)/ })).toHaveCount(0);
+  await expect(e.getByText("10 Render Job baru untuk Storyboard Version ini.")).toBeVisible();
+  await expectNoAxeViolations(e);
+
+  // Variant 2 has the same three shared Shots, already produced for Variant 1: only its hook and CTA are new.
+  await openVariant(e, 2);
+  await fillShot(e, "Shot 1, Hook", { seconds: 6, action: "Presenter menyapa", dialogue: "Kulit kering lagi?" });
+  await fillShot(e, "Shot 5, CTA", { seconds: 6, action: "Presenter menunjuk tautan", dialogue: "Coba sekarang." });
+  await lock(e);
+  const same = e.getByRole("alert").filter({ hasText: "Belum bisa dikunci" });
+  await expect(same.getByText("Hook sama dengan Hook Variant 1. Tulis Hook yang berbeda.")).toBeVisible();
+  await expect(same.getByText("CTA sama dengan CTA Variant 1. Tulis CTA yang berbeda.")).toBeVisible();
+  await expectNoAxeViolations(e);
+  await fillShot(e, "Shot 1, Hook", { seconds: 6, action: "Presenter menyapa", dialogue: "Pori-pori terlihat besar?" });
+  await fillShot(e, "Shot 5, CTA", { seconds: 6, action: "Presenter menunjuk tautan", dialogue: "Pesan hari ini." });
+  await lock(e);
+  await expect(e.getByText("Versi 1 terkunci").first()).toBeVisible(); // each Variant counts its own versions
+  await expect(e.getByText("4 Render Job baru untuk Storyboard Version ini.")).toBeVisible();
+  await expect(e.getByText("Sudah diproduksi untuk Variant lain, tidak dikenakan biaya lagi")).toHaveCount(3);
+
+  // Variant 3 is still a draft and its Product reveal is used by the locked versions: a change forks it.
+  await openVariant(e, 3);
+  await e.getByRole("button", { name: "Ubah Shot 2, Product reveal" }).click();
+  const form = e.getByRole("dialog");
+  await expect(form.getByText(/perubahan membuat fork/)).toBeVisible();
+  await form.getByLabel("Aksi").fill("Produk muncul di tangan presenter");
+  await expectNoAxeViolations(e);
+  await form.getByRole("button", { name: "Simpan Shot" }).click();
+  await expect(e.getByText(/disimpan sebagai fork/)).toBeVisible();
+  await expect(e.getByRole("dialog")).toHaveCount(0);
+  await expect(e.getByText("Fork", { exact: true })).toBeVisible();
+  await expect(e.getByText("Produk muncul di tangan presenter")).toBeVisible();
+  await openVariant(e, 1);
+  await expect(e.getByText("Produk muncul di meja")).toBeVisible();
+  await expect(e.getByText("Fork", { exact: true })).toHaveCount(0);
+});
+
+test("a Client Viewer reads a locked Storyboard Version with no control and no cost", async ({ browser }) => {
+  const v = await newPerson(browser, viewerEmail);
+  await openStoryboard(v);
+  await expect(v.getByText("Versi 1 terkunci").first()).toBeVisible();
+  await expect(v.getByRole("button", { name: /^(Ubah|Duplikat|Naikkan|Turunkan|Kunci)/ })).toHaveCount(0);
+  await expect(v.getByText(/biaya|cost|US\$|Rp|Render Job/i)).toHaveCount(0);
+  await expectNoAxeViolations(v);
+});
+
+for (const theme of themes) {
+  for (const screen of screens) {
+    test(`the lock pages are accessible and fit the screen, ${theme} theme, ${screen.width} px`, async ({ browser }) => {
+      const page = await newPerson(browser, editorEmail, screen, theme);
+      await openStoryboard(page);
+      await expectNoHorizontalOverflow(page);
+      await expectNoAxeViolations(page);
+      await shot(page, `locked-${theme}-${screen.width}`);
+
+      await openVariant(page, 3);
+      await page.getByRole("button", { name: "Kunci Storyboard Version" }).click();
+      await expectNoAxeViolations(page);
+      await shot(page, `confirm-${theme}-${screen.width}`);
+      await page.getByRole("dialog").getByRole("button", { name: "Kunci versi" }).click();
+      await expect(page.getByRole("alert").filter({ hasText: "Belum bisa dikunci" })).toBeVisible();
+      await expectNoHorizontalOverflow(page);
+      await expectNoAxeViolations(page);
+      await shot(page, `gaps-${theme}-${screen.width}`);
+    });
+  }
+}
