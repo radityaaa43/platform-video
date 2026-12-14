@@ -25,6 +25,7 @@ const (
 	RenameClient
 	CreateBrand
 	ManageUsers // list accounts and disable them
+	ViewAudit   // browse the audit trail
 )
 
 // Authorize returns nil when actor may perform action, else ErrForbidden.
@@ -34,7 +35,7 @@ func Authorize(actor Actor, action Action) error {
 		if actor.AgencyRole == "agency_admin" || actor.AgencyRole == "account_manager" {
 			return nil
 		}
-	case ManageUsers:
+	case ManageUsers, ViewAudit:
 		if actor.AgencyRole == "agency_admin" {
 			return nil
 		}

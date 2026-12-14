@@ -132,7 +132,8 @@ func TestGrantAndRevokeRefuseWhatInvitationsRefuse(t *testing.T) {
 	e.joined(admin, mine.ID, "boss@agency.test", "account_manager")
 	amID, editorID, bossID := e.userID("am@agency.test"), e.userID("editor@agency.test"), e.userID("boss@agency.test")
 	assignments := e.count(`SELECT count(*) FROM brand_assignments`)
-	audits := e.count(`SELECT count(*) FROM audit_events`)
+	// A refusal is itself audited as access.denied (ticket #11); it must leave no other entry.
+	audits := e.count(`SELECT count(*) FROM audit_events WHERE action <> 'access.denied'`)
 
 	for name, tc := range map[string]struct {
 		who  *browser
@@ -166,7 +167,7 @@ func TestGrantAndRevokeRefuseWhatInvitationsRefuse(t *testing.T) {
 	if n := e.count(`SELECT count(*) FROM brand_assignments`); n != assignments {
 		t.Errorf("refused requests changed assignments from %d to %d", assignments, n)
 	}
-	if n := e.count(`SELECT count(*) FROM audit_events`); n != audits {
+	if n := e.count(`SELECT count(*) FROM audit_events WHERE action <> 'access.denied'`); n != audits {
 		t.Errorf("refused requests wrote %d audit events", n-audits)
 	}
 

@@ -505,7 +505,7 @@ func TestSessionRotatesOnSignInAndExpires(t *testing.T) {
 	}
 }
 
-// The audit trail has no reading endpoint until ticket #11, so this test reads the table.
+// Reads the table directly; audit_test.go checks the same for every audited action.
 func TestAuditEventsCarryNoSecrets(t *testing.T) {
 	e := newEnv(t)
 	b := e.bootstrapAdmin()

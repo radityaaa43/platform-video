@@ -18,8 +18,10 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/radityaaa43/platform-video/internal/access"
+	"github.com/radityaaa43/platform-video/internal/audit"
 	"github.com/radityaaa43/platform-video/internal/catalog"
 	"github.com/radityaaa43/platform-video/internal/identity"
 	"github.com/radityaaa43/platform-video/internal/organization"
@@ -47,11 +49,12 @@ type server struct {
 	ids    *identity.Service
 	org    *organization.Service
 	cat    *catalog.Service
+	aud    *audit.Service
 }
 
 // New returns the HTTP handler for /api/v1.
 func New(cfg Config, ids *identity.Service) http.Handler {
-	s := &server{cfg: cfg, origin: strings.TrimRight(cfg.PublicURL, "/"), ids: ids, org: &organization.Service{Pool: ids.Pool}, cat: &catalog.Service{Pool: ids.Pool, Storage: cfg.Storage}}
+	s := &server{cfg: cfg, origin: strings.TrimRight(cfg.PublicURL, "/"), ids: ids, org: &organization.Service{Pool: ids.Pool}, cat: &catalog.Service{Pool: ids.Pool, Storage: cfg.Storage}, aud: &audit.Service{Pool: ids.Pool}}
 	r := chi.NewRouter()
 	r.Use(securityHeaders, s.sameOrigin)
 	r.Route("/api/v1", func(r chi.Router) {
@@ -86,6 +89,7 @@ func New(cfg Config, ids *identity.Service) http.Handler {
 			r.Post("/brands/{brandID}/skus/{skuID}/references", s.importReference)
 			r.Get("/brands/{brandID}/skus/{skuID}/references/{version}/preview", s.serveReference(false))
 			r.Get("/brands/{brandID}/skus/{skuID}/references/{version}/download", s.serveReference(true))
+			r.Get("/audit-events", s.listAuditEvents)
 		})
 	})
 	if cfg.WebDir != "" {
@@ -360,8 +364,10 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 		w.Header().Set("Retry-After", strconv.Itoa(int(math.Ceil(throttled.RetryAfter.Seconds()))))
 		writeError(w, http.StatusTooManyRequests, "too_many_attempts")
 	case errors.Is(err, access.ErrNotVisible):
+		s.recordDenied(r, http.StatusNotFound)
 		writeError(w, http.StatusNotFound, "not_found")
 	case errors.Is(err, access.ErrForbidden):
+		s.recordDenied(r, http.StatusForbidden)
 		writeError(w, http.StatusForbidden, "forbidden")
 	case errors.Is(err, organization.ErrNotFound):
 		writeError(w, http.StatusNotFound, "not_found")
@@ -551,4 +557,93 @@ func (s *server) disableUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// recordDenied audits a 403 or 404 the Access module gave on a Brand's resource, so an Agency Admin can spot
+// probing across Brands. A failure to record is logged and never changes the answer. Only the route pattern
+// is kept, never the path or body.
+func (s *server) recordDenied(r *http.Request, status int) {
+	sess, ok := r.Context().Value(ctxKey{}).(identity.Session)
+	brand := brandID(r)
+	if !ok || brand == 0 {
+		return
+	}
+	err := s.aud.Denied(r.Context(), sess.User.ID, brand, status == http.StatusNotFound, map[string]string{
+		"status": strconv.Itoa(status), "method": r.Method, "route": chi.RouteContext(r.Context()).RoutePattern(),
+	})
+	if err != nil {
+		slog.ErrorContext(r.Context(), "recording denied access failed", "error", err)
+	}
+}
+
+func int8Ptr(v pgtype.Int8) *int64 {
+	if !v.Valid {
+		return nil
+	}
+	return &v.Int64
+}
+
+func textPtr(v pgtype.Text) *string {
+	if !v.Valid {
+		return nil
+	}
+	return &v.String
+}
+
+// listAuditEvents answers GET /audit-events: brandId, actorId, action and before filter, limit sizes the page.
+func (s *server) listAuditEvents(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	f := audit.Filter{Action: q.Get("action"), Limit: 50}
+	for name, dst := range map[string]*int64{"brandId": &f.BrandID, "actorId": &f.ActorID, "before": &f.BeforeID} {
+		if v := q.Get(name); v != "" {
+			n, err := strconv.ParseInt(v, 10, 64)
+			if err != nil || n < 1 {
+				writeError(w, http.StatusBadRequest, "invalid_input")
+				return
+			}
+			*dst = n
+		}
+	}
+	if v := q.Get("limit"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 1 || n > 100 {
+			writeError(w, http.StatusBadRequest, "invalid_input")
+			return
+		}
+		f.Limit = int32(n)
+	}
+	page, err := s.aud.List(r.Context(), actor(r), f)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	type event struct {
+		ID          int64           `json:"id"`
+		CreatedAt   time.Time       `json:"createdAt"`
+		Action      string          `json:"action"`
+		ActorID     *int64          `json:"actorId"`
+		ActorEmail  *string         `json:"actorEmail"`
+		BrandID     *int64          `json:"brandId"`
+		BrandName   *string         `json:"brandName"`
+		SubjectType string          `json:"subjectType"`
+		SubjectID   *int64          `json:"subjectId"`
+		Metadata    json.RawMessage `json:"metadata"`
+	}
+	events := []event{}
+	for _, e := range page.Events {
+		events = append(events, event{e.ID, e.CreatedAt.Time, e.Action, int8Ptr(e.ActorUserID), textPtr(e.ActorEmail), int8Ptr(e.BrandID), textPtr(e.BrandName), e.SubjectType, int8Ptr(e.SubjectID), e.Metadata})
+	}
+	brands := []map[string]any{}
+	for _, b := range page.Brands {
+		brands = append(brands, map[string]any{"id": b.ID, "name": b.Name, "clientName": b.ClientName})
+	}
+	people := []map[string]any{}
+	for _, p := range page.People {
+		people = append(people, map[string]any{"id": p.ID, "email": p.Email})
+	}
+	var next *int64
+	if page.NextBefore != 0 {
+		next = &page.NextBefore
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"events": events, "nextBefore": next, "actions": page.Actions, "brands": brands, "people": people})
 }
