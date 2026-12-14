@@ -138,7 +138,8 @@ test("an Editor uploads an External Finish with an extra asset and an Approved C
   writeFileSync(notVideo, "bukan video");
   await dialog.getByLabel("Video hasil finishing").setInputFiles(notVideo);
   await dialog.getByRole("button", { name: "Unggah", exact: true }).click();
-  const fieldOf = (label: string) => dialog.locator('[data-slot="field"]').filter({ has: dialog.getByLabel(label) });
+  // has: is matched inside each field, so it must not start from the dialog again.
+  const fieldOf = (label: string) => dialog.locator('[data-slot="field"]').filter({ has: e.getByLabel(label) });
   const videoField = fieldOf("Video hasil finishing");
   const assetsField = fieldOf("Aset tambahan (opsional)");
   await expect(videoField.getByText(/Jenis berkas tidak didukung|Video ditolak/)).toBeVisible();
