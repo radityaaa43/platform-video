@@ -51,6 +51,7 @@ async function newPerson(browser: Browser, email: string, viewport = { width: 14
 async function openScenes(page: Page, viaMenu = true) {
   await page.goto("/brands");
   await page.getByRole("link", { name: /Brand Katalog/ }).click();
+  await expect(page).toHaveURL(/\/brands\/\d+\/products$/);
   if (viaMenu) await page.getByRole("navigation", { name: "Menu Brand" }).getByRole("link", { name: "Scene", exact: true }).click();
   else await page.goto(page.url().replace(/products$/, "scenes"));
   await expect(page.getByRole("heading", { name: "Scene", level: 1 })).toBeVisible();
@@ -134,6 +135,7 @@ test("an Account Manager builds the Scene library and a Client Viewer only brows
     expect(first.status()).toBe(200);
     expect((await first.body()).equals(readFileSync(kitchen))).toBe(true);
     await history.getByRole("button", { name: "Tutup" }).click();
+    await expect(history).toBeHidden(); // axe reads colors mid-fade otherwise
     await expectNoAxeViolations(m);
     await shot(m, "scene-gallery");
   });
@@ -179,6 +181,7 @@ test("the Scene gallery fits a 390 px phone", async ({ browser }) => {
   await expectNoAxeViolations(page);
   await shot(page, "scene-dialog-mobile");
   await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toBeHidden();
 
   await page.getByRole("button", { name: "Riwayat versi Dapur pagi" }).click();
   await expectNoHorizontalOverflow(page);
