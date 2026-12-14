@@ -322,6 +322,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/brands/{brandId}/video-versions/{videoVersionId}/stream": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                videoVersionId: number;
+            };
+            cookie?: never;
+        };
+        /**
+         * The Video Version's MP4 for the player, streamed through the API with the policy checked on every request.
+         *     Supports HTTP Range (206) so the player can seek. Agency staff roles only (Account Manager, Editor, QC Reviewer,
+         *     Publisher); another Brand's Video Version is 404. There are no signed URLs: a revoked assignment is refused on the next request.
+         */
+        get: operations["streamVideoVersion"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/brands/{brandId}/video-versions/{videoVersionId}/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                videoVersionId: number;
+            };
+            cookie?: never;
+        };
+        /** The Video Version's MP4 as an attachment, under the same rules as the stream. Each request is audited as video_version.downloaded. */
+        get: operations["downloadVideoVersion"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/brands/{brandId}/video-versions/{videoVersionId}/subtitles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                videoVersionId: number;
+            };
+            cookie?: never;
+        };
+        /** The sidecar WebVTT subtitles of the Video Version (the same cues are embedded in the MP4), under the same rules as the stream. */
+        get: operations["getVideoVersionSubtitles"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/brands/{brandId}/products": {
         parameters: {
             query?: never;
@@ -2679,6 +2743,95 @@ export interface components {
             /** @description The caller may extend a stopped Shot's Generation Limit (Editor). */
             canExtendLimit: boolean;
         };
+        /**
+         * @description How a Video Version was made: the Selected Take and audio of each Shot, the subtitles and the actual durations
+         *     measured from the audio and clips. Durations here are measurements: they never change the Storyboard Version.
+         */
+        VideoVersionManifest: {
+            format: {
+                /** @example mp4 */
+                container: string;
+                /** @example h264 */
+                videoCodec: string;
+                /** @example aac */
+                audioCodec: string;
+                /** @example 1080 */
+                width: number;
+                /** @example 1920 */
+                height: number;
+                /** @example 30 */
+                fps: number;
+            };
+            shots: {
+                position: number;
+                /** Format: int64 */
+                shotId: number;
+                role: string;
+                /** Format: int64 */
+                selectedTakeId: number;
+                selectedTakeChecksum: string;
+                audio: {
+                    /**
+                     * @description The Shot's locked audio Take, the sound of the Selected Take, or silence.
+                     * @enum {string}
+                     */
+                    source: "audio_take" | "take" | "silence";
+                    /** Format: int64 */
+                    takeId?: number;
+                    checksum?: string;
+                };
+                /**
+                 * Format: int64
+                 * @description The Shot's duration in the Storyboard Version, a target.
+                 */
+                targetDurationMs: number;
+                /**
+                 * Format: int64
+                 * @description Measured from the locked audio, or from the clip when the Shot has none.
+                 */
+                actualDurationMs: number;
+                /** Format: int64 */
+                startMs: number;
+            }[];
+            subtitles: {
+                /** @example webvtt */
+                format: string;
+                /** @example mov_text */
+                embeddedAs: string;
+                cues: number;
+                checksum: string;
+            };
+            aiDisclosure: {
+                /** @example metadata */
+                marker: string;
+                text: string;
+            };
+            /** Format: int64 */
+            durationMs: number;
+        };
+        /** @description An immutable assembled video, numbered per Storyboard Version. The checksum is the SHA-256 of the MP4. */
+        VideoVersion: {
+            /** Format: int64 */
+            id: number;
+            version: number;
+            checksum: string;
+            /** Format: int64 */
+            sizeBytes: number;
+            /** Format: int64 */
+            durationMs: number;
+            /** Format: date-time */
+            createdAt: string;
+            manifest: components["schemas"]["VideoVersionManifest"];
+        };
+        /**
+         * @description The Video Versions of a locked version, newest first. Present only for roles that may see video (Agency staff).
+         *     Assembly starts by itself when the last Selected Take is set and again whenever one changes; the page polls while assembling is true.
+         */
+        StoryboardVideo: {
+            versions: components["schemas"]["VideoVersion"][];
+            /** @description Every Shot has a Selected Take but no Video Version was made from them yet. */
+            assembling: boolean;
+        };
         StoryboardGateGap: {
             /** @enum {string} */
             check: "timeline" | "shot_purpose" | "shot_assets" | "claim" | "hook" | "cta";
@@ -2706,6 +2859,7 @@ export interface components {
             lockedBy: string | null;
             plan: components["schemas"]["StoryboardPlan"];
             production?: components["schemas"]["StoryboardProduction"];
+            video?: components["schemas"]["StoryboardVideo"];
             brand: components["schemas"]["Brand"];
             canManage: boolean;
             /** Format: int64 */
@@ -3351,6 +3505,72 @@ export interface operations {
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
+        };
+    };
+    streamVideoVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                videoVersionId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["ReferenceContent"];
+            206: components["responses"]["ReferenceContent"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            416: components["responses"]["RangeNotSatisfiable"];
+        };
+    };
+    downloadVideoVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                videoVersionId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["ReferenceContent"];
+            206: components["responses"]["ReferenceContent"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            416: components["responses"]["RangeNotSatisfiable"];
+        };
+    };
+    getVideoVersionSubtitles: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                videoVersionId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The WebVTT file. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/vtt": string;
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
         };
     };
     listProducts: {

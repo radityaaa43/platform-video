@@ -125,6 +125,7 @@ const (
 	ReadCost                                 // see cost estimates: Agency staff roles only, never a Brand Approver or Client Viewer (ADR 0013)
 	ExtendGenerationLimit                    // give a stopped Shot more attempts: Editor only, no approval (ADR 0013)
 	ReviewTakes                              // list the Takes waiting for QC and record Take QC: QC Reviewer only
+	ReadVideo                                // see, play and download Video Versions before they are packaged: Agency staff roles only
 )
 
 // AuthorizeBrand checks action on a Brand where the actor holds the roles in held. Production material needs a
@@ -145,7 +146,7 @@ func AuthorizeBrand(held []string, action BrandAction) error {
 		if slices.Contains(held, "editor") {
 			return nil
 		}
-	case ReadCost:
+	case ReadCost, ReadVideo:
 		if slices.ContainsFunc(held, func(r string) bool {
 			return slices.Contains([]string{"account_manager", "editor", "qc_reviewer", "publisher"}, r)
 		}) {

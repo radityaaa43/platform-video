@@ -21,6 +21,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/radityaaa43/platform-video/internal/access"
+	"github.com/radityaaa43/platform-video/internal/assembly"
 	"github.com/radityaaa43/platform-video/internal/audit"
 	"github.com/radityaaa43/platform-video/internal/campaign"
 	"github.com/radityaaa43/platform-video/internal/catalog"
@@ -73,6 +74,7 @@ type server struct {
 	prod   *production.Service
 	notes  *notification.Service
 	qc     *qc.Service
+	video  *assembly.Service
 }
 
 // New returns the HTTP handler for /api/v1.
@@ -81,6 +83,10 @@ func New(cfg Config, ids *identity.Service) http.Handler {
 	s.prod = &production.Service{Pool: ids.Pool, Storage: cfg.Storage, Catalog: s.cat}
 	s.notes = &notification.Service{Pool: ids.Pool}
 	s.qc = &qc.Service{Pool: ids.Pool}
+	if q, ok := cfg.Production.(qc.AssemblyQueue); ok { // the same insert-only Runner that queues production queues assembly
+		s.qc.Assembly = q
+	}
+	s.video = &assembly.Service{Pool: ids.Pool, Storage: cfg.Storage}
 	r := chi.NewRouter()
 	r.Use(securityHeaders, s.sameOrigin)
 	r.Route("/api/v1", func(r chi.Router) {
@@ -106,6 +112,9 @@ func New(cfg Config, ids *identity.Service) http.Handler {
 			r.Get("/qc/takes", s.listQCTakes)
 			r.Post("/brands/{brandID}/takes/{takeID}/review", s.recordTakeReview)
 			r.Put("/brands/{brandID}/shots/{shotID}/selected-take", s.selectTake)
+			r.Get("/brands/{brandID}/video-versions/{videoVersionID}/stream", s.serveVideo(false, false))
+			r.Get("/brands/{brandID}/video-versions/{videoVersionID}/download", s.serveVideo(false, true))
+			r.Get("/brands/{brandID}/video-versions/{videoVersionID}/subtitles", s.serveVideo(true, false))
 			r.Get("/brands/{brandID}/products", s.listProducts)
 			r.Post("/brands/{brandID}/products", s.createProduct)
 			r.Get("/brands/{brandID}/products/{productID}", s.getProduct)

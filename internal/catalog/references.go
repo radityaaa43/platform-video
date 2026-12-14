@@ -277,3 +277,8 @@ func cleanFilename(name string) string {
 	}
 	return name
 }
+
+// NewObjectReader lets net/http serve a stored object the same way the Catalog does: Range requests included.
+func NewObjectReader(ctx context.Context, store storage.Storage, key string, size int64) io.ReadSeekCloser {
+	return &objectReader{ctx: ctx, store: store, key: key, size: size}
+}

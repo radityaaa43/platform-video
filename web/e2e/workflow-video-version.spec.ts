@@ -1,0 +1,183 @@
+import { expect, test, type Browser, type Page } from "@playwright/test";
+import { expectNoAxeViolations } from "./axe";
+import { join } from "node:path";
+
+import { serverEnv } from "../playwright.config";
+
+// Runs after workflow-take-qc.spec.ts (files run alphabetically, one worker): Brand Katalog has Variants 1 and 2 locked and
+// produced. This file has the QC Reviewer pass every Take of Variant 1 (asking for a new one where a Shot has none that
+// passed), lets the Editor pick the Selected Takes, and watches the Video Version assemble by itself.
+const editorEmail = "editor@katalog.test";
+const reviewerEmail = "qc@katalog.test";
+const password = "correct horse battery";
+const message = "Serum Rose lembap 14 hari";
+
+const themes = ["light", "dark"] as const;
+const screens = [
+  { width: 1440, height: 900 },
+  { width: 390, height: 844 },
+] as const;
+
+async function expectNoHorizontalOverflow(page: Page) {
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(overflow).toBeLessThanOrEqual(0);
+}
+
+/** When SHOTS_DIR is set, saves a screenshot named t27-<name>.png there. The app scrolls inside its own panel, so the window is made tall for the shot. */
+async function shot(page: Page, name: string, height = 2400) {
+  if (!process.env.SHOTS_DIR) return;
+  const size = page.viewportSize()!;
+  await page.setViewportSize({ width: size.width, height });
+  await page.screenshot({ path: join(process.env.SHOTS_DIR, `t27-${name}.png`) });
+  await page.setViewportSize(size);
+}
+
+async function newPerson(browser: Browser, email: string, viewport: { width: number; height: number } = screens[0], colorScheme: "light" | "dark" = "light") {
+  const context = await browser.newContext({ baseURL: serverEnv.PUBLIC_URL, locale: "id-ID", viewport, colorScheme });
+  const page = await context.newPage();
+  await page.goto("/login");
+  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Kata sandi", { exact: true }).fill(password);
+  await page.getByRole("button", { name: "Masuk" }).click();
+  await expect(page).not.toHaveURL(/\/login/);
+  return page;
+}
+
+async function openStoryboard(page: Page) {
+  await page.goto("/brands");
+  await page.getByRole("link", { name: /Brand Katalog/ }).click();
+  await expect(page).toHaveURL(/\/brands\/\d+\/products$/);
+  await page.goto(page.url().replace(/products$/, "campaigns"));
+  await page.getByRole("link", { name: /Peluncuran Serum Rose/ }).click();
+  await page.getByRole("link", { name: new RegExp(message) }).click();
+  await expect(page.getByRole("heading", { name: "Storyboard", level: 1 })).toBeVisible();
+}
+
+type Take = { id: number; shotId: number; kind: string; qc?: "PASS" | "FAIL"; selected: boolean };
+type Version = { shots: { id: number; position: number; audioMode: string }[]; production: { takes: Take[]; pending: boolean }; video?: { versions: { id: number; version: number }[]; assembling: boolean } };
+
+/** The API as a signed-in person calls it: the page's own session and CSRF token. */
+async function apiOf(page: Page) {
+  const { csrfToken } = (await (await page.request.get("/api/v1/session")).json()) as { csrfToken: string };
+  const send = (method: string, url: string, data?: unknown) =>
+    page.request.fetch(url, { method, headers: { "X-CSRF-Token": csrfToken, Origin: serverEnv.PUBLIC_URL }, data });
+  return { send, get: async <T,>(url: string) => (await (await page.request.get(url)).json()) as T };
+}
+
+const section = (page: Page) => page.getByRole("region", { name: "Video Version" });
+const takeSection = (page: Page) => page.getByRole("region", { name: "Selected Take" });
+const shotGroup = (page: Page, position: number) =>
+  takeSection(page).locator("div").filter({ has: page.getByRole("heading", { name: new RegExp(`^Shot ${position}, `), level: 3 }) }).last();
+
+let versionPath = ""; // /api/v1/brands/<b>/storyboard-versions/<v>
+let brandPath = "";
+
+test("the QC Reviewer passes every Take of Variant 1 and the Editor picks all but the last Selected Take: nothing is assembled yet", async ({ browser }) => {
+  test.setTimeout(240_000);
+  const editor = await newPerson(browser, editorEmail);
+  await openStoryboard(editor);
+  const [, brandId, campaignId, adId] = editor.url().match(/\/brands\/(\d+)\/campaigns\/(\d+)\/storyboards\/(\d+)/)!.map(Number) as [number, number, number, number];
+  brandPath = `/api/v1/brands/${brandId}`;
+  const ed = await apiOf(editor);
+  const ad = await ed.get<{ ad: { variants: { storyboardVersionId: number }[] } }>(`${brandPath}/campaigns/${campaignId}/ads/${adId}`);
+  versionPath = `${brandPath}/storyboard-versions/${ad.ad.variants[0]!.storyboardVersionId}`;
+  const version = () => ed.get<Version>(versionPath);
+  const videoTakes = async (shotId: number) => (await version()).production.takes.filter((t) => t.shotId === shotId && t.kind === "video");
+  await expect.poll(async () => (await version()).production.pending, { timeout: 60_000 }).toBe(false);
+
+  const reviewer = await apiOf(await newPerson(browser, reviewerEmail));
+  const { shots } = await version();
+  for (const sh of shots) {
+    const aspects = Object.fromEntries(["identity", "anatomy", "contact", "sku_colour_logo", "claims", "rights", ...(sh.audioMode === "talking" ? ["lip_sync"] : [])].map((a) => [a, "PASS"]));
+    for (let tries = 0; tries < 3; tries++) {
+      for (const t of (await videoTakes(sh.id)).filter((t) => !t.qc)) {
+        expect((await reviewer.send("POST", `${brandPath}/takes/${t.id}/review`, { aspects, notes: "" })).status()).toBe(201);
+      }
+      const takes = await videoTakes(sh.id);
+      if (takes.some((t) => t.qc === "PASS")) break;
+      // Every Take of this Shot failed in an earlier test: ask for a new one, and extend the Generation Limit if it stopped.
+      const asked = (await (await ed.send("POST", `${versionPath}/shots/${sh.id}/regenerations`)).json()) as { outcome: string; step: string };
+      if (asked.outcome === "awaiting_limit_extension") expect((await ed.send("POST", `${brandPath}/shots/${sh.id}/limit-extensions`, { step: asked.step, attempts: 1 })).status()).toBe(200);
+      await expect.poll(async () => (await videoTakes(sh.id)).length, { timeout: 60_000 }).toBeGreaterThan(takes.length);
+    }
+  }
+
+  // Pick the first PASS Take of every Shot but the last, whose pick the next test makes in the browser.
+  const last = shots.at(-1)!;
+  for (const sh of shots.slice(0, -1)) {
+    const pass = (await videoTakes(sh.id)).find((t) => t.qc === "PASS")!;
+    expect((await ed.send("PUT", `${brandPath}/shots/${sh.id}/selected-take`, { takeId: pass.id })).status()).toBe(200);
+  }
+  await expect.poll(async () => (await videoTakes(last.id)).filter((t) => t.qc === "PASS").length).toBeGreaterThan(0);
+  expect((await videoTakes(last.id)).some((t) => t.selected)).toBe(false);
+  await new Promise((r) => setTimeout(r, 1500)); // an assembly would have started by now
+  const v = await version();
+  expect(v.video?.versions).toEqual([]);
+  expect(v.video?.assembling).toBe(false);
+});
+
+test("the last Selected Take starts the assembly by itself; the Video Version plays in the Studio and downloads", async ({ browser }) => {
+  test.setTimeout(180_000);
+  const e = await newPerson(browser, editorEmail);
+  await openStoryboard(e);
+  await expect(section(e).getByText("Belum ada Video Version.")).toBeVisible();
+  await expectNoAxeViolations(e);
+
+  const { shots } = await (await apiOf(e)).get<Version>(versionPath);
+  const lastGroup = shotGroup(e, shots.at(-1)!.position);
+  await lastGroup.getByRole("button", { name: /^Pilih Take/ }).first().click();
+  await expect(lastGroup.getByText("Selected Take")).toBeVisible();
+
+  // No other action: the page shows the assembly under way, then the finished video.
+  const player = section(e).locator("video");
+  await expect(player).toBeVisible({ timeout: 120_000 });
+  await expect(section(e).getByText("Versi 1, terbaru")).toBeVisible();
+  await expect(player.locator("source")).toHaveAttribute("src", /\/video-versions\/\d+\/stream$/);
+  await expect(player.locator("track")).toHaveAttribute("src", /\/video-versions\/\d+\/subtitles$/);
+  await expect(section(e).getByText("1080×1920, 30 fps, MP4 H.264")).toBeVisible();
+  await expect(section(e).getByRole("listitem")).toHaveCount(shots.length);
+  await expect(section(e).getByText(/target 6/).first()).toBeVisible();
+  await expectNoAxeViolations(e);
+  await expectNoHorizontalOverflow(e);
+  await shot(e, "video-version");
+
+  // The stream answers Range requests, and the download is an attachment holding an MP4.
+  const stream = await player.locator("source").getAttribute("src");
+  const ranged = await e.request.get(stream!, { headers: { Range: "bytes=0-31" } });
+  expect(ranged.status()).toBe(206);
+  expect((await ranged.body()).subarray(4, 8).toString()).toBe("ftyp");
+  const [download] = await Promise.all([e.waitForEvent("download"), section(e).getByRole("link", { name: "Unduh MP4" }).click()]);
+  expect(download.suggestedFilename()).toMatch(/^video-version-\d+\.mp4$/);
+});
+
+test("choosing another Selected Take makes version 2 and keeps version 1 playable", async ({ browser }) => {
+  test.setTimeout(180_000);
+  const e = await newPerson(browser, editorEmail);
+  await openStoryboard(e);
+  await expect(section(e).locator("video")).toBeVisible();
+  const other = takeSection(e).getByRole("button", { name: /^Pilih Take/ }).first(); // a PASS Take that is not selected
+  await expect(other).toBeVisible();
+  await other.click();
+
+  const versions = section(e).getByRole("group", { name: "Versi video" });
+  await expect(versions.getByRole("button", { name: "Versi 2" })).toBeVisible({ timeout: 120_000 });
+  await expect(section(e).getByText("Versi 2, terbaru")).toBeVisible();
+  await versions.getByRole("button", { name: "Versi 1" }).click();
+  await expect(section(e).getByText("Versi 1, lama")).toBeVisible();
+  await expect(section(e).locator("video source")).toHaveAttribute("src", /\/video-versions\/\d+\/stream$/);
+  await expectNoAxeViolations(e);
+  await shot(e, "two-versions");
+});
+
+for (const theme of themes) {
+  for (const screen of screens) {
+    test(`the Video Version section is accessible and fits the screen, ${theme} theme, ${screen.width} px`, async ({ browser }) => {
+      const page = await newPerson(browser, editorEmail, screen, theme);
+      await openStoryboard(page);
+      await expect(section(page).locator("video")).toBeVisible();
+      await expectNoHorizontalOverflow(page);
+      await expectNoAxeViolations(page);
+      await shot(page, `video-${theme}-${screen.width}`);
+    });
+  }
+}

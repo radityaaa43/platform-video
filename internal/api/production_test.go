@@ -30,6 +30,10 @@ func (l *lazyStarter) StartVersion(ctx context.Context, tx pgx.Tx, brandID, vers
 	return l.r.StartVersion(ctx, tx, brandID, versionID)
 }
 
+func (l *lazyStarter) QueueAssembly(ctx context.Context, tx pgx.Tx, brandID, versionID int64) error {
+	return l.r.QueueAssembly(ctx, tx, brandID, versionID)
+}
+
 // productionFixture is a Storyboard fixture whose lock queues production through the API's insert-only Runner, as the
 // API does everywhere. A second Runner, which is what cmd/worker runs, works the jobs with fake Providers; start it
 // with work, or leave the jobs queued.

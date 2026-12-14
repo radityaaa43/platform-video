@@ -3,9 +3,12 @@ package provider
 import (
 	"bytes"
 	"context"
+	"encoding/binary"
 	"fmt"
 	"image"
 	"image/png"
+	"os"
+	"os/exec"
 	"sync"
 )
 
@@ -155,7 +158,7 @@ func (f *FakeActions) Status(_ context.Context, id string) (VideoStatus, error) 
 	return f.status(id), nil
 }
 func (*FakeActions) Download(_ context.Context, url string) ([]byte, error) {
-	return []byte("fake action video " + url), nil
+	return fakeClip("fake action video " + url)
 }
 
 // FakeTalking is the default Talking Video Provider of automatic production for tests and development. It starts one
@@ -179,5 +182,37 @@ func (f *FakeTalking) Status(_ context.Context, id string) (VideoStatus, error) 
 	return f.status(id), nil
 }
 func (*FakeTalking) Download(_ context.Context, url string) ([]byte, error) {
-	return []byte("fake talking video " + url), nil
+	return fakeClip("fake talking video " + url)
+}
+
+var (
+	clipOnce sync.Once
+	clipMP4  []byte
+	clipErr  error
+)
+
+// fakeClip is a real MP4 (2 s, 90x160, H.264, no sound) for a fake video Provider to deliver, so assembly has something to
+// cut. FFmpeg makes it once per process; a "free" box after it carries tag, so each Take's bytes differ and still play.
+func fakeClip(tag string) ([]byte, error) {
+	clipOnce.Do(func() {
+		f, err := os.CreateTemp("", "fake-clip-*.mp4")
+		if err != nil {
+			clipErr = err
+			return
+		}
+		f.Close()
+		defer os.Remove(f.Name())
+		if out, err := exec.Command("ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=size=90x160:rate=30:duration=2",
+			"-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-movflags", "+faststart", "-f", "mp4", f.Name()).CombinedOutput(); err != nil {
+			clipErr = fmt.Errorf("the fake video Providers need FFmpeg to make a clip: %w: %s", err, out)
+			return
+		}
+		clipMP4, clipErr = os.ReadFile(f.Name())
+	})
+	if clipErr != nil {
+		return nil, clipErr
+	}
+	box := binary.BigEndian.AppendUint32(nil, uint32(8+len(tag)))
+	box = append(box, "free"...)
+	return append(append(bytes.Clone(clipMP4), box...), tag...), nil
 }

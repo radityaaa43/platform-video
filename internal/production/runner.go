@@ -13,6 +13,7 @@ import (
 	"github.com/riverqueue/river/riverdriver/riverpgxv5"
 
 	"github.com/radityaaa43/platform-video/internal/access"
+	"github.com/radityaaa43/platform-video/internal/assembly"
 	"github.com/radityaaa43/platform-video/internal/db"
 	"github.com/radityaaa43/platform-video/internal/provider"
 )
@@ -50,8 +51,10 @@ func NewRunner(svc *Service, kf KeyframeProvider, act ActionProvider, voice Voic
 	r := &Runner{Service: svc, Keyframes: kf, Actions: act, Voice: voice, Talking: talking, Poll: poll}
 	workers := river.NewWorkers()
 	river.AddWorker(workers, &renderWorker{r: r})
+	river.AddWorker(workers, &assembleWorker{a: &assembly.Assembler{Pool: svc.Pool, Storage: svc.Storage}})
 	c, err := river.NewClient(riverpgxv5.New(svc.Pool), &river.Config{
-		Queues:            map[string]river.QueueConfig{river.QueueDefault: {MaxWorkers: 10}},
+		// One heavy encode at a time (ENGINEERING.md): assembly has its own queue of one.
+		Queues:            map[string]river.QueueConfig{river.QueueDefault: {MaxWorkers: 10}, assemblyQueue: {MaxWorkers: 1}},
 		Workers:           workers,
 		FetchPollInterval: max(poll, 100*time.Millisecond),
 	})
@@ -61,6 +64,26 @@ func NewRunner(svc *Service, kf KeyframeProvider, act ActionProvider, voice Voic
 
 func (r *Runner) Start(ctx context.Context) error { return r.Client.Start(ctx) }
 func (r *Runner) Stop(ctx context.Context) error  { return r.Client.Stop(ctx) }
+
+const assemblyQueue = "assembly"
+
+// QueueAssembly inserts the assembly job of a Storyboard Version in tx. cmd/worker's Runner works it; the API's only inserts.
+func (r *Runner) QueueAssembly(ctx context.Context, tx pgx.Tx, brandID, versionID int64) error {
+	_, err := r.Client.InsertTx(ctx, tx, assembly.Args{BrandID: brandID, StoryboardVersionID: versionID}, &river.InsertOpts{Queue: assemblyQueue, MaxAttempts: 3})
+	return err
+}
+
+type assembleWorker struct {
+	river.WorkerDefaults[assembly.Args]
+	a *assembly.Assembler
+}
+
+func (w *assembleWorker) Work(ctx context.Context, job *river.Job[assembly.Args]) error {
+	return w.a.Assemble(ctx, job.Args.BrandID, job.Args.StoryboardVersionID)
+}
+
+// Timeout leaves room for an encode: River's default of one minute is too short for it.
+func (*assembleWorker) Timeout(*river.Job[assembly.Args]) time.Duration { return 10 * time.Minute }
 
 type renderWorker struct {
 	river.WorkerDefaults[RenderArgs]
