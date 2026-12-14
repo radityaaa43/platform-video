@@ -444,6 +444,82 @@ paths:
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
+  /brands/{brandId}/skus/{skuId}/references:
+    parameters:
+      - { name: brandId, in: path, required: true, schema: { type: integer, format: int64 } }
+      - { name: skuId, in: path, required: true, schema: { type: integer, format: int64 } }
+    get:
+      operationId: listReferences
+      summary: |
+        The SKU's Product Reference Pack: every imported version, newest first. Every role assigned on the Brand
+        may read. A SKU of another Brand answers 404, like a missing one.
+      responses:
+        "200":
+          description: The SKU's reference files.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ReferenceList" }
+        "401": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+    post:
+      operationId: importReference
+      summary: |
+        Import a PNG, JPEG or MP4 file (at most 50 MiB) as the SKU's next reference version. Editor and Account
+        Manager (assigned on the Brand) only. The upload waits in quarantine until its size, real content type
+        (sniffed, not the extension), image dimensions (256 to 8192 px per side) and, for video, codec (H.264),
+        container (MP4) and duration (at most 60 s) are checked; a rejected file is deleted and answers 400.
+        An import never changes an earlier version. Needs X-CSRF-Token.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+      responses:
+        "201":
+          description: Imported as a new version.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ReferenceFile" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  /brands/{brandId}/skus/{skuId}/references/{version}/preview:
+    parameters:
+      - { name: brandId, in: path, required: true, schema: { type: integer, format: int64 } }
+      - { name: skuId, in: path, required: true, schema: { type: integer, format: int64 } }
+      - { name: version, in: path, required: true, schema: { type: integer, format: int32 } }
+    get:
+      operationId: previewReference
+      summary: |
+        The reference file for inline display, streamed through the API with the policy checked on every request.
+        Supports HTTP Range (206) so video can seek. Every role assigned on the Brand may read. There are no
+        signed URLs: a revoked assignment is refused on the next request.
+      responses:
+        "200": { $ref: "#/components/responses/ReferenceContent" }
+        "206": { $ref: "#/components/responses/ReferenceContent" }
+        "401": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "416": { $ref: "#/components/responses/RangeNotSatisfiable" }
+  /brands/{brandId}/skus/{skuId}/references/{version}/download:
+    parameters:
+      - { name: brandId, in: path, required: true, schema: { type: integer, format: int64 } }
+      - { name: skuId, in: path, required: true, schema: { type: integer, format: int64 } }
+      - { name: version, in: path, required: true, schema: { type: integer, format: int32 } }
+    get:
+      operationId: downloadReference
+      summary: |
+        The original imported file as an attachment, under the same rules as the preview. Each request is audited.
+      responses:
+        "200": { $ref: "#/components/responses/ReferenceContent" }
+        "206": { $ref: "#/components/responses/ReferenceContent" }
+        "401": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "416": { $ref: "#/components/responses/RangeNotSatisfiable" }
 components:
   responses:
     Error:
@@ -451,10 +527,27 @@ components:
         Error code: unauthenticated, bad_credentials, bad_origin, bad_csrf_token, invalid_input,
         invitation_not_found, invitation_used, invitation_revoked, invitation_expired, invitation_wrong_email, assignment_not_allowed, email_taken,
         already_assigned, user_not_found, cannot_disable_self,
-        forbidden, not_found, name_taken, too_many_attempts, internal_error.
+        forbidden, not_found, name_taken, too_many_attempts, internal_error, and for a rejected reference
+        import: file_too_large, unsupported_type, invalid_image, invalid_video.
       content:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
+    ReferenceContent:
+      description: The file bytes (all of them, or the requested range).
+      headers:
+        Accept-Ranges: { schema: { type: string } }
+        Content-Range: { schema: { type: string } }
+        Content-Disposition: { schema: { type: string } }
+      content:
+        image/png: { schema: { type: string, format: binary } }
+        image/jpeg: { schema: { type: string, format: binary } }
+        video/mp4: { schema: { type: string, format: binary } }
+    RangeNotSatisfiable:
+      description: The requested byte range lies outside the file.
+      headers:
+        Content-Range: { schema: { type: string } }
+      content:
+        text/plain: { schema: { type: string } }
   schemas:
     Error:
       type: object
@@ -607,6 +700,30 @@ components:
         id: { type: integer, format: int64 }
         productId: { type: integer, format: int64 }
         name: { type: string }
+    ReferenceFile:
+      type: object
+      required: [version, kind, filename, contentType, size, sha256, width, height, importedBy, importedAt]
+      properties:
+        version: { type: integer, format: int32, description: Starts at 1 for each SKU; never reused or changed. }
+        kind: { type: string, enum: [image, video] }
+        filename: { type: string, description: The name the file was imported with. }
+        contentType: { type: string, enum: [image/png, image/jpeg, video/mp4] }
+        size: { type: integer, format: int64, description: Bytes. }
+        sha256: { type: string, description: Lowercase hex SHA-256 of the file. }
+        width: { type: integer, format: int32 }
+        height: { type: integer, format: int32 }
+        durationMs: { type: integer, format: int32, description: Videos only. }
+        importedBy: { type: string, description: Email of the person who imported it. }
+        importedAt: { type: string, format: date-time }
+    ReferenceList:
+      type: object
+      required: [canManage, references]
+      properties:
+        canManage: { type: boolean, description: The user may import references into this SKU. }
+        references:
+          type: array
+          description: Newest version first.
+          items: { $ref: "#/components/schemas/ReferenceFile" }
     Product:
       type: object
       required: [id, name, skus]

@@ -61,6 +61,24 @@ type Product struct {
 	CreatedAt pgtype.Timestamptz
 }
 
+type ReferenceFile struct {
+	ID               int64
+	BrandID          int64
+	SkuID            int64
+	Version          int32
+	Kind             string
+	ObjectKey        string
+	OriginalFilename string
+	ContentType      string
+	SizeBytes        int64
+	Sha256           string
+	Width            int32
+	Height           int32
+	DurationMs       pgtype.Int4
+	ImportedBy       int64
+	ImportedAt       pgtype.Timestamptz
+}
+
 type RenderJob struct {
 	ID                  int64
 	OperationID         string

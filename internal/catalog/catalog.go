@@ -14,6 +14,7 @@ import (
 	"github.com/radityaaa43/platform-video/internal/access"
 	"github.com/radityaaa43/platform-video/internal/audit"
 	"github.com/radityaaa43/platform-video/internal/db"
+	"github.com/radityaaa43/platform-video/internal/storage"
 )
 
 const maxName = 100
@@ -24,7 +25,8 @@ var (
 )
 
 type Service struct {
-	Pool *pgxpool.Pool
+	Pool    *pgxpool.Pool
+	Storage storage.Storage // Product Reference Pack files
 }
 
 type SKU = db.ListBrandSKUsRow
