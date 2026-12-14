@@ -3,7 +3,10 @@ import { Outlet, redirect, useLoaderData, useMatches, useRouteLoaderData } from 
 import { api, setCsrfToken } from "@/api/client";
 import { AppShell } from "@/design-system/components/app-shell";
 import { buildCrumbs } from "@/lib/crumbs";
+import { useLastBrand } from "@/lib/last-brand";
 import { roleLabel } from "@/messages";
+import { AssignmentDialog } from "@/routes/assignment-dialog";
+import type { brandLoader } from "@/routes/brand";
 import type { clientLoader } from "@/routes/client";
 
 /** Every signed-in page loads the session first; without one the browser goes to the login page. */
@@ -13,6 +16,15 @@ export async function appLoader() {
   if (!data) throw new Response(null, { status: response.status });
   setCsrfToken(data.csrfToken);
   return data;
+}
+
+/** Pages for Agency staff only: anyone else gets the same answer as for a page that does not exist. */
+export async function agencyStaffLoader() {
+  const { data, response } = await api.GET("/session");
+  if (response.status === 401) throw redirect("/login");
+  if (!data) throw new Response(null, { status: response.status });
+  if (!data.user.agencyRole) throw new Response(null, { status: 404 });
+  return null;
 }
 
 export async function signOutAction() {
@@ -26,12 +38,33 @@ export async function signOutAction() {
 export function AppLayout() {
   const { user } = useLoaderData<typeof appLoader>();
   const matches = useMatches();
-  const brand = (matches.find((m) => ["brand", "products", "scenes", "claims", "usage-grants", "characters", "character", "voices", "settings", "campaigns", "campaign"].includes(m.id))?.loaderData as { brand: { id: number; name: string } } | undefined)?.brand;
+  const brandMatch = matches.find((m) => ["brand", "products", "scenes", "claims", "usage-grants", "characters", "character", "voices", "settings", "campaigns", "campaign"].includes(m.id));
+  const brand = (brandMatch?.loaderData as { brand: { id: number; clientId: number; name: string } } | undefined)?.brand;
+  // Only the Brand page loads for a person without a Brand Assignment (an Agency Admin administers every Brand); the library pages need one.
+  const people = brandMatch?.id === "brand" ? (brandMatch.loaderData as Awaited<ReturnType<typeof brandLoader>>) : undefined;
+  const assigned = !people || people.members.some((m) => m.email === user.email);
+  const lastBrand = useLastBrand(user.email, brand && { id: brand.id, assigned });
   const client = useRouteLoaderData<typeof clientLoader>("client");
   return (
     <AppShell
       user={{ email: user.email, agencyRole: user.agencyRole, roleLabel: user.agencyRole ? roleLabel[user.agencyRole] : undefined }}
-      brand={brand ? { ...brand, clientName: client?.name } : undefined}
+      brand={
+        brand
+          ? {
+              ...brand,
+              clientName: client?.name,
+              selfAssign: people && !assigned ? (
+                <AssignmentDialog
+                  roles={people.invitableRoles.filter((r) => r !== "account_manager")}
+                  brandName={brand.name}
+                  action={`/clients/${brand.clientId}/brands/${brand.id}`}
+                  self={{ email: user.email }}
+                />
+              ) : undefined,
+            }
+          : undefined
+      }
+      lastBrand={lastBrand}
       crumbs={buildCrumbs(matches)}
     >
       <Outlet />

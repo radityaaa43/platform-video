@@ -36,6 +36,9 @@ const groups: { label: string; entries: Entry[] }[] = [
   },
 ];
 
+/** The first page of the menu, where a link to the Brand as a whole lands. */
+export const brandFirstPage = groups[0]!.entries[0]!.to;
+
 export function BrandNav({ brandId }: { brandId: number }) {
   const { pathname } = useLocation();
   const active = (e: Entry) => [e.to, ...(e.also ?? [])].some((p) => matchPath(`/brands/${brandId}/${p}`, pathname));
