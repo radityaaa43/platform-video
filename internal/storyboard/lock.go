@@ -13,7 +13,7 @@ import (
 	"github.com/radityaaa43/platform-video/internal/access"
 	"github.com/radityaaa43/platform-video/internal/audit"
 	"github.com/radityaaa43/platform-video/internal/db"
-	"github.com/radityaaa43/platform-video/internal/provider"
+	"github.com/radityaaa43/platform-video/internal/production"
 	"github.com/radityaaa43/platform-video/internal/rights"
 )
 
@@ -31,7 +31,8 @@ type GateError struct{ Missing []GateGap }
 func (*GateError) Error() string { return "storyboard version gate not passed" }
 
 // PlanShot is what locking asks production to do for one Shot. RenderJobs is 0 and NotChargedAgain true when another
-// locked version already produces the Shot. EstimatedMicros is nil for roles that may not see cost.
+// locked version already produces the Shot. RenderJobs is also 0 for a Real Footage Shot, which takes an imported clip.
+// EstimatedMicros is nil for roles that may not see cost.
 type PlanShot struct {
 	ShotID          int64
 	Position        int32
@@ -46,24 +47,13 @@ type PlanEstimate struct {
 	Micros   int64
 }
 
-// Plan is the Render Jobs a Storyboard Version's lock implies: a voice and a video job per Shot unless the Shot is
-// silent, and none for a Shot another locked version already produces. It is computed, never stored: locking
-// creates no Render Job and calls no Provider (production starts from the locked version). Estimate is nil for
-// roles that may not see cost.
+// Plan is the Render Jobs a Storyboard Version's lock implies: the keyframe candidates of each Shot and its action job
+// by Production Route (production.PlanFor), and none for a Shot another locked version already produces. The preview
+// is computed, never stored; the lock then creates exactly these jobs. Estimate is nil for roles that may not see cost.
 type Plan struct {
 	RenderJobs int32
 	Estimate   *PlanEstimate
 	Shots      []PlanShot
-}
-
-// shotMicros prices the jobs of one Shot, like estimate does for the default template.
-func (s *Service) shotMicros(sh Shot) int64 {
-	e := s.estimator()
-	m := e.EstimateVideoMicros(provider.TalkingVideo{AudioDurationMs: int64(sh.DurationSeconds) * 1000})
-	if sh.AudioMode != "silent" {
-		m += e.EstimateVoiceMicros(provider.Speech{Text: strings.Repeat("x", int(sh.DurationSeconds)*speechCharsPerSecond)})
-	}
-	return m
 }
 
 func (s *Service) plan(ctx context.Context, q *db.Queries, v VersionView) (Plan, error) {
@@ -82,11 +72,9 @@ func (s *Service) plan(ctx context.Context, q *db.Queries, v VersionView) (Plan,
 		p := PlanShot{ShotID: sh.ID, Position: sh.Position}
 		var micros int64
 		if p.NotChargedAgain = slices.Contains(charged, sh.ID); !p.NotChargedAgain {
-			p.RenderJobs = 1 // the video
-			if sh.AudioMode != "silent" {
-				p.RenderJobs++ // and its voice
-			}
-			micros = s.shotMicros(sh)
+			steps := production.PlanFor(sh.ProductionRoute, sh.AudioMode)
+			p.RenderJobs = steps.Jobs()
+			micros = steps.Micros(s.estimator(), int(sh.DurationSeconds))
 		}
 		if cost {
 			p.EstimatedMicros = &micros
@@ -163,7 +151,7 @@ func same(a, b string) bool { return strings.EqualFold(strings.TrimSpace(a), str
 
 // Lock locks a draft once the Workflow V2 Step 06 gate holds; otherwise it returns a *GateError listing every unmet
 // condition. The gate and the lock are one transaction on the version's row, so no edit lands between them. It records
-// who locked and when, and creates no Render Job: production starts from the locked version.
+// who locked and when, and queues the version's production in the same transaction: no further user action starts it.
 func (s *Service) Lock(ctx context.Context, actor access.Actor, brandID, versionID int64) (VersionView, error) {
 	var out VersionView
 	err := pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
@@ -196,6 +184,11 @@ func (s *Service) Lock(ctx context.Context, actor access.Actor, brandID, version
 		}
 		if err := audit.Record(ctx, q, audit.Event{Actor: actor.UserID, Action: "storyboard.locked", Brand: brandID, SubjectType: "storyboard_version", SubjectID: versionID}); err != nil {
 			return err
+		}
+		if s.Production != nil {
+			if err := s.Production.StartVersion(ctx, tx, brandID, versionID); err != nil {
+				return err
+			}
 		}
 		out, err = s.loadVersion(ctx, q, brand, versionID)
 		return err

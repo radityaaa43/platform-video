@@ -185,6 +185,20 @@ type Client struct {
 	CreatedAt pgtype.Timestamptz
 }
 
+type CostEntry struct {
+	ID              int64
+	RenderJobID     int64
+	BrandID         int64
+	CampaignID      int64
+	VariantID       int64
+	ShotID          int64
+	Currency        string
+	EstimatedMicros int64
+	ActualMicros    pgtype.Int8
+	CostSource      pgtype.Text
+	CreatedAt       pgtype.Timestamptz
+}
+
 type Invitation struct {
 	ID         int64
 	Email      string
@@ -246,6 +260,10 @@ type RenderJob struct {
 	SubmittedAt         pgtype.Timestamptz
 	CompletedAt         pgtype.Timestamptz
 	UpdatedAt           pgtype.Timestamptz
+	BrandID             pgtype.Int8
+	CampaignID          pgtype.Int8
+	VariantID           pgtype.Int8
+	ShotID              pgtype.Int8
 }
 
 type RenderJobAttempt struct {
@@ -374,12 +392,17 @@ type StoryboardVersion struct {
 
 type Take struct {
 	ID          int64
-	RenderJobID int64
+	RenderJobID pgtype.Int8
 	Kind        string
 	Uri         string
 	Checksum    string
 	DurationMs  int64
 	CreatedAt   pgtype.Timestamptz
+	BrandID     pgtype.Int8
+	ShotID      pgtype.Int8
+	Source      string
+	LicenseNote string
+	ImportedBy  pgtype.Int8
 }
 
 type TakeQcCheck struct {

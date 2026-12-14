@@ -197,7 +197,7 @@ func TestLockingRecordsWhoAndWhenAndShowsTheRenderJobsAsInformation(t *testing.T
 	if st != http.StatusOK || got.LockedAt == nil || got.LockedBy == nil || *got.LockedBy != "editor@mitra.test" || got.ID != vs[0].ID {
 		t.Fatalf("lock: status %d, %s", st, f.other.body)
 	}
-	// Five Shots: the hook and CTA talk (voice and video each), the shared three have a voice-over (voice and video).
+	// Five Shots, all talking after readyShots: two keyframe candidates each; their talking clips are made from audio later.
 	if got.Plan.RenderJobs != 10 || len(got.Plan.Shots) != 5 || got.Plan.Estimate == nil || got.Plan.Estimate.Micros <= 0 {
 		t.Fatalf("plan of the first lock: %+v", got.Plan)
 	}
@@ -209,7 +209,7 @@ func TestLockingRecordsWhoAndWhenAndShowsTheRenderJobsAsInformation(t *testing.T
 	if a := f.e.auditActions(f.brandID, "storyboard.locked"); len(a) != 1 {
 		t.Errorf("the lock is audited: %v", a)
 	}
-	// Nothing was created or sent: Render Jobs belong to production, not to the lock.
+	// This fixture wires no production, so the lock queues nothing (production_test.go covers the wired lock).
 	if n := f.e.count(`SELECT count(*) FROM render_jobs`); n != 0 {
 		t.Errorf("the lock created %d Render Jobs", n)
 	}

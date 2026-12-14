@@ -24,6 +24,7 @@ import (
 	"github.com/radityaaa43/platform-video/db/migrations"
 	"github.com/radityaaa43/platform-video/internal/api"
 	"github.com/radityaaa43/platform-video/internal/identity"
+	"github.com/radityaaa43/platform-video/internal/production"
 	"github.com/radityaaa43/platform-video/internal/provider"
 	"github.com/radityaaa43/platform-video/internal/storage"
 )
@@ -133,8 +134,23 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdout 
 
 func serve(ctx context.Context, cfg config, ids *identity.Service, store storage.Storage) error {
 	apiCfg := api.Config{PublicURL: cfg.PublicURL, WebDir: cfg.WebDir, ClientIPHeader: cfg.ClientIPHeader, Storage: store}
-	if cfg.Env == "development" { // no live script planner exists yet: production answers 503 instead of faking a draft
+	if cfg.Env == "development" { // no live script planner or media Provider exists yet: production answers 503 instead of faking a draft
 		apiCfg.Planner = &provider.Fake{}
+		// A lock queues its production in River; the worker runs here with fake Providers. A live Provider needs its own
+		// adapter behind the CLI's --live --max-cost, never this server.
+		runner, err := production.NewRunner(&production.Service{Pool: ids.Pool, Storage: store}, provider.NewFakeKeyframes(), provider.NewFakeActions(), time.Second)
+		if err != nil {
+			return err
+		}
+		if err := runner.Start(ctx); err != nil {
+			return err
+		}
+		defer func() {
+			stop, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+			defer cancel()
+			_ = runner.Stop(stop)
+		}()
+		apiCfg.Production = runner
 	}
 	srv := &http.Server{
 		Addr:              cfg.Addr,

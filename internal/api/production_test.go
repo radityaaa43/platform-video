@@ -1,0 +1,376 @@
+package api_test
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"mime"
+	"mime/multipart"
+	"net/http"
+	"net/textproto"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/radityaaa43/platform-video/internal/api"
+	"github.com/radityaaa43/platform-video/internal/production"
+	"github.com/radityaaa43/platform-video/internal/provider"
+	"github.com/radityaaa43/platform-video/internal/storage"
+)
+
+// lazyStarter lets the API be built before the Runner: the Runner needs the env's pool and Storage, which exist only
+// once the env is.
+type lazyStarter struct{ r *production.Runner }
+
+func (l *lazyStarter) StartVersion(ctx context.Context, tx pgx.Tx, brandID, versionID int64) error {
+	return l.r.StartVersion(ctx, tx, brandID, versionID)
+}
+
+// productionFixture is a Storyboard fixture whose lock queues production, worked in process by River with fake Providers.
+type productionFixture struct {
+	*storyboardFixture
+	kf     *provider.FakeKeyframes
+	act    *provider.FakeActions
+	runner *production.Runner
+}
+
+func newProductionFixture(t *testing.T, wrap func(*provider.FakeKeyframes) production.KeyframeProvider) *productionFixture {
+	t.Helper()
+	lazy := &lazyStarter{}
+	var store storage.Storage
+	f := &productionFixture{kf: provider.NewFakeKeyframes(), act: provider.NewFakeActions()}
+	f.storyboardFixture = newStoryboardFixture(t, func(c *api.Config) { c.Production, store = lazy, c.Storage })
+	var kf production.KeyframeProvider = f.kf
+	if wrap != nil {
+		kf = wrap(f.kf)
+	}
+	r, err := production.NewRunner(&production.Service{Pool: f.e.pool, Storage: store}, kf, f.act, 10*time.Millisecond)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lazy.r, f.runner = r, r
+	if err := r.Start(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		_ = r.Stop(ctx)
+	})
+	return f
+}
+
+type productionView struct {
+	Production *struct {
+		RenderJobs []renderJobJSON `json:"renderJobs"`
+		Takes      []takeJSON      `json:"takes"`
+		Pending    bool            `json:"pending"`
+	} `json:"production"`
+}
+
+type renderJobJSON struct {
+	ID              int64  `json:"id"`
+	ShotID          int64  `json:"shotId"`
+	VariantID       int64  `json:"variantId"`
+	Step            string `json:"step"`
+	Status          string `json:"status"`
+	Provider        string `json:"provider"`
+	EstimatedMicros int64  `json:"estimatedMicros"`
+	ActualMicros    *int64 `json:"actualMicros"`
+	TakeID          *int64 `json:"takeId"`
+}
+
+type takeJSON struct {
+	ID          int64  `json:"id"`
+	ShotID      int64  `json:"shotId"`
+	Kind        string `json:"kind"`
+	Source      string `json:"source"`
+	RenderJobID *int64 `json:"renderJobId"`
+}
+
+// shotsForProduction fills every Shot as readyShots does, but the shared Shots have a voice-over, so they need an
+// action job after their keyframes; the hook and CTA talk, so they stop at keyframes (their clips come from audio).
+func (f *productionFixture) shotsForProduction(ad adDetailJSON, routes map[string]string) []versionJSON {
+	f.e.t.Helper()
+	vs := f.versions(f.other, ad)
+	asset := vs[0].Options.SKUs[0].Assets[0].ID
+	for i, v := range vs {
+		for _, s := range v.Shots {
+			body := shotBody(f.skuID, asset)
+			body["durationSeconds"], body["action"], body["dialogue"] = 6, "Aksi "+s.Role, "Dialog "+s.Role
+			if s.Role == "hook" || s.Role == "cta" {
+				body["dialogue"] = fmt.Sprintf("Varian %d %s", i+1, s.Role)
+			} else {
+				body["audioMode"] = "voice_over"
+			}
+			if r, ok := routes[s.Role]; ok {
+				body["productionRoute"] = r
+			}
+			if _, st := f.other.editShot(f.brandID, v.ID, s.ID, body); st != http.StatusOK {
+				f.e.t.Fatalf("edit %s: status %d, %s", s.Role, st, f.other.body)
+			}
+		}
+	}
+	return f.versions(f.other, ad)
+}
+
+// await polls a version until it lists want Render Jobs and every one has ended.
+func (f *productionFixture) await(versionID int64, want int) productionView {
+	f.e.t.Helper()
+	deadline := time.Now().Add(20 * time.Second)
+	for {
+		f.other.storyboard(f.brandID, versionID)
+		var p productionView
+		if err := json.Unmarshal([]byte(f.other.body), &p); err != nil {
+			f.e.t.Fatal(err)
+		}
+		if p.Production != nil && len(p.Production.RenderJobs) == want && !p.Production.Pending {
+			return p
+		}
+		if time.Now().After(deadline) {
+			f.e.t.Fatalf("production of version %d did not finish with %d jobs: %s", versionID, want, f.other.body)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+func (f *productionFixture) lock(v versionJSON) {
+	f.e.t.Helper()
+	if _, st := f.other.lockStoryboard(f.brandID, v.ID); st != http.StatusOK {
+		f.e.t.Fatalf("lock: status %d, %s", st, f.other.body)
+	}
+}
+
+func countSteps(jobs []renderJobJSON) map[string]int {
+	out := map[string]int{}
+	for _, j := range jobs {
+		out[j.Step]++
+	}
+	return out
+}
+
+func TestLockingStartsProductionAndEachResultIsANewTake(t *testing.T) {
+	f := newProductionFixture(t, nil)
+	v := f.shotsForProduction(f.ad(f.other, "Pesan", 1), nil)[0]
+
+	locked, st := f.other.lockStoryboard(f.brandID, v.ID)
+	if st != http.StatusOK || locked.Plan.RenderJobs != 13 {
+		t.Fatalf("lock: status %d, plan %+v", st, locked.Plan)
+	}
+	// No further user action: hook and CTA make two keyframes each, the three voice-over Shots two keyframes and an action video.
+	p := f.await(v.ID, 13)
+	if got := countSteps(p.Production.RenderJobs); got["keyframe"] != 10 || got["image_to_video"] != 3 {
+		t.Errorf("steps: %v", got)
+	}
+	for _, j := range p.Production.RenderJobs {
+		if j.Provider != "fake" || j.EstimatedMicros <= 0 || j.ActualMicros == nil || *j.ActualMicros != j.EstimatedMicros || j.TakeID == nil {
+			t.Errorf("job %+v", j)
+		}
+	}
+	kinds := map[string]int{}
+	for _, tk := range p.Production.Takes {
+		if tk.Source != "generated" || tk.RenderJobID == nil {
+			t.Errorf("take %+v", tk)
+		}
+		kinds[tk.Kind]++
+	}
+	if len(p.Production.Takes) != 13 || kinds["image"] != 10 || kinds["video"] != 3 {
+		t.Errorf("takes: %v", kinds)
+	}
+	if n := f.e.count(`SELECT count(*) FROM cost_entries WHERE actual_micros IS NOT NULL`); n != 13 {
+		t.Errorf("%d Cost Entries with an actual cost, want one per Render Job", n)
+	}
+	// The Render Job names its Brand, Campaign, Variant and Shot.
+	if n := f.e.count(`SELECT count(*) FROM render_jobs WHERE brand_id = $1 AND campaign_id = $2 AND variant_id = $3 AND shot_id IS NOT NULL`, f.brandID, f.campaignID, v.VariantID); n != 13 {
+		t.Errorf("%d jobs attributed", n)
+	}
+	// Vendor cost stays with Agency staff.
+	f.viewer.storyboard(f.brandID, v.ID)
+	if strings.Contains(f.viewer.body, `"production":`) || strings.Contains(f.viewer.body, "icros") {
+		t.Errorf("the Client Viewer sees production cost: %s", f.viewer.body)
+	}
+}
+
+func TestSharedShotsAreProducedAndChargedOnce(t *testing.T) {
+	f := newProductionFixture(t, nil)
+	vs := f.shotsForProduction(f.ad(f.other, "Pesan", 2), nil)
+	f.lock(vs[0])
+	f.lock(vs[1])
+
+	// Variant 1 pays for the three shared Shots (3 jobs each) and its hook and CTA (2 each); Variant 2 only its own hook and CTA.
+	f.await(vs[0].ID, 13)
+	second := f.await(vs[1].ID, 13)
+	if n := f.e.count(`SELECT count(*) FROM render_jobs`); n != 17 {
+		t.Errorf("%d Render Jobs for two Variants, want 17", n)
+	}
+	if got := f.kf.Generations() + f.act.Generations(); got != 17 {
+		t.Errorf("the Providers generated %d times, want once per job (17)", got)
+	}
+	for _, sh := range vs[1].Shots {
+		own := sh.Role == "hook" || sh.Role == "cta"
+		var jobs, entries, other int
+		if err := f.e.pool.QueryRow(t.Context(), `SELECT count(*), (SELECT count(*) FROM cost_entries WHERE shot_id = $1), count(*) FILTER (WHERE variant_id = $2)
+			FROM render_jobs WHERE shot_id = $1`, sh.ID, vs[1].VariantID).Scan(&jobs, &entries, &other); err != nil {
+			t.Fatal(err)
+		}
+		want := 3
+		if own {
+			want = 2
+		}
+		if jobs != want || entries != want || (own && other != want) || (!own && other != 0) {
+			t.Errorf("%s: %d jobs, %d Cost Entries, %d attributed to Variant 2; want %d each, shared ones attributed to Variant 1", sh.Role, jobs, entries, other, want)
+		}
+	}
+	// Variant 2 sees the shared Shots' jobs, created by Variant 1's lock.
+	if n := len(second.Production.RenderJobs); n != 13 {
+		t.Errorf("Variant 2 lists %d jobs", n)
+	}
+}
+
+func TestATimeoutAfterSubmitIsReconciledWithoutASecondGenerationOrCharge(t *testing.T) {
+	f := newProductionFixture(t, nil)
+	v := f.shotsForProduction(f.ad(f.other, "Pesan", 1), nil)[0]
+	hook, reveal := v.Shots[0].ID, v.Shots[1].ID
+	f.kf.AmbiguousOnce(fmt.Sprintf("shot-%d-keyframe-1", hook))        // accepted, then the call timed out
+	f.kf.LostOnce(fmt.Sprintf("shot-%d-keyframe-2", hook))             // never delivered: reconciliation finds nothing, a new submit is safe
+	f.act.AmbiguousOnce(fmt.Sprintf("shot-%d-image_to_video", reveal)) // the paid action video times out after submit
+
+	f.lock(v)
+	p := f.await(v.ID, 13)
+
+	for _, j := range p.Production.RenderJobs {
+		if j.Status != "succeeded" || j.ActualMicros == nil || *j.ActualMicros != j.EstimatedMicros {
+			t.Errorf("job %+v", j)
+		}
+	}
+	// One generation per operation, however many submits it took: the 10 stills and 3 videos were each made once.
+	if f.kf.Generations() != 10 || f.act.Generations() != 3 {
+		t.Errorf("generations: %d stills, %d videos", f.kf.Generations(), f.act.Generations())
+	}
+	if f.kf.Calls() != 11 { // the lost submit reached no vendor but is counted by the fake as a call; the accepted one was found, not repeated
+		t.Errorf("keyframe submits: %d", f.kf.Calls())
+	}
+	var sum, est int64
+	if err := f.e.pool.QueryRow(t.Context(), `SELECT sum(actual_micros), sum(estimated_micros) FROM cost_entries`).Scan(&sum, &est); err != nil || sum != est {
+		t.Errorf("charged %d for an estimate of %d: %v", sum, est, err)
+	}
+	if n := f.e.count(`SELECT count(*) FROM render_job_attempts WHERE action = 'reconcile'`); n != 3 {
+		t.Errorf("%d reconcile attempts, want 3", n)
+	}
+	if n := f.e.count(`SELECT count(*) FROM render_job_attempts WHERE outcome = 'ambiguous'`); n != 3 {
+		t.Errorf("%d ambiguous submits recorded", n)
+	}
+}
+
+func TestADuplicateCompletionRecordsOneCostEntryAndOneTake(t *testing.T) {
+	f := newProductionFixture(t, nil)
+	v := f.shotsForProduction(f.ad(f.other, "Pesan", 1), nil)[0]
+	f.lock(v)
+	p := f.await(v.ID, 13)
+
+	job := p.Production.RenderJobs[0]
+	for i := 0; i < 2; i++ { // a repeated callback, or a second worker finishing the same job
+		if _, err := f.runner.Complete(t.Context(), job.ID, "image", ".png", []byte("late duplicate"), 0, 999_999, "provider"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var actual int64
+	var entries, takes int
+	if err := f.e.pool.QueryRow(t.Context(), `SELECT (SELECT count(*) FROM cost_entries WHERE render_job_id = $1), (SELECT actual_micros FROM cost_entries WHERE render_job_id = $1),
+		(SELECT count(*) FROM takes WHERE render_job_id = $1)`, job.ID).Scan(&entries, &actual, &takes); err != nil {
+		t.Fatal(err)
+	}
+	if entries != 1 || takes != 1 || actual != job.EstimatedMicros {
+		t.Errorf("%d Cost Entries, %d Takes, actual %d (estimate %d)", entries, takes, actual, job.EstimatedMicros)
+	}
+}
+
+// expensiveStills prices a still far beyond any sensible budget: cost is information and never stops a job (ADR 0013).
+type expensiveStills struct{ *provider.FakeKeyframes }
+
+func (expensiveStills) EstimateKeyframeMicros(provider.Keyframe) int64 { return 5_000_000_000_000 }
+
+func TestCostNeverBlocksAJob(t *testing.T) {
+	f := newProductionFixture(t, func(k *provider.FakeKeyframes) production.KeyframeProvider { return expensiveStills{k} })
+	v := f.shotsForProduction(f.ad(f.other, "Pesan", 1), nil)[0]
+	f.lock(v)
+	p := f.await(v.ID, 13)
+	for _, j := range p.Production.RenderJobs {
+		if j.Status != "succeeded" {
+			t.Errorf("job %+v", j)
+		}
+	}
+}
+
+func (b *browser) importFootage(brandID, shotID int64, license, filename string, content []byte, out any) int {
+	b.e.t.Helper()
+	var body bytes.Buffer
+	mw := multipart.NewWriter(&body)
+	if license != "-" {
+		_ = mw.WriteField("license", license)
+	}
+	h := textproto.MIMEHeader{}
+	h.Set("Content-Disposition", mime.FormatMediaType("form-data", map[string]string{"name": "file", "filename": filename}))
+	h.Set("Content-Type", "application/octet-stream")
+	part, _ := mw.CreatePart(h)
+	part.Write(content)
+	mw.Close()
+	return b.send("POST", fmt.Sprintf("/api/v1/brands/%d/shots/%d/takes", brandID, shotID), mw.FormDataContentType(), &body, nil, out)
+}
+
+func TestRealFootageShotsTakeALicensedClipAsATakeInsteadOfARenderJob(t *testing.T) {
+	f := newProductionFixture(t, nil)
+	v := f.shotsForProduction(f.ad(f.other, "Pesan", 1), map[string]string{"demonstration": "real_footage"})[0]
+	demo, reveal := v.Shots[2].ID, v.Shots[1].ID
+	clip := goodVideo(t)
+
+	if st := f.other.importFootage(f.brandID, demo, "Lisensi stok #42", "clip.mp4", clip, nil); st != http.StatusConflict {
+		t.Fatalf("import before the lock: status %d, %s", st, f.other.body)
+	}
+	locked, _ := f.other.lockStoryboard(f.brandID, v.ID)
+	// The Real Footage Shot has no Render Job: 13 - 3 = 10.
+	if locked.Plan.RenderJobs != 10 || locked.Plan.Shots[2].RenderJobs != 0 {
+		t.Errorf("plan: %+v", locked.Plan)
+	}
+	f.await(v.ID, 10)
+	if n := f.e.count(`SELECT count(*) FROM render_jobs WHERE shot_id = $1`, demo); n != 0 {
+		t.Errorf("the Real Footage Shot has %d Render Jobs", n)
+	}
+
+	var first, second takeJSON
+	if st := f.other.importFootage(f.brandID, demo, "Lisensi stok #42", "clip.mp4", clip, &first); st != http.StatusCreated || first.Source != "imported" || first.Kind != "video" || first.ShotID != demo {
+		t.Fatalf("import: status %d, %s", st, f.other.body)
+	}
+	if st := f.other.importFootage(f.brandID, demo, "Lisensi stok #43", "clip.mp4", clip, &second); st != http.StatusCreated || second.ID == first.ID {
+		t.Fatalf("a second import is a new Take: status %d, %s", st, f.other.body)
+	}
+	p := f.await(v.ID, 10)
+	if n := len(p.Production.Takes); n != 12 { // 10 generated and 2 imported
+		t.Errorf("%d Takes", n)
+	}
+	if a := f.e.auditActions(f.brandID, "take.imported"); len(a) != 2 {
+		t.Errorf("imports are audited: %v", a)
+	}
+
+	for name, c := range map[string]struct {
+		who     *browser
+		shot    int64
+		license string
+		file    []byte
+		want    int
+	}{
+		"no license":              {f.other, demo, "-", clip, http.StatusBadRequest},
+		"blank license":           {f.other, demo, "  ", clip, http.StatusBadRequest},
+		"not a clip":              {f.other, demo, "Lisensi", []byte("not a video"), http.StatusBadRequest},
+		"not a Real Footage Shot": {f.other, reveal, "Lisensi", clip, http.StatusConflict},
+		"a Client Viewer":         {f.viewer, demo, "Lisensi", clip, http.StatusForbidden},
+		"an unknown Shot":         {f.other, 999999, "Lisensi", clip, http.StatusNotFound},
+	} {
+		if st := c.who.importFootage(f.brandID, c.shot, c.license, "clip.mp4", c.file, nil); st != c.want {
+			t.Errorf("%s: status %d, want %d, %s", name, st, c.want, c.who.body)
+		}
+	}
+}

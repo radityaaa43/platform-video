@@ -57,7 +57,7 @@ type env struct {
 
 func newEnv(t *testing.T, opts ...func(*api.Config)) *env {
 	t.Helper()
-	pool := testdb.Pool(t, "platform_test_api", "clients, audit_events, sessions, invitations, users, sign_in_attempts")
+	pool := testdb.Pool(t, "platform_test_api", "clients, audit_events, sessions, invitations, users, sign_in_attempts, river_job")
 	e := &env{t: t, pool: pool, clock: time.Date(2026, 12, 14, 9, 0, 0, 0, time.UTC), planner: &provider.Fake{}}
 	e.srv = httptest.NewUnstartedServer(nil)
 	publicURL := "https://" + e.srv.Listener.Addr().String()

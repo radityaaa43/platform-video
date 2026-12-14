@@ -143,3 +143,9 @@ func (f *Fake) PlanScript(ctx context.Context, r ScriptRequest) (Script, error) 
 	}
 	return out, nil
 }
+
+// EstimateKeyframeMicros and EstimateActionMicros price automatic production at the fake still and action rates.
+func (*Fake) EstimateKeyframeMicros(Keyframe) int64 { return fakeKeyframeMicros }
+func (*Fake) EstimateActionMicros(a ActionVideo) int64 {
+	return int64(a.DurationSeconds) * fakeActionMicrosPerSec
+}

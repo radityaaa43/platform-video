@@ -1,0 +1,74 @@
+-- name: CreateShotRenderJob :one
+-- A Render Job of automatic production. Returns pgx.ErrNoRows when the operation ID exists: a shared Shot is produced
+-- once, and cost never caps a job, so its ceiling is its own estimate.
+INSERT INTO render_jobs (operation_id, step, provider, status, input, input_checksum, live, estimated_cost_micros,
+                         max_cost_micros, brand_id, campaign_id, variant_id, shot_id)
+VALUES (@operation_id, @step, @provider, 'queued', @input, @input_checksum, false, @estimated_micros, @estimated_micros,
+        @brand_id, @campaign_id, @variant_id, @shot_id)
+ON CONFLICT (operation_id) DO NOTHING
+RETURNING *;
+
+-- name: InsertCostEntry :exec
+INSERT INTO cost_entries (render_job_id, brand_id, campaign_id, variant_id, shot_id, estimated_micros)
+VALUES (@render_job_id, @brand_id, @campaign_id, @variant_id, @shot_id, @estimated_micros);
+
+-- name: SetCostEntryActual :exec
+-- The actual cost is set once; a later or duplicate completion finds it set and changes nothing.
+UPDATE cost_entries SET actual_micros = @actual_micros, cost_source = @cost_source
+WHERE render_job_id = @render_job_id AND actual_micros IS NULL;
+
+-- name: GetVersionAttribution :one
+SELECT v.variant_id, a.campaign_id FROM storyboard_versions v
+JOIN variants va ON va.id = v.variant_id AND va.brand_id = v.brand_id
+JOIN ads a ON a.id = va.ad_id
+WHERE v.id = @id AND v.brand_id = @brand_id AND v.locked_at IS NOT NULL;
+
+-- name: ListVersionProductionShots :many
+SELECT s.id, s.role, s.framing, s.action, s.audio_mode, s.production_route, s.duration_seconds,
+       s.sku_asset_id, s.scene_version_id, a.character_version_id,
+       COALESCE((SELECT array_agg(x.reference_file_id ORDER BY x.reference_file_id) FROM shot_source_assets x WHERE x.shot_id = s.id), '{}')::bigint[] AS source_asset_ids
+FROM storyboard_shots ss
+JOIN shots s ON s.id = ss.shot_id AND s.brand_id = ss.brand_id
+JOIN ads a ON a.id = s.ad_id
+WHERE ss.storyboard_version_id = @version_id AND ss.brand_id = @brand_id
+ORDER BY ss.position;
+
+-- name: GetShotForProduction :one
+SELECT s.id, s.role, s.framing, s.action, s.audio_mode, s.production_route, s.duration_seconds,
+       s.sku_asset_id, s.scene_version_id, a.character_version_id,
+       COALESCE((SELECT array_agg(x.reference_file_id ORDER BY x.reference_file_id) FROM shot_source_assets x WHERE x.shot_id = s.id), '{}')::bigint[] AS source_asset_ids
+FROM shots s JOIN ads a ON a.id = s.ad_id
+WHERE s.id = @id AND s.brand_id = @brand_id;
+
+-- name: ListShotKeyframes :many
+SELECT j.id, j.status, COALESCE(t.id, 0)::bigint AS take_id
+FROM render_jobs j LEFT JOIN takes t ON t.render_job_id = j.id
+WHERE j.shot_id = @shot_id AND j.step = 'keyframe'
+ORDER BY j.id;
+
+-- name: ListVersionRenderJobs :many
+-- Every Render Job of the Shots a Storyboard Version lists, with the Take it produced. A Shot shared with another
+-- Variant shows the jobs that Variant's lock created.
+SELECT j.id, j.shot_id, j.variant_id, j.step, j.status, j.provider, j.estimated_cost_micros, j.actual_cost_micros,
+       COALESCE(t.id, 0)::bigint AS take_id
+FROM render_jobs j LEFT JOIN takes t ON t.render_job_id = j.id
+WHERE j.brand_id = @brand_id
+  AND j.shot_id IN (SELECT shot_id FROM storyboard_shots WHERE storyboard_version_id = @version_id AND brand_id = @brand_id)
+ORDER BY j.shot_id, j.id;
+
+-- name: ListVersionTakes :many
+SELECT t.id, t.shot_id, t.kind, t.source, COALESCE(t.render_job_id, 0)::bigint AS render_job_id, t.created_at
+FROM takes t
+WHERE t.brand_id = @brand_id
+  AND t.shot_id IN (SELECT shot_id FROM storyboard_shots WHERE storyboard_version_id = @version_id AND brand_id = @brand_id)
+ORDER BY t.shot_id, t.id;
+
+-- name: InsertImportedTake :one
+INSERT INTO takes (kind, uri, checksum, duration_ms, brand_id, shot_id, source, license_note, imported_by)
+VALUES ('video', @uri, @checksum, @duration_ms, @brand_id, @shot_id, 'imported', @license_note, @imported_by)
+RETURNING *;
+
+-- name: ShotIsInLockedVersion :one
+SELECT EXISTS (
+    SELECT 1 FROM storyboard_shots ss JOIN storyboard_versions v ON v.id = ss.storyboard_version_id
+    WHERE ss.shot_id = @shot_id AND ss.brand_id = @brand_id AND v.locked_at IS NOT NULL);

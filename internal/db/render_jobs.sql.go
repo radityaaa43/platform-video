@@ -15,7 +15,7 @@ const claimRenderJob = `-- name: ClaimRenderJob :one
 UPDATE render_jobs
 SET status = 'submitting', submitted_at = now(), updated_at = now()
 WHERE id = $1 AND status = 'queued'
-RETURNING id, operation_id, step, provider, model, status, input, input_checksum, live, currency, estimated_cost_micros, max_cost_micros, actual_cost_micros, cost_source, external_job_id, failure_code, failure_message, created_at, submitted_at, completed_at, updated_at
+RETURNING id, operation_id, step, provider, model, status, input, input_checksum, live, currency, estimated_cost_micros, max_cost_micros, actual_cost_micros, cost_source, external_job_id, failure_code, failure_message, created_at, submitted_at, completed_at, updated_at, brand_id, campaign_id, variant_id, shot_id
 `
 
 // Only one caller can move a queued job to submitting.
@@ -44,6 +44,10 @@ func (q *Queries) ClaimRenderJob(ctx context.Context, id int64) (RenderJob, erro
 		&i.SubmittedAt,
 		&i.CompletedAt,
 		&i.UpdatedAt,
+		&i.BrandID,
+		&i.CampaignID,
+		&i.VariantID,
+		&i.ShotID,
 	)
 	return i, err
 }
@@ -75,7 +79,7 @@ INSERT INTO render_jobs (operation_id, step, provider, model, status, input, inp
                          live, estimated_cost_micros, max_cost_micros)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 ON CONFLICT (operation_id) DO NOTHING
-RETURNING id, operation_id, step, provider, model, status, input, input_checksum, live, currency, estimated_cost_micros, max_cost_micros, actual_cost_micros, cost_source, external_job_id, failure_code, failure_message, created_at, submitted_at, completed_at, updated_at
+RETURNING id, operation_id, step, provider, model, status, input, input_checksum, live, currency, estimated_cost_micros, max_cost_micros, actual_cost_micros, cost_source, external_job_id, failure_code, failure_message, created_at, submitted_at, completed_at, updated_at, brand_id, campaign_id, variant_id, shot_id
 `
 
 type CreateRenderJobParams struct {
@@ -128,6 +132,10 @@ func (q *Queries) CreateRenderJob(ctx context.Context, arg CreateRenderJobParams
 		&i.SubmittedAt,
 		&i.CompletedAt,
 		&i.UpdatedAt,
+		&i.BrandID,
+		&i.CampaignID,
+		&i.VariantID,
+		&i.ShotID,
 	)
 	return i, err
 }
@@ -163,7 +171,7 @@ func (q *Queries) FailRenderJob(ctx context.Context, arg FailRenderJobParams) (i
 }
 
 const getRenderJob = `-- name: GetRenderJob :one
-SELECT id, operation_id, step, provider, model, status, input, input_checksum, live, currency, estimated_cost_micros, max_cost_micros, actual_cost_micros, cost_source, external_job_id, failure_code, failure_message, created_at, submitted_at, completed_at, updated_at FROM render_jobs WHERE id = $1
+SELECT id, operation_id, step, provider, model, status, input, input_checksum, live, currency, estimated_cost_micros, max_cost_micros, actual_cost_micros, cost_source, external_job_id, failure_code, failure_message, created_at, submitted_at, completed_at, updated_at, brand_id, campaign_id, variant_id, shot_id FROM render_jobs WHERE id = $1
 `
 
 func (q *Queries) GetRenderJob(ctx context.Context, id int64) (RenderJob, error) {
@@ -191,12 +199,16 @@ func (q *Queries) GetRenderJob(ctx context.Context, id int64) (RenderJob, error)
 		&i.SubmittedAt,
 		&i.CompletedAt,
 		&i.UpdatedAt,
+		&i.BrandID,
+		&i.CampaignID,
+		&i.VariantID,
+		&i.ShotID,
 	)
 	return i, err
 }
 
 const getRenderJobByOperation = `-- name: GetRenderJobByOperation :one
-SELECT id, operation_id, step, provider, model, status, input, input_checksum, live, currency, estimated_cost_micros, max_cost_micros, actual_cost_micros, cost_source, external_job_id, failure_code, failure_message, created_at, submitted_at, completed_at, updated_at FROM render_jobs WHERE operation_id = $1
+SELECT id, operation_id, step, provider, model, status, input, input_checksum, live, currency, estimated_cost_micros, max_cost_micros, actual_cost_micros, cost_source, external_job_id, failure_code, failure_message, created_at, submitted_at, completed_at, updated_at, brand_id, campaign_id, variant_id, shot_id FROM render_jobs WHERE operation_id = $1
 `
 
 func (q *Queries) GetRenderJobByOperation(ctx context.Context, operationID string) (RenderJob, error) {
@@ -224,12 +236,16 @@ func (q *Queries) GetRenderJobByOperation(ctx context.Context, operationID strin
 		&i.SubmittedAt,
 		&i.CompletedAt,
 		&i.UpdatedAt,
+		&i.BrandID,
+		&i.CampaignID,
+		&i.VariantID,
+		&i.ShotID,
 	)
 	return i, err
 }
 
 const getTake = `-- name: GetTake :one
-SELECT id, render_job_id, kind, uri, checksum, duration_ms, created_at FROM takes WHERE id = $1
+SELECT id, render_job_id, kind, uri, checksum, duration_ms, created_at, brand_id, shot_id, source, license_note, imported_by FROM takes WHERE id = $1
 `
 
 func (q *Queries) GetTake(ctx context.Context, id int64) (Take, error) {
@@ -243,12 +259,17 @@ func (q *Queries) GetTake(ctx context.Context, id int64) (Take, error) {
 		&i.Checksum,
 		&i.DurationMs,
 		&i.CreatedAt,
+		&i.BrandID,
+		&i.ShotID,
+		&i.Source,
+		&i.LicenseNote,
+		&i.ImportedBy,
 	)
 	return i, err
 }
 
 const getTakeByRenderJob = `-- name: GetTakeByRenderJob :one
-SELECT id, render_job_id, kind, uri, checksum, duration_ms, created_at FROM takes WHERE render_job_id = $1
+SELECT id, render_job_id, kind, uri, checksum, duration_ms, created_at, brand_id, shot_id, source, license_note, imported_by FROM takes WHERE render_job_id = $1::bigint
 `
 
 func (q *Queries) GetTakeByRenderJob(ctx context.Context, renderJobID int64) (Take, error) {
@@ -262,6 +283,11 @@ func (q *Queries) GetTakeByRenderJob(ctx context.Context, renderJobID int64) (Ta
 		&i.Checksum,
 		&i.DurationMs,
 		&i.CreatedAt,
+		&i.BrandID,
+		&i.ShotID,
+		&i.Source,
+		&i.LicenseNote,
+		&i.ImportedBy,
 	)
 	return i, err
 }
@@ -293,17 +319,19 @@ func (q *Queries) InsertRenderJobAttempt(ctx context.Context, arg InsertRenderJo
 }
 
 const insertTake = `-- name: InsertTake :one
-INSERT INTO takes (render_job_id, kind, uri, checksum, duration_ms)
-VALUES ($1, $2, $3, $4, $5)
-RETURNING id, render_job_id, kind, uri, checksum, duration_ms, created_at
+INSERT INTO takes (render_job_id, kind, uri, checksum, duration_ms, brand_id, shot_id)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
+RETURNING id, render_job_id, kind, uri, checksum, duration_ms, created_at, brand_id, shot_id, source, license_note, imported_by
 `
 
 type InsertTakeParams struct {
-	RenderJobID int64
+	RenderJobID pgtype.Int8
 	Kind        string
 	Uri         string
 	Checksum    string
 	DurationMs  int64
+	BrandID     pgtype.Int8
+	ShotID      pgtype.Int8
 }
 
 func (q *Queries) InsertTake(ctx context.Context, arg InsertTakeParams) (Take, error) {
@@ -313,6 +341,8 @@ func (q *Queries) InsertTake(ctx context.Context, arg InsertTakeParams) (Take, e
 		arg.Uri,
 		arg.Checksum,
 		arg.DurationMs,
+		arg.BrandID,
+		arg.ShotID,
 	)
 	var i Take
 	err := row.Scan(
@@ -323,6 +353,11 @@ func (q *Queries) InsertTake(ctx context.Context, arg InsertTakeParams) (Take, e
 		&i.Checksum,
 		&i.DurationMs,
 		&i.CreatedAt,
+		&i.BrandID,
+		&i.ShotID,
+		&i.Source,
+		&i.LicenseNote,
+		&i.ImportedBy,
 	)
 	return i, err
 }

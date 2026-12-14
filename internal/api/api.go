@@ -27,6 +27,7 @@ import (
 	"github.com/radityaaa43/platform-video/internal/identity"
 	"github.com/radityaaa43/platform-video/internal/mandate"
 	"github.com/radityaaa43/platform-video/internal/organization"
+	"github.com/radityaaa43/platform-video/internal/production"
 	"github.com/radityaaa43/platform-video/internal/rights"
 	"github.com/radityaaa43/platform-video/internal/storage"
 	"github.com/radityaaa43/platform-video/internal/storyboard"
@@ -46,6 +47,9 @@ type Config struct {
 	Estimator storyboard.Estimator
 	// Planner drafts storyboards for "Draf dengan AI"; nil means that choice answers 503. Only tests and development use the Fake.
 	Planner storyboard.ScriptPlanner
+	// Production queues a locked Storyboard Version's Render Jobs in the lock's transaction; nil means a lock queues none.
+	// The caller starts the River workers behind it (production.Runner), with fake Providers unless the CLI says --live.
+	Production storyboard.Starter
 }
 
 // The __Host- prefix makes browsers refuse the cookie unless it is Secure, Path=/ and has no Domain.
@@ -62,11 +66,13 @@ type server struct {
 	man    *mandate.Service
 	camp   *campaign.Service
 	sb     *storyboard.Service
+	prod   *production.Service
 }
 
 // New returns the HTTP handler for /api/v1.
 func New(cfg Config, ids *identity.Service) http.Handler {
-	s := &server{cfg: cfg, origin: strings.TrimRight(cfg.PublicURL, "/"), ids: ids, org: &organization.Service{Pool: ids.Pool}, cat: &catalog.Service{Pool: ids.Pool, Storage: cfg.Storage}, rights: &rights.Service{Pool: ids.Pool, Now: ids.Now}, aud: &audit.Service{Pool: ids.Pool}, man: &mandate.Service{Pool: ids.Pool}, camp: &campaign.Service{Pool: ids.Pool, Now: ids.Now}, sb: &storyboard.Service{Pool: ids.Pool, Estimator: cfg.Estimator, Planner: cfg.Planner, Now: ids.Now}}
+	s := &server{cfg: cfg, origin: strings.TrimRight(cfg.PublicURL, "/"), ids: ids, org: &organization.Service{Pool: ids.Pool}, cat: &catalog.Service{Pool: ids.Pool, Storage: cfg.Storage}, rights: &rights.Service{Pool: ids.Pool, Now: ids.Now}, aud: &audit.Service{Pool: ids.Pool}, man: &mandate.Service{Pool: ids.Pool}, camp: &campaign.Service{Pool: ids.Pool, Now: ids.Now}, sb: &storyboard.Service{Pool: ids.Pool, Estimator: cfg.Estimator, Planner: cfg.Planner, Production: cfg.Production, Now: ids.Now}}
+	s.prod = &production.Service{Pool: ids.Pool, Storage: cfg.Storage, Catalog: s.cat}
 	r := chi.NewRouter()
 	r.Use(securityHeaders, s.sameOrigin)
 	r.Route("/api/v1", func(r chi.Router) {
@@ -146,6 +152,7 @@ func New(cfg Config, ids *identity.Service) http.Handler {
 			r.Post("/brands/{brandID}/storyboard-versions/{versionID}/lock", s.lockStoryboardVersion)
 			r.Put("/brands/{brandID}/storyboard-versions/{versionID}/shots/{shotID}", s.updateShot)
 			r.Post("/brands/{brandID}/storyboard-versions/{versionID}/shots/{shotID}/duplicate", s.duplicateShot)
+			r.Post("/brands/{brandID}/shots/{shotID}/takes", s.importFootage)
 			r.Get("/agency/characters", s.listCharacters)
 			r.Post("/agency/characters", s.createCharacter)
 		})
@@ -454,6 +461,8 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 			missing = append(missing, gap)
 		}
 		writeJSON(w, http.StatusConflict, map[string]any{"error": "gate_failed", "missing": missing})
+	case errors.Is(err, production.ErrNotFootageShot):
+		writeError(w, http.StatusConflict, "not_footage_shot")
 	case errors.Is(err, storyboard.ErrVersionLocked):
 		writeError(w, http.StatusConflict, "version_locked")
 	case errors.Is(err, storyboard.ErrTooManyShots):
