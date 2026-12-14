@@ -12,7 +12,7 @@ import { roleLabels, type LockResult, type Shot, type StoryboardPlan } from "@/r
 const dateTime = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short" });
 const usd = new Intl.NumberFormat("id-ID", { style: "currency", currency: "USD" });
 
-/** The Render Jobs a lock implies, Shot by Shot, and the cost estimate when the role may see it. Nothing here is sent anywhere. */
+/** The Render Jobs a lock implies, Shot by Shot, and the cost estimate when the role may see it. Production starts at the lock, so this only announces what will run. */
 export function PlanSummary({ plan, shots }: { plan: StoryboardPlan; shots: Shot[] }) {
   return (
     <div className="flex flex-col gap-3">
@@ -71,7 +71,7 @@ export function LockPanel({ versionId, version, locked, lockedAt, lockedBy, edit
   return (
     <Section title="Kunci versi">
       <p className="max-w-[70ch] text-muted-foreground">
-        Mengunci menetapkan Shot dan urutannya sebagai Storyboard Version {version}, lalu produksi bisa dimulai darinya. Setelah terkunci, versi ini tidak bisa diubah lagi. Versi hanya bisa dikunci jika semua syarat Step 06 terpenuhi.
+        Mengunci menetapkan Shot dan urutannya sebagai Storyboard Version {version}, lalu produksinya berjalan otomatis tanpa langkah lanjutan. Setelah terkunci, versi ini tidak bisa diubah lagi. Versi hanya bisa dikunci jika semua syarat Step 06 terpenuhi.
       </p>
       {gaps.length > 0 ? (
         <GateChecklist

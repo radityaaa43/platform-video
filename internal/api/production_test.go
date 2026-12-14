@@ -265,6 +265,31 @@ func TestATimeoutAfterSubmitIsReconciledWithoutASecondGenerationOrCharge(t *test
 	}
 }
 
+func TestARefusedStillDoesNotStrandTheShotsActionJob(t *testing.T) {
+	f := newProductionFixture(t, nil)
+	v := f.shotsForProduction(f.ad(f.other, "Pesan", 1), nil)[0]
+	reveal := v.Shots[1].ID
+	f.kf.Reject(fmt.Sprintf("shot-%d-keyframe-1", reveal))
+
+	f.lock(v)
+	p := f.await(v.ID, 13) // the other candidate still gets its action video
+	var failed, succeeded int
+	for _, j := range p.Production.RenderJobs {
+		switch j.Status {
+		case "failed":
+			failed++
+			if j.ActualMicros == nil || *j.ActualMicros != 0 {
+				t.Errorf("a refused job charged %v", j.ActualMicros)
+			}
+		case "succeeded":
+			succeeded++
+		}
+	}
+	if failed != 1 || succeeded != 12 {
+		t.Errorf("%d failed, %d succeeded", failed, succeeded)
+	}
+}
+
 func TestADuplicateCompletionRecordsOneCostEntryAndOneTake(t *testing.T) {
 	f := newProductionFixture(t, nil)
 	v := f.shotsForProduction(f.ad(f.other, "Pesan", 1), nil)[0]

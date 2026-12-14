@@ -23,6 +23,7 @@ type fakeVendor struct {
 	mu          sync.Mutex
 	mode        FakeMode
 	ambiguous   map[string]bool // keys whose submit times out once, after the vendor accepted them
+	rejected    map[string]bool // keys the vendor refuses
 	lost        map[string]bool // keys whose submit times out once, before the vendor received them
 	calls       int
 	generations int
@@ -35,7 +36,7 @@ type fakeVendor struct {
 func (v *fakeVendor) submit(key string, cost, durationMs int64) (string, error) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
-	if v.mode == FakeReject {
+	if v.mode == FakeReject || v.rejected[key] {
 		return "", fmt.Errorf("%w: fake rejection", ErrRejected)
 	}
 	v.calls++
@@ -74,6 +75,16 @@ func (v *fakeVendor) status(id string) VideoStatus {
 		return VideoStatus{State: VideoProcessing}
 	}
 	return VideoStatus{State: VideoCompleted, VideoURL: "fake://" + id, DurationMs: v.durations[id], CostMicros: v.costs[id], CostSource: "provider"}
+}
+
+// Reject makes the vendor refuse key.
+func (v *fakeVendor) Reject(key string) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if v.rejected == nil {
+		v.rejected = map[string]bool{}
+	}
+	v.rejected[key] = true
 }
 
 // LostOnce makes the submit of key time out once without the vendor ever receiving it.
