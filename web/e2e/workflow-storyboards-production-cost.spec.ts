@@ -122,6 +122,7 @@ test("the Variant page shows its own Shots' cost and the shared Shots once", asy
   await e.goto("/brands");
   await e.getByRole("link", { name: /Brand Katalog/ }).click();
   await e.getByRole("navigation", { name: "Produksi" }).getByRole("link", { name: "Campaign", exact: true }).click();
+  await expect(e.getByRole("heading", { name: "Campaign", level: 1 })).toBeVisible();
   await e.getByRole("link", { name: /Peluncuran Serum Rose/ }).click();
   await e.getByRole("link", { name: /Serum Rose lembap 14 hari/ }).click();
   const production = e.getByRole("region", { name: "Produksi" });
