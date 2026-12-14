@@ -121,18 +121,24 @@ type Production struct {
 }
 
 // pending reports whether production of the Shots is unfinished: a job has not ended, a Shot has no still queued yet, or
-// a Shot has a still but not yet the action job its route calls for.
+// a Shot has a still (and for a Talking Shot its audio) but not yet the action or talking jobs its route calls for.
 func pending(shots []Shot, jobs []RenderJob) bool {
 	for _, sh := range shots {
 		plan := production.PlanFor(sh.ProductionRoute, sh.AudioMode)
-		var stills, made, action int
+		var stills, made, action, talking int
+		var voiced bool
 		for _, j := range jobs {
 			if j.ShotID != sh.ID {
 				continue
 			}
-			if j.Step == production.StepKeyframe {
+			switch j.Step {
+			case production.StepKeyframe:
 				stills++
-			} else {
+			case production.StepVoice:
+				voiced = j.Status == "succeeded"
+			case production.StepTalkingVideo:
+				talking++
+			default:
 				action++
 			}
 			if j.Status != "succeeded" && j.Status != "failed" && j.Status != "cancelled" {
@@ -142,7 +148,7 @@ func pending(shots []Shot, jobs []RenderJob) bool {
 				made++
 			}
 		}
-		if plan.Keyframes > 0 && stills == 0 || plan.Action != "" && made > 0 && action == 0 {
+		if plan.Keyframes > 0 && stills == 0 || plan.Action != "" && made > 0 && action == 0 || plan.Talking > 0 && voiced && made > 0 && talking == 0 {
 			return true
 		}
 	}

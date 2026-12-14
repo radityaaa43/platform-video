@@ -25,6 +25,8 @@ type Runner struct {
 	*Service
 	Keyframes KeyframeProvider
 	Actions   ActionProvider
+	Voice     VoiceProvider
+	Talking   TalkingShotProvider
 	Client    *river.Client[pgx.Tx]
 	// Poll is how long a job waits before its Provider is asked again.
 	Poll time.Duration
@@ -35,8 +37,8 @@ type Runner struct {
 // NewInserter builds the Runner the API holds: a River client with no workers, which only inserts the jobs a lock
 // creates, in the lock's transaction, whatever the environment. kf and act supply the rate card and Provider name
 // recorded on each job; they are never called to generate anything. The jobs wait in PostgreSQL until a worker runs.
-func NewInserter(svc *Service, kf KeyframeProvider, act ActionProvider) (*Runner, error) {
-	r := &Runner{Service: svc, Keyframes: kf, Actions: act}
+func NewInserter(svc *Service, kf KeyframeProvider, act ActionProvider, voice VoiceProvider, talking TalkingShotProvider) (*Runner, error) {
+	r := &Runner{Service: svc, Keyframes: kf, Actions: act, Voice: voice, Talking: talking}
 	c, err := river.NewClient(riverpgxv5.New(svc.Pool), &river.Config{})
 	r.Client = c
 	return r, err
@@ -44,8 +46,8 @@ func NewInserter(svc *Service, kf KeyframeProvider, act ActionProvider) (*Runner
 
 // NewRunner builds the working Runner of cmd/worker (and of tests): its River client takes the jobs. It does not start
 // it: call Start.
-func NewRunner(svc *Service, kf KeyframeProvider, act ActionProvider, poll time.Duration) (*Runner, error) {
-	r := &Runner{Service: svc, Keyframes: kf, Actions: act, Poll: poll}
+func NewRunner(svc *Service, kf KeyframeProvider, act ActionProvider, voice VoiceProvider, talking TalkingShotProvider, poll time.Duration) (*Runner, error) {
+	r := &Runner{Service: svc, Keyframes: kf, Actions: act, Voice: voice, Talking: talking, Poll: poll}
 	workers := river.NewWorkers()
 	river.AddWorker(workers, &renderWorker{r: r})
 	c, err := river.NewClient(riverpgxv5.New(svc.Pool), &river.Config{
@@ -102,6 +104,28 @@ func (r *Runner) remoteFor(job db.RenderJob) remote {
 					SceneVersionID: in.SceneVersionID, SKUAssetID: in.SKUAssetID, Candidate: in.Candidate, IdempotencyKey: j.OperationID})
 			}}
 	}
+	if job.Step == StepTalkingVideo {
+		t := r.Talking
+		return remote{kind: "video", ext: ".mp4", find: t.Find, status: t.Status, download: t.Download,
+			submit: func(ctx context.Context, j db.RenderJob) (string, error) {
+				var in TalkingShotInput
+				if err := json.Unmarshal(j.Input, &in); err != nil {
+					return "", fmt.Errorf("%w: %v", errPrepare, err)
+				}
+				// Audio first (ADR 0009): only the locked audio of this very Shot drives its talking video.
+				audio, err := r.q().GetShotAudioTake(ctx, db.GetShotAudioTakeParams{ShotID: j.ShotID, BrandID: j.BrandID})
+				if errors.Is(err, pgx.ErrNoRows) || err == nil && audio.ID != in.AudioTakeID {
+					return "", fmt.Errorf("%w: a talking video needs the locked audio of its Shot", provider.ErrRejected)
+				} else if err != nil {
+					return "", fmt.Errorf("%w: %v", errPrepare, err)
+				}
+				still, err := r.q().GetTake(ctx, in.KeyframeTakeID)
+				if err != nil {
+					return "", fmt.Errorf("%w: %v", errPrepare, err)
+				}
+				return t.Submit(ctx, provider.TalkingVideo{ImagePath: still.Uri, AudioPath: audio.Uri, AudioDurationMs: audio.DurationMs, IdempotencyKey: j.OperationID})
+			}}
+	}
 	a := r.Actions
 	return remote{kind: "video", ext: ".mp4", find: a.Find, status: a.Status, download: a.Download,
 		submit: func(ctx context.Context, j db.RenderJob) (string, error) {
@@ -136,12 +160,15 @@ func (r *Runner) advance(ctx context.Context, jobID int64) (bool, error) {
 		_, err := q.TransitionRenderJob(ctx, db.TransitionRenderJobParams{ID: job.ID, ToStatus: "needs_reconciliation", FromStatuses: []string{"submitting"}})
 		return true, err
 	case "needs_reconciliation":
+		if job.Step == StepVoice { // speech has no idempotency lookup, so an operator settles it (ResolveFailed): never a second paid call
+			return false, nil
+		}
 		return r.reconcile(ctx, job, rm)
 	case "pending_provider", "processing":
 		return r.poll(ctx, job, rm)
 	case "succeeded", "failed": // a retry after the still ended but before the Shot's action job was queued
-		if job.Step == StepKeyframe {
-			return false, r.afterKeyframe(ctx, job)
+		if job.Step == StepKeyframe || job.Step == StepVoice && job.Status == "succeeded" {
+			return false, r.afterKeyframe(ctx, job) // for a voice job it starts the Shot's talking jobs once its stills are done too
 		}
 	}
 	return false, nil
@@ -188,6 +215,9 @@ func (r *Runner) submit(ctx context.Context, job db.RenderJob, rm remote) (bool,
 	} else if err != nil {
 		return false, err
 	}
+	if claimed.Step == StepVoice {
+		return false, r.synthesize(ctx, claimed)
+	}
 	start := time.Now()
 	id, err := rm.submit(ctx, claimed)
 	switch {
@@ -207,6 +237,35 @@ func (r *Runner) submit(ctx context.Context, job db.RenderJob, rm remote) (bool,
 	}
 	_, err = q.MarkRenderJobSubmitted(ctx, db.MarkRenderJobSubmittedParams{ID: job.ID, ExternalJobID: text(id)})
 	return true, err
+}
+
+// synthesize makes the audio of a voice job in one call, which is how speech is made, and stores it as the Shot's audio
+// Take with its actual duration. A refusal ends the job at no cost; any other failure may have been charged, so the job
+// waits for an operator instead of being sent again.
+func (r *Runner) synthesize(ctx context.Context, job db.RenderJob) error {
+	var in VoiceInput
+	if err := json.Unmarshal(job.Input, &in); err != nil {
+		_, terr := r.q().TransitionRenderJob(ctx, db.TransitionRenderJobParams{ID: job.ID, ToStatus: "queued", FromStatuses: []string{"submitting"}})
+		return errors.Join(fmt.Errorf("%w: %v", errPrepare, err), terr) // River retries the job
+	}
+	start := time.Now()
+	a, err := r.Voice.Synthesize(ctx, in.Speech)
+	switch {
+	case errors.Is(err, provider.ErrRejected):
+		return r.reject(ctx, job, start, err)
+	case err != nil:
+		_, err = r.submitFailed(ctx, job, start, fmt.Errorf("%w: %v", provider.ErrAmbiguous, err))
+		return err
+	}
+	ctx = context.WithoutCancel(ctx)
+	if err := r.attempt(ctx, job.ID, "submit", "ok", "", start); err != nil {
+		return err
+	}
+	done, err := r.Complete(ctx, job.ID, "audio", ".wav", a.WAV, a.DurationMs, a.CostMicros, a.CostSource)
+	if err == nil && done.Status == "succeeded" {
+		err = r.afterKeyframe(ctx, done) // starts the talking jobs if the Shot's stills are done too
+	}
+	return err
 }
 
 // reject ends a job the Provider refused: nothing was charged, so its actual cost is 0, set in the same transaction.

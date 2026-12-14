@@ -157,3 +157,27 @@ func (f *FakeActions) Status(_ context.Context, id string) (VideoStatus, error) 
 func (*FakeActions) Download(_ context.Context, url string) ([]byte, error) {
 	return []byte("fake action video " + url), nil
 }
+
+// FakeTalking is the default Talking Video Provider of automatic production for tests and development. It starts one
+// generation per idempotency key and answers Find, so a timed-out submit is reconciled, never repeated.
+type FakeTalking struct{ fakeVendor }
+
+func NewFakeTalking() *FakeTalking { return &FakeTalking{fakeVendor{prefix: "fake-talking"}} }
+
+func (*FakeTalking) Name() string { return "fake" }
+func (*FakeTalking) EstimateVideoMicros(v TalkingVideo) int64 {
+	return microsFor(v.AudioDurationMs, fakeVideoMicrosPerSec, 1000)
+}
+func (f *FakeTalking) Submit(_ context.Context, v TalkingVideo) (string, error) {
+	return f.submit(v.IdempotencyKey, f.EstimateVideoMicros(v), v.AudioDurationMs)
+}
+func (f *FakeTalking) Find(_ context.Context, key string) (string, bool, error) {
+	id, ok := f.find(key)
+	return id, ok, nil
+}
+func (f *FakeTalking) Status(_ context.Context, id string) (VideoStatus, error) {
+	return f.status(id), nil
+}
+func (*FakeTalking) Download(_ context.Context, url string) ([]byte, error) {
+	return []byte("fake talking video " + url), nil
+}

@@ -2557,7 +2557,7 @@ components:
         id: { type: integer, format: int64 }
         shotId: { type: integer, format: int64 }
         variantId: { type: integer, format: int64 }
-        step: { type: string, enum: [keyframe, image_to_video, motion_transfer] }
+        step: { type: string, enum: [keyframe, image_to_video, motion_transfer, voice, talking_video] }
         status:
           type: string
           enum: [queued, submitting, pending_provider, processing, needs_reconciliation, succeeded, failed, cancelled]

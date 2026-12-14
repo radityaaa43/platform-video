@@ -6,8 +6,8 @@ import "testing"
 // the jobs a lock queued stay queued instead of being worked by a fake or by a live Provider nobody configured.
 func TestFakeProvidersAreAllowedOnlyInDevelopmentAndTest(t *testing.T) {
 	for env, ok := range map[string]bool{"development": true, "test": true, "production": false, "staging": false, "": false} {
-		kf, act, err := providers(env)
-		if (err == nil) != ok || (err == nil) != (kf != nil && act != nil) {
+		kf, act, voice, talking, err := providers(env)
+		if (err == nil) != ok || (err == nil) != (kf != nil && act != nil && voice != nil && talking != nil) {
 			t.Errorf("APP_ENV=%q: err=%v", env, err)
 		}
 	}

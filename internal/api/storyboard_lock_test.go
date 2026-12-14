@@ -197,12 +197,12 @@ func TestLockingRecordsWhoAndWhenAndShowsTheRenderJobsAsInformation(t *testing.T
 	if st != http.StatusOK || got.LockedAt == nil || got.LockedBy == nil || *got.LockedBy != "editor@mitra.test" || got.ID != vs[0].ID {
 		t.Fatalf("lock: status %d, %s", st, f.other.body)
 	}
-	// Five Shots, all talking after readyShots: two keyframe candidates each; their talking clips are made from audio later.
-	if got.Plan.RenderJobs != 10 || len(got.Plan.Shots) != 5 || got.Plan.Estimate == nil || got.Plan.Estimate.Micros <= 0 {
+	// Five Shots, all talking after readyShots: two keyframe candidates, a voice job and two talking candidates each.
+	if got.Plan.RenderJobs != 25 || len(got.Plan.Shots) != 5 || got.Plan.Estimate == nil || got.Plan.Estimate.Micros <= 0 {
 		t.Fatalf("plan of the first lock: %+v", got.Plan)
 	}
 	for i, p := range got.Plan.Shots {
-		if p.ShotID != got.Shots[i].ID || p.Position != i+1 || p.NotChargedAgain || p.RenderJobs != 2 || p.EstimatedMicros == nil {
+		if p.ShotID != got.Shots[i].ID || p.Position != i+1 || p.NotChargedAgain || p.RenderJobs != 5 || p.EstimatedMicros == nil {
 			t.Errorf("plan shot %d: %+v", i, p)
 		}
 	}
@@ -216,7 +216,7 @@ func TestLockingRecordsWhoAndWhenAndShowsTheRenderJobsAsInformation(t *testing.T
 
 	// The second Variant shares three Shots with the first, which production already covers: they are not charged again.
 	second, st := f.other.lockStoryboard(f.brandID, vs[1].ID)
-	if st != http.StatusOK || second.Plan.RenderJobs != 4 {
+	if st != http.StatusOK || second.Plan.RenderJobs != 10 {
 		t.Fatalf("second lock: status %d, %+v", st, second.Plan)
 	}
 	for i, p := range second.Plan.Shots {
@@ -226,13 +226,13 @@ func TestLockingRecordsWhoAndWhenAndShowsTheRenderJobsAsInformation(t *testing.T
 		}
 	}
 	// The first version still reads as the one that pays for them.
-	if again, _ := f.other.storyboard(f.brandID, vs[0].ID); again.Plan.RenderJobs != 10 || again.LockedAt == nil || *again.LockedAt != *got.LockedAt {
+	if again, _ := f.other.storyboard(f.brandID, vs[0].ID); again.Plan.RenderJobs != 25 || again.LockedAt == nil || *again.LockedAt != *got.LockedAt {
 		t.Errorf("first plan after the second lock: %+v", again.Plan)
 	}
 
 	// Cost is for Agency staff only; the Client Viewer sees the jobs and the lock but no money.
 	seen, _ := f.viewer.storyboard(f.brandID, vs[0].ID)
-	if seen.LockedAt == nil || seen.Plan.RenderJobs != 10 || seen.Plan.Estimate != nil || strings.Contains(f.viewer.body, "icros") {
+	if seen.LockedAt == nil || seen.Plan.RenderJobs != 25 || seen.Plan.Estimate != nil || strings.Contains(f.viewer.body, "icros") {
 		t.Errorf("the Client Viewer's plan: %s", f.viewer.body)
 	}
 }
