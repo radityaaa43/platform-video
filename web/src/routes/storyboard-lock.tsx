@@ -50,20 +50,13 @@ export function LockPanel({ versionId, version, locked, lockedAt, lockedBy, edit
 
   if (locked) {
     return (
-      <>
-        <Alert>
-          <LockIcon aria-hidden="true" />
-          <AlertTitle>Versi {version} terkunci</AlertTitle>
-          <AlertDescription>
-            Dikunci oleh <span className="break-all">{lockedBy}</span> pada {dateTime.format(new Date(lockedAt!))}. Versi yang terkunci tidak bisa diubah lagi. Mengubah Shot yang sudah dipakai membuat fork di versi lain.
-          </AlertDescription>
-        </Alert>
-        {editable ? (
-          <Section title="Rencana produksi">
-            <PlanSummary plan={plan} shots={shots} />
-          </Section>
-        ) : null}
-      </>
+      <Alert>
+        <LockIcon aria-hidden="true" />
+        <AlertTitle>Versi {version} terkunci</AlertTitle>
+        <AlertDescription>
+          Dikunci oleh <span className="break-all">{lockedBy}</span> pada {dateTime.format(new Date(lockedAt!))}. Versi yang terkunci tidak bisa diubah lagi. Mengubah Shot yang sudah dipakai membuat fork di versi lain.
+        </AlertDescription>
+      </Alert>
     );
   }
   if (!editable) return null;
