@@ -3,6 +3,8 @@
 -- may use only through a Usage Grant. A Character Version is a draft until its acceptance gate passes and it is
 -- locked; a Voice Version is locked from the moment it is saved. The service refuses every change to a locked
 -- Character Version, and rows of a Voice Version are never updated.
+-- The composite (id, brand_id) foreign keys do not apply when brand_id is NULL (MATCH SIMPLE), so each child also
+-- carries a plain foreign key on the parent id to keep Agency-owned rows referentially safe.
 
 CREATE TABLE voices (
     id         bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -19,7 +21,7 @@ CREATE INDEX voices_brand_id_idx ON voices (brand_id);
 CREATE TABLE voice_versions (
     id                bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     brand_id          bigint,
-    voice_id          bigint NOT NULL,
+    voice_id          bigint NOT NULL REFERENCES voices (id),
     version           integer NOT NULL CHECK (version > 0),
     language          text NOT NULL CHECK (language ~ '^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$'),
     object_key        text NOT NULL,
@@ -50,7 +52,7 @@ CREATE INDEX characters_brand_id_idx ON characters (brand_id);
 CREATE TABLE character_versions (
     id           bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     brand_id     bigint,
-    character_id bigint NOT NULL,
+    character_id bigint NOT NULL REFERENCES characters (id),
     version      integer NOT NULL CHECK (version > 0),
     created_by   bigint NOT NULL REFERENCES users (id),
     created_at   timestamptz NOT NULL DEFAULT now(),
@@ -67,7 +69,7 @@ CREATE INDEX character_versions_brand_id_idx ON character_versions (brand_id);
 CREATE TABLE character_images (
     id                   bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     brand_id             bigint,
-    character_version_id bigint NOT NULL,
+    character_version_id bigint NOT NULL REFERENCES character_versions (id),
     kind                 text NOT NULL CHECK (kind IN ('master', 'angle')),
     object_key           text NOT NULL,
     original_filename    text NOT NULL,
@@ -89,7 +91,7 @@ CREATE UNIQUE INDEX character_images_one_master_key ON character_images (charact
 CREATE TABLE character_checks (
     id                   bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     brand_id             bigint,
-    character_version_id bigint NOT NULL,
+    character_version_id bigint NOT NULL REFERENCES character_versions (id),
     check_key            text NOT NULL CHECK (check_key IN ('skin_texture', 'reference_angles', 'scene_test', 'voice_version', 'lip_sync')),
     scene_id             bigint REFERENCES scenes (id),
     voice_version_id     bigint REFERENCES voice_versions (id),
