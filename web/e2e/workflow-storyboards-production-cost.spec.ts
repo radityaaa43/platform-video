@@ -65,7 +65,7 @@ async function walk(page: Page, tag: string, staff: boolean) {
     await shot(page, `${tag}-brand`);
   }
   await page.goto("/brands");
-  await page.getByRole("link", { name: /Brand Katalog/ }).click();
+  await page.getByRole("main").getByRole("link", { name: /Brand Katalog/ }).click(); // the sidebar may link the Brand too
   await expect(page).toHaveURL(/\/brands\/\d+\/products$/);
   if (phone) await page.getByRole("button", { name: "Buka atau tutup navigasi" }).click();
   await page.getByRole("navigation", { name: "Produksi" }).getByRole("link", { name: "Campaign", exact: true }).click();
