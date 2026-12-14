@@ -124,6 +124,9 @@ paths:
                   clients:
                     type: array
                     items: { $ref: "#/components/schemas/ClientSummary" }
+                  agencyOverhead:
+                    description: Agency Overhead, which belongs to no Brand or Client. Only for an Agency Admin; omitted for everyone else.
+                    allOf: [{ $ref: "#/components/schemas/CostTotals" }]
         "401": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
     post:
@@ -1935,6 +1938,9 @@ components:
       required: [brand, invitableRoles, members, invitations]
       properties:
         brand: { $ref: "#/components/schemas/Brand" }
+        cost:
+          description: The Brand's cost, information only (ADR 0013). Omitted for a role that may not see cost.
+          allOf: [{ $ref: "#/components/schemas/CostTotals" }]
         invitableRoles:
           type: array
           description: The roles the user may invite on this Brand.
@@ -2031,13 +2037,34 @@ components:
       properties:
         id: { type: integer, format: int64 }
         name: { type: string }
+    CostTotals:
+      type: object
+      description: |
+        Cost in millionths of US$, summed from Cost Entries. Information only; it never blocks production (ADR 0013).
+        Only Agency staff roles receive it: for a Brand Approver or Client Viewer the field is left out, never zero.
+        Agency Overhead (costs that belong to no single Brand) is never part of a Brand or Client total.
+      required: [estimatedMicros, actualMicros]
+      properties:
+        estimatedMicros: { type: integer, format: int64 }
+        actualMicros: { type: integer, format: int64, description: Only the Cost Entries whose actual cost is known. }
+    SharedCostTotals:
+      description: |
+        The total of every Cost Entry once, with the part that is shared Shots. A shared Shot is charged once, to the Ad; it is
+        never summed into a Variant, whose total is its own Shots only.
+      allOf:
+        - { $ref: "#/components/schemas/CostTotals" }
+        - type: object
+          required: [sharedShots]
+          properties:
+            sharedShots: { $ref: "#/components/schemas/CostTotals" }
     ClientSummary:
       type: object
-      required: [id, name, brandCount]
+      required: [id, name, brandCount, cost]
       properties:
         id: { type: integer, format: int64 }
         name: { type: string }
         brandCount: { type: integer, description: Only Brands the user may see. }
+        cost: { $ref: "#/components/schemas/CostTotals" }
     Brand:
       type: object
       required: [id, clientId, name]
@@ -2056,6 +2083,9 @@ components:
         roles:
           type: array
           items: { $ref: "#/components/schemas/BrandRole" }
+        cost:
+          description: The Brand's cost. Omitted for a role that may not see cost.
+          allOf: [{ $ref: "#/components/schemas/CostTotals" }]
     SearchHit:
       type: object
       required: [type, id, name, brandId, brandName, clientName, productId]
@@ -2312,13 +2342,20 @@ components:
           items: { $ref: "#/components/schemas/Product" }
     ClientDetail:
       type: object
-      required: [id, name, brands]
+      required: [id, name, cost, brands]
       properties:
         id: { type: integer, format: int64 }
         name: { type: string }
+        cost: { $ref: "#/components/schemas/CostTotals" }
         brands:
           type: array
-          items: { $ref: "#/components/schemas/Brand" }
+          items:
+            allOf:
+              - { $ref: "#/components/schemas/Brand" }
+              - type: object
+                required: [cost]
+                properties:
+                  cost: { $ref: "#/components/schemas/CostTotals" }
     ClaimScope:
       type: object
       required: [kind, productIds, skuIds]
@@ -2486,6 +2523,9 @@ components:
           items: { $ref: "#/components/schemas/CampaignSku" }
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
+        cost:
+          description: The Campaign's cost, with its shared Shots. Omitted for a role that may not see cost.
+          allOf: [{ $ref: "#/components/schemas/SharedCostTotals" }]
     BrandCampaigns:
       type: object
       required: [brand, canManage, campaigns]
@@ -2522,6 +2562,9 @@ components:
         version: { type: integer }
         totalSeconds: { type: integer, description: "The timeline total of the version, in seconds." }
         shots: { type: integer }
+        cost:
+          description: The cost of the Shots this Variant owns, never the shared ones. Omitted for a role that may not see cost.
+          allOf: [{ $ref: "#/components/schemas/CostTotals" }]
     Ad:
       type: object
       required: [id, coreMessage, createdAt, variants]
@@ -2532,6 +2575,9 @@ components:
         variants:
           type: array
           items: { $ref: "#/components/schemas/Variant" }
+        cost:
+          description: The Ad's cost, with its shared Shots charged once. Omitted for a role that may not see cost.
+          allOf: [{ $ref: "#/components/schemas/SharedCostTotals" }]
     StoryboardEstimate:
       type: object
       description: |

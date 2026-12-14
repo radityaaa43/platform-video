@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/radityaaa43/platform-video/internal/campaign"
+	"github.com/radityaaa43/platform-video/internal/cost"
 )
 
 type campaignCharacterJSON struct {
@@ -38,6 +39,7 @@ type campaignJSON struct {
 	SKUs                  []campaignSKUJSON     `json:"skus"`
 	CreatedAt             time.Time             `json:"createdAt"`
 	UpdatedAt             time.Time             `json:"updatedAt"`
+	Cost                  *cost.Shared          `json:"cost,omitempty"`
 }
 
 func toCampaignCharacterJSON(c campaign.Character) campaignCharacterJSON {
@@ -58,7 +60,7 @@ func toCampaignJSON(c campaign.Campaign) campaignJSON {
 		TargetDurationSeconds: c.TargetDurationSeconds, Language: c.Language, Tone: c.Tone, CTA: c.CTA,
 		Deadline: c.Deadline.Format(time.DateOnly), DeliverableTarget: c.DeliverableTarget, DeliverablesDelivered: c.DeliverablesDelivered,
 		DefaultCharacter: toCampaignCharacterJSON(c.DefaultCharacter), SKUs: toCampaignSKUsJSON(c.SKUs),
-		CreatedAt: c.CreatedAt, UpdatedAt: c.UpdatedAt,
+		CreatedAt: c.CreatedAt, UpdatedAt: c.UpdatedAt, Cost: c.Cost,
 	}
 }
 
