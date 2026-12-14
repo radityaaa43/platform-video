@@ -51,7 +51,11 @@ async function acceptAndSignIn(browser: Browser, link: string, email: string, vi
 async function openSettings(page: Page, viaMenu = true) {
   if (viaMenu) await page.getByRole("link", { name: "Brand saya" }).click(); // the menu is collapsed on a phone
   await page.getByRole("link", { name: /Brand Mandat/ }).click();
-  await page.getByRole("link", { name: "Pengaturan Brand" }).click();
+  if (viaMenu) await page.getByRole("link", { name: "Pengaturan Brand" }).click();
+  else {
+    await page.waitForURL(/\/products$/);
+    await page.goto(page.url().replace(/\/products$/, "/settings")); // the sidebar is a sheet on a phone
+  }
   await expect(page.getByRole("heading", { name: "Pengaturan Brand", level: 1 })).toBeVisible();
 }
 
