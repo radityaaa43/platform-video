@@ -12,6 +12,7 @@ import { EntityCard, EntityGrid } from "@/design-system/components/entity-card";
 import { Monogram } from "@/design-system/components/monogram";
 import { PageHeader } from "@/design-system/components/page-header";
 import { GateChecklist } from "@/design-system/components/gate-checklist";
+import { NotificationBell } from "@/design-system/components/notification-bell";
 import { ReorderRow } from "@/design-system/components/reorder-row";
 import { Section } from "@/design-system/components/section";
 import { StatGrid, StatTile } from "@/design-system/components/stat-tile";
@@ -381,6 +382,19 @@ function ThemePanel({ theme, label }: { theme: "light" | "dark"; label: string }
             </PaginationItem>
           </PaginationContent>
         </Pagination>
+      </Section>
+
+      <Section title="NotificationBell">
+        <div className="flex flex-wrap items-center gap-6">
+          <NotificationBell
+            unread={2}
+            items={[
+              { id: 1, title: "Batas generasi tercapai", detail: "Shot 2, Variant 1, Kampanye Contoh, Brand Contoh", to: "#", read: false },
+              { id: 2, title: "Batas generasi tercapai", detail: "Shot 4, Variant 2, Kampanye Contoh, Brand Contoh", to: "#", read: true },
+            ]}
+          />
+          <NotificationBell unread={0} items={[]} />
+        </div>
       </Section>
 
       <Section title="StatTile">

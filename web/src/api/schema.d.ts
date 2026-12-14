@@ -1392,6 +1392,96 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/brands/{brandId}/storyboard-versions/{versionId}/shots/{shotId}/regenerations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                versionId: number;
+                shotId: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Selective Regeneration: one more attempt at one Shot of a locked Storyboard Version with its specification
+         *     unchanged, which makes a new Take beside the old ones. Other Shots, Takes and Video Versions are not touched. The
+         *     attempt makes the Shot's action clip once a still exists, else another still. Cost never blocks it (ADR 0013): the
+         *     estimate is returned for information. When the Shot has used its Generation Limit (failed attempts included) nothing
+         *     is queued, the Shot waits for an Editor and the Editors get a notification (outcome awaiting_limit_extension).
+         *     409 attempt_in_flight while an attempt of that step is running, not_regenerable for a Real Footage Shot. Editor and
+         *     Account Manager only. Needs X-CSRF-Token.
+         */
+        post: operations["regenerateShot"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/brands/{brandId}/shots/{shotId}/limit-extensions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                shotId: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * An Editor gives a Shot that stopped at its Generation Limit more attempts, 1 to 10, for one step type. It is an
+         *     audited action (shot.limit_extended) with no approval step, resolves the Editors' notifications and resumes the
+         *     Shot by queueing the attempt that was waiting. 409 not_awaiting_limit_extension when the Shot is not stopped at that
+         *     step. Editor only. Needs X-CSRF-Token.
+         */
+        post: operations["extendGenerationLimit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/notifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The signed-in user's newest in-app notifications (at most 20), for Brands they are still assigned to, with how many are unread. */
+        get: operations["listNotifications"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/notifications/{notificationId}/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                notificationId: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Marks one of the signed-in user's own notifications read. Needs X-CSRF-Token. */
+        post: operations["readNotification"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2334,6 +2424,77 @@ export interface components {
             /** Format: int64 */
             takeId?: number;
         };
+        GenerationAttempt: {
+            /** @enum {string} */
+            outcome: "started" | "awaiting_limit_extension";
+            /**
+             * @description The limit's step type.
+             * @enum {string}
+             */
+            step: "keyframe" | "action" | "talking";
+            /**
+             * Format: int64
+             * @description Present when started.
+             */
+            renderJobId?: number;
+            /**
+             * Format: int64
+             * @description Present when started; information only.
+             */
+            estimatedMicros?: number;
+        };
+        /**
+         * @description Where a Shot stands against its Generation Limit for the step a regeneration would run. attempts counts Render Jobs
+         *     of that step type, failed ones included. regenerationMicros is the estimate of one more attempt, information only.
+         */
+        ShotProduction: {
+            /** Format: int64 */
+            shotId: number;
+            /** @enum {string} */
+            step: "keyframe" | "action" | "talking";
+            attempts: number;
+            /** @description The Brand Mandate's limit for the step plus every extension. */
+            limit: number;
+            /** @description The Shot stopped at its limit and waits for an Editor. */
+            awaitingExtension: boolean;
+            /** Format: int64 */
+            regenerationMicros: number;
+        };
+        Notification: {
+            /** Format: int64 */
+            id: number;
+            /** @enum {string} */
+            kind: "generation_limit_reached";
+            /** Format: int64 */
+            brandId: number;
+            brandName: string;
+            /** Format: int64 */
+            campaignId: number;
+            campaignName: string;
+            /** Format: int64 */
+            adId: number;
+            /** Format: int64 */
+            variantId: number;
+            variantPosition: number;
+            /**
+             * Format: int64
+             * @description The Storyboard Version whose page shows the Shot.
+             */
+            versionId: number;
+            /** Format: int64 */
+            shotId: number;
+            shotPosition: number;
+            /** @enum {string} */
+            step: "keyframe" | "action" | "talking";
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            readAt?: string | null;
+        };
+        NotificationInbox: {
+            unread: number;
+            notifications: components["schemas"]["Notification"][];
+        };
         /**
          * @description The Render Jobs and Takes of a locked version's Shots. Present only for a locked version and only for roles that
          *     may see cost (Agency staff), never for a Brand Approver or Client Viewer (ADR 0013). Production starts when the version
@@ -2344,6 +2505,9 @@ export interface components {
             takes: components["schemas"]["ProductionTake"][];
             /** @description True while a job has not ended or a Shot still awaits its next job. Poll while it is true. */
             pending: boolean;
+            shots: components["schemas"]["ShotProduction"][];
+            /** @description The caller may extend a stopped Shot's Generation Limit (Editor). */
+            canExtendLimit: boolean;
         };
         StoryboardGateGap: {
             /** @enum {string} */
@@ -4617,6 +4781,113 @@ export interface operations {
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
+        };
+    };
+    regenerateShot: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                versionId: number;
+                shotId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The attempt was queued, or the Shot stopped at its limit. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GenerationAttempt"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    extendGenerationLimit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                shotId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    step: "keyframe" | "action" | "talking";
+                    attempts: number;
+                };
+            };
+        };
+        responses: {
+            /** @description The Shot resumed with a new attempt. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GenerationAttempt"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    listNotifications: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The inbox. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationInbox"];
+                };
+            };
+            401: components["responses"]["Error"];
+        };
+    };
+    readNotification: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                notificationId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Marked read. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
         };
     };
 }

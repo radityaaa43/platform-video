@@ -246,7 +246,12 @@ func productionJSON(p *storyboard.Production) map[string]any {
 			takes[i]["renderJobId"] = t.RenderJobID
 		}
 	}
-	return map[string]any{"renderJobs": jobs, "takes": takes, "pending": p.Pending}
+	shots := make([]map[string]any, len(p.Shots))
+	for i, sh := range p.Shots {
+		shots[i] = map[string]any{"shotId": sh.ShotID, "step": sh.Step, "attempts": sh.Attempts, "limit": sh.Limit, "awaitingExtension": sh.AwaitingExtension,
+			"regenerationMicros": sh.RegenerationEstimateMicros}
+	}
+	return map[string]any{"renderJobs": jobs, "takes": takes, "pending": p.Pending, "shots": shots, "canExtendLimit": p.CanExtendLimit}
 }
 
 func planJSON(p storyboard.Plan) map[string]any {

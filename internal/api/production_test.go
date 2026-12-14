@@ -15,6 +15,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/radityaaa43/platform-video/internal/access"
 	"github.com/radityaaa43/platform-video/internal/api"
 	"github.com/radityaaa43/platform-video/internal/production"
 	"github.com/radityaaa43/platform-video/internal/provider"
@@ -541,4 +542,12 @@ func TestATimeoutOfTheVoiceProviderIsNeverRetriedAndStartsNoTalkingJob(t *testin
 	if f.voice.Calls() != 2 || f.e.count(`SELECT count(*) FROM render_jobs WHERE step = 'talking_video'`) != 0 {
 		t.Errorf("%d voice calls, talking jobs queued without audio", f.voice.Calls())
 	}
+}
+
+func (l *lazyStarter) Regenerate(ctx context.Context, a access.Actor, brandID, versionID, shotID int64) (production.Attempt, error) {
+	return l.r.Regenerate(ctx, a, brandID, versionID, shotID)
+}
+
+func (l *lazyStarter) ExtendLimit(ctx context.Context, a access.Actor, brandID, shotID int64, step string, attempts int) (production.Attempt, error) {
+	return l.r.ExtendLimit(ctx, a, brandID, shotID, step, attempts)
 }

@@ -1,7 +1,8 @@
-import { Outlet, redirect, useLoaderData, useMatches, useRouteLoaderData } from "react-router";
+import { Outlet, redirect, useLoaderData, useMatches, useRevalidator, useRouteLoaderData } from "react-router";
 
 import { api, setCsrfToken } from "@/api/client";
 import { AppShell } from "@/design-system/components/app-shell";
+import { NotificationBell } from "@/design-system/components/notification-bell";
 import { buildCrumbs } from "@/lib/crumbs";
 import { useLastBrand } from "@/lib/last-brand";
 import { roleLabel } from "@/messages";
@@ -15,7 +16,9 @@ export async function appLoader() {
   if (response.status === 401) throw redirect("/login");
   if (!data) throw new Response(null, { status: response.status });
   setCsrfToken(data.csrfToken);
-  return data;
+  // The inbox only decorates the frame: a failed read shows an empty bell, never a broken page.
+  const inbox = await api.GET("/notifications");
+  return { ...data, inbox: inbox.data ?? { unread: 0, notifications: [] } };
 }
 
 /** Pages for Agency staff only: anyone else gets the same answer as for a page that does not exist. */
@@ -36,7 +39,8 @@ export async function signOutAction() {
 }
 
 export function AppLayout() {
-  const { user } = useLoaderData<typeof appLoader>();
+  const { user, inbox } = useLoaderData<typeof appLoader>();
+  const { revalidate } = useRevalidator();
   const matches = useMatches();
   const brandMatch = matches.find((m) => ["brand", "products", "scenes", "claims", "usage-grants", "characters", "character", "voices", "settings", "campaigns", "campaign", "storyboard"].includes(m.id));
   const brand = (brandMatch?.loaderData as { brand: { id: number; clientId: number; name: string } } | undefined)?.brand;
@@ -66,6 +70,19 @@ export function AppLayout() {
       }
       lastBrand={lastBrand}
       crumbs={buildCrumbs(matches)}
+      notifications={
+        <NotificationBell
+          unread={inbox.unread}
+          items={inbox.notifications.map((n) => ({
+            id: n.id,
+            title: "Batas generasi tercapai",
+            detail: `Shot ${n.shotPosition}, Variant ${n.variantPosition}, ${n.campaignName}, ${n.brandName}`,
+            to: `/brands/${n.brandId}/campaigns/${n.campaignId}/storyboards/${n.adId}?variant=${n.variantId}#shot-${n.shotId}`,
+            read: n.readAt != null,
+          }))}
+          onSelect={(n) => void api.POST("/notifications/{notificationId}/read", { params: { path: { notificationId: n.id } } }).then(() => revalidate())}
+        />
+      }
     >
       <Outlet />
     </AppShell>

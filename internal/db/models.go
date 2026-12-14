@@ -213,6 +213,18 @@ type Invitation struct {
 	Role       pgtype.Text
 }
 
+type Notification struct {
+	ID        int64
+	UserID    int64
+	BrandID   int64
+	Kind      string
+	ShotID    int64
+	VersionID int64
+	Step      string
+	CreatedAt pgtype.Timestamptz
+	ReadAt    pgtype.Timestamptz
+}
+
 type Product struct {
 	ID        int64
 	BrandID   int64
@@ -334,6 +346,16 @@ type ShotClaim struct {
 	ShotID  int64
 	BrandID int64
 	ClaimID int64
+}
+
+type ShotLimit struct {
+	ShotID            int64
+	BrandID           int64
+	Step              string
+	ExtraAttempts     int32
+	AwaitingExtension bool
+	VersionID         pgtype.Int8
+	UpdatedAt         pgtype.Timestamptz
 }
 
 type ShotSourceAsset struct {
