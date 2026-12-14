@@ -100,6 +100,55 @@ test("the Agency Admin invites a QC Reviewer to Brand Katalog", async ({ browser
   await expect(page).toHaveURL(/\/login\?accepted=1$/);
 });
 
+test("the Dashboard is a work queue per role, with the QC count on Antrean QC", async ({ browser }) => {
+  const queue = (page: Page) => page.getByRole("region", { name: "Perlu tindakan Anda" });
+  const qcItem = (page: Page) => page.getByRole("navigation", { name: "Navigasi utama" }).getByRole("listitem").filter({ has: page.getByRole("link", { name: "Antrean QC" }) });
+  for (const colorScheme of themes) {
+    for (const screen of screens) {
+      // The QC Reviewer works the Takes waiting in Brand Katalog, and sees no cost.
+      const r = await newPerson(browser, reviewerEmail, screen, colorScheme);
+      await r.goto("/dashboard"); // a person with no Agency role lands on Brand saya
+      await expect(r.getByRole("heading", { name: "Dashboard", level: 1 })).toBeVisible();
+      const item = queue(r).getByRole("link", { name: /\d+ Take menunggu QC/ });
+      await expect(item).toBeVisible();
+      await expect(item).toContainText("Brand Katalog");
+      const waiting = Number((await item.textContent())!.match(/(\d+) Take menunggu QC/)![1]);
+      expect(waiting).toBeGreaterThanOrEqual(3);
+      await expect(r.getByText("Belum ada aktivitas")).toHaveCount(0);
+      await expect(r.getByText("Semua beres")).toHaveCount(0);
+      await expect(r.getByRole("region", { name: "Biaya" })).toHaveCount(0);
+      if (screen.width >= 768) await expect(qcItem(r)).toContainText(String(waiting)); // the phone's sidebar is a closed sheet
+      await expectNoAxeViolations(r);
+      await expectNoHorizontalOverflow(r);
+      await shot(r, `dashboard-qc-${colorScheme}-${screen.width}`, screen.height);
+      await item.click();
+      await expect(r).toHaveURL(/\/qc$/);
+      await r.context().close();
+
+      // The Editor has Shots without a PASS Take, no QC, and no cost.
+      const e = await newPerson(browser, editorEmail, screen, colorScheme);
+      await e.goto("/dashboard");
+      await expect(queue(e).getByRole("link", { name: /Shot di Variant \d+ belum punya Take yang lulus/ }).first()).toBeVisible();
+      await expect(queue(e).getByRole("link", { name: /Take menunggu QC/ })).toHaveCount(0);
+      await expectNoAxeViolations(e);
+      await expectNoHorizontalOverflow(e);
+      await e.context().close();
+
+      // The Agency Admin holds no Brand Assignment: nothing to do, and the cost stays.
+      const a = await newPerson(browser, adminEmail, screen, colorScheme);
+      await a.goto("/dashboard");
+      await expect(a.getByRole("heading", { name: "Semua beres" })).toBeVisible();
+      await expect(queue(a)).toHaveCount(0);
+      await expect(a.getByRole("region", { name: "Biaya" })).toBeVisible();
+      await expect(a.getByText("Belum ada aktivitas")).toHaveCount(0);
+      await expectNoAxeViolations(a);
+      await expectNoHorizontalOverflow(a);
+      await shot(a, `dashboard-empty-${colorScheme}-${screen.width}`, screen.height);
+      await a.context().close();
+    }
+  }
+});
+
 test("a QC Reviewer works the queue with the keyboard: j and k, arrows, Enter, per-aspect PASS and FAIL", async ({ browser }) => {
   const p = await newPerson(browser, reviewerEmail);
   await p.getByRole("navigation", { name: "Navigasi utama" }).getByRole("link", { name: "Antrean QC" }).click();

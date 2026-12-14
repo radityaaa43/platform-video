@@ -18,7 +18,9 @@ export async function appLoader() {
   setCsrfToken(data.csrfToken);
   // The inbox only decorates the frame: a failed read shows an empty bell, never a broken page.
   const inbox = await api.GET("/notifications");
-  return { ...data, inbox: inbox.data ?? { unread: 0, notifications: [] } };
+  // Likewise the work queue: the Dashboard lists it and the sidebar counts its QC items.
+  const queue = await api.GET("/work-queue");
+  return { ...data, inbox: inbox.data ?? { unread: 0, notifications: [] }, workQueue: queue.data?.items ?? [] };
 }
 
 /** Pages for Agency staff only: anyone else gets the same answer as for a page that does not exist. */
@@ -39,7 +41,7 @@ export async function signOutAction() {
 }
 
 export function AppLayout() {
-  const { user, inbox } = useLoaderData<typeof appLoader>();
+  const { user, inbox, workQueue } = useLoaderData<typeof appLoader>();
   const { revalidate } = useRevalidator();
   const matches = useMatches();
   const brandMatch = matches.find((m) => ["brand", "overview", "products", "sku", "scenes", "claims", "usage-grants", "characters", "character", "voices", "settings", "campaigns", "campaign", "storyboard"].includes(m.id));
@@ -69,6 +71,7 @@ export function AppLayout() {
           : undefined
       }
       lastBrand={lastBrand}
+      qcCount={workQueue.filter((i) => i.kind === "take_qc").reduce((n, i) => n + i.count, 0)}
       crumbs={buildCrumbs(matches)}
       notifications={
         <NotificationBell
