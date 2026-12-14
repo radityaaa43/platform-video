@@ -410,7 +410,7 @@ function ThemePanel({ theme, label }: { theme: "light" | "dark"; label: string }
 
       <Section title="CostLabel">
         <p className="text-meta text-muted-foreground">
-          <CostLabel totals={{ estimatedMicros: 1_500_000, actualMicros: 1_320_000 }} />. <CostLabel totals={{ estimatedMicros: 0, actualMicros: 0 }} label="Shot bersama" />.
+          <CostLabel totals={{ estimatedMicros: 1_500_000, actualMicros: 1_320_000 }} />. A zero total renders nothing: <CostLabel totals={{ estimatedMicros: 0, actualMicros: 0 }} />(nothing here).
         </p>
       </Section>
 

@@ -2994,6 +2994,8 @@ export interface operations {
                 content: {
                     "application/json": {
                         clients: components["schemas"]["ClientSummary"][];
+                        /** @description The cost of every Brand the user may see cost for, Agency Overhead excluded. */
+                        total: components["schemas"]["CostTotals"];
                         /** @description Agency Overhead, which belongs to no Brand or Client. Only for an Agency Admin; omitted for everyone else. */
                         agencyOverhead?: components["schemas"]["CostTotals"];
                     };

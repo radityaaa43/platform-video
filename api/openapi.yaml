@@ -119,11 +119,14 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [clients]
+                required: [clients, total]
                 properties:
                   clients:
                     type: array
                     items: { $ref: "#/components/schemas/ClientSummary" }
+                  total:
+                    description: The cost of every Brand the user may see cost for, Agency Overhead excluded.
+                    allOf: [{ $ref: "#/components/schemas/CostTotals" }]
                   agencyOverhead:
                     description: Agency Overhead, which belongs to no Brand or Client. Only for an Agency Admin; omitted for everyone else.
                     allOf: [{ $ref: "#/components/schemas/CostTotals" }]

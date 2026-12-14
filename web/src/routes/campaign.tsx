@@ -2,7 +2,7 @@ import { PencilIcon, PlusIcon } from "lucide-react";
 import { redirect, useLoaderData, type ActionFunctionArgs, type LoaderFunctionArgs } from "react-router";
 
 import { api } from "@/api/client";
-import { CostLabel } from "@/design-system/components/cost-label";
+import { CostLabel, hasCost } from "@/design-system/components/cost-label";
 import { DataList, DataListRow } from "@/design-system/components/data-list";
 import { DetailList } from "@/design-system/components/detail-list";
 import { EmptyState } from "@/design-system/components/empty-state";
@@ -119,11 +119,11 @@ export function CampaignPage() {
                 meta={
                   <>
                     {`${a.variants.length} Variant, target ${c.targetDurationSeconds} detik`}
-                    {a.cost ? (
+                    {hasCost(a.cost) ? (
                       <>
                         {" · "}
                         <CostLabel totals={a.cost} />
-                        {` (Shot bersama ${money(a.cost.sharedShots.actualMicros)})`}
+                        {a.cost.sharedShots.actualMicros > 0 ? ` (Shot bersama ${money(a.cost.sharedShots.actualMicros)})` : null}
                       </>
                     ) : null}
                   </>

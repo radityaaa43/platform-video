@@ -370,7 +370,12 @@ func (s *server) listClients(w http.ResponseWriter, r *http.Request) {
 	for _, c := range rows {
 		out = append(out, summary{ID: c.ID, Name: c.Name, BrandCount: c.BrandCount, Cost: totals[c.ID]})
 	}
-	res := map[string]any{"clients": out}
+	total, err := cost.Total(r.Context(), q, actor(r))
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	res := map[string]any{"clients": out, "total": total}
 	// Agency Overhead belongs to no Brand or Client: only an Agency Admin sees it.
 	if overhead, err := cost.Overhead(r.Context(), q, actor(r)); err != nil {
 		s.fail(w, r, err)

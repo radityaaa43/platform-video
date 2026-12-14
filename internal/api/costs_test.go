@@ -161,9 +161,13 @@ func TestCostTotalsReachClientsBrandsAndTheBrandOverviewAndAgencyOverheadStaysAp
 			Cost *totalsJSON `json:"cost"`
 		} `json:"clients"`
 		AgencyOverhead *totalsJSON `json:"agencyOverhead"`
+		Total          totalsJSON  `json:"total"`
 	}
 	if st := f.admin.do("GET", "/api/v1/clients", nil, &clients); st != http.StatusOK {
 		t.Fatalf("clients: status %d", st)
+	}
+	if clients.Total != f.whole {
+		t.Errorf("total of every Client %+v, want %+v without Agency Overhead", clients.Total, f.whole)
 	}
 	for _, c := range clients.Clients {
 		if c.ID == f.clientID && (c.Cost == nil || *c.Cost != f.whole) {
@@ -174,12 +178,10 @@ func TestCostTotalsReachClientsBrandsAndTheBrandOverviewAndAgencyOverheadStaysAp
 		t.Errorf("Agency Admin sees Agency Overhead %+v, want {700 650}", clients.AgencyOverhead)
 	}
 	var cm struct {
-		Clients []struct {
-			Cost *totalsJSON `json:"cost"`
-		} `json:"clients"`
+		Total totalsJSON `json:"total"`
 	}
-	if st := f.manager.do("GET", "/api/v1/clients", nil, &cm); st != http.StatusOK || strings.Contains(f.manager.body, "agencyOverhead") {
-		t.Errorf("Account Manager sees Agency Overhead: status %d, %s", st, f.manager.body)
+	if st := f.manager.do("GET", "/api/v1/clients", nil, &cm); st != http.StatusOK || strings.Contains(f.manager.body, "agencyOverhead") || cm.Total != f.whole {
+		t.Errorf("Account Manager: status %d, %s", st, f.manager.body)
 	}
 
 	var detail struct {

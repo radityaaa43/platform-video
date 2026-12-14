@@ -27,7 +27,7 @@ export async function clientsAction({ request }: ActionFunctionArgs): Promise<Na
 }
 
 export function ClientsPage() {
-  const { clients, agencyOverhead } = useLoaderData<typeof clientsLoader>();
+  const { clients } = useLoaderData<typeof clientsLoader>();
   return (
     <div className="flex w-full flex-col gap-6">
       <PageHeader
@@ -58,11 +58,6 @@ export function ClientsPage() {
           ))}
         </DataList>
       )}
-      {agencyOverhead ? (
-        <p className="text-meta text-muted-foreground">
-          <CostLabel totals={agencyOverhead} label="Overhead Agency" />. Biaya yang bukan milik satu Brand, tidak termasuk total Client. Hanya Agency Admin yang melihatnya.
-        </p>
-      ) : null}
     </div>
   );
 }

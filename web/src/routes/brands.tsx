@@ -1,7 +1,7 @@
 import { redirect, useLoaderData } from "react-router";
 
 import { api } from "@/api/client";
-import { CostLabel } from "@/design-system/components/cost-label";
+import { CostLabel, hasCost } from "@/design-system/components/cost-label";
 import { DataList, DataListRow } from "@/design-system/components/data-list";
 import { EmptyState } from "@/design-system/components/empty-state";
 import { Monogram } from "@/design-system/components/monogram";
@@ -32,7 +32,7 @@ export function BrandsPage() {
               to={`/brands/${b.id}/products`}
               leading={<Monogram id={b.id} name={b.name} />}
               title={b.name}
-              meta={b.cost ? <>{b.clientName} · <CostLabel totals={b.cost} /></> : b.clientName}
+              meta={hasCost(b.cost) ? <>{b.clientName} · <CostLabel totals={b.cost} /></> : b.clientName}
               trailing={b.roles.map((r) => (
                 <Badge key={r} variant="secondary">
                   {brandRoleLabel[r]}

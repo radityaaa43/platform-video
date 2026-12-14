@@ -29,14 +29,11 @@ export function DashboardPage() {
           <p className="max-w-[70ch] text-pretty text-muted-foreground">
             Biaya hanya informasi dan tidak pernah menghentikan produksi. Total per Client, Brand, Campaign, dan Variant ada di halamannya masing-masing.
           </p>
+          <StatGrid>
+            <StatTile label="Total biaya" value={money(costs.total.actualMicros)} hint={`Perkiraan ${money(costs.total.estimatedMicros)}`} />
+          </StatGrid>
           {costs.agencyOverhead ? (
-            <StatGrid>
-              <StatTile
-                label="Overhead Agency"
-                value={money(costs.agencyOverhead.actualMicros)}
-                hint={`Perkiraan ${money(costs.agencyOverhead.estimatedMicros)}. Biaya yang bukan milik satu Brand, di luar total Brand.`}
-              />
-            </StatGrid>
+            <p className="text-meta text-muted-foreground">Overhead Agency {money(costs.agencyOverhead.actualMicros)}, di luar total ini. Hanya Agency Admin yang melihatnya.</p>
           ) : null}
         </Section>
       ) : null}

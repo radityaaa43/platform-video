@@ -33,6 +33,12 @@ func Clients(ctx context.Context, q *db.Queries, actor access.Actor) (map[int64]
 	return out, err
 }
 
+// Total returns the cost of every Brand the actor may see cost for, Agency Overhead excluded.
+func Total(ctx context.Context, q *db.Queries, actor access.Actor) (Totals, error) {
+	r, err := q.CostTotal(ctx, db.CostTotalParams{AllBrands: access.SeesEveryBrand(actor), UserID: actor.UserID, Roles: access.RolesFor(access.ReadCost)})
+	return Totals{r.EstimatedMicros, r.ActualMicros}, err
+}
+
 // Brands returns the total of each Brand whose cost the actor may see, keyed by Brand; a Brand with no cost has zeros and
 // one the actor may not see is absent. clientID and brandID narrow it when not zero.
 func Brands(ctx context.Context, q *db.Queries, actor access.Actor, clientID, brandID int64) (map[int64]Totals, error) {

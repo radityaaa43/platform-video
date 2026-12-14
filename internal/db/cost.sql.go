@@ -228,6 +228,34 @@ func (q *Queries) ClientCosts(ctx context.Context, arg ClientCostsParams) ([]Cli
 	return items, nil
 }
 
+const costTotal = `-- name: CostTotal :one
+SELECT COALESCE(sum(l.estimated_micros), 0)::bigint AS estimated_micros,
+       COALESCE(sum(l.actual_micros), 0)::bigint AS actual_micros
+FROM cost_ledger l
+JOIN brands b ON b.id = l.brand_id
+WHERE $1::boolean OR EXISTS (
+    SELECT 1 FROM brand_assignments a WHERE a.brand_id = b.id AND a.user_id = $2::bigint AND a.role = ANY($3::text[]))
+`
+
+type CostTotalParams struct {
+	AllBrands bool
+	UserID    int64
+	Roles     []string
+}
+
+type CostTotalRow struct {
+	EstimatedMicros int64
+	ActualMicros    int64
+}
+
+// Everything of the Brands the actor may see cost for, with the same scope as ClientCosts; Agency Overhead excluded.
+func (q *Queries) CostTotal(ctx context.Context, arg CostTotalParams) (CostTotalRow, error) {
+	row := q.db.QueryRow(ctx, costTotal, arg.AllBrands, arg.UserID, arg.Roles)
+	var i CostTotalRow
+	err := row.Scan(&i.EstimatedMicros, &i.ActualMicros)
+	return i, err
+}
+
 const variantCosts = `-- name: VariantCosts :many
 SELECT variant_id,
        COALESCE(sum(estimated_micros), 0)::bigint AS estimated_micros,

@@ -12,6 +12,15 @@ WHERE @all_brands::boolean OR EXISTS (
     SELECT 1 FROM brand_assignments a WHERE a.brand_id = b.id AND a.user_id = @user_id::bigint AND a.role = ANY(@roles::text[]))
 GROUP BY b.client_id;
 
+-- name: CostTotal :one
+-- Everything of the Brands the actor may see cost for, with the same scope as ClientCosts; Agency Overhead excluded.
+SELECT COALESCE(sum(l.estimated_micros), 0)::bigint AS estimated_micros,
+       COALESCE(sum(l.actual_micros), 0)::bigint AS actual_micros
+FROM cost_ledger l
+JOIN brands b ON b.id = l.brand_id
+WHERE @all_brands::boolean OR EXISTS (
+    SELECT 1 FROM brand_assignments a WHERE a.brand_id = b.id AND a.user_id = @user_id::bigint AND a.role = ANY(@roles::text[]));
+
 -- name: BrandCosts :many
 -- Per Brand, with the same scope as ClientCosts, optionally of one Client or one Brand. A Brand without Cost Entries is
 -- listed with zeros, so a listed Brand is one whose cost the actor may see.

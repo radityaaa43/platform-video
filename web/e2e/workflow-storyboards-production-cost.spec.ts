@@ -48,12 +48,14 @@ async function walk(page: Page, tag: string, staff: boolean) {
   if (staff) {
     await open("/clients", "Client");
     await expect(page.getByRole("link", { name: /Mitra Katalog/ })).toContainText(money);
+    await expect(page.getByRole("link", { name: /Mitra Cari/ })).not.toContainText("Biaya"); // a zero total shows no cost text in a list
     await shot(page, `${tag}-clients`);
     await page.getByRole("link", { name: /Mitra Katalog/ }).click();
     await expect(page.getByRole("heading", { name: "Mitra Katalog", level: 1 })).toBeVisible();
     await expect(page.getByText(/Total biaya US\$/)).toBeVisible();
     const card = page.getByRole("main").getByRole("link", { name: /Brand Katalog/ }); // the sidebar may link the Brand too
     await expect(card).toContainText(money);
+    await expect(page.getByRole("main").getByRole("link", { name: /Brand Lain/ })).not.toContainText("Biaya");
     await expectNoAxeViolations(page);
     await shot(page, `${tag}-client`);
     await card.click();
@@ -93,20 +95,18 @@ for (const theme of themes) {
       const a = await newPerson(browser, "admin@agency.test", screen, theme);
       await walk(a, `admin-${tag}`, true);
       // An Agency Admin alone sees Agency Overhead, on the Client list and the dashboard, and the dashboard says cost never blocks.
-      await a.goto("/clients");
-      await expect(a.getByText(/Overhead Agency US\$/)).toBeVisible();
       await a.goto("/dashboard");
       await expect(a.getByText("Biaya hanya informasi dan tidak pernah menghentikan produksi.", { exact: false })).toBeVisible();
-      await expect(a.getByText("Overhead Agency", { exact: true })).toBeVisible();
+      await expect(a.getByText("Total biaya", { exact: true })).toBeVisible();
+      await expect(a.getByText(/Overhead Agency US\$/)).toBeVisible();
       await expectNoAxeViolations(a);
       await shot(a, `admin-${tag}-dashboard`);
 
       const m = await newPerson(browser, "manager@katalog.test", screen, theme);
       await walk(m, `manager-${tag}`, true);
-      await m.goto("/clients");
-      await expect(m.getByText("Overhead Agency")).toHaveCount(0);
       await m.goto("/dashboard");
       await expect(m.getByText("Biaya hanya informasi dan tidak pernah menghentikan produksi.", { exact: false })).toBeVisible();
+      await expect(m.getByText("Total biaya", { exact: true })).toBeVisible();
       await expect(m.getByText("Overhead Agency")).toHaveCount(0);
 
       const v = await newPerson(browser, "viewer@katalog.test", screen, theme);
