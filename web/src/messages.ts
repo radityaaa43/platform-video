@@ -50,3 +50,28 @@ export const invitationStatusLabel: Record<string, string> = {
   expired: "Kedaluwarsa",
   revoked: "Dibatalkan",
 };
+
+const auditActions: Record<string, string> = {
+  "access.denied": "Akses ditolak",
+  "auth.sign_in": "Masuk",
+  "auth.sign_out": "Keluar",
+  "brand.created": "Brand dibuat",
+  "brand_assignment.granted": "Peran Brand diberikan",
+  "brand_assignment.revoked": "Peran Brand dicabut",
+  "brand_assignment.self_assigned": "Menetapkan diri ke Brand",
+  "client.created": "Client dibuat",
+  "client.renamed": "Client diganti nama",
+  "invitation.accepted": "Undangan diterima",
+  "invitation.created": "Undangan dibuat",
+  "invitation.issued": "Undangan Agency Admin dibuat",
+  "invitation.revoked": "Undangan dibatalkan",
+  "product.created": "Product dibuat",
+  "sku.created": "SKU dibuat",
+  "user.agency_role_granted": "Peran Agency diberikan",
+  "user.disabled": "Akun dinonaktifkan",
+};
+
+/** Indonesian label of an audit action; an action the app gains later shows its code until it is listed here. */
+export function auditActionLabel(action: string): string {
+  return auditActions[action] ?? action;
+}

@@ -1,0 +1,346 @@
+package api_test
+
+import (
+	"fmt"
+	"net/http"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"testing"
+)
+
+type auditEventJSON struct {
+	ID          int64             `json:"id"`
+	CreatedAt   string            `json:"createdAt"`
+	Action      string            `json:"action"`
+	ActorID     *int64            `json:"actorId"`
+	ActorEmail  *string           `json:"actorEmail"`
+	BrandID     *int64            `json:"brandId"`
+	BrandName   *string           `json:"brandName"`
+	SubjectType string            `json:"subjectType"`
+	SubjectID   *int64            `json:"subjectId"`
+	Metadata    map[string]string `json:"metadata"`
+}
+
+type auditPageJSON struct {
+	Events     []auditEventJSON `json:"events"`
+	NextBefore *int64           `json:"nextBefore"`
+	Actions    []string         `json:"actions"`
+	Brands     []struct {
+		ID         int64  `json:"id"`
+		Name       string `json:"name"`
+		ClientName string `json:"clientName"`
+	} `json:"brands"`
+	People []struct {
+		ID    int64  `json:"id"`
+		Email string `json:"email"`
+	} `json:"people"`
+}
+
+// audit reads the audit trail with the given query string ("brandId=3&action=x").
+func (b *browser) audit(query string) (auditPageJSON, int) {
+	b.e.t.Helper()
+	var p auditPageJSON
+	st := b.do("GET", "/api/v1/audit-events?"+query, nil, &p)
+	return p, st
+}
+
+func (b *browser) mustAudit(query string) auditPageJSON {
+	b.e.t.Helper()
+	p, st := b.audit(query)
+	if st != http.StatusOK {
+		b.e.t.Fatalf("audit %q: status %d", query, st)
+	}
+	return p
+}
+
+func actions(events []auditEventJSON) []string {
+	var out []string
+	for _, ev := range events {
+		out = append(out, ev.Action)
+	}
+	return out
+}
+
+func TestAgencyAdminBrowsesTheAuditTrailByBrandPersonAndAction(t *testing.T) {
+	e := newEnv(t)
+	admin := e.bootstrapAdmin()
+	admin.signIn(adminEmail, adminPassword)
+	c := admin.createClient("Acme")
+	aurora, borealis := admin.createBrand(c.ID, "Aurora"), admin.createBrand(c.ID, "Borealis")
+	admin.grant(aurora.ID, adminEmail, "editor")
+	editor := e.joined(admin, aurora.ID, "editor@agency.test", "editor")
+	if _, st := editor.createProduct(aurora.ID, "Serum"); st != http.StatusCreated {
+		t.Fatalf("create product: status %d", st)
+	}
+	editorID := e.userID("editor@agency.test")
+
+	all := admin.mustAudit("")
+	if len(all.Events) < 8 {
+		t.Fatalf("only %d events: %v", len(all.Events), actions(all.Events))
+	}
+	for i := 1; i < len(all.Events); i++ {
+		if all.Events[i-1].ID <= all.Events[i].ID {
+			t.Fatalf("events are not newest first: %d then %d", all.Events[i-1].ID, all.Events[i].ID)
+		}
+	}
+
+	for _, ev := range admin.mustAudit(fmt.Sprintf("brandId=%d", aurora.ID)).Events {
+		if ev.BrandID == nil || *ev.BrandID != aurora.ID || ev.BrandName == nil || *ev.BrandName != "Aurora" {
+			t.Errorf("brand filter returned %+v", ev)
+		}
+	}
+	if got := admin.mustAudit(fmt.Sprintf("brandId=%d&action=brand.created", borealis.ID)).Events; len(got) != 1 || *got[0].BrandName != "Borealis" {
+		t.Errorf("Borealis creation: %+v", got)
+	}
+
+	byPerson := admin.mustAudit(fmt.Sprintf("actorId=%d", editorID)).Events
+	for _, ev := range byPerson {
+		if ev.ActorEmail == nil || *ev.ActorEmail != "editor@agency.test" {
+			t.Errorf("person filter returned %+v", ev)
+		}
+	}
+	// accept() grants before it marks the Invitation accepted; newest first.
+	if got, want := actions(byPerson), []string{"product.created", "auth.sign_in", "invitation.accepted", "brand_assignment.granted"}; !slices.Equal(got, want) {
+		t.Errorf("editor's events %v, want %v", got, want)
+	}
+
+	byAction := admin.mustAudit("action=product.created").Events
+	if len(byAction) != 1 || *byAction[0].BrandID != aurora.ID || byAction[0].Metadata["name"] != "Serum" || byAction[0].SubjectType != "product" {
+		t.Errorf("product.created events: %+v", byAction)
+	}
+	if got := admin.mustAudit(fmt.Sprintf("brandId=%d&actorId=%d", borealis.ID, editorID)).Events; len(got) != 0 {
+		t.Errorf("editor has no events on Borealis, got %+v", got)
+	}
+
+	// Walking the trail in pages of 3 visits every event exactly once, newest first.
+	var walked []int64
+	query := "limit=3"
+	for {
+		p := admin.mustAudit(query)
+		if len(p.Events) > 3 {
+			t.Fatalf("page of %d events, limit 3", len(p.Events))
+		}
+		for _, ev := range p.Events {
+			walked = append(walked, ev.ID)
+		}
+		if p.NextBefore == nil {
+			break
+		}
+		query = fmt.Sprintf("limit=3&before=%d", *p.NextBefore)
+	}
+	var want []int64
+	for _, ev := range all.Events {
+		want = append(want, ev.ID)
+	}
+	if !slices.Equal(walked, want) {
+		t.Errorf("paging walked %v, want %v", walked, want)
+	}
+
+	// The filter choices list what the trail holds.
+	if !slices.Contains(all.Actions, "product.created") || len(all.Brands) != 2 || all.Brands[0].Name != "Aurora" || all.Brands[0].ClientName != "Acme" {
+		t.Errorf("choices: actions %v, brands %+v", all.Actions, all.Brands)
+	}
+	if !slices.ContainsFunc(all.People, func(p struct {
+		ID    int64  `json:"id"`
+		Email string `json:"email"`
+	}) bool {
+		return p.ID == editorID && p.Email == "editor@agency.test"
+	}) {
+		t.Errorf("people %+v lack the editor", all.People)
+	}
+
+	for _, q := range []string{"brandId=x", "actorId=1.5", "before=-", "limit=0", "limit=101", "limit=x"} {
+		if _, st := admin.audit(q); st != http.StatusBadRequest {
+			t.Errorf("audit?%s: status %d, want 400", q, st)
+		}
+	}
+}
+
+func TestOnlyAnAgencyAdminBrowsesTheAuditTrail(t *testing.T) {
+	e := newEnv(t)
+	admin := e.bootstrapAdmin()
+	admin.signIn(adminEmail, adminPassword)
+	c := admin.createClient("Acme")
+	brand := admin.createBrand(c.ID, "Aurora")
+	manager := e.signedIn("manager@agency.test", "account_manager")
+	editor := e.joined(admin, brand.ID, "editor@agency.test", "editor")
+	for name, b := range map[string]*browser{"Account Manager": manager, "Editor": editor} {
+		if _, st := b.audit(""); st != http.StatusForbidden {
+			t.Errorf("%s: status %d, want 403", name, st)
+		}
+	}
+	if _, st := e.browser().audit(""); st != http.StatusUnauthorized {
+		t.Errorf("signed out: status %d, want 401", st)
+	}
+}
+
+func TestDeniedBrandAccessIsRecordedAsAProbingAttempt(t *testing.T) {
+	e := newEnv(t)
+	admin := e.bootstrapAdmin()
+	admin.signIn(adminEmail, adminPassword)
+	c := admin.createClient("Acme")
+	aurora, borealis := admin.createBrand(c.ID, "Aurora"), admin.createBrand(c.ID, "Borealis")
+	editor := e.joined(admin, aurora.ID, "editor@agency.test", "editor")
+	editorID := e.userID("editor@agency.test")
+
+	if _, st := editor.catalog(borealis.ID); st != http.StatusNotFound { // another Brand's
+		t.Fatalf("other Brand: status %d, want 404", st)
+	}
+	if _, st := editor.invite(aurora.ID, "x@agency.test", "editor"); st != http.StatusForbidden { // own Brand, role insufficient
+		t.Fatalf("editor invites: status %d, want 403", st)
+	}
+	if _, st := editor.catalog(999999); st != http.StatusNotFound { // missing, indistinguishable from another's
+		t.Fatalf("missing Brand: status %d, want 404", st)
+	}
+	// None of these is a denied Brand access.
+	if _, st := editor.catalog(aurora.ID); st != http.StatusOK {
+		t.Fatalf("own Brand: status %d", st)
+	}
+	if _, st := editor.users(); st != http.StatusForbidden {
+		t.Fatalf("users: status %d, want 403", st)
+	}
+	if _, st := e.browser().catalog(aurora.ID); st != http.StatusUnauthorized {
+		t.Fatalf("signed out: status %d, want 401", st)
+	}
+
+	got := admin.mustAudit("action=access.denied").Events
+	if len(got) != 3 {
+		t.Fatalf("%d denied events, want 3: %+v", len(got), got)
+	}
+	missing, forbidden, other := got[0], got[1], got[2] // newest first
+	check := func(name string, ev auditEventJSON, brandID *int64, subjectID int64, status, method, route string) {
+		t.Helper()
+		if ev.ActorID == nil || *ev.ActorID != editorID || ev.SubjectType != "brand" || ev.SubjectID == nil || *ev.SubjectID != subjectID ||
+			(brandID == nil) != (ev.BrandID == nil) || (brandID != nil && *ev.BrandID != *brandID) ||
+			ev.Metadata["status"] != status || ev.Metadata["method"] != method || ev.Metadata["route"] != route {
+			t.Errorf("%s: %+v", name, ev)
+		}
+	}
+	check("another Brand", other, &borealis.ID, borealis.ID, "404", "GET", "/api/v1/brands/{brandID}/products")
+	check("role insufficient", forbidden, &aurora.ID, aurora.ID, "403", "POST", "/api/v1/brands/{brandID}/invitations")
+	check("missing Brand", missing, nil, 999999, "404", "GET", "/api/v1/brands/{brandID}/products")
+	// An Agency Admin sees the probing when they filter by the Brand that was probed.
+	if got := admin.mustAudit(fmt.Sprintf("brandId=%d&action=access.denied", borealis.ID)).Events; len(got) != 1 {
+		t.Errorf("denied events on Borealis: %+v", got)
+	}
+}
+
+// auditedActions is every action the app records. The completeness test fails when the app gains an action
+// that is missing here, and when an action here leaves no entry.
+var auditedActions = []string{
+	"access.denied", "auth.sign_in", "auth.sign_out",
+	"brand.created", "brand_assignment.granted", "brand_assignment.revoked", "brand_assignment.self_assigned",
+	"client.created", "client.renamed",
+	"invitation.accepted", "invitation.created", "invitation.issued", "invitation.revoked",
+	"product.created", "sku.created", "user.agency_role_granted", "user.disabled",
+}
+
+// driveEveryAuditedAction does, through the API, each thing in auditedActions and returns every secret it
+// handed out or received: passwords, Invitation tokens, session cookies and CSRF tokens.
+func (e *env) driveEveryAuditedAction() (secrets []string) {
+	t := e.t
+	t.Helper()
+	secrets = append(secrets, adminPassword)
+	admin := e.bootstrapAdmin() // invitation.issued, invitation.accepted
+	secrets = append(secrets, e.invitationToken)
+	admin.signIn(adminEmail, adminPassword) // auth.sign_in
+
+	c := admin.createClient("Acme")                                                                                                       // client.created
+	if st := admin.do("PATCH", fmt.Sprintf("/api/v1/clients/%d", c.ID), map[string]string{"name": "Acme Co"}, nil); st != http.StatusOK { // client.renamed
+		t.Fatalf("rename: status %d", st)
+	}
+	brand := admin.createBrand(c.ID, "Aurora")  // brand.created
+	admin.grant(brand.ID, adminEmail, "editor") // brand_assignment.self_assigned
+
+	join := func(email, role string) *browser {
+		inv := admin.mustInvite(brand.ID, email, role) // invitation.created
+		secrets = append(secrets, tokenFrom(t, inv.Link))
+		b := e.browser()
+		if st := b.accept(inv.Link, adminPassword); st != http.StatusNoContent { // invitation.accepted, brand_assignment.granted
+			t.Fatalf("accept %s: status %d", email, st)
+		}
+		b.signIn(email, adminPassword)
+		return b
+	}
+	editor := join("editor@agency.test", "editor")
+	viewer := join("viewer@agency.test", "client_viewer")
+
+	pending := admin.mustInvite(brand.ID, "qc@agency.test", "qc_reviewer")
+	secrets = append(secrets, tokenFrom(t, pending.Link))
+	if st := admin.revoke(brand.ID, pending.ID); st != http.StatusNoContent { // invitation.revoked
+		t.Fatalf("revoke: status %d", st)
+	}
+
+	editorID := e.userID("editor@agency.test")
+	if st := admin.grant(brand.ID, "editor@agency.test", "account_manager"); st != http.StatusNoContent { // user.agency_role_granted
+		t.Fatalf("grant account_manager: status %d", st)
+	}
+	if st := admin.unassign(brand.ID, editorID, "account_manager"); st != http.StatusNoContent { // brand_assignment.revoked
+		t.Fatalf("unassign: status %d", st)
+	}
+
+	p, st := admin.createProduct(brand.ID, "Serum") // product.created
+	if st != http.StatusCreated {
+		t.Fatalf("product: status %d", st)
+	}
+	if _, st := admin.createSKU(brand.ID, p.ID, "Serum 30 ml"); st != http.StatusCreated { // sku.created
+		t.Fatalf("sku: status %d", st)
+	}
+	editor.catalog(999999) // access.denied
+
+	for _, b := range []*browser{admin, editor, viewer} {
+		secrets = append(secrets, b.csrf)
+		for _, ck := range b.c.Jar.Cookies(mustURL(t, e.srv.URL)) {
+			secrets = append(secrets, ck.Value)
+		}
+	}
+	if st := viewer.do("DELETE", "/api/v1/session", nil, nil); st != http.StatusNoContent { // auth.sign_out
+		t.Fatalf("sign out: status %d", st)
+	}
+	if st := admin.disable(e.userID("viewer@agency.test")); st != http.StatusNoContent { // user.disabled
+		t.Fatalf("disable: status %d", st)
+	}
+	return secrets
+}
+
+func TestEveryAuditedActionLeavesAnEntry(t *testing.T) {
+	e := newEnv(t)
+	e.driveEveryAuditedAction()
+	for _, action := range auditedActions {
+		if n := e.count(`SELECT count(*) FROM audit_events WHERE action = $1`, action); n == 0 {
+			t.Errorf("action %q left no audit entry", action)
+		}
+	}
+	// An action recorded in the code but missing from auditedActions would otherwise escape the check above.
+	literal := regexp.MustCompile(`(?:Action:\s*|\baction\s*:?=\s*|audit\(ctx, q, [^,]+, )"([a-z_]+\.[a-z_]+)"`)
+	files, err := filepath.Glob("../*/*.go")
+	if err != nil || len(files) == 0 {
+		t.Fatalf("source files: %v %v", files, err)
+	}
+	for _, f := range files {
+		if strings.HasSuffix(f, "_test.go") {
+			continue
+		}
+		src, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, m := range literal.FindAllSubmatch(src, -1) {
+			if !slices.Contains(auditedActions, string(m[1])) {
+				t.Errorf("%s records %q, which auditedActions does not list: add it and drive it in driveEveryAuditedAction", f, m[1])
+			}
+		}
+	}
+}
+
+func TestNoAuditEntryHoldsAPasswordSessionIdentifierOrInvitationToken(t *testing.T) {
+	e := newEnv(t)
+	secrets := e.driveEveryAuditedAction()
+	if len(secrets) < 10 {
+		t.Fatalf("only %d secrets collected", len(secrets))
+	}
+	e.noSecretIn(`SELECT a::text FROM audit_events a`, secrets)
+}

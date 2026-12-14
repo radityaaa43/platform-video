@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { createBrowserRouter, redirect } from "react-router";
 import { RouterProvider } from "react-router/dom";
 
+import { AuditPage, auditLoader } from "@/routes/audit";
 import { AppLayout, appLoader, signOutAction } from "@/routes/app-layout";
 import { BrandPage, brandAction, brandLoader } from "@/routes/brand";
 import { BrandsPage, brandsLoader } from "@/routes/brands";
@@ -41,6 +42,7 @@ const router = createBrowserRouter([
       { path: "brands/:brandId/products", Component: ProductsPage, loader: productsLoader, action: productsAction, ErrorBoundary: PageError },
       { path: "users", Component: UsersPage, loader: usersLoader, action: usersAction, ErrorBoundary: PageError },
       { path: "brands/:brandId/skus/:skuId", Component: SkuPage, loader: skuLoader, action: skuAction, ErrorBoundary: PageError },
+      { path: "audit", Component: AuditPage, loader: auditLoader, ErrorBoundary: PageError },
     ],
   },
 ]);

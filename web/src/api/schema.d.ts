@@ -480,6 +480,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/audit-events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The audit trail, newest first, one page at a time. Agency Admin only. Each filter is optional and they
+         *     combine. Denied Brand access (a 403, or a 404 for another Brand's or a missing resource) is recorded as
+         *     access.denied, with the attempted Brand as subject; Brand is set only when that Brand exists.
+         *     Entries never hold passwords, session identifiers or raw Invitation tokens.
+         */
+        get: operations["listAuditEvents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -552,6 +574,45 @@ export interface components {
             email: string;
             agencyRole: components["schemas"]["AgencyRole"];
             disabled: boolean;
+        };
+        AuditEvent: {
+            /** Format: int64 */
+            id: number;
+            /** Format: date-time */
+            createdAt: string;
+            action: string;
+            /** Format: int64 */
+            actorId: number | null;
+            actorEmail: string | null;
+            /** Format: int64 */
+            brandId: number | null;
+            brandName: string | null;
+            subjectType: string;
+            /** Format: int64 */
+            subjectId: number | null;
+            metadata: {
+                [key: string]: string;
+            };
+        };
+        AuditPage: {
+            events: components["schemas"]["AuditEvent"][];
+            /**
+             * Format: int64
+             * @description Pass as before to read the next page; null on the last page.
+             */
+            nextBefore: number | null;
+            actions: string[];
+            brands: {
+                /** Format: int64 */
+                id: number;
+                name: string;
+                clientName: string;
+            }[];
+            people: {
+                /** Format: int64 */
+                id: number;
+                email: string;
+            }[];
         };
         Credentials: {
             email: string;
@@ -1453,6 +1514,38 @@ export interface operations {
             401: components["responses"]["Error"];
             404: components["responses"]["Error"];
             416: components["responses"]["RangeNotSatisfiable"];
+        };
+    };
+    listAuditEvents: {
+        parameters: {
+            query?: {
+                brandId?: number;
+                /** @description The person who acted. */
+                actorId?: number;
+                action?: string;
+                /** @description Only events older than this event ID: the previous page's nextBefore. */
+                before?: number;
+                /** @description Page size, default 50. */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page, with the choices a filter form offers. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditPage"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
         };
     };
 }

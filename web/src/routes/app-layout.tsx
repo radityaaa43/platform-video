@@ -1,4 +1,4 @@
-import { PackageIcon, UserCogIcon, UsersIcon } from "lucide-react";
+import { PackageIcon, ScrollTextIcon, UserCogIcon, UsersIcon } from "lucide-react";
 import { Form, NavLink, Outlet, redirect, useLoaderData, useMatch } from "react-router";
 
 import { api, setCsrfToken } from "@/api/client";
@@ -41,6 +41,7 @@ export function AppLayout() {
   const onClients = useMatch("/clients/*") !== null;
   const onBrands = useMatch("/brands/*") !== null;
   const onUsers = useMatch("/users") !== null;
+  const onAudit = useMatch("/audit") !== null;
   return (
     <SidebarProvider>
       <Sidebar>
@@ -71,6 +72,14 @@ export function AppLayout() {
                       <SidebarMenuButton isActive={onUsers} render={<NavLink to="/users" />}>
                         <UserCogIcon />
                         Pengguna
+                      </SidebarMenuButton>
+                    </SidebarMenuItem>
+                  ) : null}
+                  {user.agencyRole === "agency_admin" ? (
+                    <SidebarMenuItem>
+                      <SidebarMenuButton isActive={onAudit} render={<NavLink to="/audit" />}>
+                        <ScrollTextIcon />
+                        Jejak audit
                       </SidebarMenuButton>
                     </SidebarMenuItem>
                   ) : null}

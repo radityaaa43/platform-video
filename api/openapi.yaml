@@ -520,6 +520,29 @@ paths:
         "401": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
         "416": { $ref: "#/components/responses/RangeNotSatisfiable" }
+  /audit-events:
+    get:
+      operationId: listAuditEvents
+      summary: |
+        The audit trail, newest first, one page at a time. Agency Admin only. Each filter is optional and they
+        combine. Denied Brand access (a 403, or a 404 for another Brand's or a missing resource) is recorded as
+        access.denied, with the attempted Brand as subject; Brand is set only when that Brand exists.
+        Entries never hold passwords, session identifiers or raw Invitation tokens.
+      parameters:
+        - { name: brandId, in: query, schema: { type: integer, format: int64, minimum: 1 } }
+        - { name: actorId, in: query, description: "The person who acted.", schema: { type: integer, format: int64, minimum: 1 } }
+        - { name: action, in: query, schema: { type: string } }
+        - { name: before, in: query, description: "Only events older than this event ID: the previous page's nextBefore.", schema: { type: integer, format: int64, minimum: 1 } }
+        - { name: limit, in: query, description: "Page size, default 50.", schema: { type: integer, minimum: 1, maximum: 100 } }
+      responses:
+        "200":
+          description: One page, with the choices a filter form offers.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AuditPage" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
 components:
   responses:
     Error:
@@ -639,6 +662,48 @@ components:
         email: { type: string }
         agencyRole: { $ref: "#/components/schemas/AgencyRole" }
         disabled: { type: boolean }
+    AuditEvent:
+      type: object
+      required: [id, createdAt, action, actorId, actorEmail, brandId, brandName, subjectType, subjectId, metadata]
+      properties:
+        id: { type: integer, format: int64 }
+        createdAt: { type: string, format: date-time }
+        action: { type: string }
+        actorId: { type: [integer, "null"], format: int64 }
+        actorEmail: { type: [string, "null"] }
+        brandId: { type: [integer, "null"], format: int64 }
+        brandName: { type: [string, "null"] }
+        subjectType: { type: string }
+        subjectId: { type: [integer, "null"], format: int64 }
+        metadata: { type: object, additionalProperties: { type: string } }
+    AuditPage:
+      type: object
+      required: [events, nextBefore, actions, brands, people]
+      properties:
+        events:
+          type: array
+          items: { $ref: "#/components/schemas/AuditEvent" }
+        nextBefore: { type: [integer, "null"], format: int64, description: "Pass as before to read the next page; null on the last page." }
+        actions:
+          type: array
+          items: { type: string }
+        brands:
+          type: array
+          items:
+            type: object
+            required: [id, name, clientName]
+            properties:
+              id: { type: integer, format: int64 }
+              name: { type: string }
+              clientName: { type: string }
+        people:
+          type: array
+          items:
+            type: object
+            required: [id, email]
+            properties:
+              id: { type: integer, format: int64 }
+              email: { type: string }
     Credentials:
       type: object
       required: [email, password]
