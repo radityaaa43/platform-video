@@ -489,8 +489,8 @@ export interface paths {
         };
         /**
          * The audit trail, newest first, one page at a time. Agency Admin only. Each filter is optional and they
-         *     combine. Denied Brand access (a 403, or a 404 for another Brand's or a missing resource) is recorded as
-         *     access.denied, with the attempted Brand as subject; Brand is set only when that Brand exists.
+         *     combine. Denied Brand access (a 403, or a 404 on a Brand where the user holds no role, whether it exists or
+         *     not) is recorded as access.denied, with the attempted Brand as subject; Brand is set only when that Brand exists.
          *     Entries never hold passwords, session identifiers or raw Invitation tokens.
          */
         get: operations["listAuditEvents"];

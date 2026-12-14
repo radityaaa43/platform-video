@@ -25,6 +25,9 @@ SELECT id, email FROM users ORDER BY email;
 
 -- name: InsertDeniedAccessEvent :exec
 -- The Brand may not exist (a probe of a made-up ID), so the Brand reference is set only when it does;
--- the attempted ID is always kept as the subject.
+-- the attempted ID is always kept as the subject. With @unassigned_only, nothing is recorded when the actor holds
+-- a role on the Brand: their 404 is a missing resource inside their own Brand, not a probe of another one.
 INSERT INTO audit_events (actor_user_id, action, subject_type, subject_id, metadata, brand_id)
-VALUES (@actor_id, @action, 'brand', @subject_id, @metadata, (SELECT id FROM brands WHERE id = @subject_id));
+SELECT @actor_id, @action, 'brand', @subject_id, @metadata, (SELECT id FROM brands WHERE id = @subject_id)
+WHERE NOT (@unassigned_only::boolean
+           AND EXISTS (SELECT 1 FROM brand_assignments WHERE user_id = @actor_id AND brand_id = @subject_id));

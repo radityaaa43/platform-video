@@ -13,24 +13,29 @@ import (
 
 const insertDeniedAccessEvent = `-- name: InsertDeniedAccessEvent :exec
 INSERT INTO audit_events (actor_user_id, action, subject_type, subject_id, metadata, brand_id)
-VALUES ($1, $2, 'brand', $3, $4, (SELECT id FROM brands WHERE id = $3))
+SELECT $1, $2, 'brand', $3, $4, (SELECT id FROM brands WHERE id = $3)
+WHERE NOT ($5::boolean
+           AND EXISTS (SELECT 1 FROM brand_assignments WHERE user_id = $1 AND brand_id = $3))
 `
 
 type InsertDeniedAccessEventParams struct {
-	ActorID   pgtype.Int8
-	Action    string
-	SubjectID pgtype.Int8
-	Metadata  []byte
+	ActorID        pgtype.Int8
+	Action         string
+	SubjectID      pgtype.Int8
+	Metadata       []byte
+	UnassignedOnly bool
 }
 
 // The Brand may not exist (a probe of a made-up ID), so the Brand reference is set only when it does;
-// the attempted ID is always kept as the subject.
+// the attempted ID is always kept as the subject. With @unassigned_only, nothing is recorded when the actor holds
+// a role on the Brand: their 404 is a missing resource inside their own Brand, not a probe of another one.
 func (q *Queries) InsertDeniedAccessEvent(ctx context.Context, arg InsertDeniedAccessEventParams) error {
 	_, err := q.db.Exec(ctx, insertDeniedAccessEvent,
 		arg.ActorID,
 		arg.Action,
 		arg.SubjectID,
 		arg.Metadata,
+		arg.UnassignedOnly,
 	)
 	return err
 }

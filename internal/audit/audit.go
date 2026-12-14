@@ -98,16 +98,18 @@ func (s *Service) List(ctx context.Context, actor access.Actor, f Filter) (Page,
 }
 
 // Denied records that actor was refused (403) or told a Brand resource is missing (404) on brandID, which may
-// not exist. It is not part of the refused request's transaction: that one has already ended.
-func (s *Service) Denied(ctx context.Context, actor, brandID int64, metadata map[string]string) error {
+// not exist. A 404 (notFound) is skipped when the actor holds a role on the Brand: it is then a missing
+// resource inside their own Brand. It is not part of the refused request's transaction: that one has ended.
+func (s *Service) Denied(ctx context.Context, actor, brandID int64, notFound bool, metadata map[string]string) error {
 	meta, err := json.Marshal(metadata)
 	if err != nil {
 		return err
 	}
 	return db.New(s.Pool).InsertDeniedAccessEvent(ctx, db.InsertDeniedAccessEventParams{
-		ActorID:   pgtype.Int8{Int64: actor, Valid: true},
-		Action:    "access.denied",
-		SubjectID: pgtype.Int8{Int64: brandID, Valid: true},
-		Metadata:  meta,
+		ActorID:        pgtype.Int8{Int64: actor, Valid: true},
+		Action:         "access.denied",
+		SubjectID:      pgtype.Int8{Int64: brandID, Valid: true},
+		Metadata:       meta,
+		UnassignedOnly: notFound,
 	})
 }

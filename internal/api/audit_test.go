@@ -195,7 +195,10 @@ func TestDeniedBrandAccessIsRecordedAsAProbingAttempt(t *testing.T) {
 	if _, st := editor.catalog(999999); st != http.StatusNotFound { // missing, indistinguishable from another's
 		t.Fatalf("missing Brand: status %d, want 404", st)
 	}
-	// None of these is a denied Brand access.
+	// None of these is a denied Brand access, though the missing Product is a 404 too.
+	if st := editor.product(aurora.ID, 999999); st != http.StatusNotFound {
+		t.Fatalf("missing Product in own Brand: status %d, want 404", st)
+	}
 	if _, st := editor.catalog(aurora.ID); st != http.StatusOK {
 		t.Fatalf("own Brand: status %d", st)
 	}

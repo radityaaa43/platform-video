@@ -568,7 +568,7 @@ func (s *server) recordDenied(r *http.Request, status int) {
 	if !ok || brand == 0 {
 		return
 	}
-	err := s.aud.Denied(r.Context(), sess.User.ID, brand, map[string]string{
+	err := s.aud.Denied(r.Context(), sess.User.ID, brand, status == http.StatusNotFound, map[string]string{
 		"status": strconv.Itoa(status), "method": r.Method, "route": chi.RouteContext(r.Context()).RoutePattern(),
 	})
 	if err != nil {
