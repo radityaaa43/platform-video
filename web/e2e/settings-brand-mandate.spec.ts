@@ -49,7 +49,7 @@ async function acceptAndSignIn(browser: Browser, link: string, email: string, vi
 }
 
 async function openSettings(page: Page, viaMenu = true) {
-  if (viaMenu) await page.getByRole("link", { name: "Brand saya" }).click(); // the menu is collapsed on a phone
+  if (viaMenu) await page.getByRole("link", { name: "Brand saya", exact: true }).click(); // the menu is collapsed on a phone
   await page.getByRole("link", { name: /Brand Mandat/ }).click();
   if (viaMenu) await page.getByRole("link", { name: "Pengaturan Brand" }).click();
   else {

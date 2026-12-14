@@ -107,7 +107,7 @@ test("the sidebar remembers each person's last opened Brand and drops it once ac
   });
 
   await test.step("after opening a Brand and moving on, the sidebar offers it with its Client", async () => {
-    await v.getByRole("link", { name: "Brand saya" }).click();
+    await v.getByRole("link", { name: "Brand saya", exact: true }).click();
     await v.getByRole("link", { name: /Brand Shell/ }).click();
     await expect(v.getByRole("heading", { name: "Brand Shell", level: 1 })).toBeVisible();
     await v.getByRole("link", { name: "Dashboard", exact: true }).click();
@@ -136,7 +136,7 @@ test("the sidebar remembers each person's last opened Brand and drops it once ac
   await test.step("it disappears after the assignment is revoked", async () => {
     const l = leaver.page;
     await signIn(l, leaverEmail);
-    await l.getByRole("link", { name: "Brand saya" }).click();
+    await l.getByRole("link", { name: "Brand saya", exact: true }).click();
     await l.getByRole("link", { name: /Brand Shell/ }).click();
     await l.getByRole("link", { name: "Dashboard", exact: true }).click();
     await expect(lastOpened(l)).toBeVisible();
