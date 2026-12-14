@@ -41,8 +41,12 @@ test("Agency Admin sets up the pilot shape: Client A with Brands A1 and A2, Clie
   });
 
   await test.step("create Client A and Client B", async () => {
+    // A saved Client or Brand opens on its own page; going back returns to the list it was added from.
     await submitName(page, "Tambah Client", "Nama Client", "Kopi Lereng");
+    await expect(page.getByRole("heading", { name: "Kopi Lereng", level: 1 })).toBeVisible();
+    await page.goBack();
     await submitName(page, "Tambah Client", "Nama Client", "Glow Lab");
+    await page.goto("/clients");
     await expect(page.getByRole("link", { name: /^Kopi Lereng/ })).toBeVisible();
     await expect(page.getByRole("link", { name: /^Glow Lab/ })).toBeVisible();
 
@@ -65,7 +69,10 @@ test("Agency Admin sets up the pilot shape: Client A with Brands A1 and A2, Clie
     await expectNoAxeViolations(page);
 
     await submitName(page, "Tambah Brand", "Nama Brand", "Kopi Pagi");
+    await expect(page.getByRole("heading", { name: "Kopi Pagi", level: 1 })).toBeVisible();
+    await page.goBack();
     await submitName(page, "Tambah Brand", "Nama Brand", "Kopi Senja");
+    await page.goBack();
     await expect(page.getByRole("listitem").filter({ hasText: "Kopi Pagi" })).toBeVisible();
     await expect(page.getByRole("listitem").filter({ hasText: "Kopi Senja" })).toBeVisible();
 
@@ -79,6 +86,8 @@ test("Agency Admin sets up the pilot shape: Client A with Brands A1 and A2, Clie
     await page.getByRole("link", { name: "Client", exact: true }).first().click();
     await page.getByRole("link", { name: /^Glow Lab/ }).click();
     await submitName(page, "Tambah Brand", "Nama Brand", "Glow Skin");
+    await expect(page.getByRole("heading", { name: "Glow Skin", level: 1 })).toBeVisible();
+    await page.goBack();
     await expect(page.getByRole("listitem").filter({ hasText: "Glow Skin" })).toBeVisible();
 
     await page.getByRole("link", { name: "Client", exact: true }).first().click();

@@ -72,13 +72,11 @@ test("an Account Manager versions the Brand Mandate that other roles only read",
     await page.getByRole("button", { name: "Tambah Client" }).click();
     await page.getByRole("dialog").getByLabel("Nama Client").fill("Mitra Mandat");
     await page.getByRole("dialog").getByRole("button", { name: "Simpan Client" }).click();
-    await expect(page.getByRole("dialog")).toBeHidden();
-    await page.getByRole("link", { name: /^Mitra Mandat/ }).click();
+    await expect(page).toHaveURL(/\/clients\/\d+$/); // a saved Client opens on its own page
     await page.getByRole("button", { name: "Tambah Brand" }).click();
     await page.getByRole("dialog").getByLabel("Nama Brand").fill("Brand Mandat");
     await page.getByRole("dialog").getByRole("button", { name: "Simpan Brand" }).click();
-    await expect(page.getByRole("dialog")).toBeHidden();
-    await page.getByRole("link", { name: /Brand Mandat/ }).click();
+    await expect(page).toHaveURL(/\/brands\/\d+$/); // a saved Brand opens on its access page
     managerLink = await invite(page, managerEmail, "Account Manager");
     editorLink = await invite(page, editorEmail, "Editor");
     approverLink = await invite(page, approverEmail, "Brand Approver");

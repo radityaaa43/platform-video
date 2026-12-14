@@ -51,12 +51,11 @@ async function addClientAndBrand(page: Page, client: string, brand: string) {
   await page.getByRole("button", { name: "Tambah Client" }).click();
   await page.getByRole("dialog").getByLabel("Nama Client").fill(client);
   await page.getByRole("dialog").getByRole("button", { name: "Simpan Client" }).click();
-  await expect(page.getByRole("dialog")).toBeHidden();
-  await page.getByRole("link", { name: new RegExp(`^${client}`) }).click();
+  await expect(page).toHaveURL(/\/clients\/\d+$/); // a saved Client opens on its own page
   await page.getByRole("button", { name: "Tambah Brand" }).click();
   await page.getByRole("dialog").getByLabel("Nama Brand").fill(brand);
   await page.getByRole("dialog").getByRole("button", { name: "Simpan Brand" }).click();
-  await expect(page.getByRole("dialog")).toBeHidden();
+  await expect(page).toHaveURL(/\/brands\/\d+$/); // a saved Brand opens on its access page
 }
 
 async function openBrand(page: Page, brand: string): Promise<string> {
@@ -75,11 +74,12 @@ test("an Account Manager builds Products and SKUs that a Client Viewer only read
     await page.goto("/login");
     await signIn(page, adminEmail);
     await addClientAndBrand(page, "Mitra Katalog", "Brand Katalog");
+    await page.goBack(); // to the Client, to add a second Brand
     await page.getByRole("button", { name: "Tambah Brand" }).click();
     await page.getByRole("dialog").getByLabel("Nama Brand").fill("Brand Lain");
     await page.getByRole("dialog").getByRole("button", { name: "Simpan Brand" }).click();
-    await expect(page.getByRole("dialog")).toBeHidden();
-    otherBrandId = await openBrand(page, "Brand Lain");
+    await expect(page).toHaveURL(/\/brands\/\d+$/);
+    otherBrandId = page.url().match(/\/brands\/(\d+)/)![1]!;
     await page.goBack();
     brandId = await openBrand(page, "Brand Katalog");
     managerLink = await invite(page, managerEmail, "Account Manager");

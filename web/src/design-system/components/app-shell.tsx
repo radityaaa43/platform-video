@@ -5,6 +5,7 @@ import { Form, Link, NavLink, useLocation, useMatch } from "react-router";
 import { BrandNav, brandFirstPage } from "@/design-system/components/brand-nav";
 import { Breadcrumbs } from "@/design-system/components/breadcrumbs";
 import { Monogram } from "@/design-system/components/monogram";
+import { NavigationProgress } from "@/design-system/components/navigation-progress";
 import { StudioMark } from "@/design-system/components/studio-mark";
 import { ThemeToggle } from "@/design-system/components/theme-toggle";
 import { Toaster } from "@/design-system/ui/sonner";
@@ -80,6 +81,7 @@ export function AppShell({ user, brand, lastBrand, crumbs, notifications, childr
         Langsung ke konten
       </a>
       <CloseNavOnNavigate />
+      <NavigationProgress />
       <Sidebar variant="inset">
         <SidebarHeader>
           <Link to="/dashboard" className="rounded-md px-1.5 py-1" aria-label="Studio, ke Dashboard">

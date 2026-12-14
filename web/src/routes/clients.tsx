@@ -8,6 +8,7 @@ import { EmptyState } from "@/design-system/components/empty-state";
 import { Monogram } from "@/design-system/components/monogram";
 import { PageHeader } from "@/design-system/components/page-header";
 import { Button } from "@/design-system/ui/button";
+import { toast } from "@/design-system/ui/sonner";
 import { invalidNameResult, nameFailure, NameDialog, readName, type NameResult } from "@/routes/name-dialog";
 
 export async function clientsLoader() {
@@ -18,12 +19,15 @@ export async function clientsLoader() {
   return data;
 }
 
-export async function clientsAction({ request }: ActionFunctionArgs): Promise<NameResult> {
+/** A saved Client opens on its own page, where its Brands are added. */
+export async function clientsAction({ request }: ActionFunctionArgs): Promise<NameResult | Response> {
   const name = readName(await request.formData());
   if (!name) return invalidNameResult;
-  const { error, response } = await api.POST("/clients", { body: { name } });
+  const { data, error, response } = await api.POST("/clients", { body: { name } });
   if (response.status === 401) throw redirect("/login");
-  return error ? nameFailure(error.error) : { ok: true };
+  if (!data) return nameFailure(error?.error);
+  toast("Client tersimpan.");
+  return redirect(`/clients/${data.id}`);
 }
 
 export function ClientsPage() {
@@ -39,7 +43,6 @@ export function ClientsPage() {
             description="Beri nama Client. Brand ditambahkan setelah Client tersimpan."
             label="Nama Client"
             submitLabel="Simpan Client"
-            savedMessage="Client tersimpan."
             trigger={
               <Button className="max-md:h-11">
                 <PlusIcon data-icon="inline-start" />

@@ -116,10 +116,10 @@ for (const theme of themes) {
             const dialog = page.getByRole("dialog");
             await dialog.getByLabel("Nama Client").fill(emptyClient);
             await dialog.getByRole("button", { name: "Simpan Client" }).click();
-            await expect(dialog).toBeHidden();
             await expect(page.getByText("Client tersimpan.")).toBeVisible();
+          } else {
+            await page.getByRole("link", { name: new RegExp(`^${emptyClient}`) }).click();
           }
-          await page.getByRole("link", { name: new RegExp(`^${emptyClient}`) }).click();
           await expect(page.getByText("Belum ada Brand")).toBeVisible();
           await check(page, shot("client-empty"));
 

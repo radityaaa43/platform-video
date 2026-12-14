@@ -8,7 +8,10 @@ const Toaster = ({ ...props }: ToasterProps) => {
   return (
     <Sonner
       theme={theme}
-      position="bottom-center"
+      position="top-center"
+      offset={4}
+      mobileOffset={4}
+      visibleToasts={1}
       duration={4000}
       className="toaster group"
       icons={{
@@ -33,10 +36,11 @@ const Toaster = ({ ...props }: ToasterProps) => {
           "--normal-bg": "var(--foreground)",
           "--normal-text": "var(--background)",
           "--normal-border": "transparent",
-          "--border-radius": "var(--radius)",
+          "--border-radius": "var(--radius-lg)",
         } as React.CSSProperties
       }
       toastOptions={{
+        style: { padding: "0.75rem 1rem" }, // a one-line toast fits the 56 px top bar, so on a phone it never reaches the page
         classNames: {
           toast: "cn-toast",
         },
