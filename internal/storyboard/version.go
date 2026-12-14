@@ -111,6 +111,8 @@ type Take struct {
 	ID, ShotID, RenderJobID int64
 	Kind, Source            string
 	CreatedAt               time.Time
+	QC                      string // "PASS", "FAIL", or "" until its Take QC is recorded
+	Selected                bool   // the Shot's Selected Take: one per Shot, the same in every Variant that lists it
 }
 
 type Production struct {
@@ -167,6 +169,14 @@ func loadProduction(ctx context.Context, q *db.Queries, brandID, versionID int64
 	if err != nil {
 		return nil, err
 	}
+	reviews, err := q.ListVersionTakeQC(ctx, db.ListVersionTakeQCParams{BrandID: pgtype.Int8{Int64: brandID, Valid: true}, VersionID: versionID})
+	if err != nil {
+		return nil, err
+	}
+	qcOf := make(map[int64]db.ListVersionTakeQCRow, len(reviews))
+	for _, r := range reviews {
+		qcOf[r.ID] = r
+	}
 	out := &Production{RenderJobs: make([]RenderJob, len(jobs)), Takes: make([]Take, len(takes))}
 	for i, j := range jobs {
 		out.RenderJobs[i] = RenderJob{ID: j.ID, ShotID: j.ShotID.Int64, VariantID: j.VariantID.Int64, TakeID: j.TakeID, Step: j.Step, Status: j.Status,
@@ -176,7 +186,7 @@ func loadProduction(ctx context.Context, q *db.Queries, brandID, versionID int64
 		}
 	}
 	for i, t := range takes {
-		out.Takes[i] = Take{ID: t.ID, ShotID: t.ShotID.Int64, RenderJobID: t.RenderJobID, Kind: t.Kind, Source: t.Source, CreatedAt: t.CreatedAt.Time}
+		out.Takes[i] = Take{ID: t.ID, ShotID: t.ShotID.Int64, RenderJobID: t.RenderJobID, Kind: t.Kind, Source: t.Source, CreatedAt: t.CreatedAt.Time, QC: qcOf[t.ID].Qc, Selected: qcOf[t.ID].Selected}
 	}
 	out.Pending = pending(shots, out.RenderJobs)
 	return out, nil

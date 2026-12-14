@@ -247,7 +247,7 @@ var auditedActions = []string{
 	"character.check_recorded", "character.created", "character.image_added", "character.version_locked",
 	"claim.created", "claim.revoked", "claim.versioned",
 	"product.created", "reference.downloaded", "reference.imported", "scene.created", "scene.version_created", "shot.duplicated", "shot.forked", "shot.limit_extended", "shot.updated", "sku.created",
-	"storyboard.created", "storyboard.draft_failed", "storyboard.locked", "storyboard.reordered", "take.imported",
+	"storyboard.created", "storyboard.draft_failed", "storyboard.locked", "storyboard.reordered", "take.imported", "take.reviewed", "take.selected",
 	"usage_grant.created", "usage_grant.revoked", "user.agency_role_granted", "user.disabled",
 	"voice.created", "voice.version_locked",
 }
@@ -389,6 +389,16 @@ func (e *env) driveEveryAuditedAction() (secrets []string) {
 	}
 	if st := editor.extendLimit(brand.ID, stopped, "keyframe", 1, nil); st != http.StatusOK {
 		t.Fatalf("extend limit: status %d, %s", st, editor.body)
+	}
+	var clip int64
+	if err := e.pool.QueryRow(t.Context(), `SELECT max(id) FROM takes`).Scan(&clip); err != nil {
+		t.Fatal(err)
+	}
+	if _, st := join("qc@agency.test", "qc_reviewer").reviewTake(brand.ID, clip, passAll()); st != http.StatusCreated { // take.reviewed
+		t.Fatalf("take review: status %d", st)
+	}
+	if st := manager.selectTake(brand.ID, second.Shots[0].ID, clip); st != http.StatusOK { // take.selected
+		t.Fatalf("select take: status %d", st)
 	}
 	if _, st := manager.editShot(brand.ID, version.ID, version.Shots[1].ID, shotBody(sku.ID, 0)); st != http.StatusCreated { // shot.forked
 		t.Fatalf("fork: status %d, %s", st, manager.body)

@@ -248,6 +248,80 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/qc/takes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The QC queue: video Takes not yet reviewed, oldest first (at most 100), only in the Brands where the user holds the
+         *     QC Reviewer role. Anyone else gets an empty list, never another Brand's Takes. `canReview` is false for a Take the
+         *     user created while the Brand Mandate enables Segregation of Duties.
+         */
+        get: operations["listQCTakes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/brands/{brandId}/takes/{takeId}/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                takeId: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Records the QC decision of a video Take: PASS or FAIL for each critical aspect. A FAIL on any aspect makes the
+         *     review FAIL and holds the Shot; a PASS needs every aspect that applies judged (else 400 invalid_input): all seven for a
+         *     Take of a Talking Shot, and the six others for any other Take, whose lip-sync is not applicable, so it is not
+         *     accepted and not stored. The record stores the aspects, the reviewer, kind "human" and the Brand Mandate version
+         *     in force. A Take is reviewed once (409 already_reviewed); only a video Take is reviewed (409 take_not_reviewable).
+         *     With Segregation of Duties on, the user who created the Take gets 403, and so does everyone when nothing records
+         *     who created it (403 creator_unknown). QC Reviewer only. Records take.reviewed. Needs X-CSRF-Token.
+         */
+        post: operations["recordTakeReview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/brands/{brandId}/shots/{shotId}/selected-take": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                shotId: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Makes a Take the Selected Take of the Shot. Only a Take of this Shot with QC PASS qualifies: a FAIL or unreviewed
+         *     Take is refused with 409 take_not_pass. The choice belongs to the Shot, so every Variant of the Ad that lists a
+         *     shared Shot uses it. Choosing the current Selected Take again changes nothing. Editor and Account Manager only.
+         *     Records take.selected when the choice changes. Needs X-CSRF-Token.
+         */
+        put: operations["selectTake"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/brands/{brandId}/products": {
         parameters: {
             query?: never;
@@ -2399,6 +2473,65 @@ export interface components {
             renderJobId?: number;
             /** Format: date-time */
             createdAt: string;
+            /**
+             * @description The result of its Take QC; absent until it is reviewed.
+             * @enum {string}
+             */
+            qc?: "PASS" | "FAIL";
+            /** @description True for the Shot's Selected Take. A shared Shot has the same one in every Variant. */
+            selected?: boolean;
+        };
+        /** @description A video Take waiting for QC, with the Shot it answers and where it belongs. */
+        QCTake: {
+            /** Format: int64 */
+            id: number;
+            /** Format: int64 */
+            brandId: number;
+            brandName: string;
+            clientName: string;
+            campaignName: string;
+            coreMessage: string;
+            /** Format: int64 */
+            shotId: number;
+            /** @enum {string} */
+            shotRole: "hook" | "product_reveal" | "demonstration" | "result_detail" | "cta";
+            /** @enum {string} */
+            framing: "" | "wide" | "medium" | "close_up";
+            action: string;
+            dialogue: string;
+            /** @description The Shot's target duration. */
+            durationSeconds: number;
+            /** @enum {string} */
+            source: "generated" | "imported";
+            /**
+             * Format: int64
+             * @description The Take's measured duration.
+             */
+            durationMs: number;
+            /** Format: date-time */
+            createdAt: string;
+            /** @description False when Segregation of Duties forbids this reviewer: they created the Take, or nothing records who did. */
+            canReview: boolean;
+            /** @description The Shot's number in the Variant that asked for the Take, as the Variant page shows it. */
+            shotPosition: number;
+            /** @description The Variant's number in its Ad. */
+            variantPosition: number;
+            /** @description The Take's number among the video Takes of its Shot, oldest first. */
+            takeNumber: number;
+            /** @description True for a Take of a Talking Shot, the only kind lip-sync applies to; a PASS needs no lip-sync for any other Take. */
+            talking: boolean;
+        };
+        TakeReview: {
+            /** Format: int64 */
+            id: number;
+            /** Format: int64 */
+            takeId: number;
+            /** @enum {string} */
+            kind: "human" | "automated";
+            /** @enum {string} */
+            result: "PASS" | "FAIL";
+            /** @description The Brand Mandate version in force when the review was recorded. */
+            mandateVersion: number;
         };
         /**
          * @description One paid unit of work, in the order of its Shot. variantId is the Variant whose lock created the job: a Shot shared
@@ -3075,6 +3208,108 @@ export interface operations {
             };
             400: components["responses"]["Error"];
             401: components["responses"]["Error"];
+        };
+    };
+    listQCTakes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The Takes waiting for QC. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        takes: components["schemas"]["QCTake"][];
+                        /** @description True when Takes beyond these 100 wait. */
+                        more: boolean;
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+        };
+    };
+    recordTakeReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                takeId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Aspect to result. Allowed aspects are identity, anatomy, contact, sku_colour_logo, claims, rights and lip_sync. */
+                    aspects: {
+                        [key: string]: "PASS" | "FAIL";
+                    };
+                    notes?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The recorded review. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TakeReview"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    selectTake: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                shotId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: int64 */
+                    takeId: number;
+                };
+            };
+        };
+        responses: {
+            /** @description The Selected Take of the Shot. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: int64 */
+                        shotId: number;
+                        /** Format: int64 */
+                        takeId: number;
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
         };
     };
     listProducts: {

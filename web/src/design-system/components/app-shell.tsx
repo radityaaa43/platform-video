@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { LayoutDashboardIcon, LogOutIcon, PackageIcon, PaletteIcon, ScrollTextIcon, SearchIcon, UserCogIcon, UsersIcon } from "lucide-react";
+import { ClipboardCheckIcon, LayoutDashboardIcon, LogOutIcon, PackageIcon, PaletteIcon, ScrollTextIcon, SearchIcon, UserCogIcon, UsersIcon } from "lucide-react";
 import { Form, Link, NavLink, useLocation, useMatch } from "react-router";
 
 import { BrandNav, brandFirstPage } from "@/design-system/components/brand-nav";
@@ -67,6 +67,7 @@ export function AppShell({ user, brand, lastBrand, crumbs, notifications, childr
   const onClients = useMatch("/clients/*") !== null;
   const onBrands = useMatch("/brands/*") !== null;
   const onSearch = useMatch("/search") !== null;
+  const onQC = useMatch("/qc") !== null;
   const onUsers = useMatch("/users") !== null;
   const onAudit = useMatch("/audit") !== null;
   const onDesignSystem = useMatch("/design-system") !== null;
@@ -114,6 +115,12 @@ export function AppShell({ user, brand, lastBrand, crumbs, notifications, childr
                     <SidebarMenuButton isActive={onSearch} render={<NavLink to="/search" />}>
                       <SearchIcon />
                       Cari
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                  <SidebarMenuItem>
+                    <SidebarMenuButton isActive={onQC} render={<NavLink to="/qc" />}>
+                      <ClipboardCheckIcon />
+                      Antrean QC
                     </SidebarMenuButton>
                   </SidebarMenuItem>
                   {user.agencyRole === "agency_admin" ? (

@@ -1,4 +1,4 @@
-import { useId } from "react";
+import { useId, useState } from "react";
 import { MoreHorizontalIcon, PlusIcon } from "lucide-react";
 import { toast } from "sonner";
 
@@ -14,6 +14,7 @@ import { PageHeader } from "@/design-system/components/page-header";
 import { GateChecklist } from "@/design-system/components/gate-checklist";
 import { NotificationBell } from "@/design-system/components/notification-bell";
 import { ReorderRow } from "@/design-system/components/reorder-row";
+import { SelectableList } from "@/design-system/components/selectable-list";
 import { Section } from "@/design-system/components/section";
 import { StatGrid, StatTile } from "@/design-system/components/stat-tile";
 import { StatusBadge } from "@/design-system/components/status-badge";
@@ -46,6 +47,7 @@ import { Spinner } from "@/design-system/ui/spinner";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/design-system/ui/table";
 import { Textarea } from "@/design-system/ui/textarea";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/design-system/ui/tabs";
+import { ToggleGroup, ToggleGroupItem } from "@/design-system/ui/toggle-group";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/design-system/ui/tooltip";
 
 const buttonVariants = ["default", "outline", "secondary", "ghost", "destructive", "link"] as const;
@@ -64,6 +66,7 @@ const roles = [
  */
 function ThemePanel({ theme, label }: { theme: "light" | "dark"; label: string }) {
   const uid = useId();
+  const [picked, setPicked] = useState(1);
   return (
     <div role="group" aria-label={label} data-theme-panel={theme} className={`${theme} flex min-w-0 flex-col gap-8 rounded-container bg-background p-5 text-foreground`}>
       <h2 className="text-section">{label}</h2>
@@ -471,6 +474,37 @@ function ThemePanel({ theme, label }: { theme: "light" | "dark"; label: string }
           <ReorderRow position={2} count={3} label="Demonstration" onMove={() => {}} title="Demonstration" meta="Tangan mengoleskan serum" trailing={<StatusBadge tone="info">Real Footage</StatusBadge>} />
           <ReorderRow position={3} count={3} label="CTA" onMove={() => {}} disabled title="CTA" meta="Dinonaktifkan selagi menyimpan" />
         </DataList>
+      </Section>
+
+      <Section title="SelectableList">
+        <SelectableList
+          label={`Contoh antrean ${label}`}
+          items={[
+            { id: 1, title: "Shot Hook", meta: "Brand Kopi Pagi, Peluncuran", trailing: "14 Des, 09.00" },
+            { id: 2, title: "Shot Demonstration", meta: "Brand Kopi Pagi, Peluncuran", trailing: "14 Des, 09.05" },
+            { id: 3, title: "Shot CTA", meta: "Brand Teh Hutan, Ramadan", trailing: "14 Des, 09.10" },
+          ]}
+          selectedId={picked}
+          onSelect={setPicked}
+          hint="Tekan j atau panah bawah untuk berikutnya, k atau panah atas untuk sebelumnya, Enter untuk membuka."
+        />
+      </Section>
+
+      <Section title="ToggleGroup">
+        <div className="flex flex-wrap items-center gap-6">
+          <ToggleGroup aria-label="Contoh penilaian aspek" defaultValue={["PASS"]}>
+            <ToggleGroupItem value="PASS" variant="pass">Lulus</ToggleGroupItem>
+            <ToggleGroupItem value="FAIL" variant="fail">Gagal</ToggleGroupItem>
+          </ToggleGroup>
+          <ToggleGroup aria-label="Contoh penilaian gagal" defaultValue={["FAIL"]}>
+            <ToggleGroupItem value="PASS" variant="pass">Lulus</ToggleGroupItem>
+            <ToggleGroupItem value="FAIL" variant="fail">Gagal</ToggleGroupItem>
+          </ToggleGroup>
+          <ToggleGroup aria-label="Contoh pilihan tampilan" defaultValue={["list"]}>
+            <ToggleGroupItem value="list" variant="outline">Daftar</ToggleGroupItem>
+            <ToggleGroupItem value="grid" variant="outline" disabled>Kisi</ToggleGroupItem>
+          </ToggleGroup>
+        </div>
       </Section>
 
       <Section title="GateChecklist">

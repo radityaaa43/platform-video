@@ -312,6 +312,15 @@ type SceneVersion struct {
 	CreatedAt        pgtype.Timestamptz
 }
 
+type SelectedTake struct {
+	ShotID       int64
+	BrandID      int64
+	TakeID       int64
+	ReviewResult string
+	SelectedBy   int64
+	SelectedAt   pgtype.Timestamptz
+}
+
 type Session struct {
 	ID         int64
 	TokenHash  []byte
@@ -436,6 +445,24 @@ type TakeQcCheck struct {
 	Reviewer  string
 	Notes     string
 	CreatedAt pgtype.Timestamptz
+}
+
+type TakeReview struct {
+	ID               int64
+	TakeID           int64
+	BrandID          int64
+	Kind             string
+	Result           string
+	ReviewerID       pgtype.Int8
+	MandateVersionID int64
+	Notes            string
+	CreatedAt        pgtype.Timestamptz
+}
+
+type TakeReviewAspect struct {
+	ReviewID int64
+	Aspect   string
+	Result   string
 }
 
 type UsageGrant struct {
