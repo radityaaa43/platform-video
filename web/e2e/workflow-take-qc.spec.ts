@@ -126,8 +126,16 @@ test("a QC Reviewer works the queue with the keyboard: j and k, arrows, Enter, p
   await expect(options.first()).toBeFocused();
 
   // Enter moves on to the review form; nothing can be saved until every aspect is judged or one fails.
-  passedRole = (await options.first().innerText()).split("\n")[0]!.replace("Shot ", "");
-  failedRole = (await options.nth(1).innerText()).split("\n")[0]!.replace("Shot ", "");
+  // Review Takes of two different shared Shots: a hook or CTA belongs to one Variant, so the second Variant could not show its Selected Take.
+  const roles = (await options.allInnerTexts()).map((t) => t.split("\n")[0]!.replace("Shot ", ""));
+  const shared = (r: string) => !/^(hook|cta)$/i.test(r);
+  const first = roles.findIndex(shared);
+  const second = roles.findIndex((r, i) => i > first && shared(r) && r !== roles[first]);
+  expect(second).toBeGreaterThan(first);
+  passedRole = roles[first]!;
+  failedRole = roles[second]!;
+  for (let i = 0; i < first; i++) await p.keyboard.press("j");
+  await expect(options.nth(first)).toBeFocused();
   await p.keyboard.press("Enter");
   await expect(p.getByRole("button", { name: "Identity: lulus" })).toBeFocused();
   await expect(p.getByRole("button", { name: "Simpan keputusan" })).toBeDisabled();
@@ -141,7 +149,10 @@ test("a QC Reviewer works the queue with the keyboard: j and k, arrows, Enter, p
   await expect(options.first()).toBeFocused(); // the next Take is one key away
 
   // One FAIL is enough, and it holds the Shot.
-  await expect(options.first()).toContainText(failedRole);
+  await p.keyboard.press("Home");
+  for (let i = 0; i < second - 1; i++) await p.keyboard.press("j");
+  await expect(options.nth(second - 1)).toContainText(failedRole);
+  await p.keyboard.press("Enter");
   await p.getByRole("button", { name: "Lip-sync: gagal" }).click();
   await expect(p.getByText("Hasil: Gagal.")).toBeVisible();
   await shot(p, "review-fail");

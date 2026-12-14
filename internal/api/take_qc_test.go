@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 type qcQueueItemJSON struct {
@@ -78,14 +79,51 @@ func newQCFixture(t *testing.T) *qcFixture {
 	f.vs = f.shotsForProduction(f.ad(f.other, "Pesan", 2), nil)
 	f.lock(f.vs[0])
 	f.lock(f.vs[1])
-	f.await(f.vs[0].ID, 13)
-	f.await(f.vs[1].ID, 13)
+	f.settled(f.vs[0].ID)
+	f.settled(f.vs[1].ID)
 	f.qc = f.e.joined(f.admin, f.brandID, f.reviewer, "qc_reviewer")
 	var st int
-	if f.videos, st = f.qc.qcQueue(); st != http.StatusOK || len(f.videos) != 3 {
+	if f.videos, st = f.qc.qcQueue(); st != http.StatusOK || len(f.videos) < 3 {
 		t.Fatalf("queue: status %d, %d Takes, %s", st, len(f.videos), f.qc.body)
 	}
 	return f
+}
+
+// settled waits until production of the Variant has stopped, whatever number of Render Jobs its plan holds.
+func (f *qcFixture) settled(versionID int64) {
+	f.e.t.Helper()
+	deadline := time.Now().Add(20 * time.Second)
+	for {
+		f.other.storyboard(f.brandID, versionID)
+		var p productionView
+		if err := json.Unmarshal([]byte(f.other.body), &p); err != nil {
+			f.e.t.Fatal(err)
+		}
+		if p.Production != nil && len(p.Production.RenderJobs) > 0 && !p.Production.Pending {
+			return
+		}
+		if time.Now().After(deadline) {
+			f.e.t.Fatalf("production of version %d did not finish: %s", versionID, f.other.body)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+// sharedShotTakes is one queued Take for each Shot both Variants list; the hook and CTA belong to one Variant, and a talking Shot queues two Takes.
+func (f *qcFixture) sharedShotTakes() []qcQueueItemJSON {
+	f.e.t.Helper()
+	seen := map[int64]bool{}
+	var out []qcQueueItemJSON
+	for _, q := range f.videos {
+		if q.ShotRole != "hook" && q.ShotRole != "cta" && !seen[q.ShotID] {
+			seen[q.ShotID] = true
+			out = append(out, q)
+		}
+	}
+	if len(out) < 2 {
+		f.e.t.Fatalf("%d shared Shots with a Take, want at least 2", len(out))
+	}
+	return out
 }
 
 func (f *qcFixture) takes(who *browser, v versionJSON) versionTakesJSON {
@@ -103,7 +141,7 @@ func (f *qcFixture) takes(who *browser, v versionJSON) versionTakesJSON {
 func TestTheQCQueueListsOnlyTakesOfTheReviewersBrands(t *testing.T) {
 	f := newQCFixture(t)
 	for _, q := range f.videos {
-		if q.BrandID != f.brandID || q.BrandName != "Kopi Pagi" || !q.CanReview || q.ShotRole == "hook" || q.ShotRole == "cta" {
+		if q.BrandID != f.brandID || q.BrandName != "Kopi Pagi" || !q.CanReview {
 			t.Errorf("queue item %+v", q)
 		}
 	}
@@ -119,8 +157,8 @@ func TestTheQCQueueListsOnlyTakesOfTheReviewersBrands(t *testing.T) {
 	if _, st := f.qc.reviewTake(f.brandID, f.videos[0].ID, passAll()); st != http.StatusCreated {
 		t.Fatalf("review: status %d, %s", st, f.qc.body)
 	}
-	if got, _ := f.qc.qcQueue(); len(got) != 2 {
-		t.Errorf("%d Takes after one review, want 2", len(got))
+	if got, _ := f.qc.qcQueue(); len(got) != len(f.videos)-1 {
+		t.Errorf("%d Takes after one review, want %d", len(got), len(f.videos)-1)
 	}
 }
 
@@ -186,7 +224,7 @@ func TestSegregationOfDutiesStopsTheCreatorOfATakeFromReviewingIt(t *testing.T) 
 	if st := f.admin.grant(f.brandID, "editor@mitra.test", "qc_reviewer"); st != http.StatusNoContent {
 		t.Fatalf("grant: status %d, %s", st, f.admin.body)
 	}
-	if q, _ := f.other.qcQueue(); len(q) != 3 || !q[0].CanReview {
+	if q, _ := f.other.qcQueue(); len(q) != len(f.videos) || !q[0].CanReview {
 		t.Fatalf("with Segregation of Duties off the Editor may review: %+v", q)
 	}
 
@@ -196,7 +234,7 @@ func TestSegregationOfDutiesStopsTheCreatorOfATakeFromReviewingIt(t *testing.T) 
 		t.Fatalf("mandate: status %d, %s", st, f.manager.body)
 	}
 	q, _ := f.other.qcQueue()
-	if len(q) != 3 || q[0].CanReview {
+	if len(q) != len(f.videos) || q[0].CanReview {
 		t.Fatalf("the Editor created these Takes: %+v", q)
 	}
 	if _, st := f.other.reviewTake(f.brandID, q[0].ID, passAll()); st != http.StatusForbidden {
@@ -234,7 +272,8 @@ func (e *env) insertImportedTake(brandID, shotID, userID int64) {
 
 func TestOnlyAPassTakeBecomesTheSelectedTakeAndEveryVariantOfTheAdReusesIt(t *testing.T) {
 	f := newQCFixture(t)
-	shared, other := f.videos[0], f.videos[1]
+	shots := f.sharedShotTakes()
+	shared, other := shots[0], shots[1]
 	if st := f.other.selectTake(f.brandID, shared.ShotID, shared.ID); st != http.StatusConflict || !strings.Contains(f.other.body, "take_not_pass") {
 		t.Errorf("unreviewed Take: status %d, %s", st, f.other.body)
 	}
