@@ -10,13 +10,16 @@ import (
 	"net/http/cookiejar"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/getkin/kin-openapi/openapi3filter"
+	"github.com/getkin/kin-openapi/routers"
 	"github.com/getkin/kin-openapi/routers/gorillamux"
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -26,6 +29,13 @@ import (
 	"github.com/radityaaa43/platform-video/internal/testdb"
 )
 
+// TestMain hashes passwords cheaply: every Invitation accepted here costs one hash, and at production
+// cost that dominated the package under the race detector.
+func TestMain(m *testing.M) {
+	identity.UseCheapPasswordHashInTests()
+	os.Exit(m.Run())
+}
+
 // env is one API server over a clean test database, with a clock the test can move.
 type env struct {
 	t     *testing.T
@@ -34,6 +44,10 @@ type env struct {
 	pool  *pgxpool.Pool
 	clock time.Time
 	files string // the directory behind the filesystem Storage
+
+	routerOnce sync.Once // checkContract loads api/openapi.yaml once per server, not once per request
+	router     routers.Router
+	routerErr  error
 
 	invitationToken string // the raw token of the last bootstrapAdmin Invitation
 }
@@ -121,19 +135,23 @@ func (b *browser) do(method, path string, body, out any) int {
 func (e *env) checkContract(req *http.Request, res *http.Response, body []byte) {
 	e.t.Helper()
 	ctx := context.Background()
-	doc, err := openapi3.NewLoader().LoadFromFile("../../api/openapi.yaml")
-	if err != nil {
-		e.t.Fatal(err)
+	e.routerOnce.Do(func() {
+		doc, err := openapi3.NewLoader().LoadFromFile("../../api/openapi.yaml")
+		if err != nil {
+			e.routerErr = err
+			return
+		}
+		if err := doc.Validate(ctx); err != nil {
+			e.routerErr = fmt.Errorf("api/openapi.yaml: %w", err)
+			return
+		}
+		doc.Servers = openapi3.Servers{{URL: e.srv.URL + "/api/v1"}}
+		e.router, e.routerErr = gorillamux.NewRouter(doc)
+	})
+	if e.routerErr != nil {
+		e.t.Fatal(e.routerErr)
 	}
-	if err := doc.Validate(ctx); err != nil {
-		e.t.Fatalf("api/openapi.yaml: %v", err)
-	}
-	doc.Servers = openapi3.Servers{{URL: e.srv.URL + "/api/v1"}}
-	router, err := gorillamux.NewRouter(doc)
-	if err != nil {
-		e.t.Fatal(err)
-	}
-	route, params, err := router.FindRoute(req)
+	route, params, err := e.router.FindRoute(req)
 	if err != nil {
 		e.t.Fatalf("%s %s is not in api/openapi.yaml: %v", req.Method, req.URL.Path, err)
 	}
