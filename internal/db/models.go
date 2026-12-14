@@ -86,6 +86,58 @@ type BrandMandateVersion struct {
 	CreatedAt                   pgtype.Timestamptz
 }
 
+type Character struct {
+	ID        int64
+	BrandID   pgtype.Int8
+	Name      string
+	Persona   string
+	CreatedBy int64
+	CreatedAt pgtype.Timestamptz
+}
+
+type CharacterCheck struct {
+	ID                 int64
+	BrandID            pgtype.Int8
+	CharacterVersionID int64
+	CheckKey           string
+	SceneID            pgtype.Int8
+	VoiceVersionID     pgtype.Int8
+	ObjectKey          pgtype.Text
+	OriginalFilename   pgtype.Text
+	ContentType        pgtype.Text
+	SizeBytes          pgtype.Int8
+	Sha256             pgtype.Text
+	RecordedBy         int64
+	RecordedAt         pgtype.Timestamptz
+}
+
+type CharacterImage struct {
+	ID                 int64
+	BrandID            pgtype.Int8
+	CharacterVersionID int64
+	Kind               string
+	ObjectKey          string
+	OriginalFilename   string
+	ContentType        string
+	SizeBytes          int64
+	Sha256             string
+	Width              int32
+	Height             int32
+	CreatedBy          int64
+	CreatedAt          pgtype.Timestamptz
+}
+
+type CharacterVersion struct {
+	ID          int64
+	BrandID     pgtype.Int8
+	CharacterID int64
+	Version     int32
+	CreatedBy   int64
+	CreatedAt   pgtype.Timestamptz
+	LockedBy    pgtype.Int8
+	LockedAt    pgtype.Timestamptz
+}
+
 type Client struct {
 	ID        int64
 	Name      string
@@ -252,4 +304,27 @@ type User struct {
 	AgencyRole   pgtype.Text
 	DisabledAt   pgtype.Timestamptz
 	CreatedAt    pgtype.Timestamptz
+}
+
+type Voice struct {
+	ID        int64
+	BrandID   pgtype.Int8
+	Name      string
+	CreatedBy int64
+	CreatedAt pgtype.Timestamptz
+}
+
+type VoiceVersion struct {
+	ID               int64
+	BrandID          pgtype.Int8
+	VoiceID          int64
+	Version          int32
+	Language         string
+	ObjectKey        string
+	OriginalFilename string
+	ContentType      string
+	SizeBytes        int64
+	Sha256           string
+	CreatedBy        int64
+	CreatedAt        pgtype.Timestamptz
 }

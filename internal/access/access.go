@@ -26,12 +26,14 @@ const (
 	CreateBrand
 	ManageUsers // list accounts and disable them
 	ViewAudit   // browse the audit trail
+	// ManageAgencyLibrary covers the Characters and Voices the Agency owns, which no Brand owns.
+	ManageAgencyLibrary
 )
 
 // Authorize returns nil when actor may perform action, else ErrForbidden.
 func Authorize(actor Actor, action Action) error {
 	switch action {
-	case ListClients, CreateClient, RenameClient, CreateBrand:
+	case ListClients, CreateClient, RenameClient, CreateBrand, ManageAgencyLibrary:
 		if actor.AgencyRole == "agency_admin" || actor.AgencyRole == "account_manager" {
 			return nil
 		}

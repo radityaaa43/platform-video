@@ -1,0 +1,239 @@
+package api
+
+import (
+	"io"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+
+	"github.com/radityaaa43/platform-video/internal/access"
+	"github.com/radityaaa43/platform-video/internal/catalog"
+)
+
+type characterImageJSON struct {
+	ID          int64     `json:"id"`
+	Kind        string    `json:"kind"`
+	Filename    string    `json:"filename"`
+	ContentType string    `json:"contentType"`
+	Size        int64     `json:"size"`
+	SHA256      string    `json:"sha256"`
+	Width       int32     `json:"width"`
+	Height      int32     `json:"height"`
+	CreatedBy   string    `json:"createdBy"`
+	CreatedAt   time.Time `json:"createdAt"`
+}
+
+type characterCheckJSON struct {
+	ID             int64     `json:"id"`
+	Check          string    `json:"check"`
+	SceneID        int64     `json:"sceneId,omitempty"`
+	SceneName      string    `json:"sceneName,omitempty"`
+	VoiceVersionID int64     `json:"voiceVersionId,omitempty"`
+	VoiceName      string    `json:"voiceName,omitempty"`
+	VoiceVersion   int32     `json:"voiceVersion,omitempty"`
+	Filename       string    `json:"filename,omitempty"`
+	ContentType    string    `json:"contentType,omitempty"`
+	Size           int64     `json:"size,omitempty"`
+	RecordedBy     string    `json:"recordedBy"`
+	RecordedAt     time.Time `json:"recordedAt"`
+}
+
+type gateGapJSON struct {
+	Check   string `json:"check"`
+	Message string `json:"message"`
+}
+
+type characterVersionJSON struct {
+	ID        int64                `json:"id"`
+	Version   int32                `json:"version"`
+	Locked    bool                 `json:"locked"`
+	LockedAt  *time.Time           `json:"lockedAt,omitempty"`
+	LockedBy  string               `json:"lockedBy,omitempty"`
+	CreatedBy string               `json:"createdBy"`
+	CreatedAt time.Time            `json:"createdAt"`
+	Master    *characterImageJSON  `json:"master,omitempty"`
+	Angles    []characterImageJSON `json:"angles"`
+	Checks    []characterCheckJSON `json:"checks"`
+	Missing   []gateGapJSON        `json:"missing"`
+}
+
+type characterJSON struct {
+	ID        int64                  `json:"id"`
+	Name      string                 `json:"name"`
+	Persona   string                 `json:"persona"`
+	CreatedBy string                 `json:"createdBy"`
+	CreatedAt time.Time              `json:"createdAt"`
+	Versions  []characterVersionJSON `json:"versions"`
+}
+
+func toCharacterImageJSON(i catalog.CharacterImage) characterImageJSON {
+	return characterImageJSON{ID: i.ID, Kind: i.Kind, Filename: i.Filename, ContentType: i.ContentType, Size: i.Size, SHA256: i.SHA256,
+		Width: i.Width, Height: i.Height, CreatedBy: i.CreatedBy, CreatedAt: i.CreatedAt}
+}
+
+func toGapsJSON(gaps []catalog.GateGap) []gateGapJSON {
+	out := []gateGapJSON{}
+	for _, g := range gaps {
+		out = append(out, gateGapJSON{Check: g.Check, Message: g.Message})
+	}
+	return out
+}
+
+func toCharacterVersionJSON(v catalog.CharacterVersion) characterVersionJSON {
+	out := characterVersionJSON{ID: v.ID, Version: v.Version, Locked: v.Locked, LockedBy: v.LockedBy, CreatedBy: v.CreatedBy, CreatedAt: v.CreatedAt,
+		Angles: []characterImageJSON{}, Checks: []characterCheckJSON{}, Missing: toGapsJSON(v.Missing)}
+	if v.Locked {
+		out.LockedAt = &v.LockedAt
+	}
+	if v.Master != nil {
+		m := toCharacterImageJSON(*v.Master)
+		out.Master = &m
+	}
+	for _, a := range v.Angles {
+		out.Angles = append(out.Angles, toCharacterImageJSON(a))
+	}
+	for _, k := range v.Checks {
+		out.Checks = append(out.Checks, characterCheckJSON{ID: k.ID, Check: k.Check, SceneID: k.SceneID, SceneName: k.SceneName, VoiceVersionID: k.VoiceVersionID,
+			VoiceName: k.VoiceName, VoiceVersion: k.VoiceVersion, Filename: k.Filename, ContentType: k.ContentType, Size: k.Size, RecordedBy: k.RecordedBy, RecordedAt: k.RecordedAt})
+	}
+	return out
+}
+
+func toCharacterJSON(c catalog.Character) characterJSON {
+	out := characterJSON{ID: c.ID, Name: c.Name, Persona: c.Persona, CreatedBy: c.CreatedBy, CreatedAt: c.CreatedAt, Versions: []characterVersionJSON{}}
+	for _, v := range c.Versions {
+		out.Versions = append(out.Versions, toCharacterVersionJSON(v))
+	}
+	return out
+}
+
+func (s *server) listCharacters(w http.ResponseWriter, r *http.Request) {
+	owner := ownerOf(r)
+	lib, err := s.cat.ListCharacters(r.Context(), actor(r), owner)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	chars := []characterJSON{}
+	for _, c := range lib.Characters {
+		chars = append(chars, toCharacterJSON(c))
+	}
+	if owner.Agency {
+		writeJSON(w, http.StatusOK, map[string]any{"characters": chars})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"brand":      brandJSON{ID: lib.Brand.ID, ClientID: lib.Brand.ClientID, Name: lib.Brand.Name},
+		"canManage":  lib.CanManage,
+		"characters": chars,
+	})
+}
+
+// createCharacter takes the multipart text fields "name" and "persona", which come before the part "file".
+func (s *server) createCharacter(w http.ResponseWriter, r *http.Request) {
+	s.receiveUpload(w, r, func(fields map[string]string, filename string, file io.Reader) (any, error) {
+		c, err := s.cat.CreateCharacter(r.Context(), actor(r), ownerOf(r), fields["name"], fields["persona"], filename, file)
+		return toCharacterJSON(c), err
+	})
+}
+
+// versionNumber reads the {version} path segment; one that is not a number names no version.
+func versionNumber(r *http.Request) (int32, error) {
+	v, err := strconv.ParseInt(chi.URLParam(r, "version"), 10, 32)
+	if err != nil {
+		return 0, access.ErrNotVisible
+	}
+	return int32(v), nil
+}
+
+// withVersion reads the version from the path, then runs handle; an unparsable one is a 404.
+func (s *server) withVersion(w http.ResponseWriter, r *http.Request, handle func(version int32)) {
+	version, err := versionNumber(r)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	handle(version)
+}
+
+func (s *server) addCharacterImage(w http.ResponseWriter, r *http.Request) {
+	s.withVersion(w, r, func(version int32) {
+		s.receiveUpload(w, r, func(fields map[string]string, filename string, file io.Reader) (any, error) {
+			v, err := s.cat.AddCharacterImage(r.Context(), actor(r), ownerOf(r), pathID(r, "characterID"), version, fields["kind"], filename, file)
+			return toCharacterVersionJSON(v), err
+		})
+	})
+}
+
+// recordCharacterCheck takes a multipart form for file evidence, or JSON for the Voice Version check.
+func (s *server) recordCharacterCheck(w http.ResponseWriter, r *http.Request) {
+	s.withVersion(w, r, func(version int32) {
+		characterID, check := pathID(r, "characterID"), chi.URLParam(r, "check")
+		if strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {
+			var body struct {
+				VoiceVersionID int64 `json:"voiceVersionId"`
+			}
+			if !decode(w, r, &body) {
+				return
+			}
+			if check != "voice_version" {
+				s.fail(w, r, catalog.ErrInvalidInput) // only the Voice Version check is evidenced by a reference
+				return
+			}
+			v, err := s.cat.RecordVoiceCheck(r.Context(), actor(r), ownerOf(r), characterID, version, body.VoiceVersionID)
+			if err != nil {
+				s.fail(w, r, err)
+				return
+			}
+			writeJSON(w, http.StatusCreated, toCharacterVersionJSON(v))
+			return
+		}
+		s.receiveUpload(w, r, func(fields map[string]string, filename string, file io.Reader) (any, error) {
+			sceneID, _ := strconv.ParseInt(fields["sceneId"], 10, 64)
+			v, err := s.cat.RecordFileCheck(r.Context(), actor(r), ownerOf(r), characterID, version, check, sceneID, filename, file)
+			return toCharacterVersionJSON(v), err
+		})
+	})
+}
+
+func (s *server) lockCharacterVersion(w http.ResponseWriter, r *http.Request) {
+	s.withVersion(w, r, func(version int32) {
+		v, err := s.cat.LockCharacterVersion(r.Context(), actor(r), ownerOf(r), pathID(r, "characterID"), version)
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, toCharacterVersionJSON(v))
+	})
+}
+
+// serveCharacterFile streams an image or an evidence file; the Catalog runs the policy on every call.
+func (s *server) serveCharacterFile(open func(r *http.Request, version int32) (string, io.ReadSeekCloser, error)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		s.withVersion(w, r, func(version int32) {
+			contentType, body, err := open(r, version)
+			if err != nil {
+				s.fail(w, r, err)
+				return
+			}
+			defer body.Close()
+			w.Header().Set("Content-Type", contentType)
+			http.ServeContent(w, r, "", time.Time{}, body)
+		})
+	}
+}
+
+func (s *server) previewCharacterImage() http.HandlerFunc {
+	return s.serveCharacterFile(func(r *http.Request, version int32) (string, io.ReadSeekCloser, error) {
+		return s.cat.OpenCharacterImage(r.Context(), actor(r), ownerOf(r), pathID(r, "characterID"), version, pathID(r, "imageID"))
+	})
+}
+
+func (s *server) previewCharacterEvidence() http.HandlerFunc {
+	return s.serveCharacterFile(func(r *http.Request, version int32) (string, io.ReadSeekCloser, error) {
+		return s.cat.OpenCharacterEvidence(r.Context(), actor(r), ownerOf(r), pathID(r, "characterID"), version, pathID(r, "checkID"))
+	})
+}
