@@ -14,6 +14,8 @@ const recordedActions = [
   "video_version.assembled", "video_version.assembly_failed", "video_version.downloaded", "video_version.external_finish_uploaded",
   "video_version.reassembly_requested", "video_version.reviewed",
   "voice.created", "voice.version_locked",
+  "brand_account.recorded", "publication_package.caption_drafted", "publication_package.caption_failed", "publication_package.created",
+  "publication_package.edited", "publication_package.submitted", "publication_package.versioned",
 ];
 
 describe("audit trail labels", () => {
@@ -31,6 +33,13 @@ describe("audit trail labels", () => {
     );
     expect(auditDetail("video_version.reviewed", { result: "FAIL", failed_aspects: "cta,subtitles" })).toBe("Video Version gagal QC pada Ajakan bertindak, Subtitel.");
     expect(auditDetail("auth.sign_in", {})).toBe("");
+  });
+
+  it("describes the publication events as sentences", () => {
+    expect(auditDetail("brand_account.recorded", { channel: "instagram", handle: "lumbung.oat", mode: "manual" })).toBe("Akun Instagram \u201c@lumbung.oat\u201d dicatat secara manual.");
+    expect(auditDetail("publication_package.caption_drafted", { version: "1", provider: "fake", automatic: "true" })).toBe("Draf caption versi 1 dibuat AI setelah video lolos Final Video QC.");
+    expect(auditDetail("publication_package.caption_failed", { code: "outcome_unknown" })).toBe("Hasil draf caption belum pasti; penyedia mungkin sudah memprosesnya.");
+    expect(auditDetail("publication_package.versioned", { version: "2" })).toBe("Perubahan setelah pengajuan disimpan sebagai versi 2.");
   });
 
   it("reads a denied request as what was attempted, not the route", () => {
