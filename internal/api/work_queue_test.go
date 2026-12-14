@@ -91,11 +91,43 @@ func TestTheWorkQueueListsEachRolesOwnItemsOfItsOwnBrandsOnly(t *testing.T) {
 		t.Errorf("Shots without a PASS Take: %d after a PASS review, was %d", after, before)
 	}
 
-	// Nothing leaks to a Client Viewer, to a person assigned only to another Brand, or to an Agency Admin without an assignment.
+	// Brand Teh Pagi has work of its own: a draft Storyboard Version, and a notification that was made for this Editor
+	// before they lost their assignment there. None of it reaches Brand Kopi Pagi's people, and none of Kopi Pagi's reaches Teh Pagi's.
 	other := f.admin.createBrand(f.admin.createClient("Teh Hutan").ID, "Teh Pagi")
+	_, skuB := f.e.seedCatalog(other.ID)
+	f.e.seedReference(other.ID, skuB, pngFile(t, 300, 300, 22))
+	editorB := f.e.joined(f.admin, other.ID, "editor@teh.test", "editor")
+	managerB := f.e.joined(f.admin, other.ID, "manager@teh.test", "account_manager")
+	campaignB, st := managerB.createCampaign(other.ID, campaignBody("Kampanye Teh", f.e.lockedCharacterVersion(editorB, other.ID), skuB))
+	if st != http.StatusCreated {
+		t.Fatalf("campaign of the other Brand: status %d, %s", st, managerB.body)
+	}
+	adB, st := editorB.createAd(other.ID, campaignB.ID, "Pesan Teh", 1)
+	if st != http.StatusCreated {
+		t.Fatalf("storyboard of the other Brand: status %d, %s", st, editorB.body)
+	}
+	versionB, _ := editorB.storyboard(other.ID, adB.Ad.Variants[0].StoryboardVersionID)
+	if _, err := f.e.pool.Exec(t.Context(), `INSERT INTO notifications (user_id, brand_id, kind, shot_id, version_id, step) VALUES ($1, $2, 'generation_limit_reached', $3, $4, 'keyframe')`,
+		editorID, other.ID, versionB.Shots[0].ID, versionB.ID); err != nil {
+		t.Fatal(err)
+	}
+	for _, i := range f.other.workQueue() {
+		if i.BrandID != f.brandID {
+			t.Errorf("an Editor of Kopi Pagi sees an item of another Brand: %+v", i)
+		}
+	}
+	for _, i := range f.qc.workQueue() {
+		if i.BrandID != f.brandID {
+			t.Errorf("the QC Reviewer of Kopi Pagi sees an item of another Brand: %+v", i)
+		}
+	}
+	if got := editorB.workQueue(); len(got) != 1 || got[0].Kind != "storyboard_draft" || got[0].BrandID != other.ID || got[0].BrandName != "Teh Pagi" {
+		t.Errorf("the Editor of Teh Pagi sees %+v, want only its own draft", got)
+	}
 	stranger := f.e.joined(f.admin, other.ID, "stranger@teh.test", "qc_reviewer")
-	stranger2 := f.e.joined(f.admin, other.ID, "stranger2@teh.test", "editor")
-	for name, b := range map[string]*browser{"Client Viewer": f.viewer, "QC Reviewer of another Brand": stranger, "Editor of another Brand": stranger2, "Agency Admin": f.admin} {
+
+	// Nothing reaches a Client Viewer, a QC Reviewer of the Brand that has no Takes, or an Agency Admin without an assignment.
+	for name, b := range map[string]*browser{"Client Viewer": f.viewer, "QC Reviewer of another Brand": stranger, "Agency Admin": f.admin} {
 		if got := b.workQueue(); len(got) != 0 {
 			t.Errorf("%s sees %+v", name, got)
 		}

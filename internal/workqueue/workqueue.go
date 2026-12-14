@@ -32,6 +32,7 @@ type Item struct {
 	BrandID, CampaignID, AdID, VariantID, ShotID int64
 	BrandName, CampaignName                      string
 	VariantPosition, ShotPosition                int32
+	More                                         bool // take_qc only: more Takes wait than the QC queue lists, so Count is a lower bound
 }
 
 type Service struct {
@@ -46,7 +47,7 @@ func (s *Service) Queue(ctx context.Context, actor access.Actor) ([]Item, error)
 	out := []Item{}
 	q := db.New(s.Pool)
 
-	takes, _, err := s.QC.Queue(ctx, actor)
+	takes, more, err := s.QC.Queue(ctx, actor)
 	if err != nil {
 		return nil, err
 	}
@@ -59,7 +60,7 @@ func (s *Service) Queue(ctx context.Context, actor access.Actor) ([]Item, error)
 		if !ok {
 			i = len(out)
 			index[t.BrandID.Int64] = i
-			out = append(out, Item{Kind: TakeQC, BrandID: t.BrandID.Int64, BrandName: t.BrandName})
+			out = append(out, Item{Kind: TakeQC, BrandID: t.BrandID.Int64, BrandName: t.BrandName, More: more})
 		}
 		out[i].Count++
 	}

@@ -39,6 +39,8 @@ type Props = {
   lastBrand?: { id: number; name: string; clientName: string };
   /** Takes waiting for this person's QC: the count on Antrean QC. Nothing shows at 0. */
   qcCount?: number;
+  /** More Takes wait than the queue lists, so the count reads "100+". */
+  qcMore?: boolean;
   crumbs: Crumb[];
   /** The notification bell, at the right of the top bar. */
   notifications?: React.ReactNode;
@@ -66,7 +68,7 @@ function BrandCard({ brand }: { brand: { id: number; name: string; clientName?: 
 }
 
 /** The signed-in frame: skip link, sidebar (navigation, Brand scope, theme, user), top bar with breadcrumb, and the working panel. */
-export function AppShell({ user, brand, lastBrand, qcCount = 0, crumbs, notifications, children }: Props) {
+export function AppShell({ user, brand, lastBrand, qcCount = 0, qcMore = false, crumbs, notifications, children }: Props) {
   const onDashboard = useMatch("/dashboard") !== null;
   const onClients = useMatch("/clients/*") !== null;
   const onBrands = useMatch("/brands/*") !== null;
@@ -129,6 +131,7 @@ export function AppShell({ user, brand, lastBrand, qcCount = 0, crumbs, notifica
                     </SidebarMenuButton>
                     {qcCount > 0 ? <SidebarMenuBadge>
                         {qcCount}
+                        {qcMore ? "+" : null}
                         <span className="sr-only"> Take menunggu QC</span>
                       </SidebarMenuBadge> : null}
                   </SidebarMenuItem>

@@ -1745,7 +1745,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** What the signed-in user has to do now, per role, in the Brands they are assigned to (Dashboard "Perlu tindakan Anda"). Empty when nothing waits. */
+        /** What the signed-in user has to do now, per role, in the Brands they are assigned to (the Dashboard section "Perlu tindakan Anda", "Needs your action"). Empty when nothing waits. */
         get: operations["getWorkQueue"];
         put?: never;
         post?: never;
@@ -2951,6 +2951,8 @@ export interface components {
             /** @enum {string} */
             kind: "take_qc" | "storyboard_draft" | "shot_without_pass" | "notification";
             count: number;
+            /** @description Only for take_qc. More Takes wait than the QC queue lists (it shows the first 100), so count is a lower bound. */
+            more?: boolean;
             /** Format: int64 */
             brandId: number;
             brandName: string;

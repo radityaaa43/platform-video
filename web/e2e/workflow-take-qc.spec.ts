@@ -134,16 +134,23 @@ test("the Dashboard is a work queue per role, with the QC count on Antrean QC", 
       await expectNoHorizontalOverflow(e);
       await e.context().close();
 
-      // The Agency Admin holds no Brand Assignment: nothing to do, and the cost stays.
+      // A Client Viewer has nothing to do, and sees no cost.
+      const v = await newPerson(browser, viewerEmail, screen, colorScheme);
+      await v.goto("/dashboard");
+      await expect(v.getByText("Semua beres")).toBeVisible();
+      await expect(queue(v)).toHaveCount(0);
+      await expect(v.getByRole("region", { name: "Biaya" })).toHaveCount(0);
+      await expect(v.getByText("Belum ada aktivitas")).toHaveCount(0);
+      await expectNoAxeViolations(v);
+      await expectNoHorizontalOverflow(v);
+      await shot(v, `dashboard-empty-${colorScheme}-${screen.width}`, screen.height);
+      await v.context().close();
+
+      // Agency staff keep the cost tile next to their queue.
       const a = await newPerson(browser, adminEmail, screen, colorScheme);
       await a.goto("/dashboard");
-      await expect(a.getByRole("heading", { name: "Semua beres" })).toBeVisible();
-      await expect(queue(a)).toHaveCount(0);
       await expect(a.getByRole("region", { name: "Biaya" })).toBeVisible();
       await expect(a.getByText("Belum ada aktivitas")).toHaveCount(0);
-      await expectNoAxeViolations(a);
-      await expectNoHorizontalOverflow(a);
-      await shot(a, `dashboard-empty-${colorScheme}-${screen.width}`, screen.height);
       await a.context().close();
     }
   }

@@ -1933,7 +1933,7 @@ paths:
   /work-queue:
     get:
       operationId: getWorkQueue
-      summary: What the signed-in user has to do now, per role, in the Brands they are assigned to (Dashboard "Perlu tindakan Anda"). Empty when nothing waits.
+      summary: What the signed-in user has to do now, per role, in the Brands they are assigned to (the Dashboard section "Perlu tindakan Anda", "Needs your action"). Empty when nothing waits.
       responses:
         "200":
           description: The work queue, in the order the Dashboard lists it.
@@ -3125,6 +3125,7 @@ components:
       properties:
         kind: { type: string, enum: [take_qc, storyboard_draft, shot_without_pass, notification] }
         count: { type: integer }
+        more: { type: boolean, description: "Only for take_qc. More Takes wait than the QC queue lists (it shows the first 100), so count is a lower bound." }
         brandId: { type: integer, format: int64 }
         brandName: { type: string }
         campaignId: { type: integer, format: int64 }

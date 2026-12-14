@@ -15,6 +15,9 @@ func (s *server) getWorkQueue(w http.ResponseWriter, r *http.Request) {
 		if it.VariantID != 0 { // QC items point at the queue page, not at a Variant
 			m["campaignId"], m["campaignName"], m["adId"], m["variantId"], m["variantPosition"] = it.CampaignID, it.CampaignName, it.AdID, it.VariantID, it.VariantPosition
 		}
+		if it.More {
+			m["more"] = true
+		}
 		if it.ShotID != 0 {
 			m["shotId"], m["shotPosition"] = it.ShotID, it.ShotPosition
 		}

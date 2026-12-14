@@ -17,10 +17,9 @@ export async function appLoader() {
   if (!data) throw new Response(null, { status: response.status });
   setCsrfToken(data.csrfToken);
   // The inbox only decorates the frame: a failed read shows an empty bell, never a broken page.
-  const inbox = await api.GET("/notifications");
-  // Likewise the work queue: the Dashboard lists it and the sidebar counts its QC items.
-  const queue = await api.GET("/work-queue");
-  return { ...data, inbox: inbox.data ?? { unread: 0, notifications: [] }, workQueue: queue.data?.items ?? [] };
+  const [inbox, queue] = await Promise.all([api.GET("/notifications"), api.GET("/work-queue")]);
+  // The work queue is null when it could not be read: the Dashboard then says so instead of claiming there is nothing to do.
+  return { ...data, inbox: inbox.data ?? { unread: 0, notifications: [] }, workQueue: queue.data?.items ?? null };
 }
 
 /** Pages for Agency staff only: anyone else gets the same answer as for a page that does not exist. */
@@ -71,7 +70,8 @@ export function AppLayout() {
           : undefined
       }
       lastBrand={lastBrand}
-      qcCount={workQueue.filter((i) => i.kind === "take_qc").reduce((n, i) => n + i.count, 0)}
+      qcCount={workQueue?.filter((i) => i.kind === "take_qc").reduce((n, i) => n + i.count, 0)}
+      qcMore={workQueue?.some((i) => i.more)}
       crumbs={buildCrumbs(matches)}
       notifications={
         <NotificationBell

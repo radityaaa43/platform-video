@@ -8,6 +8,7 @@ import { EmptyState } from "@/design-system/components/empty-state";
 import { PageHeader } from "@/design-system/components/page-header";
 import { Section } from "@/design-system/components/section";
 import { StatGrid, StatTile } from "@/design-system/components/stat-tile";
+import { Alert, AlertDescription, AlertTitle } from "@/design-system/ui/alert";
 import { Button } from "@/design-system/ui/button";
 import { money } from "@/lib/money";
 import type { appLoader } from "@/routes/app-layout";
@@ -22,7 +23,7 @@ function describe(i: WorkItem) {
   const where = i.campaignName ? `${i.brandName}, ${i.campaignName}` : i.brandName;
   switch (i.kind) {
     case "take_qc":
-      return { icon: ClipboardCheckIcon, title: `${i.count} Take menunggu QC`, meta: where, to: "/qc" };
+      return { icon: ClipboardCheckIcon, title: `${i.count}${i.more ? "+" : ""} Take menunggu QC`, meta: where, to: "/qc" };
     case "storyboard_draft":
       return { icon: LockIcon, title: `Kunci Storyboard Version Variant ${i.variantPosition}`, meta: where, to: variantPage(i) };
     case "shot_without_pass":
@@ -44,11 +45,11 @@ export function DashboardPage() {
   // The Client list is for Agency staff; everyone else starts from their Brands.
   const staff = Boolean(useRouteLoaderData<typeof appLoader>("app")?.user.agencyRole);
   const costs = useLoaderData<typeof dashboardLoader>();
-  const queue = useRouteLoaderData<typeof appLoader>("app")?.workQueue ?? [];
+  const queue = useRouteLoaderData<typeof appLoader>("app")?.workQueue;
   return (
     <div className="flex w-full flex-col gap-6">
       <PageHeader title="Dashboard" />
-      {queue.length ? (
+      {queue?.length ? (
         <Section title="Perlu tindakan Anda">
           <DataList>
             {queue.map((i, n) => {
@@ -71,7 +72,12 @@ export function DashboardPage() {
           ) : null}
         </Section>
       ) : null}
-      {queue.length ? null : (
+      {queue === null ? (
+        <Alert variant="destructive">
+          <AlertTitle>Antrean kerja belum bisa dimuat</AlertTitle>
+          <AlertDescription>Muat ulang halaman. Pekerjaan Anda tetap ada.</AlertDescription>
+        </Alert>
+      ) : queue?.length ? null : (
         <EmptyState
           title="Semua beres"
           description="Tidak ada yang perlu Anda kerjakan sekarang. Pekerjaan yang menunggu Anda tampil di sini."
