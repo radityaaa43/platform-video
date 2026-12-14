@@ -15,7 +15,7 @@ concurrency:
 jobs:
   go:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 30 # the full gate (go test -race + two Playwright projects) passed 15 min at #54
     services:
       postgres:
         image: postgres:18
