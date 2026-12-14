@@ -428,6 +428,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/brands/{brandId}/takes/{takeId}/stream": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                takeId: number;
+            };
+            cookie?: never;
+        };
+        /**
+         * A video Take's MP4 for the player in the QC queue and on the Take tab, streamed through the API with the policy
+         *     checked on every request. Supports HTTP Range (206) so the player can seek. The response is the file and nothing else:
+         *     no cost, no prompt. Agency staff roles only (Account Manager, Editor, QC Reviewer, Publisher); a Client Viewer is
+         *     403 and another Brand's Take is 404. There are no signed URLs: a revoked assignment is refused on the next request.
+         */
+        get: operations["streamTake"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/brands/{brandId}/video-versions/{videoVersionId}/stream": {
         parameters: {
             query?: never;
@@ -3850,6 +3875,26 @@ export interface operations {
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
             422: components["responses"]["Error"];
+        };
+    };
+    streamTake: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                takeId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["ReferenceContent"];
+            206: components["responses"]["ReferenceContent"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            416: components["responses"]["RangeNotSatisfiable"];
         };
     };
     streamVideoVersion: {

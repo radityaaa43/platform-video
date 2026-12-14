@@ -1,3 +1,5 @@
+import { useState } from "react";
+import { PlayIcon, XIcon } from "lucide-react";
 import { redirect, useFetcher, type ActionFunctionArgs } from "react-router";
 
 import { api } from "@/api/client";
@@ -5,6 +7,7 @@ import type { components } from "@/api/schema";
 import { DataList, DataListRow } from "@/design-system/components/data-list";
 import { Section } from "@/design-system/components/section";
 import { StatusBadge, type Tone } from "@/design-system/components/status-badge";
+import { VideoPlayer } from "@/design-system/components/video-player";
 import { Alert, AlertDescription } from "@/design-system/ui/alert";
 import { Button } from "@/design-system/ui/button";
 import { roleLabels, type Shot } from "@/routes/storyboard-form";
@@ -36,7 +39,21 @@ export async function selectTakeAction({ params, request }: ActionFunctionArgs):
   return response.ok ? {} : { error: refusals[response.status] ?? "Pilihan belum tersimpan. Coba lagi." };
 }
 
-function TakeRow({ brandId, take, number, canManage }: { brandId: number; take: Take; number: number; canManage: boolean }) {
+function TakeRow({
+  brandId,
+  take,
+  number,
+  canManage,
+  playing,
+  onPlay,
+}: {
+  brandId: number;
+  take: Take;
+  number: number;
+  canManage: boolean;
+  playing: boolean;
+  onPlay: () => void;
+}) {
   const fetcher = useFetcher<{ error?: string }>();
   const qc = qcLabels[take.qc ?? ""];
   return (
@@ -46,6 +63,10 @@ function TakeRow({ brandId, take, number, canManage }: { brandId: number; take: 
         meta={`${sourceLabels[take.source]}, ${time.format(new Date(take.createdAt))}`}
         trailing={
           <>
+            <Button variant="outline" size="sm" onClick={onPlay} aria-label={`${playing ? "Tutup pemutar" : "Putar"} Take ${number}`}>
+              {playing ? <XIcon data-icon="inline-start" /> : <PlayIcon data-icon="inline-start" />}
+              {playing ? "Tutup" : "Putar"}
+            </Button>
             {take.selected ? <StatusBadge tone="info">Selected Take</StatusBadge> : null}
             <StatusBadge tone={qc.tone}>{qc.label}</StatusBadge>
             {canManage && take.qc === "PASS" && !take.selected ? (
@@ -62,6 +83,11 @@ function TakeRow({ brandId, take, number, canManage }: { brandId: number; take: 
           </>
         }
       />
+      {playing ? (
+        <li className="py-3">
+          <VideoPlayer label={`Take ${number}`} src={`/api/v1/brands/${brandId}/takes/${take.id}/stream`} autoPlay className="max-w-52" />
+        </li>
+      ) : null}
       {fetcher.data?.error ? (
         <li>
           <Alert variant="destructive" role="alert">
@@ -78,6 +104,7 @@ function TakeRow({ brandId, take, number, canManage }: { brandId: number; take: 
  * with QC PASS; a Shot shared with another Variant keeps one Selected Take, so every Variant shows the same one.
  */
 export function TakeSelection({ brandId, production, shots, canManage }: { brandId: number; production: Production; shots: Shot[]; canManage: boolean }) {
+  const [playing, setPlaying] = useState<number>(); // one player on the page: playing another Take moves it
   const groups = shots
     .map((shot) => ({ shot, takes: production.takes.filter((t) => t.shotId === shot.id && t.kind === "video") }))
     .filter((g) => g.takes.length > 0);
@@ -93,7 +120,7 @@ export function TakeSelection({ brandId, production, shots, canManage }: { brand
             <h3 className="font-semibold">{`Shot ${shot.position}, ${roleLabels[shot.role]}`}</h3>
             <DataList>
               {takes.map((t, i) => (
-                <TakeRow key={t.id} brandId={brandId} take={t} number={i + 1} canManage={canManage} />
+                <TakeRow key={t.id} brandId={brandId} take={t} number={i + 1} canManage={canManage} playing={playing === t.id} onPlay={() => setPlaying(playing === t.id ? undefined : t.id)} />
               ))}
             </DataList>
           </div>

@@ -7,6 +7,7 @@ import { AspectList } from "@/design-system/components/aspect-list";
 import { DetailList } from "@/design-system/components/detail-list";
 import { EmptyState } from "@/design-system/components/empty-state";
 import { PageHeader } from "@/design-system/components/page-header";
+import { VideoPlayer } from "@/design-system/components/video-player";
 import { SelectableList } from "@/design-system/components/selectable-list";
 import { Section } from "@/design-system/components/section";
 import { StatusBadge } from "@/design-system/components/status-badge";
@@ -59,7 +60,7 @@ const sourceLabels = { generated: "Dihasilkan Provider", imported: "Footage berl
 const takeTitle = (t: QCTake) => `Shot ${t.shotPosition}, ${roleLabels[t.shotRole] ?? t.shotRole} · Take ${t.takeNumber}`;
 const where = (t: QCTake) => `Variant ${t.variantPosition} · ${t.campaignName}`;
 
-function ReviewForm({ take, fetcher }: { take: QCTake; fetcher: FetcherWithComponents<SaveResult> }) {
+function ReviewForm({ take, fetcher, played }: { take: QCTake; fetcher: FetcherWithComponents<SaveResult>; played: boolean }) {
   const [judgement, setJudgement] = useState<Judgement>({});
   const [notes, setNotes] = useState("");
   const shown = aspectsFor(take.talking);
@@ -81,7 +82,7 @@ function ReviewForm({ take, fetcher }: { take: QCTake; fetcher: FetcherWithCompo
         void fetcher.submit({ brandId: String(take.brandId), takeId: String(take.id), aspects: JSON.stringify(judgement), notes }, { method: "post" });
       }}
     >
-      <AspectList aspects={shown} judgement={judgement} onChange={setJudgement} />
+      <AspectList aspects={shown} judgement={judgement} onChange={setJudgement} allPassBlocked={played ? undefined : "Putar Take ini dulu sebelum menandai semua aspek lulus."} />
       <Field>
         <FieldLabel htmlFor="qc-notes">Catatan (opsional)</FieldLabel>
         <Textarea id="qc-notes" value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={1000} rows={2} />
@@ -103,7 +104,9 @@ function ReviewForm({ take, fetcher }: { take: QCTake; fetcher: FetcherWithCompo
   );
 }
 
+/** The Take's footage above its aspects. `played` turns true once playback starts, and the reviewer's pass-all shortcut waits for it. */
 function Detail({ take, fetcher }: { take: QCTake; fetcher: FetcherWithComponents<SaveResult> }) {
+  const [played, setPlayed] = useState(false);
   return (
     <div className="flex flex-col gap-5">
       <div className="flex flex-col gap-1">
@@ -112,18 +115,21 @@ function Detail({ take, fetcher }: { take: QCTake; fetcher: FetcherWithComponent
           {take.brandName}, {take.clientName} · {where(take)}
         </p>
       </div>
-      <DetailList
-        items={[
-          { label: "Pesan inti", value: take.coreMessage },
-          { label: "Aksi", value: take.action || "Tidak ada" },
-          { label: "Dialog", value: take.dialogue || "Tidak ada" },
-          { label: "Framing", value: framingLabels[take.framing] },
-          { label: "Durasi target", value: `${take.durationSeconds} detik` },
-          { label: "Sumber Take", value: `${sourceLabels[take.source]}, ${(take.durationMs / 1000).toFixed(1)} detik` },
-        ]}
-      />
+      <div className="grid gap-5 md:grid-cols-[13rem_minmax(0,1fr)]">
+        <VideoPlayer label={takeTitle(take)} src={`/api/v1/brands/${take.brandId}/takes/${take.id}/stream`} onPlay={() => setPlayed(true)} className="max-md:max-w-52" />
+        <DetailList
+          items={[
+            { label: "Pesan inti", value: take.coreMessage },
+            { label: "Aksi", value: take.action || "Tidak ada" },
+            { label: "Dialog", value: take.dialogue || "Tidak ada" },
+            { label: "Framing", value: framingLabels[take.framing] },
+            { label: "Durasi target", value: `${take.durationSeconds} detik` },
+            { label: "Sumber Take", value: `${sourceLabels[take.source]}, ${(take.durationMs / 1000).toFixed(1)} detik` },
+          ]}
+        />
+      </div>
       {take.canReview ? (
-        <ReviewForm key={take.id} take={take} fetcher={fetcher} />
+        <ReviewForm key={take.id} take={take} fetcher={fetcher} played={played} />
       ) : (
         <Alert role="status">
           <AlertTitle>Take ini tidak bisa Anda tinjau</AlertTitle>
@@ -183,7 +189,7 @@ export function QCPage() {
           </Section>
           <Section title="Tinjauan">
             <div ref={detail}>
-              <Detail take={current} fetcher={fetcher} />
+              <Detail key={current.id} take={current} fetcher={fetcher} />
             </div>
           </Section>
         </div>

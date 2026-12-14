@@ -11,6 +11,7 @@ const adminEmail = "admin@agency.test";
 const managerEmail = "manager@katalog.test";
 const editorEmail = "editor@katalog.test";
 const reviewerEmail = "qc@katalog.test";
+const viewerEmail = "viewer@katalog.test";
 const password = "correct horse battery";
 const message = "Serum Rose lembap 14 hari";
 
@@ -66,6 +67,7 @@ const shotRows = (page: Page, role: string) =>
 
 let passedRole = ""; // the Shot whose Take the reviewer passed
 let failedRole = ""; // the Shot whose Take the reviewer failed
+let takeStream = ""; // the media URL of the Take the reviewer passed
 
 test("a person who is not a QC Reviewer sees an empty queue", async ({ browser }) => {
   const e = await newPerson(browser, editorEmail);
@@ -147,7 +149,19 @@ test("a QC Reviewer works the queue with the keyboard: j and k, arrows, Enter, p
   await expect(p.getByRole("button", { name: "Simpan keputusan" })).toBeDisabled();
   await expect(p.getByText("6 aspek belum dinilai.")).toBeVisible(); // lip-sync does not apply to a Take that is not of a Talking Shot
   await expect(p.getByRole("button", { name: "Lip-sync: lulus" })).toHaveCount(0);
-  await p.getByRole("button", { name: "Semua lulus" }).click();
+  // The footage is on the pane, and "Semua lulus" stays off, with its reason in view, until the Take has been played.
+  const pane = p.getByRole("region", { name: "Tinjauan" });
+  await expect(pane.locator("video")).toHaveCount(1);
+  takeStream = (await pane.locator("video source").getAttribute("src"))!;
+  expect(takeStream).toMatch(/\/api\/v1\/brands\/\d+\/takes\/\d+\/stream$/);
+  const allPass = p.getByRole("button", { name: "Semua lulus" });
+  await expect(allPass).toBeDisabled();
+  await expect(pane.getByText("Putar Take ini dulu sebelum menandai semua aspek lulus.")).toBeVisible();
+  await shot(p, "review-unplayed");
+  await expectNoAxeViolations(p);
+  await pane.locator("video").evaluate((v: HTMLVideoElement) => v.play().catch(() => undefined));
+  await expect(allPass).toBeEnabled();
+  await allPass.click();
   await expect(p.getByText("Hasil: Lulus.")).toBeVisible();
   await shot(p, "review-pass");
   await p.getByRole("button", { name: "Simpan keputusan" }).click();
@@ -189,6 +203,19 @@ test("an Editor picks a Selected Take among PASS Takes only, and the shared Shot
   await expect(unreviewed.getByRole("button", { name: /Pilih/ })).toHaveCount(0);
   await expectNoAxeViolations(e);
 
+  // Any Take can be played, and only one player is on the page: playing another Take moves it.
+  await expect(e.locator("video")).toHaveCount(0);
+  await passed.getByRole("button", { name: "Putar Take 1" }).click();
+  await expect(e.locator("video")).toHaveCount(1);
+  await expect(shotRows(e, passedRole).locator("video")).toHaveCount(1);
+  await expect(shotRows(e, passedRole).locator("video source")).toHaveAttribute("src", /\/api\/v1\/brands\/\d+\/takes\/\d+\/stream$/);
+  await expectNoAxeViolations(e);
+  await unreviewed.first().getByRole("button", { name: /^Putar Take/ }).click();
+  await expect(e.locator("video")).toHaveCount(1);
+  await expect(passed.getByRole("button", { name: "Putar Take 1" })).toBeVisible(); // the first Take's player closed
+  await takeSection(e).getByRole("button", { name: /^Tutup pemutar Take/ }).click();
+  await expect(e.locator("video")).toHaveCount(0);
+
   await passed.getByRole("button", { name: /^Pilih Take 1/ }).click();
   await expect(passed).toContainText("Selected Take");
   await expect(passed.getByRole("button", { name: /Pilih/ })).toHaveCount(0);
@@ -199,6 +226,26 @@ test("an Editor picks a Selected Take among PASS Takes only, and the shared Shot
   await expect(e.getByRole("navigation", { name: "Variant" }).getByRole("link", { name: /Variant 2/ })).toHaveAttribute("aria-current", "page");
   await openTab(e, "Take");
   await expect(shotRows(e, passedRole).first()).toContainText("Selected Take");
+});
+
+test("Take footage is served to Agency staff of the Brand with Range, and a Client Viewer gets none", async ({ browser }) => {
+  expect(takeStream).not.toBe("");
+  for (const [email, status] of [[reviewerEmail, 200], [editorEmail, 200], [viewerEmail, 403]] as const) {
+    const person = await newPerson(browser, email);
+    const whole = await person.request.get(takeStream);
+    expect(whole.status(), email).toBe(status);
+    if (status === 200) {
+      expect(whole.headers()["content-type"]).toBe("video/mp4");
+      const part = await person.request.get(takeStream, { headers: { Range: "bytes=0-31" } });
+      expect(part.status()).toBe(206);
+      expect((await part.body()).length).toBe(32);
+    }
+    await person.context().close();
+  }
+  // Without a session there is no media either.
+  const anonymous = await browser.newContext({ baseURL: serverEnv.PUBLIC_URL });
+  expect((await anonymous.request.get(takeStream)).status()).toBe(401);
+  await anonymous.close();
 });
 
 test("with Segregation of Duties on, a QC Reviewer cannot review a Take they created", async ({ browser }) => {
@@ -240,6 +287,7 @@ for (const theme of themes) {
       const reviewer = await newPerson(browser, reviewerEmail, screen, theme);
       await reviewer.goto("/qc");
       await expect(reviewer.getByRole("option").first()).toBeVisible();
+      await expect(reviewer.locator("video")).toHaveCount(1);
       await expectNoHorizontalOverflow(reviewer);
       await expectNoAxeViolations(reviewer);
       await shot(reviewer, `qc-${theme}-${screen.width}`);
@@ -248,6 +296,8 @@ for (const theme of themes) {
       await openStoryboard(editor);
       await openTab(editor, "Take");
       await expect(takeSection(editor)).toBeVisible();
+      await takeSection(editor).getByRole("button", { name: "Putar Take 1" }).first().click();
+      await expect(editor.locator("video")).toHaveCount(1);
       await expectNoHorizontalOverflow(editor);
       await expectNoAxeViolations(editor);
       await shot(editor, `variant-takes-${theme}-${screen.width}`, 2600);
