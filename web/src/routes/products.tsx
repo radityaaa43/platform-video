@@ -4,7 +4,6 @@ import { redirect, useLoaderData, type ActionFunctionArgs, type LoaderFunctionAr
 import { api } from "@/api/client";
 import { DataList, DataListRow } from "@/design-system/components/data-list";
 import { EmptyState } from "@/design-system/components/empty-state";
-import { Monogram } from "@/design-system/components/monogram";
 import { PageHeader } from "@/design-system/components/page-header";
 import { Section } from "@/design-system/components/section";
 import { Badge } from "@/design-system/ui/badge";
@@ -38,9 +37,8 @@ export function ProductsPage() {
   return (
     <div className="flex w-full flex-col gap-6">
       <PageHeader
-        back={{ to: "/brands", label: "Brand saya" }}
-        leading={<Monogram id={brand.id} name={brand.name} className="size-14 rounded-xl text-lg" />}
-        title={brand.name}
+        back={{ to: `/brands/${brand.id}`, label: brand.name }}
+        title="Product"
         description={
           canManage
             ? "Product adalah lini produk; SKU adalah varian yang dijual, dengan referensinya sendiri."

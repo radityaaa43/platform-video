@@ -104,6 +104,8 @@ test("an Account Manager builds Products and SKUs that a Client Viewer only read
     await m.getByRole("link", { name: "Brand saya", exact: true }).click();
     await m.getByRole("link", { name: /Brand Katalog/ }).click();
     await expect(m.getByRole("heading", { name: "Brand Katalog", level: 1 })).toBeVisible();
+    await m.goto(`${m.url()}/products`);
+    await expect(m.getByRole("heading", { name: "Product", level: 1 })).toBeVisible();
     await expect(m.getByText("Belum ada Product")).toBeVisible();
     await expectNoAxeViolations(m);
 
@@ -143,6 +145,8 @@ test("an Account Manager builds Products and SKUs that a Client Viewer only read
     await expectNoAxeViolations(v);
 
     await v.getByRole("link", { name: /Brand Katalog/ }).click();
+    await expect(v).toHaveURL(/\/brands\/\d+$/);
+    await v.goto(`${v.url()}/products`);
     await expect(v.getByRole("heading", { name: "Rose Lipstick", level: 2 })).toBeVisible();
     await expect(v.getByRole("listitem").filter({ hasText: /^Rose 02$/ })).toBeVisible();
     await expect(v.getByText("Anda hanya bisa melihat Product dan SKU di Brand ini.")).toBeVisible();
@@ -176,6 +180,8 @@ test("the Brand and Product pages fit a 390 px phone", async ({ browser }) => {
   await expectNoAxeViolations(page);
 
   await page.getByRole("link", { name: /Brand Katalog/ }).click();
+  await expect(page).toHaveURL(/\/brands\/\d+$/);
+  await page.goto(`${page.url()}/products`);
   await expect(page.getByRole("heading", { name: "Rose Lipstick", level: 2 })).toBeVisible();
   await expectNoHorizontalOverflow(page);
   await expectNoAxeViolations(page);

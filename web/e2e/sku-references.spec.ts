@@ -48,6 +48,8 @@ async function newPerson(browser: Browser, viewport = { width: 1440, height: 900
 async function openRose02(page: Page) {
   await page.goto("/brands");
   await page.getByRole("link", { name: /Brand Katalog/ }).click();
+  await expect(page).toHaveURL(/\/brands\/\d+$/);
+  await page.goto(`${page.url()}/products`);
   await page.getByRole("link", { name: "Rose 02", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Rose 02", level: 1 })).toBeVisible();
 }

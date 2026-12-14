@@ -1,4 +1,4 @@
-import { redirect, useFetcher, useLoaderData, useRouteLoaderData, type ActionFunctionArgs, type LoaderFunctionArgs } from "react-router";
+import { Link, redirect, useFetcher, useLoaderData, useRouteLoaderData, type ActionFunctionArgs, type LoaderFunctionArgs } from "react-router";
 
 import { api, type BrandRole } from "@/api/client";
 import { Monogram } from "@/design-system/components/monogram";
@@ -83,6 +83,11 @@ export function BrandPage() {
         description="Siapa yang punya akses ke Brand ini, dan undangan yang masih berjalan."
         actions={
           <>
+            {members.some((m) => m.email === me?.email) ? (
+              <Button variant="outline" className="max-md:h-11" render={<Link to={`/brands/${brand.id}/settings`} />}>
+                Pengaturan Brand
+              </Button>
+            ) : null}
             {me?.agencyRole === "agency_admin" ? (
               <AssignmentDialog roles={invitableRoles.filter((r) => r !== "account_manager")} brandName={brand.name} self={{ email: me.email }} />
             ) : null}

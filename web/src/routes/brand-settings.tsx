@@ -1,6 +1,6 @@
 import { InfoIcon } from "lucide-react";
 import { useEffect, useState } from "react";
-import { Form, Link, redirect, useActionData, useLoaderData, useNavigation, type ActionFunctionArgs, type LoaderFunctionArgs } from "react-router";
+import { Form, Link, redirect, useActionData, useLoaderData, useNavigation, useRouteLoaderData, type ActionFunctionArgs, type LoaderFunctionArgs } from "react-router";
 
 import { api } from "@/api/client";
 import { DataList, DataListRow } from "@/design-system/components/data-list";
@@ -16,6 +16,7 @@ import { RadioGroup, RadioGroupItem } from "@/design-system/ui/radio-group";
 import { toast } from "@/design-system/ui/sonner";
 import { Switch } from "@/design-system/ui/switch";
 import { errorMessage } from "@/messages";
+import type { appLoader } from "@/routes/app-layout";
 
 export async function brandSettingsLoader({ params }: LoaderFunctionArgs) {
   const { data, response } = await api.GET("/brands/{brandId}/mandate", { params: { path: { brandId: Number(params.brandId) } } });
@@ -79,6 +80,7 @@ function toDraft({ version }: Mandate) {
 /** The Brand Mandate: an Account Manager of the Brand changes it, every other role reads it. */
 export function BrandSettingsPage() {
   const mandate = useLoaderData<typeof brandSettingsLoader>();
+  const agencyRole = useRouteLoaderData<typeof appLoader>("app")?.user.agencyRole;
   const result = useActionData<SettingsResult>();
   const { brand, canManage, version } = mandate;
   const saved = result && "saved" in result ? result.saved : undefined;
@@ -88,9 +90,17 @@ export function BrandSettingsPage() {
   return (
     <div className="flex w-full max-w-3xl flex-col gap-6">
       <PageHeader
-        back={{ to: `/brands/${brand.id}/products`, label: brand.name }}
+        back={{ to: `/brands/${brand.id}`, label: brand.name }}
         title="Pengaturan Brand"
         description={`Aturan persetujuan, QC, dan publikasi untuk ${brand.name}.`}
+        actions={
+          // The access page opens for an Agency Admin and an Account Manager only.
+          agencyRole === "agency_admin" || agencyRole === "account_manager" ? (
+            <Button variant="outline" className="max-md:h-11" render={<Link to={`/clients/${brand.clientId}/brands/${brand.id}`} />}>
+              Akses Brand
+            </Button>
+          ) : undefined
+        }
       />
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-meta text-muted-foreground">
         <Badge variant="secondary">Versi {version.version}</Badge>

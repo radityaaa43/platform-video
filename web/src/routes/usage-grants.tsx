@@ -52,7 +52,7 @@ export function UsageGrantsPage() {
   return (
     <div className="flex w-full flex-col gap-6">
       <PageHeader
-        back={{ to: `/brands/${brand.id}/products`, label: brand.name }}
+        back={{ to: `/brands/${brand.id}`, label: brand.name }}
         title="Usage Grant"
         description={canManage ? "Usage Grant mencatat izin Brand memakai Character atau Voice milik Agency." : "Anda hanya bisa melihat Usage Grant di Brand ini."}
         actions={

@@ -15,13 +15,18 @@ const maxBytes = 50 * 1024 * 1024; // the server's limit; it checks again
 
 export async function skuLoader({ params }: LoaderFunctionArgs) {
   const path = { brandId: Number(params.brandId), skuId: Number(params.skuId) };
-  const [sku, refs] = await Promise.all([api.GET("/brands/{brandId}/skus/{skuId}", { params: { path } }), api.GET("/brands/{brandId}/skus/{skuId}/references", { params: { path } })]);
-  if (sku.response.status === 401 || refs.response.status === 401) throw redirect("/login");
-  if (!sku.data || !refs.data) {
-    const failed = sku.data ? refs : sku;
+  // The catalog names the Brand, for the sidebar and the breadcrumb.
+  const [sku, refs, catalog] = await Promise.all([
+    api.GET("/brands/{brandId}/skus/{skuId}", { params: { path } }),
+    api.GET("/brands/{brandId}/skus/{skuId}/references", { params: { path } }),
+    api.GET("/brands/{brandId}/products", { params: { path: { brandId: path.brandId } } }),
+  ]);
+  if (sku.response.status === 401 || refs.response.status === 401 || catalog.response.status === 401) throw redirect("/login");
+  if (!sku.data || !refs.data || !catalog.data) {
+    const failed = !sku.data ? sku : !refs.data ? refs : catalog;
     throw new Response(null, { status: failed.response.status });
   }
-  return { brandId: path.brandId, sku: sku.data, ...refs.data };
+  return { brandId: path.brandId, brand: catalog.data.brand, sku: sku.data, ...refs.data };
 }
 
 /** Sends the chosen file to the API as the SKU's next reference version. */
@@ -54,7 +59,7 @@ export function SkuPage() {
   return (
     <div className="flex w-full flex-col gap-6">
       <PageHeader
-        back={{ to: `/brands/${brandId}/products`, label: "Product dan SKU" }}
+        back={{ to: `/brands/${brandId}/products`, label: "Product" }}
         title={sku.name}
         description={
           canManage

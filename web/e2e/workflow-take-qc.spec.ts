@@ -49,8 +49,8 @@ async function newPerson(browser: Browser, email: string, viewport: { width: num
 async function openStoryboard(page: Page) {
   await page.goto("/brands");
   await page.getByRole("link", { name: /Brand Katalog/ }).click();
-  await expect(page).toHaveURL(/\/brands\/\d+\/products$/);
-  await page.goto(page.url().replace(/products$/, "campaigns"));
+  await expect(page).toHaveURL(/\/brands\/\d+$/);
+  await page.goto(`${page.url()}/campaigns`);
   await page.getByRole("link", { name: /Peluncuran Serum Rose/ }).click();
   await page.getByRole("link", { name: new RegExp(message) }).click();
   await expect(page.getByRole("heading", { name: message, level: 1 })).toBeVisible();

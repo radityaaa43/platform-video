@@ -1516,6 +1516,23 @@ paths:
                     items: { $ref: "#/components/schemas/MandateVersion" }
         "401": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
+  /brands/{brandId}/overview:
+    parameters:
+      - { name: brandId, in: path, required: true, schema: { type: integer, format: int64 } }
+    get:
+      operationId: getBrandOverview
+      summary: |
+        The Brand's home: the Campaign, SKU and Character setup it still lacks, the Variants in progress and the Takes
+        waiting for QC. Every role assigned on the Brand reads it (an Agency Admin needs an assignment too); another
+        Brand, or a missing one, is 404. No cost is part of it.
+      responses:
+        "200":
+          description: The overview.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BrandOverview" }
+        "401": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
   /brands/{brandId}/campaigns:
     parameters:
       - { name: brandId, in: path, required: true, schema: { type: integer, format: int64 } }
@@ -2688,6 +2705,35 @@ components:
         id: { type: integer, format: int64 }
         name: { type: string }
         productName: { type: string }
+    RunningVariant:
+      type: object
+      description: A Variant whose latest Storyboard Version has no Video Version yet.
+      required: [id, position, adId, campaignId, campaignName, coreMessage, storyboardVersionId, locked]
+      properties:
+        id: { type: integer, format: int64 }
+        position: { type: integer, description: Counted from 1 within the Ad. }
+        adId: { type: integer, format: int64 }
+        campaignId: { type: integer, format: int64 }
+        campaignName: { type: string }
+        coreMessage: { type: string }
+        storyboardVersionId: { type: integer, format: int64, description: The latest Storyboard Version. }
+        locked: { type: boolean, description: "False for a draft; true once locked, when production runs." }
+    BrandOverview:
+      type: object
+      required: [brand, canManageCatalog, canManageCampaigns, campaigns, skus, hasLockedCharacter, variantsInProduction, takesWaitingForQc, variants]
+      properties:
+        brand: { $ref: "#/components/schemas/Brand" }
+        canManageCatalog: { type: boolean, description: "The user may create Products, SKUs and Characters in this Brand." }
+        canManageCampaigns: { type: boolean, description: The user may create Campaigns in this Brand. }
+        campaigns: { type: integer }
+        skus: { type: integer }
+        hasLockedCharacter: { type: boolean, description: "A locked Character Version a Campaign may pin: the Brand's own, or an Agency one under a valid Usage Grant." }
+        variantsInProduction: { type: integer, description: "Variants whose latest Storyboard Version is locked and has no Video Version yet." }
+        takesWaitingForQc: { type: integer, description: Video Takes of the Brand with no review. }
+        variants:
+          type: array
+          description: Variants in progress (a draft, or in production), newest first, at most 20.
+          items: { $ref: "#/components/schemas/RunningVariant" }
     Campaign:
       type: object
       required: [id, name, goal, audience, channels, targetDurationSeconds, language, tone, cta, deadline, deliverableTarget, deliverablesDelivered, defaultCharacter, skus, createdAt, updatedAt]

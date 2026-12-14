@@ -42,9 +42,10 @@ async function newPerson(browser: Browser, email: string, viewport: { width: num
 async function openCampaign(page: Page) {
   await page.goto("/brands");
   await page.getByRole("link", { name: /Brand Katalog/ }).click();
-  await expect(page).toHaveURL(/\/brands\/\d+\/products$/);
+  await expect(page).toHaveURL(/\/brands\/\d+$/);
   if ((page.viewportSize()?.width ?? 1440) < 768) await page.getByRole("button", { name: "Buka atau tutup navigasi" }).click();
   await page.getByRole("navigation", { name: "Produksi" }).getByRole("link", { name: "Campaign", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Campaign", level: 1 })).toBeVisible();
   await page.getByRole("link", { name: /Peluncuran Serum Rose/ }).click();
   await expect(page.getByRole("heading", { name: "Peluncuran Serum Rose", level: 1 })).toBeVisible();
 }

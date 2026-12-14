@@ -116,7 +116,7 @@ test("the sidebar remembers each person's last opened Brand and drops it once ac
     await expect(link).toBeVisible();
     await expectNoAxeViolations(v);
     await link.click();
-    await expect(v).toHaveURL(/\/brands\/\d+\/campaigns$/);
+    await expect(v).toHaveURL(/\/brands\/\d+$/);
   });
 
   await test.step("it is never shared with another person on the same browser", async () => {
@@ -179,7 +179,7 @@ test("an Agency Admin on a Brand they are not assigned to gets no dead links and
     await expect(openBrand(page).getByRole("link", { name: "Product" })).toBeVisible();
     await expect(brandLinks.first()).toBeVisible();
     await openBrand(page).getByRole("link", { name: "Product" }).click();
-    await expect(page.getByRole("heading", { name: "Brand Kosong", level: 1 })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Product", level: 1 })).toBeVisible();
     await expect(page.getByText("Halaman tidak ditemukan")).toHaveCount(0);
   });
 });

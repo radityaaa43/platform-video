@@ -46,9 +46,9 @@ async function newPerson(browser: Browser, email: string, viewport = { width: 14
 async function openScenes(page: Page, viaMenu = true) {
   await page.goto("/brands");
   await page.getByRole("link", { name: /Brand Katalog/ }).click();
-  await expect(page).toHaveURL(/\/brands\/\d+\/products$/);
+  await expect(page).toHaveURL(/\/brands\/\d+$/);
   if (viaMenu) await page.getByRole("navigation", { name: "Library" }).getByRole("link", { name: "Scene", exact: true }).click();
-  else await page.goto(page.url().replace(/products$/, "scenes"));
+  else await page.goto(`${page.url()}/scenes`);
   await expect(page.getByRole("heading", { name: "Scene", level: 1 })).toBeVisible();
 }
 

@@ -167,6 +167,7 @@ func New(cfg Config, ids *identity.Service) http.Handler {
 			r.Post("/brands/{brandID}/characters/{characterID}/versions/{version}/checks/{check}", s.recordCharacterCheck)
 			r.Get("/brands/{brandID}/characters/{characterID}/versions/{version}/checks/{checkID}/evidence", s.previewCharacterEvidence())
 			r.Post("/brands/{brandID}/characters/{characterID}/versions/{version}/lock", s.lockCharacterVersion)
+			r.Get("/brands/{brandID}/overview", s.brandOverview)
 			r.Get("/brands/{brandID}/campaigns", s.listCampaigns)
 			r.Post("/brands/{brandID}/campaigns", s.createCampaign)
 			r.Get("/brands/{brandID}/campaigns/options", s.campaignOptions)

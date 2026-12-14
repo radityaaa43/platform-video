@@ -1,0 +1,63 @@
+package campaign
+
+import (
+	"context"
+	"slices"
+
+	"github.com/radityaaa43/platform-video/internal/access"
+	"github.com/radityaaa43/platform-video/internal/db"
+)
+
+// RunningVariant is a Variant whose latest Storyboard Version has no Video Version yet: a draft, or locked and in production.
+type RunningVariant struct {
+	ID                        int64
+	Position                  int32
+	AdID, CampaignID          int64
+	CampaignName, CoreMessage string
+	StoryboardVersionID       int64
+	Locked                    bool
+}
+
+// Overview is the Brand's home: what its setup still lacks, what is running, and what the actor may start.
+type Overview struct {
+	Brand                                   db.GetBrandAccessRow
+	CanManageCatalog, CanManageCampaigns    bool
+	Campaigns, SKUs                         int32
+	HasLockedCharacter                      bool // one a Campaign may pin: the Brand's own, or an Agency one under a valid Usage Grant
+	VariantsInProduction, TakesWaitingForQC int32
+	Variants                                []RunningVariant // newest first, at most 20
+}
+
+// Overview reads the Brand's home for anyone assigned to it. Counts carry no cost.
+func (s *Service) Overview(ctx context.Context, actor access.Actor, brandID int64) (Overview, error) {
+	q := db.New(s.Pool)
+	brand, err := authorize(ctx, q, actor, brandID, access.ReadCampaigns)
+	if err != nil {
+		return Overview{}, err
+	}
+	counts, err := q.GetBrandOverviewCounts(ctx, brandID)
+	if err != nil {
+		return Overview{}, err
+	}
+	versions, err := q.ListUsableCharacterVersions(ctx, s.usable(brandID, 0))
+	if err != nil {
+		return Overview{}, err
+	}
+	running, err := q.ListBrandRunningVariants(ctx, brandID)
+	if err != nil {
+		return Overview{}, err
+	}
+	o := Overview{
+		Brand:              brand,
+		CanManageCatalog:   access.AuthorizeBrand(brand.HeldRoles, access.ManageCatalog) == nil,
+		CanManageCampaigns: access.AuthorizeBrand(brand.HeldRoles, access.ManageCampaigns) == nil,
+		Campaigns:          counts.Campaigns, SKUs: counts.Skus, TakesWaitingForQC: counts.TakesWaitingForQc,
+		HasLockedCharacter: slices.ContainsFunc(versions, func(v db.ListUsableCharacterVersionsRow) bool { return v.Locked }),
+		Variants:           make([]RunningVariant, len(running)),
+	}
+	for i, r := range running {
+		o.VariantsInProduction = r.VariantsInProduction
+		o.Variants[i] = RunningVariant{ID: r.ID, AdID: r.AdID, CampaignID: r.CampaignID, StoryboardVersionID: r.StoryboardVersionID, Position: r.Position, CampaignName: r.CampaignName, CoreMessage: r.CoreMessage, Locked: r.Locked}
+	}
+	return o, nil
+}
