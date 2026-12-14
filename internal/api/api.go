@@ -25,6 +25,7 @@ import (
 	"github.com/radityaaa43/platform-video/internal/catalog"
 	"github.com/radityaaa43/platform-video/internal/identity"
 	"github.com/radityaaa43/platform-video/internal/organization"
+	"github.com/radityaaa43/platform-video/internal/rights"
 	"github.com/radityaaa43/platform-video/internal/storage"
 )
 
@@ -50,11 +51,12 @@ type server struct {
 	org    *organization.Service
 	cat    *catalog.Service
 	aud    *audit.Service
+	rights *rights.Service
 }
 
 // New returns the HTTP handler for /api/v1.
 func New(cfg Config, ids *identity.Service) http.Handler {
-	s := &server{cfg: cfg, origin: strings.TrimRight(cfg.PublicURL, "/"), ids: ids, org: &organization.Service{Pool: ids.Pool}, cat: &catalog.Service{Pool: ids.Pool, Storage: cfg.Storage}, aud: &audit.Service{Pool: ids.Pool}}
+	s := &server{cfg: cfg, origin: strings.TrimRight(cfg.PublicURL, "/"), ids: ids, org: &organization.Service{Pool: ids.Pool}, cat: &catalog.Service{Pool: ids.Pool, Storage: cfg.Storage}, rights: &rights.Service{Pool: ids.Pool, Now: ids.Now}, aud: &audit.Service{Pool: ids.Pool}}
 	r := chi.NewRouter()
 	r.Use(securityHeaders, s.sameOrigin)
 	r.Route("/api/v1", func(r chi.Router) {
@@ -95,6 +97,16 @@ func New(cfg Config, ids *identity.Service) http.Handler {
 			r.Post("/brands/{brandID}/scenes", s.createScene)
 			r.Post("/brands/{brandID}/scenes/{sceneID}/versions", s.addSceneVersion)
 			r.Get("/brands/{brandID}/scenes/{sceneID}/versions/{version}/preview", s.previewScene)
+			r.Get("/brands/{brandID}/claims", s.listClaims)
+			r.Post("/brands/{brandID}/claims", s.createClaim)
+			r.Get("/brands/{brandID}/claims/{claimID}", s.getClaim)
+			r.Post("/brands/{brandID}/claims/{claimID}/versions", s.addClaimVersion)
+			r.Post("/brands/{brandID}/claims/{claimID}/revoke", s.revokeClaim)
+			r.Get("/brands/{brandID}/claims/{claimID}/validity", s.claimValidity)
+			r.Get("/brands/{brandID}/usage-grants", s.listGrants)
+			r.Post("/brands/{brandID}/usage-grants", s.createGrant)
+			r.Get("/brands/{brandID}/usage-grants/{grantID}", s.getGrant)
+			r.Post("/brands/{brandID}/usage-grants/{grantID}/revoke", s.revokeGrant)
 		})
 	})
 	if cfg.WebDir != "" {
@@ -378,10 +390,12 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 		writeError(w, http.StatusNotFound, "not_found")
 	case errors.Is(err, organization.ErrNameTaken), errors.Is(err, catalog.ErrNameTaken):
 		writeError(w, http.StatusConflict, "name_taken")
-	case errors.Is(err, organization.ErrInvalidInput), errors.Is(err, catalog.ErrInvalidInput):
+	case errors.Is(err, organization.ErrInvalidInput), errors.Is(err, catalog.ErrInvalidInput), errors.Is(err, rights.ErrInvalidInput):
 		writeError(w, http.StatusBadRequest, "invalid_input")
 	case errors.As(err, &rejection):
 		writeError(w, http.StatusBadRequest, string(rejection))
+	case errors.Is(err, rights.ErrAlreadyRevoked):
+		writeError(w, http.StatusConflict, "already_revoked")
 	case errors.Is(err, identity.ErrNoSession):
 		writeError(w, http.StatusUnauthorized, "unauthenticated")
 	case errors.Is(err, identity.ErrBadCredentials):

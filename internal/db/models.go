@@ -8,6 +8,36 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type ApprovedClaim struct {
+	ID        int64
+	BrandID   int64
+	CreatedBy int64
+	CreatedAt pgtype.Timestamptz
+	RevokedAt pgtype.Timestamptz
+	RevokedBy pgtype.Int8
+}
+
+type ApprovedClaimScopeItem struct {
+	VersionID int64
+	BrandID   int64
+	ProductID pgtype.Int8
+	SkuID     pgtype.Int8
+}
+
+type ApprovedClaimVersion struct {
+	ID         int64
+	BrandID    int64
+	ClaimID    int64
+	Version    int32
+	Text       string
+	Sources    []string
+	ScopeKind  string
+	ValidFrom  pgtype.Timestamptz
+	ValidUntil pgtype.Timestamptz
+	CreatedBy  int64
+	CreatedAt  pgtype.Timestamptz
+}
+
 type AuditEvent struct {
 	ID          int64
 	ActorUserID pgtype.Int8
@@ -177,6 +207,20 @@ type TakeQcCheck struct {
 	Reviewer  string
 	Notes     string
 	CreatedAt pgtype.Timestamptz
+}
+
+type UsageGrant struct {
+	ID         int64
+	BrandID    int64
+	AssetKind  string
+	AssetID    int64
+	Scope      string
+	ValidFrom  pgtype.Timestamptz
+	ValidUntil pgtype.Timestamptz
+	CreatedBy  int64
+	CreatedAt  pgtype.Timestamptz
+	RevokedAt  pgtype.Timestamptz
+	RevokedBy  pgtype.Int8
 }
 
 type User struct {
