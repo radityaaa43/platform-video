@@ -20,7 +20,9 @@ import { pickFile, uploadBody } from "@/routes/library-upload";
 
 type VideoVersion = components["schemas"]["VideoVersion"];
 type Claim = components["schemas"]["ApprovedClaim"];
-type Result = { ok: true } | { error: string };
+// Where an error belongs: the video, the declared assets, the declared claims, or the form as a whole.
+type Target = "file" | "assets" | "claims" | "form";
+type Result = { ok: true } | { error: string; target: Target };
 
 const failures: Record<string, string> = {
   no_file: "Pilih video MP4 hasil finishing terlebih dahulu.",
@@ -28,9 +30,12 @@ const failures: Record<string, string> = {
   invalid_assets: "Tulis setiap aset tambahan di satu baris dengan format: nama | lisensi.",
   version_not_locked: "Versi storyboard ini belum terkunci. Kunci dulu, lalu unggah External Finish.",
   forbidden: "Hanya Editor dan Account Manager yang bisa mengunggah External Finish.",
-  claim_not_approved: "Salah satu Approved Claim yang dideklarasikan tidak berlaku untuk SKU storyboard ini (dicabut, kedaluwarsa, belum mulai, atau di luar cakupan). Pilih Claim lain.",
+  claim_not_approved: "Salah satu Approved Claim yang dideklarasikan tidak berlaku untuk setiap SKU yang dipakai Shot storyboard ini (dicabut, kedaluwarsa, belum mulai, atau di luar cakupan). Pilih Claim lain.",
+  invalid_input: "Aset atau Approved Claim yang dideklarasikan terlalu banyak. Paling banyak 20 aset dan 10 Approved Claim.",
 };
-const failure = (code: string | undefined): Result => ({ error: (code && failures[code]) || errorMessage(code) });
+const targets: Record<string, Target> = { invalid_assets: "assets", claim_not_approved: "claims", version_not_locked: "form", forbidden: "form", invalid_input: "form" };
+// Any other code comes from checking the video (missing, too large, not an MP4 H.264, too long).
+const failure = (code: string | undefined): Result => ({ error: (code && failures[code]) || errorMessage(code), target: (code && targets[code]) || "file" });
 
 /** "Unggah External Finish" posts here: the MP4 finished outside the platform, with the extra assets and Approved Claims it declares. */
 export async function externalFinishAction({ params, request }: ActionFunctionArgs): Promise<Result> {
@@ -38,7 +43,7 @@ export async function externalFinishAction({ params, request }: ActionFunctionAr
   const assets = parseAssets(String(form.get("assets") ?? ""));
   if (!assets) return failure("invalid_assets");
   const file = pickFile(form, failures);
-  if (!(file instanceof File)) return "error" in file ? file : failure("no_file");
+  if (!(file instanceof File)) return "error" in file ? { error: file.error, target: "file" } : failure("no_file");
   const text = { assets: JSON.stringify(assets), claimIds: JSON.stringify(form.getAll("claimId").map(Number)) }; // the API reads these before "file"
   const { error, response } = await api.POST("/brands/{brandId}/storyboard-versions/{versionId}/external-finishes", {
     params: { path: { brandId: Number(params.brandId), versionId: Number(params.versionId) } },
@@ -80,7 +85,9 @@ function FinishForm({ brandId, versionId, onDone }: { brandId: number; versionId
   useEffect(() => {
     void api.GET("/brands/{brandId}/claims", { params: { path: { brandId } } }).then(({ data }) => setClaims(data?.claims.filter((c) => c.status === "active") ?? []));
   }, [brandId]);
-  const error = fetcher.data && "error" in fetcher.data ? fetcher.data.error : undefined;
+  const failed = fetcher.data && "error" in fetcher.data ? fetcher.data : undefined;
+  const errorOf = (target: Target) => (failed?.target === target ? failed.error : undefined);
+  const [fileError, assetsError, claimsError, formError] = [errorOf("file"), errorOf("assets"), errorOf("claims"), errorOf("form")];
   const done = fetcher.state === "idle" && fetcher.data && "ok" in fetcher.data;
   useEffect(() => {
     if (done) onDone();
@@ -88,32 +95,39 @@ function FinishForm({ brandId, versionId, onDone }: { brandId: number; versionId
   return (
     <fetcher.Form method="post" action={`/brands/${brandId}/storyboard-versions/${versionId}/external-finishes`} encType="multipart/form-data" noValidate className="flex flex-col gap-6">
       <FieldGroup>
-        <Field data-invalid={error ? true : undefined}>
+        <Field data-invalid={fileError ? true : undefined}>
           <FieldLabel htmlFor="finish-file">Video hasil finishing</FieldLabel>
-          <Input id="finish-file" name="file" type="file" accept="video/mp4" autoFocus className="max-md:h-11" aria-describedby={error ? "finish-hint finish-error" : "finish-hint"} {...(error ? { "aria-invalid": true } : {})} />
+          <Input id="finish-file" name="file" type="file" accept="video/mp4" autoFocus className="max-md:h-11" aria-describedby={fileError ? "finish-hint finish-file-error" : "finish-hint"} {...(fileError ? { "aria-invalid": true } : {})} />
           <FieldDescription id="finish-hint">Video MP4 H.264 hingga 60 detik. Ukuran paling besar 50 MB.</FieldDescription>
-          {error ? <FieldError id="finish-error">{error}</FieldError> : null}
+          {fileError ? <FieldError id="finish-file-error">{fileError}</FieldError> : null}
         </Field>
-        <Field>
+        <Field data-invalid={assetsError ? true : undefined}>
           <FieldLabel htmlFor="finish-assets">Aset tambahan (opsional)</FieldLabel>
-          <Textarea id="finish-assets" name="assets" rows={3} placeholder="Musik latar | Lisensi stok #7" />
-          <FieldDescription>Satu aset per baris: nama | lisensi. Hanya aset di luar yang sudah ada di storyboard.</FieldDescription>
+          <Textarea id="finish-assets" name="assets" rows={3} placeholder="Musik latar | Lisensi stok #7" aria-describedby={assetsError ? "finish-assets-hint finish-assets-error" : "finish-assets-hint"} {...(assetsError ? { "aria-invalid": true } : {})} />
+          <FieldDescription id="finish-assets-hint">Satu aset per baris: nama | lisensi. Hanya aset di luar yang sudah ada di storyboard.</FieldDescription>
+          {assetsError ? <FieldError id="finish-assets-error">{assetsError}</FieldError> : null}
         </Field>
-        <FieldSet>
+        <FieldSet data-invalid={claimsError ? true : undefined}>
           <FieldLegend variant="label">Approved Claim tambahan (opsional)</FieldLegend>
           {claims === null ? <FieldDescription>Memuat Approved Claim...</FieldDescription> : null}
           {claims?.length === 0 ? <FieldDescription>Brand ini belum punya Approved Claim yang berlaku.</FieldDescription> : null}
           {claims?.map((c) => (
             <Field key={c.id} orientation="horizontal">
-              <Checkbox id={`finish-claim-${c.id}`} name="claimId" value={String(c.id)} />
+              <Checkbox id={`finish-claim-${c.id}`} name="claimId" value={String(c.id)} aria-describedby={claimsError ? "finish-claims-error" : undefined} {...(claimsError ? { "aria-invalid": true } : {})} />
               <FieldLabel htmlFor={`finish-claim-${c.id}`} className="font-normal">
                 {c.versions[0]?.text}
               </FieldLabel>
             </Field>
           ))}
-          <FieldDescription>Claim yang diucapkan atau ditulis di video dan belum ada di storyboard. Harus berlaku untuk SKU-nya.</FieldDescription>
+          <FieldDescription>Claim yang diucapkan atau ditulis di video dan belum ada di storyboard. Harus berlaku untuk setiap SKU yang dipakai Shot-nya.</FieldDescription>
+          {claimsError ? <FieldError id="finish-claims-error">{claimsError}</FieldError> : null}
         </FieldSet>
       </FieldGroup>
+      {formError ? (
+        <Alert variant="destructive">
+          <AlertDescription>{formError}</AlertDescription>
+        </Alert>
+      ) : null}
       <Button type="submit" loading={fetcher.state !== "idle"} className="max-md:h-11">
         Unggah
       </Button>

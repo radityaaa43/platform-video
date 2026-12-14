@@ -138,13 +138,26 @@ test("an Editor uploads an External Finish with an extra asset and an Approved C
   writeFileSync(notVideo, "bukan video");
   await dialog.getByLabel("Video hasil finishing").setInputFiles(notVideo);
   await dialog.getByRole("button", { name: "Unggah", exact: true }).click();
-  await expect(dialog.getByText(/Jenis berkas tidak didukung|Video ditolak/)).toBeVisible();
+  const fieldOf = (label: string) => dialog.locator('[data-slot="field"]').filter({ has: dialog.getByLabel(label) });
+  const videoField = fieldOf("Video hasil finishing");
+  const assetsField = fieldOf("Aset tambahan (opsional)");
+  await expect(videoField.getByText(/Jenis berkas tidak didukung|Video ditolak/)).toBeVisible();
+  await expect(videoField).toHaveAttribute("data-invalid", "true");
+  await expect(assetsField).not.toHaveAttribute("data-invalid", "true");
 
   // An asset line without a license is refused before anything is sent.
   await dialog.getByLabel("Video hasil finishing").setInputFiles(tinyMp4());
   await dialog.getByLabel("Aset tambahan (opsional)").fill("Musik latar");
   await dialog.getByRole("button", { name: "Unggah", exact: true }).click();
-  await expect(dialog.getByText("Tulis setiap aset tambahan di satu baris dengan format: nama | lisensi.")).toBeVisible();
+  // The error belongs to the assets field: it sits inside it and describes its textarea, and the video field is not invalid.
+  await expect(assetsField.getByText("Tulis setiap aset tambahan di satu baris dengan format: nama | lisensi.")).toBeVisible();
+  await expect(assetsField).toHaveAttribute("data-invalid", "true");
+  await expect(dialog.getByLabel("Aset tambahan (opsional)")).toHaveAttribute("aria-invalid", "true");
+  await expect(dialog.getByLabel("Aset tambahan (opsional)")).toHaveAccessibleDescription(/Tulis setiap aset tambahan/);
+  await expect(videoField).not.toHaveAttribute("data-invalid", "true");
+  await expect(dialog.getByLabel("Video hasil finishing")).not.toHaveAttribute("aria-invalid", "true");
+  await expect(videoField.getByRole("alert")).toHaveCount(0);
+  await expectNoAxeViolations(e);
 
   await dialog.getByLabel("Aset tambahan (opsional)").fill("Musik latar | Lisensi stok #7");
   await dialog.getByRole("checkbox", { name: claimText }).click();
