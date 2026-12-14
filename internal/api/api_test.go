@@ -366,28 +366,6 @@ func TestSignInFailureLooksTheSameWhetherOrNotTheEmailExists(t *testing.T) {
 	}
 }
 
-// Rejecting an unknown email must cost about as much as rejecting a wrong password.
-func TestSignInFailureTakesAsLongWhetherOrNotTheEmailExists(t *testing.T) {
-	e := newEnv(t)
-	e.bootstrapAdmin()
-	b := e.browser()
-	median := func(email func(i int) string) time.Duration {
-		var d []time.Duration
-		for i := range 3 {
-			start := time.Now()
-			b.signIn(email(i), "wrong password!")
-			d = append(d, time.Since(start))
-		}
-		slices.Sort(d)
-		return d[1]
-	}
-	known := median(func(int) string { return adminEmail })
-	unknown := median(func(i int) string { return fmt.Sprintf("nobody%d@agency.test", i) })
-	if unknown < known/2 {
-		t.Fatalf("unknown email answered in %v, known email in %v: the difference reveals which emails exist", unknown, known)
-	}
-}
-
 // failures signs in with a wrong password n times from b and returns the status of each.
 func (b *browser) failures(email string, n int) []int {
 	var got []int

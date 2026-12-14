@@ -18,8 +18,8 @@ func TestPasswordHashUsesProductionParametersByDefault(t *testing.T) {
 
 func TestCheapPasswordHashStillVerifiesAndKeepsOldHashesValid(t *testing.T) {
 	old := hashPassword("pw")
-	saved := hashParams
-	t.Cleanup(func() { hashParams = saved })
+	saved, savedDummy := hashParams, dummyHash
+	t.Cleanup(func() { hashParams, dummyHash = saved, savedDummy })
 	UseCheapPasswordHashInTests()
 	cheap := hashPassword("pw")
 	if !strings.Contains(cheap, "$m=8,t=1,p=1$") {
@@ -30,5 +30,20 @@ func TestCheapPasswordHashStillVerifiesAndKeepsOldHashesValid(t *testing.T) {
 	}
 	if !verifyPassword(old, "pw") {
 		t.Fatal("a production-cost hash stopped verifying")
+	}
+}
+
+// An unknown email is verified against dummyHash, so sign-in costs the same whether or not the email exists
+// only while dummyHash carries the same Argon2id cost as a real hash, in production and in the cheap test mode.
+func TestUnknownEmailsVerifyAHashOfTheSameCost(t *testing.T) {
+	cost := func(h string) string { return strings.Split(h, "$")[3] }
+	if cost(dummyHash) != cost(hashPassword("x")) {
+		t.Fatalf("dummy hash cost %s, real hash cost %s", cost(dummyHash), cost(hashPassword("x")))
+	}
+	saved, savedDummy := hashParams, dummyHash
+	t.Cleanup(func() { hashParams, dummyHash = saved, savedDummy })
+	UseCheapPasswordHashInTests()
+	if cost(dummyHash) != cost(hashPassword("x")) {
+		t.Fatalf("cheap mode: dummy hash cost %s, real hash cost %s", cost(dummyHash), cost(hashPassword("x")))
 	}
 }
