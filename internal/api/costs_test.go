@@ -1,10 +1,12 @@
 package api_test
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 )
 
 type totalsJSON struct {
@@ -27,14 +29,38 @@ type costFixture struct {
 	variantIDs                [2]int64
 }
 
+// settled waits until the version's production has no running job and lists at least min jobs (a Variant also lists the
+// shared Shots' jobs, which the other lock queued).
+func (f *costFixture) settled(versionID int64, min int) productionView {
+	f.e.t.Helper()
+	for deadline := time.Now().Add(20 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
+		f.other.storyboard(f.brandID, versionID)
+		var p productionView
+		if err := json.Unmarshal([]byte(f.other.body), &p); err != nil {
+			f.e.t.Fatal(err)
+		}
+		if p.Production != nil && !p.Production.Pending && len(p.Production.RenderJobs) >= min {
+			return p
+		}
+	}
+	f.e.t.Fatalf("production of version %d did not settle: %s", versionID, f.other.body)
+	return productionView{}
+}
+
 func newCostFixture(t *testing.T) *costFixture {
 	f := &costFixture{productionFixture: newProductionFixture(t, nil)}
 	f.approver = f.e.joined(f.admin, f.brandID, "approver@mitra.test", "brand_approver")
 	f.clientID = int64(f.e.count(`SELECT client_id FROM brands WHERE id = $1`, f.brandID))
 	vs := f.shotsForProduction(f.ad(f.other, "Pesan", 2), nil)
-	f.lock(vs[0])
-	f.lock(vs[1])
-	p1, p2 := f.await(vs[0].ID, 13), f.await(vs[1].ID, 13)
+	var queued [2]int
+	for i, v := range vs {
+		locked, st := f.other.lockStoryboard(f.brandID, v.ID)
+		if st != http.StatusOK {
+			t.Fatalf("lock: status %d, %s", st, f.other.body)
+		}
+		queued[i] = locked.Plan.RenderJobs
+	}
+	p1, p2 := f.settled(vs[0].ID, queued[0]), f.settled(vs[1].ID, queued[1])
 	// The expected figures come from the Render Jobs the API lists, grouped by who owns each Shot, not from the ledger.
 	owner := map[int64]*int64{}
 	for _, v := range vs {
@@ -66,8 +92,8 @@ func newCostFixture(t *testing.T) *costFixture {
 		f.whole.EstimatedMicros += b.EstimatedMicros
 		f.whole.ActualMicros += b.ActualMicros
 	}
-	if f.shared.ActualMicros == 0 || f.own1.ActualMicros == 0 || f.own2.ActualMicros == 0 || len(seen) != 17 {
-		f.e.t.Fatalf("fixture: shared %+v, own %+v %+v, %d jobs", f.shared, f.own1, f.own2, len(seen))
+	if f.shared.ActualMicros == 0 || f.own1.ActualMicros == 0 || f.own2.ActualMicros == 0 || len(seen) != queued[0]+queued[1] {
+		f.e.t.Fatalf("fixture: shared %+v, own %+v %+v, %d jobs of %d queued", f.shared, f.own1, f.own2, len(seen), queued[0]+queued[1])
 	}
 	return f
 }

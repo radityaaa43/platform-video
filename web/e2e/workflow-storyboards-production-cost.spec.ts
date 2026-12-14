@@ -52,10 +52,11 @@ async function walk(page: Page, tag: string, staff: boolean) {
     await page.getByRole("link", { name: /Mitra Katalog/ }).click();
     await expect(page.getByRole("heading", { name: "Mitra Katalog", level: 1 })).toBeVisible();
     await expect(page.getByText(/Total biaya US\$/)).toBeVisible();
-    await expect(page.getByRole("link", { name: /Brand Katalog/ })).toContainText(money);
+    const card = page.getByRole("main").getByRole("link", { name: /Brand Katalog/ }); // the sidebar may link the Brand too
+    await expect(card).toContainText(money);
     await expectNoAxeViolations(page);
     await shot(page, `${tag}-client`);
-    await page.getByRole("link", { name: /Brand Katalog/ }).click();
+    await card.click();
     await expect(page.getByRole("heading", { name: "Brand Katalog", level: 1 })).toBeVisible();
     await expect(page.getByText("Biaya Brand", { exact: true })).toBeVisible();
     await expectNoAxeViolations(page);
