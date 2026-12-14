@@ -218,6 +218,10 @@ func TestTheFinalQCQueueSkipsAnAssembledVersionAChangedSelectedTakeSuperseded(t 
 	if len(got) != 1 || got[0].ID != versions[0].ID || got[0].ID == first.ID {
 		t.Errorf("only the newest assembled version waits: %+v", got)
 	}
+	// The write path agrees with the queue: a stale version cannot be made packageable.
+	if _, st := f.qc.reviewVideo(f.brandID, first.ID, passFinal()); st != http.StatusConflict || !strings.Contains(f.qc.body, "video_version_superseded") {
+		t.Errorf("review of a superseded version: status %d, %s", st, f.qc.body)
+	}
 }
 
 // uploadFinish sends an External Finish as the form the API reads: "assets" and "claimIds" before the "file" part.

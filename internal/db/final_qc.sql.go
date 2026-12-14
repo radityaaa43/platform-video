@@ -12,7 +12,10 @@ import (
 )
 
 const getVideoVersionForReview = `-- name: GetVideoVersionForReview :one
-SELECT id, origin, COALESCE(created_by, 0)::bigint AS creator_id FROM video_versions WHERE id = $1 AND brand_id = $2
+SELECT v.id, v.origin, COALESCE(v.created_by, 0)::bigint AS creator_id,
+       (v.origin = 'assembled' AND EXISTS (
+           SELECT 1 FROM video_versions n WHERE n.storyboard_version_id = v.storyboard_version_id AND n.origin = 'assembled' AND n.version > v.version))::boolean AS superseded
+FROM video_versions v WHERE v.id = $1 AND v.brand_id = $2
 `
 
 type GetVideoVersionForReviewParams struct {
@@ -21,15 +24,23 @@ type GetVideoVersionForReviewParams struct {
 }
 
 type GetVideoVersionForReviewRow struct {
-	ID        int64
-	Origin    string
-	CreatorID int64
+	ID         int64
+	Origin     string
+	CreatorID  int64
+	Superseded bool
 }
 
+// superseded: an assembled version whose Selected Takes changed since, so a newer assembled version exists. The queue hides it
+// (ListFinalQCQueue); a review of it would make a stale video packageable, so RecordFinal refuses it too.
 func (q *Queries) GetVideoVersionForReview(ctx context.Context, arg GetVideoVersionForReviewParams) (GetVideoVersionForReviewRow, error) {
 	row := q.db.QueryRow(ctx, getVideoVersionForReview, arg.ID, arg.BrandID)
 	var i GetVideoVersionForReviewRow
-	err := row.Scan(&i.ID, &i.Origin, &i.CreatorID)
+	err := row.Scan(
+		&i.ID,
+		&i.Origin,
+		&i.CreatorID,
+		&i.Superseded,
+	)
 	return i, err
 }
 

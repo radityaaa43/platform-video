@@ -43,6 +43,8 @@ var (
 	ErrAlreadyReviewed = errors.New("take already reviewed")
 	ErrNotReviewable   = errors.New("only a video Take is reviewed")
 	ErrNotPass         = errors.New("only a Take with QC PASS may be selected")
+	// ErrSuperseded: a newer assembled Video Version replaced this one, so it is no longer reviewed.
+	ErrSuperseded = errors.New("video version superseded")
 )
 
 type Service struct {

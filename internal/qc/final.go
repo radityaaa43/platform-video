@@ -27,7 +27,7 @@ type FinalQueueItem struct {
 	CanReview bool
 }
 
-// FinalReview is one recorded Final Video QC decision. Packageable is true only for a PASS.
+// FinalReview is one recorded Final Video QC decision; only a PASS Video Version can be packaged.
 type FinalReview struct {
 	ID             int64
 	VideoVersionID int64
@@ -73,6 +73,9 @@ func (s *Service) RecordFinal(ctx context.Context, actor access.Actor, brandID, 
 			return access.ErrNotVisible
 		} else if err != nil {
 			return err
+		}
+		if vv.Superseded {
+			return ErrSuperseded
 		}
 		mv, err := mandate.InForce(ctx, q, brandID)
 		if err != nil {

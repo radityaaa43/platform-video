@@ -29,7 +29,12 @@ ORDER BY v.id
 LIMIT 101;
 
 -- name: GetVideoVersionForReview :one
-SELECT id, origin, COALESCE(created_by, 0)::bigint AS creator_id FROM video_versions WHERE id = @id AND brand_id = @brand_id;
+-- superseded: an assembled version whose Selected Takes changed since, so a newer assembled version exists. The queue hides it
+-- (ListFinalQCQueue); a review of it would make a stale video packageable, so RecordFinal refuses it too.
+SELECT v.id, v.origin, COALESCE(v.created_by, 0)::bigint AS creator_id,
+       (v.origin = 'assembled' AND EXISTS (
+           SELECT 1 FROM video_versions n WHERE n.storyboard_version_id = v.storyboard_version_id AND n.origin = 'assembled' AND n.version > v.version))::boolean AS superseded
+FROM video_versions v WHERE v.id = @id AND v.brand_id = @brand_id;
 
 -- name: InsertVideoVersionReview :one
 -- Returns pgx.ErrNoRows when the Video Version was reviewed already.

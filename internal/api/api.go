@@ -553,6 +553,8 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 		writeError(w, http.StatusConflict, "nothing_to_retry")
 	case errors.Is(err, qc.ErrAlreadyReviewed):
 		writeError(w, http.StatusConflict, "already_reviewed")
+	case errors.Is(err, qc.ErrSuperseded):
+		writeError(w, http.StatusConflict, "video_version_superseded")
 	case errors.Is(err, qc.ErrNotReviewable):
 		writeError(w, http.StatusConflict, "take_not_reviewable")
 	case errors.Is(err, qc.ErrNotPass):
