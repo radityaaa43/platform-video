@@ -2039,7 +2039,7 @@ components:
         productName: { type: string }
     Campaign:
       type: object
-      required: [id, name, goal, audience, channels, targetDurationSeconds, language, tone, cta, deadline, deliverableTarget, deliverablesDelivered, defaultCharacter, skus, createdBy, createdAt, updatedAt]
+      required: [id, name, goal, audience, channels, targetDurationSeconds, language, tone, cta, deadline, deliverableTarget, deliverablesDelivered, defaultCharacter, skus, createdAt, updatedAt]
       properties:
         id: { type: integer, format: int64 }
         name: { type: string }
@@ -2059,7 +2059,6 @@ components:
         skus:
           type: array
           items: { $ref: "#/components/schemas/CampaignSku" }
-        createdBy: { type: string, description: Email of the creator. }
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
     BrandCampaigns:

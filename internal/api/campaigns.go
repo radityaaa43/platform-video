@@ -36,7 +36,6 @@ type campaignJSON struct {
 	DeliverablesDelivered int32                 `json:"deliverablesDelivered"`
 	DefaultCharacter      campaignCharacterJSON `json:"defaultCharacter"`
 	SKUs                  []campaignSKUJSON     `json:"skus"`
-	CreatedBy             string                `json:"createdBy"`
 	CreatedAt             time.Time             `json:"createdAt"`
 	UpdatedAt             time.Time             `json:"updatedAt"`
 }
@@ -59,7 +58,7 @@ func toCampaignJSON(c campaign.Campaign) campaignJSON {
 		TargetDurationSeconds: c.TargetDurationSeconds, Language: c.Language, Tone: c.Tone, CTA: c.CTA,
 		Deadline: c.Deadline.Format(time.DateOnly), DeliverableTarget: c.DeliverableTarget, DeliverablesDelivered: c.DeliverablesDelivered,
 		DefaultCharacter: toCampaignCharacterJSON(c.DefaultCharacter), SKUs: toCampaignSKUsJSON(c.SKUs),
-		CreatedBy: c.CreatedBy, CreatedAt: c.CreatedAt, UpdatedAt: c.UpdatedAt,
+		CreatedAt: c.CreatedAt, UpdatedAt: c.UpdatedAt,
 	}
 }
 

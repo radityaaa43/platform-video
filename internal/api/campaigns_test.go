@@ -242,6 +242,18 @@ func TestCampaignPinsOnlyALockedCharacterVersionTheBrandMayUse(t *testing.T) {
 	if st := pin("Izin dicabut"); st != http.StatusBadRequest || offered() {
 		t.Errorf("revoked grant: status %d, offered %v", st, offered())
 	}
+	// A Campaign that already pins the version stays editable once the grant is gone; only a new pin needs the grant.
+	keep := campaignBody("Dengan izin", agencyVersion, f.skuID)
+	keep["goal"] = "Tujuan baru"
+	if got, st := f.manager.editCampaign(f.brandID, one.Campaigns[0].ID, keep); st != http.StatusOK || got.Goal != "Tujuan baru" {
+		t.Errorf("edit that keeps the pin after the grant was revoked: status %d", st)
+	}
+	if _, st := f.manager.editCampaign(f.brandID, one.Campaigns[0].ID, f.body("Dengan izin")); st != http.StatusOK {
+		t.Errorf("re-pin to the Brand's own version: status %d", st)
+	}
+	if _, st := f.manager.editCampaign(f.brandID, one.Campaigns[0].ID, keep); st != http.StatusBadRequest {
+		t.Errorf("re-pin to the Agency version without a grant: status %d, want 400", st)
+	}
 	for name, period := range map[string][2]string{"ended": {"2026-11-01T00:00:00Z", "2026-12-01T00:00:00Z"}, "not started": {"2027-01-01T00:00:00Z", "2027-02-01T00:00:00Z"}} {
 		g := grantBody("character", agency.ID)
 		g["validFrom"], g["validUntil"] = period[0], period[1]

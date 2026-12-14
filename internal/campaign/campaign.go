@@ -82,7 +82,6 @@ type Campaign struct {
 	DeliverablesDelivered int32 // zero until Publication Packages exist
 	DefaultCharacter      Character
 	SKUs                  []SKU
-	CreatedBy             string
 	CreatedAt, UpdatedAt  time.Time
 }
 
@@ -150,7 +149,7 @@ func load(ctx context.Context, q *db.Queries, brandID int64, campaignID pgtype.I
 			TargetDurationSeconds: r.TargetDurationSeconds, Language: r.Language, Tone: r.Tone, CTA: r.Cta,
 			Deadline: r.Deadline.Time, DeliverableTarget: r.DeliverableTarget,
 			DefaultCharacter: Character{VersionID: r.DefaultCharacterVersionID, CharacterID: r.CharacterID, Name: r.CharacterName, Version: r.CharacterVersion, AgencyOwned: r.CharacterAgencyOwned},
-			SKUs:             []SKU{}, CreatedBy: r.CreatedBy, CreatedAt: r.CreatedAt.Time, UpdatedAt: r.UpdatedAt.Time,
+			SKUs:             []SKU{}, CreatedAt: r.CreatedAt.Time, UpdatedAt: r.UpdatedAt.Time,
 		}
 		for _, k := range skus {
 			if k.CampaignID == r.ID {
@@ -219,20 +218,22 @@ func (s *Service) write(ctx context.Context, actor access.Actor, brandID, campai
 		in, deadline, fields := clean(in)
 		// The Brand may pin only a Character Version it owns or holds a valid Usage Grant for. One that does not
 		// resolve is reported as an unknown id, whether it is missing, another Brand's or an ungranted Agency one.
-		var pinLocked bool
-		if in.DefaultCharacterVersionID > 0 { // 0 would make the query list every version
+		pinLocked := false
+		switch {
+		case in.DefaultCharacterVersionID <= 0: // 0 would make the query list every version
+			fields = append(fields, "defaultCharacterVersionId")
+		case keepsPin(ctx, q, brandID, campaignID, in.DefaultCharacterVersionID):
+			pinLocked = true // a locked version stays locked; only a new pin needs the Usage Grant
+		default:
 			versions, err := q.ListUsableCharacterVersions(ctx, s.usable(brandID, in.DefaultCharacterVersionID))
 			if err != nil {
 				return err
 			}
-			if len(versions) > 0 {
-				pinLocked = versions[0].Locked
-			}
 			if len(versions) == 0 {
 				fields = append(fields, "defaultCharacterVersionId")
+			} else {
+				pinLocked = versions[0].Locked
 			}
-		} else {
-			fields = append(fields, "defaultCharacterVersionId")
 		}
 		if !slices.Contains(fields, "skuIds") {
 			n, err := q.CountBrandSKUIDs(ctx, db.CountBrandSKUIDsParams{BrandID: brandID, Ids: in.SKUIDs})
@@ -294,6 +295,16 @@ func (s *Service) write(ctx context.Context, actor access.Actor, brandID, campai
 		return nil
 	})
 	return out, err
+}
+
+// keepsPin reports whether the Campaign already pins versionID. A Usage Grant that has since ended must not stop an
+// Account Manager editing the rest of the brief, so only a new pin is checked against it.
+func keepsPin(ctx context.Context, q *db.Queries, brandID, campaignID, versionID int64) bool {
+	if campaignID == 0 {
+		return false
+	}
+	cs, err := load(ctx, q, brandID, pgtype.Int8{Int64: campaignID, Valid: true})
+	return err == nil && len(cs) == 1 && cs[0].DefaultCharacter.VersionID == versionID
 }
 
 func mapWriteError(err error) error {

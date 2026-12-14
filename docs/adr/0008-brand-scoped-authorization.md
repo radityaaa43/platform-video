@@ -1,6 +1,6 @@
 # Per-Brand authorization through Brand Assignment
 
-**Status:** Accepted · 13 December 2026, amended 14 December 2026 for M2 steps 1 and 2 · Go implementation per [ADR 0010](0010-go-backend.md)
+**Status:** Accepted · 13 December 2026, amended 14 December 2026 for M2 steps 1, 2 and 4 · Go implementation per [ADR 0010](0010-go-backend.md)
 
 **Context.** Brand Assignment is the sole basis for operational access to a Brand's materials. One user can have different roles in different Brands, for example Editor in Brand A and Client Viewer in Brand B. Cross-Brand leakage blocks the pilot (Development Plan §8).
 

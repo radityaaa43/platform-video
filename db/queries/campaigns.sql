@@ -42,10 +42,9 @@ SELECT @campaign_id::bigint, @brand_id::bigint, k FROM unnest(@sku_ids::bigint[]
 -- shortcut: no paging; page the list when a Brand holds more than a few hundred Campaigns.
 SELECT c.id, c.name, c.goal, c.audience, c.channels, c.target_duration_seconds, c.language, c.tone, c.cta, c.deadline,
        c.deliverable_target, c.default_character_version_id, c.created_at, c.updated_at,
-       u.email AS created_by, ch.id AS character_id, ch.name AS character_name, v.version AS character_version,
+       ch.id AS character_id, ch.name AS character_name, v.version AS character_version,
        (ch.brand_id IS NULL)::boolean AS character_agency_owned
 FROM campaigns c
-JOIN users u ON u.id = c.created_by
 JOIN character_versions v ON v.id = c.default_character_version_id
 JOIN characters ch ON ch.id = v.character_id
 WHERE c.brand_id = @brand_id AND (sqlc.narg('campaign_id')::bigint IS NULL OR c.id = sqlc.narg('campaign_id')::bigint)

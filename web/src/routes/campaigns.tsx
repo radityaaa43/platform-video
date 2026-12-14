@@ -7,18 +7,14 @@ import { EmptyState } from "@/design-system/components/empty-state";
 import { PageHeader } from "@/design-system/components/page-header";
 import { Button } from "@/design-system/ui/button";
 import { CampaignDialog } from "@/routes/campaign-dialog";
-import { channelsText, formatDeadline, saveCampaign, type CampaignOptions, type CampaignResult } from "@/routes/campaign-form";
-
-const noOptions: CampaignOptions = { characters: [], skus: [] };
+import { channelsText, formatDeadline, loadCampaignOptions, saveCampaign, type CampaignResult } from "@/routes/campaign-form";
 
 export async function campaignsLoader({ params }: LoaderFunctionArgs) {
   const path = { brandId: Number(params.brandId) };
   const { data, response } = await api.GET("/brands/{brandId}/campaigns", { params: { path } });
   if (response.status === 401) throw redirect("/login");
   if (!data) throw new Response(null, { status: response.status });
-  // Only someone who may change Campaigns needs the form's choices, and only they may ask for them.
-  const options = data.canManage ? (await api.GET("/brands/{brandId}/campaigns/options", { params: { path } })).data : undefined;
-  return { ...data, options: options ?? noOptions };
+  return { ...data, options: await loadCampaignOptions(path.brandId, data.canManage) };
 }
 
 export async function campaignsAction({ params, request }: ActionFunctionArgs): Promise<CampaignResult> {

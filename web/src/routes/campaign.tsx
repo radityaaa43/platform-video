@@ -10,17 +10,14 @@ import { StatGrid, StatTile } from "@/design-system/components/stat-tile";
 import { StatusBadge } from "@/design-system/components/status-badge";
 import { Button } from "@/design-system/ui/button";
 import { CampaignDialog } from "@/routes/campaign-dialog";
-import { channelsText, characterLabel, formatDeadline, languageLabels, saveCampaign, type CampaignOptions, type CampaignResult } from "@/routes/campaign-form";
-
-const noOptions: CampaignOptions = { characters: [], skus: [] };
+import { channelsText, characterLabel, formatDeadline, languageLabels, loadCampaignOptions, saveCampaign, type CampaignResult } from "@/routes/campaign-form";
 
 export async function campaignLoader({ params }: LoaderFunctionArgs) {
   const path = { brandId: Number(params.brandId) };
   const { data, response } = await api.GET("/brands/{brandId}/campaigns/{campaignId}", { params: { path: { ...path, campaignId: Number(params.campaignId) } } });
   if (response.status === 401) throw redirect("/login");
   if (!data) throw new Response(null, { status: response.status });
-  const options = data.canManage ? (await api.GET("/brands/{brandId}/campaigns/options", { params: { path } })).data : undefined;
-  return { ...data, options: options ?? noOptions };
+  return { ...data, options: await loadCampaignOptions(path.brandId, data.canManage) };
 }
 
 export async function campaignAction({ params, request }: ActionFunctionArgs): Promise<CampaignResult> {

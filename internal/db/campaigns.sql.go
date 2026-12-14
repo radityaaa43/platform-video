@@ -146,10 +146,9 @@ func (q *Queries) ListCampaignSKUs(ctx context.Context, brandID int64) ([]ListCa
 const listCampaigns = `-- name: ListCampaigns :many
 SELECT c.id, c.name, c.goal, c.audience, c.channels, c.target_duration_seconds, c.language, c.tone, c.cta, c.deadline,
        c.deliverable_target, c.default_character_version_id, c.created_at, c.updated_at,
-       u.email AS created_by, ch.id AS character_id, ch.name AS character_name, v.version AS character_version,
+       ch.id AS character_id, ch.name AS character_name, v.version AS character_version,
        (ch.brand_id IS NULL)::boolean AS character_agency_owned
 FROM campaigns c
-JOIN users u ON u.id = c.created_by
 JOIN character_versions v ON v.id = c.default_character_version_id
 JOIN characters ch ON ch.id = v.character_id
 WHERE c.brand_id = $1 AND ($2::bigint IS NULL OR c.id = $2::bigint)
@@ -176,7 +175,6 @@ type ListCampaignsRow struct {
 	DefaultCharacterVersionID int64
 	CreatedAt                 pgtype.Timestamptz
 	UpdatedAt                 pgtype.Timestamptz
-	CreatedBy                 string
 	CharacterID               int64
 	CharacterName             string
 	CharacterVersion          int32
@@ -209,7 +207,6 @@ func (q *Queries) ListCampaigns(ctx context.Context, arg ListCampaignsParams) ([
 			&i.DefaultCharacterVersionID,
 			&i.CreatedAt,
 			&i.UpdatedAt,
-			&i.CreatedBy,
 			&i.CharacterID,
 			&i.CharacterName,
 			&i.CharacterVersion,

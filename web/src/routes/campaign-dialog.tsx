@@ -35,7 +35,7 @@ export function CampaignDialog({ trigger, ...form }: Props) {
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger render={trigger} />
-      <DialogContent className="max-h-[calc(100svh-2rem)] overflow-y-auto sm:max-w-2xl">
+      <DialogContent className="max-h-[calc(100svh-2rem)] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>{form.title}</DialogTitle>
           <DialogDescription>{form.description}</DialogDescription>

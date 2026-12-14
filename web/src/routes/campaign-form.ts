@@ -68,6 +68,15 @@ export function readCampaign(form: FormData): { body: CampaignInput } | { errors
   return bad.length === 0 ? { body } : { errors: Object.fromEntries(bad.map((f) => [f, fieldMessages[f]])) };
 }
 
+const noOptions: CampaignOptions = { characters: [], skus: [] };
+
+/** The form's choices; only someone who may change Campaigns asks for them (and gets them). */
+export async function loadCampaignOptions(brandId: number, canManage: boolean): Promise<CampaignOptions> {
+  if (!canManage) return noOptions;
+  const { data } = await api.GET("/brands/{brandId}/campaigns/options", { params: { path: { brandId } } });
+  return data ?? noOptions;
+}
+
 /** Creates the Campaign, or saves the one in `campaignId`, from the form. */
 export async function saveCampaign(brandId: number, form: FormData, campaignId?: number): Promise<CampaignResult> {
   const read = readCampaign(form);

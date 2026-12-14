@@ -112,7 +112,8 @@ test("an Account Manager creates a Campaign with the brief, sees it, and edits i
   await m.getByRole("dialog").getByLabel("Jumlah Deliverable").fill("8");
   await m.getByRole("dialog").getByRole("button", { name: "Simpan perubahan" }).click();
   await expect(m.getByText("Perubahan tersimpan.")).toBeVisible();
-  await expect(m.getByText("Perkenalkan serum Rose ke pembeli baru")).toBeVisible();
+  await expect(m.getByRole("dialog")).toHaveCount(0);
+  await expect(m.locator("#main").getByText("Perkenalkan serum Rose ke pembeli baru")).toBeVisible();
   await expect(m.getByText("0 dari 8", { exact: true })).toBeVisible();
 
 });

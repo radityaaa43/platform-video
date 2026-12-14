@@ -1850,8 +1850,6 @@ export interface components {
             deliverablesDelivered: number;
             defaultCharacter: components["schemas"]["CampaignCharacter"];
             skus: components["schemas"]["CampaignSku"][];
-            /** @description Email of the creator. */
-            createdBy: string;
             /** Format: date-time */
             createdAt: string;
             /** Format: date-time */
