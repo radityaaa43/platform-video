@@ -108,7 +108,7 @@ test("an Editor locks a Variant only when the Step 06 gate holds, reads it as lo
   await expect(gaps.getByRole("link", { name: "Ke Shot" })).toHaveCount(5);
   const lockButton = e.getByRole("button", { name: "Kunci Storyboard Version" });
   await expect(lockButton).toBeDisabled();
-  await expect(lockButton).toHaveAccessibleDescription(/6 syarat penguncian belum terpenuhi/);
+  await expect(lockButton).toHaveAccessibleDescription(/Selesaikan 6 syarat penguncian di atas/);
   await expect(e.getByText("Versi 1, draf")).toBeVisible();
   await expectNoAxeViolations(e);
 

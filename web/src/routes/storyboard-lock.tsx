@@ -90,7 +90,7 @@ export function LockPanel({ versionId, version, locked, lockedAt, lockedBy, edit
           />
           {gaps.length > 0 ? (
             <p id="lock-blocked" className="mt-2 text-meta text-muted-foreground">
-              Belum bisa dikunci: {gaps.length} syarat penguncian belum terpenuhi.
+              Selesaikan {gaps.length} syarat penguncian di atas dulu.
             </p>
           ) : null}
         </div>
