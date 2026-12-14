@@ -38,6 +38,7 @@ RETURNING id, product_id, name;
 -- Products, SKUs and reference files whose name contains @term, only in Brands where @user_id holds one of
 -- @roles. The Brand scope is part of the query, so rows and total never include another Brand's material.
 -- strpos, not LIKE: the term is plain text, with no wildcards to escape.
+-- shortcut: a scan of the actor's Brands with offset paging and no text index; add a trigram index or keyset paging when EXPLAIN shows need (ENGINEERING.md).
 WITH my_brands AS (
     SELECT DISTINCT brand_id FROM brand_assignments WHERE user_id = @user_id::bigint AND role = ANY(@roles::text[])
 ), hits AS (

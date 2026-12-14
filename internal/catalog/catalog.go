@@ -5,6 +5,7 @@ package catalog
 import (
 	"context"
 	"errors"
+	"math"
 	"strings"
 	"unicode/utf8"
 
@@ -75,7 +76,7 @@ type SearchResult struct {
 // role that may read the catalog. Brand scope, pagination and total are all computed in SQL.
 func (s *Service) Search(ctx context.Context, actor access.Actor, term string, limit, offset int) (SearchResult, error) {
 	term, err := cleanName(term)
-	if err != nil || limit < 1 || limit > MaxSearchLimit || offset < 0 {
+	if err != nil || limit < 1 || limit > MaxSearchLimit || offset < 0 || offset > math.MaxInt32 {
 		return SearchResult{}, ErrInvalidInput
 	}
 	q := db.New(s.Pool)

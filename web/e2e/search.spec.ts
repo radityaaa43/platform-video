@@ -32,10 +32,15 @@ async function signIn(page: Page, email: string) {
   await expect(page.getByText(email)).toBeVisible();
 }
 
+const csrfTokens = new WeakMap<Page, string>();
+
 /** Calls the JSON API as the person signed in on `page`, the way the app does. */
 async function call<T = unknown>(page: Page, method: string, path: string, data?: unknown): Promise<T> {
-  const session = await page.request.get("/api/v1/session");
-  const { csrfToken } = (await session.json()) as { csrfToken: string };
+  let csrfToken = csrfTokens.get(page);
+  if (!csrfToken) {
+    csrfToken = ((await (await page.request.get("/api/v1/session")).json()) as { csrfToken: string }).csrfToken;
+    csrfTokens.set(page, csrfToken);
+  }
   const res = await page.request.fetch(`/api/v1${path}`, { method, data, headers: { Origin: serverEnv.PUBLIC_URL, "X-CSRF-Token": csrfToken } });
   expect(res.status(), `${method} ${path}`).toBeLessThan(300);
   return res.status() === 204 ? (undefined as T) : ((await res.json()) as T);
@@ -47,6 +52,7 @@ async function search(page: Page, term: string) {
 }
 
 test("a person finds Products, SKUs and files by name in their own Brands only, page by page", async ({ page, browser }) => {
+  test.setTimeout(90_000); // about thirty API calls and five page loads, one after the other
   await signIn(page, adminEmail);
   const client = await call<{ id: number }>(page, "POST", "/clients", { name: "Mitra Cari" });
   const open = await call<{ id: number }>(page, "POST", `/clients/${client.id}/brands`, { name: "Pagi Cari" });

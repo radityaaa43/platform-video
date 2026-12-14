@@ -163,12 +163,13 @@ func TestSearchRejectsBadInputAndNeedsASession(t *testing.T) {
 	e := newEnv(t)
 	s := e.searchShape()
 	for name, args := range map[string][]string{
-		"blank term":     {" "},
-		"long term":      {strings.Repeat("x", 101)},
-		"zero limit":     {"rose", "limit", "0"},
-		"huge limit":     {"rose", "limit", "101"},
-		"text limit":     {"rose", "limit", "many"},
-		"negative start": {"rose", "offset", "-1"},
+		"blank term":        {" "},
+		"long term":         {strings.Repeat("x", 101)},
+		"zero limit":        {"rose", "limit", "0"},
+		"huge limit":        {"rose", "limit", "101"},
+		"text limit":        {"rose", "limit", "many"},
+		"negative start":    {"rose", "offset", "-1"},
+		"overflowing start": {"rose", "offset", "4294967297"},
 	} {
 		if _, st := s.editorA.search(args[0], args[1:]...); st != http.StatusBadRequest {
 			t.Errorf("%s: status %d, want 400", name, st)
@@ -205,5 +206,25 @@ func TestSearchFollowsRevocationOnTheNextRequest(t *testing.T) {
 	}
 	if _, st := s.editorB.search("rose"); st != http.StatusUnauthorized {
 		t.Fatalf("disabled user: status %d, want 401", st)
+	}
+}
+
+func TestSearchScopesEveryRoleAndMixedClientsToTheirOwnAssignments(t *testing.T) {
+	e := newEnv(t)
+	s := e.searchShape()
+	viewer := e.joined(s.admin, s.a1.ID, "viewer@kopi.test", "client_viewer")
+	if got, _ := viewer.search("rose"); got.Total != 3 || got.hits() != "product:Rose Lipstick@A1, sku:Rose 02@A1, reference:rose-front.png@A1" {
+		t.Fatalf("Client Viewer on A1: total %d, hits %q", got.Total, got.hits())
+	}
+
+	// One person on Brands of two Clients finds material of both, and of nothing else.
+	if st := s.admin.grant(s.b1.ID, "editor-a@mitra.test", "editor"); st != http.StatusNoContent {
+		t.Fatalf("grant B1: status %d", st)
+	}
+	if got, _ := s.editorA.search("rose"); got.Total != 7 {
+		t.Fatalf("editor on A1, A2 and B1: total %d, hits %q", got.Total, got.hits())
+	}
+	if got, _ := s.editorA.search("rose", "limit", "5", "offset", "5"); got.Total != 7 || len(got.Results) != 2 {
+		t.Fatalf("second page: total %d, %d hits", got.Total, len(got.Results))
 	}
 }
