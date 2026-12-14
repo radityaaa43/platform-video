@@ -1,15 +1,17 @@
-import { PencilIcon } from "lucide-react";
+import { PencilIcon, PlusIcon } from "lucide-react";
 import { redirect, useLoaderData, type ActionFunctionArgs, type LoaderFunctionArgs } from "react-router";
 
 import { api } from "@/api/client";
 import { DataList, DataListRow } from "@/design-system/components/data-list";
 import { DetailList } from "@/design-system/components/detail-list";
+import { EmptyState } from "@/design-system/components/empty-state";
 import { PageHeader } from "@/design-system/components/page-header";
 import { Section } from "@/design-system/components/section";
 import { StatGrid, StatTile } from "@/design-system/components/stat-tile";
 import { StatusBadge } from "@/design-system/components/status-badge";
 import { Button } from "@/design-system/ui/button";
 import { CampaignDialog } from "@/routes/campaign-dialog";
+import { StoryboardDialog } from "@/routes/storyboard-dialog";
 import { channelsText, characterLabel, formatDeadline, languageLabels, loadCampaignOptions, saveCampaign, type CampaignResult } from "@/routes/campaign-form";
 
 export async function campaignLoader({ params }: LoaderFunctionArgs) {
@@ -17,7 +19,9 @@ export async function campaignLoader({ params }: LoaderFunctionArgs) {
   const { data, response } = await api.GET("/brands/{brandId}/campaigns/{campaignId}", { params: { path: { ...path, campaignId: Number(params.campaignId) } } });
   if (response.status === 401) throw redirect("/login");
   if (!data) throw new Response(null, { status: response.status });
-  return { ...data, options: await loadCampaignOptions(path.brandId, data.canManage) };
+  const path2 = { ...path, campaignId: Number(params.campaignId) };
+  const [options, ads] = await Promise.all([loadCampaignOptions(path.brandId, data.canManage), api.GET("/brands/{brandId}/campaigns/{campaignId}/ads", { params: { path: path2 } })]);
+  return { ...data, options, storyboards: ads.data };
 }
 
 export async function campaignAction({ params, request }: ActionFunctionArgs): Promise<CampaignResult> {
@@ -26,7 +30,7 @@ export async function campaignAction({ params, request }: ActionFunctionArgs): P
 
 /** One Campaign: its brief, deadline, Deliverables, default Character and SKUs. Read-only without `canManage`. */
 export function CampaignPage() {
-  const { brand, canManage, campaign: c, options } = useLoaderData<typeof campaignLoader>();
+  const { brand, canManage, campaign: c, options, storyboards } = useLoaderData<typeof campaignLoader>();
   return (
     <div className="flex w-full flex-col gap-6">
       <PageHeader
@@ -70,6 +74,43 @@ export function CampaignPage() {
             { label: "CTA", value: c.cta },
           ]}
         />
+      </Section>
+
+      <Section
+        title="Storyboard"
+        action={
+          storyboards?.canManage ? (
+            <StoryboardDialog
+              brandId={brand.id}
+              campaignId={c.id}
+              estimate={storyboards.estimate}
+              trigger={
+                <Button className="max-md:h-11">
+                  <PlusIcon data-icon="inline-start" />
+                  Buat storyboard
+                </Button>
+              }
+            />
+          ) : undefined
+        }
+      >
+        {!storyboards || storyboards.ads.length === 0 ? (
+          <EmptyState
+            title="Belum ada storyboard"
+            description={storyboards?.canManage ? "Buat storyboard untuk menulis satu Ad dengan beberapa Variant dari pesan inti yang sama." : "Storyboard yang disusun Editor akan tampil di sini."}
+          />
+        ) : (
+          <DataList>
+            {storyboards.ads.map((a) => (
+              <DataListRow
+                key={a.id}
+                to={`/brands/${brand.id}/campaigns/${c.id}/storyboards/${a.id}`}
+                title={a.coreMessage}
+                meta={`${a.variants.length} Variant, ${a.variants[0]?.totalSeconds ?? 0} detik dari target ${c.targetDurationSeconds}`}
+              />
+            ))}
+          </DataList>
+        )}
       </Section>
 
       <Section title="Character default">

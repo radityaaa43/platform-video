@@ -21,6 +21,7 @@ import { DesignSystemPage } from "@/design-system/showcase/showcase-page";
 import { InvitationPage, invitationAction, invitationLoader } from "@/routes/invitation";
 import { LoginPage, loginAction } from "@/routes/login";
 import { ProductsPage, productsAction, productsLoader } from "@/routes/products";
+import { StoryboardPage, createStoryboardAction, storyboardAction, storyboardLoader } from "@/routes/storyboard";
 import { ScenesPage, scenesAction, scenesLoader } from "@/routes/scenes";
 import { PageError, RouteError } from "@/routes/route-error";
 import { SearchPage, searchLoader } from "@/routes/search";
@@ -123,6 +124,34 @@ const router = createBrowserRouter([
                 { to: `/brands/${params.brandId}/campaigns`, label: "Campaign" },
               ],
             } satisfies CrumbHandle,
+            ErrorBoundary: PageError,
+          },
+          {
+            id: "storyboard",
+            path: ":brandId/campaigns/:campaignId/storyboards/:adId",
+            Component: StoryboardPage,
+            loader: storyboardLoader,
+            action: storyboardAction,
+            handle: {
+              crumb: () => "Storyboard",
+              parents: (params, data) => {
+                const d = data as { brand: { name: string }; campaign: { name: string } } | undefined;
+                return d
+                  ? [
+                      { to: `/brands/${params.brandId}/products`, label: d.brand.name },
+                      { to: `/brands/${params.brandId}/campaigns`, label: "Campaign" },
+                      { to: `/brands/${params.brandId}/campaigns/${params.campaignId}`, label: d.campaign.name },
+                    ]
+                  : [];
+              },
+            } satisfies CrumbHandle,
+            ErrorBoundary: PageError,
+          },
+          {
+            // No page of its own: "Buat storyboard" posts here and is sent on to the new storyboard.
+            path: ":brandId/campaigns/:campaignId/storyboards",
+            loader: ({ params }) => redirect(`/brands/${params.brandId}/campaigns/${params.campaignId}`),
+            action: createStoryboardAction,
             ErrorBoundary: PageError,
           },
           {

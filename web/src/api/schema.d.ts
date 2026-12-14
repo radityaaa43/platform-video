@@ -1171,6 +1171,159 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/brands/{brandId}/campaigns/{campaignId}/ads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                campaignId: number;
+            };
+            cookie?: never;
+        };
+        /**
+         * The Ads of a Campaign with their Variants, newest first. Every role assigned on the Brand reads them. The
+         *     information-only cost estimate for a new storyboard is present only for roles that may see cost (not a Brand
+         *     Approver or Client Viewer). Another Brand's Campaign, or a missing one, is 404.
+         */
+        get: operations["listAds"];
+        put?: never;
+        /**
+         * "Buat storyboard": creates one Ad with the core message and `variants` Variants (1 to 10), each with a draft
+         *     Storyboard Version, in one transaction. The Ad pins the Campaign's default Character Version and SKUs. It owns the
+         *     shared Shots (product reveal, demonstration, result detail); each Variant owns its hook and CTA Shots. Only
+         *     mode `manual` ("Tulis sendiri") exists: the Shots start in the Workflow V2 order with a default duration, audio
+         *     mode and suggested Production Route. Editor and Account Manager only (others 403). 400 invalid_input lists the
+         *     invalid fields (an empty core message is `coreMessage`). Records storyboard.created. Needs X-CSRF-Token.
+         */
+        post: operations["createAd"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/brands/{brandId}/campaigns/{campaignId}/ads/{adId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                campaignId: number;
+                adId: number;
+            };
+            cookie?: never;
+        };
+        /** One Ad with its Variants, the Character Version and the SKUs they inherit. Same access as the list; another Brand's Ad is 404. */
+        get: operations["getAd"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/brands/{brandId}/storyboard-versions/{versionId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                versionId: number;
+            };
+            cookie?: never;
+        };
+        /**
+         * A draft Storyboard Version: its Shots in order, the timeline total and the Campaign target. `options` (the Ad's SKUs
+         *     with their reference files, and the Brand's Scene versions) is present only for roles that may edit. No cost field
+         *     is part of it. Every role assigned on the Brand reads it; another Brand's version is 404.
+         */
+        get: operations["getStoryboardVersion"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/brands/{brandId}/storyboard-versions/{versionId}/order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                versionId: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Sets the order of the Shots of this draft. `shotIds` must list exactly the Shots it holds (else 400 invalid_input,
+         *     field shotIds). The order belongs to this Variant alone: a shared Shot keeps its place in every other Variant.
+         *     Editor and Account Manager only. Records storyboard.reordered. Needs X-CSRF-Token.
+         */
+        put: operations["reorderShots"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/brands/{brandId}/storyboard-versions/{versionId}/shots/{shotId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                versionId: number;
+                shotId: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Rewrites a Shot's specification while the Storyboard Version is a draft. A Shot owned by the Ad is shared, so the
+         *     change shows in every Variant that lists it. An empty `productionRoute` follows the suggestion from the action's
+         *     risk. The SKU must be one of the Ad's; a SKU asset or source asset must be a reference file of that SKU; the Scene
+         *     version must be the Brand's. 400 invalid_input lists the invalid fields. Editor and Account Manager only.
+         *     Records shot.updated. Needs X-CSRF-Token.
+         */
+        put: operations["updateShot"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/brands/{brandId}/storyboard-versions/{versionId}/shots/{shotId}/duplicate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                versionId: number;
+                shotId: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Copies the Shot into this Variant's version, right after the original. The copy belongs to this Variant alone, even
+         *     when the original is shared. 409 shot_limit when the version already holds 20 Shots. Editor and Account Manager only.
+         *     Records shot.duplicated. Needs X-CSRF-Token.
+         */
+        post: operations["duplicateShot"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1865,6 +2018,190 @@ export interface components {
             characters: components["schemas"]["CampaignCharacter"][];
             skus: components["schemas"]["CampaignSku"][];
         };
+        AdInput: {
+            /** @description The one message of the Ad. Trimmed by the server. */
+            coreMessage: string;
+            /**
+             * @description "Tulis sendiri": the Shots start empty. AI drafting comes later.
+             * @enum {string}
+             */
+            mode: "manual";
+            /** @description The number of Variants, X. */
+            variants: number;
+        };
+        Variant: {
+            /** Format: int64 */
+            id: number;
+            /** @description Counted from 1 within the Ad. */
+            position: number;
+            /**
+             * Format: int64
+             * @description The latest Storyboard Version, a draft.
+             */
+            storyboardVersionId: number;
+            version: number;
+            /** @description The timeline total of the version, in seconds. */
+            totalSeconds: number;
+            shots: number;
+        };
+        Ad: {
+            /** Format: int64 */
+            id: number;
+            coreMessage: string;
+            /** Format: date-time */
+            createdAt: string;
+            variants: components["schemas"]["Variant"][];
+        };
+        /**
+         * @description Information only (ADR 0013); it never blocks anything. The default Shots priced at the Provider rates: the shared
+         *     Shots are charged once, each Variant adds its own. Total for X Variants = sharedMicros + X * perVariantMicros.
+         */
+        StoryboardEstimate: {
+            currency: string;
+            /**
+             * Format: int64
+             * @description Millionths of the currency unit.
+             */
+            sharedMicros: number;
+            /** Format: int64 */
+            perVariantMicros: number;
+        };
+        CampaignAds: {
+            brand: components["schemas"]["Brand"];
+            /** @description The user may create storyboards and edit Shots in this Brand. */
+            canManage: boolean;
+            ads: components["schemas"]["Ad"][];
+            estimate?: components["schemas"]["StoryboardEstimate"];
+        };
+        AdDetail: {
+            brand: components["schemas"]["Brand"];
+            canManage: boolean;
+            campaign: {
+                /** Format: int64 */
+                id: number;
+                name: string;
+                targetDurationSeconds: number;
+            };
+            ad: components["schemas"]["Ad"];
+            character: components["schemas"]["CampaignCharacter"];
+            skus: components["schemas"]["CampaignSku"][];
+        };
+        ShotAsset: {
+            /** Format: int64 */
+            id: number;
+            /** @description The version of the SKU's reference pack. */
+            version: number;
+            /** @enum {string} */
+            kind: "image" | "video";
+            /** @description Only in the choices of `options`. */
+            filename?: string;
+        };
+        ShotScene: {
+            /** Format: int64 */
+            versionId: number;
+            /** Format: int64 */
+            sceneId: number;
+            name: string;
+            version: number;
+        };
+        Shot: {
+            /** Format: int64 */
+            id: number;
+            /**
+             * Format: int64
+             * @description The owning Variant; null for a Shot the Ad owns and its Variants share.
+             */
+            variantId: number | null;
+            /** @enum {string} */
+            role: "hook" | "product_reveal" | "demonstration" | "result_detail" | "cta";
+            /** @description Counted from 1 in this Storyboard Version. */
+            position: number;
+            /** @description How many Storyboard Versions list the Shot. */
+            usedBy: number;
+            /** @description A target, not a measurement. */
+            durationSeconds: number;
+            /** @enum {string} */
+            framing: "" | "wide" | "medium" | "close_up";
+            action: string;
+            /** @description The dialogue or voice-over. */
+            dialogue: string;
+            /** @enum {string} */
+            audioMode: "talking" | "voice_over" | "silent";
+            /** @enum {string} */
+            productionRoute: "full_ai" | "hybrid" | "real_footage" | "motion_transfer";
+            /**
+             * @description The route the action's risk suggests now.
+             * @enum {string}
+             */
+            suggestedRoute: "full_ai" | "hybrid" | "real_footage";
+            /** @description false while productionRoute follows the suggestion. */
+            routeChosen: boolean;
+            sku: components["schemas"]["CampaignSku"] | null;
+            skuAsset: components["schemas"]["ShotAsset"] | null;
+            scene: components["schemas"]["ShotScene"] | null;
+            sourceAssets: components["schemas"]["ShotAsset"][];
+        };
+        ShotInput: {
+            durationSeconds: number;
+            /** @enum {string} */
+            framing: "" | "wide" | "medium" | "close_up";
+            action: string;
+            dialogue: string;
+            /** @enum {string} */
+            audioMode: "talking" | "voice_over" | "silent";
+            /**
+             * @description Empty follows the suggestion from the action's risk.
+             * @enum {string}
+             */
+            productionRoute: "" | "full_ai" | "hybrid" | "real_footage" | "motion_transfer";
+            /** Format: int64 */
+            skuId: number | null;
+            /**
+             * Format: int64
+             * @description A reference file of the SKU.
+             */
+            skuAssetId: number | null;
+            /** Format: int64 */
+            sceneVersionId: number | null;
+            sourceAssetIds: number[];
+        };
+        StoryboardOptions: {
+            skus: {
+                /** Format: int64 */
+                id: number;
+                name: string;
+                productName: string;
+                assets: components["schemas"]["ShotAsset"][];
+            }[];
+            scenes: {
+                /** Format: int64 */
+                id: number;
+                name: string;
+                versions: components["schemas"]["ShotScene"][];
+            }[];
+        };
+        StoryboardVersion: {
+            brand: components["schemas"]["Brand"];
+            canManage: boolean;
+            /** Format: int64 */
+            id: number;
+            version: number;
+            /** Format: int64 */
+            variantId: number;
+            variantPosition: number;
+            /** Format: int64 */
+            adId: number;
+            coreMessage: string;
+            /** Format: int64 */
+            campaignId: number;
+            campaignName: string;
+            /** @description The Campaign's target duration. */
+            targetSeconds: number;
+            /** @description The timeline total, the sum of the Shot durations. */
+            totalSeconds: number;
+            shots: components["schemas"]["Shot"][];
+            options?: components["schemas"]["StoryboardOptions"];
+        };
     };
     responses: {
         /** @description invalid_input, with the names of the fields that failed validation. */
@@ -1885,7 +2222,7 @@ export interface components {
          *     already_assigned, user_not_found, cannot_disable_self, mandate_changed,
          *     forbidden, not_found, name_taken, already_revoked, too_many_attempts, internal_error, and for a rejected reference
          *     import: file_too_large, unsupported_type, invalid_image, invalid_video. Library locks: gate_failed,
-         *     version_locked, character_version_not_locked.
+         *     version_locked, character_version_not_locked. Storyboards: shot_limit.
          */
         Error: {
             headers: {
@@ -3776,6 +4113,206 @@ export interface operations {
                 };
             };
             400: components["responses"]["InvalidCampaign"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    listAds: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                campaignId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The Ads. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignAds"];
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    createAd: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                campaignId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdInput"];
+            };
+        };
+        responses: {
+            /** @description Created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdDetail"];
+                };
+            };
+            400: components["responses"]["InvalidCampaign"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    getAd: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                campaignId: number;
+                adId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The Ad. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdDetail"];
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    getStoryboardVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                versionId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The Storyboard Version. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoryboardVersion"];
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    reorderShots: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                versionId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    shotIds: number[];
+                };
+            };
+        };
+        responses: {
+            /** @description The Storyboard Version in its new order. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoryboardVersion"];
+                };
+            };
+            400: components["responses"]["InvalidCampaign"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    updateShot: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                versionId: number;
+                shotId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ShotInput"];
+            };
+        };
+        responses: {
+            /** @description The Shot as saved. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Shot"];
+                };
+            };
+            400: components["responses"]["InvalidCampaign"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    duplicateShot: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                versionId: number;
+                shotId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The new Shot. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Shot"];
+                };
+            };
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];

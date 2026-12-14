@@ -1,0 +1,179 @@
+import { CopyIcon, PencilIcon } from "lucide-react";
+import { Link, redirect, useFetcher, useLoaderData, type ActionFunctionArgs, type LoaderFunctionArgs } from "react-router";
+
+import { api } from "@/api/client";
+import { DataList } from "@/design-system/components/data-list";
+import { DurationTimeline } from "@/design-system/components/duration-timeline";
+import { PageHeader } from "@/design-system/components/page-header";
+import { ReorderRow } from "@/design-system/components/reorder-row";
+import { Section } from "@/design-system/components/section";
+import { StatusBadge } from "@/design-system/components/status-badge";
+import { Alert, AlertDescription } from "@/design-system/ui/alert";
+import { Button, buttonVariants } from "@/design-system/ui/button";
+import { cn } from "@/lib/utils";
+import { ShotDialog } from "@/routes/shot-dialog";
+import { audioLabels, createStoryboard, duplicateShot, reorderShots, roleLabels, routeLabels, saveShot, type CreateResult, type MoveResult, type Shot, type ShotResult } from "@/routes/storyboard-form";
+
+export async function storyboardLoader({ params, request }: LoaderFunctionArgs) {
+  const path = { brandId: Number(params.brandId), campaignId: Number(params.campaignId) };
+  const ad = await api.GET("/brands/{brandId}/campaigns/{campaignId}/ads/{adId}", { params: { path: { ...path, adId: Number(params.adId) } } });
+  if (ad.response.status === 401) throw redirect("/login");
+  if (!ad.data) throw new Response(null, { status: ad.response.status });
+  const variants = ad.data.ad.variants;
+  const asked = Number(new URL(request.url).searchParams.get("variant"));
+  const variant = variants.find((v) => v.id === asked) ?? variants[0];
+  if (!variant) throw new Response(null, { status: 404 });
+  const version = await api.GET("/brands/{brandId}/storyboard-versions/{versionId}", { params: { path: { brandId: path.brandId, versionId: variant.storyboardVersionId } } });
+  if (!version.data) throw new Response(null, { status: version.response.status });
+  return { ...ad.data, variant, version: version.data };
+}
+
+/** "Buat storyboard" posts here; success opens the new storyboard. */
+export async function createStoryboardAction({ params, request }: ActionFunctionArgs): Promise<CreateResult> {
+  return createStoryboard(Number(params.brandId), Number(params.campaignId), await request.formData());
+}
+
+/** The form's `intent` says which request this is: save a Shot, duplicate one, or set a new order. */
+export async function storyboardAction({ params, request }: ActionFunctionArgs): Promise<ShotResult | MoveResult> {
+  const form = await request.formData();
+  const brandId = Number(params.brandId);
+  const versionId = Number(form.get("versionId"));
+  switch (form.get("intent")) {
+    case "update":
+      return saveShot(brandId, versionId, form);
+    case "duplicate":
+      return duplicateShot(brandId, versionId, Number(form.get("shotId")));
+    default:
+      return reorderShots(brandId, versionId, String(form.get("shotIds") ?? "").split(",").map(Number));
+  }
+}
+
+const snippet = (s: string) => (s.length > 90 ? `${s.slice(0, 90)}...` : s);
+
+/** One Ad: a switch between its Variants, the timeline of the chosen Variant's draft and its Shots in order. */
+export function StoryboardPage() {
+  const { brand, canManage, campaign, ad, variant, version, character, skus } = useLoaderData<typeof storyboardLoader>();
+  const fetcher = useFetcher<MoveResult>();
+  const busy = fetcher.state !== "idle";
+  const shots = version.shots;
+  const options = version.options;
+
+  const move = (index: number, direction: -1 | 1) => {
+    const ids = shots.map((s) => s.id);
+    [ids[index], ids[index + direction]] = [ids[index + direction]!, ids[index]!];
+    void fetcher.submit({ intent: "reorder", versionId: String(version.id), shotIds: ids.join(",") }, { method: "post" });
+  };
+  const label = (s: Shot) => `Shot ${s.position}, ${roleLabels[s.role]}`;
+
+  return (
+    <div className="flex w-full flex-col gap-6">
+      <PageHeader
+        back={{ to: `/brands/${brand.id}/campaigns/${campaign.id}`, label: campaign.name }}
+        title="Storyboard"
+        description={
+          <>
+            Pesan inti: <span className="text-foreground">{ad.coreMessage}</span>
+          </>
+        }
+      />
+
+      <nav aria-label="Variant" className="flex flex-wrap gap-2">
+        {ad.variants.map((v) => (
+          <Link
+            key={v.id}
+            to={`?variant=${v.id}`}
+            aria-current={v.id === variant.id ? "page" : undefined}
+            className={cn(buttonVariants({ variant: v.id === variant.id ? "default" : "outline" }), "max-md:h-11")}
+          >
+            Variant {v.position}
+            <span className="font-normal">{v.totalSeconds} detik</span>
+          </Link>
+        ))}
+      </nav>
+
+      <Section title="Linimasa">
+        <DurationTimeline segments={shots.map((s) => ({ id: s.id, label: `${roleLabels[s.role]}`, seconds: s.durationSeconds }))} targetSeconds={campaign.targetDurationSeconds} />
+      </Section>
+
+      <Section title="Shot">
+        {fetcher.data?.error ? (
+          <Alert variant="destructive" role="alert">
+            <AlertDescription>{fetcher.data.error}</AlertDescription>
+          </Alert>
+        ) : null}
+        <DataList>
+          {shots.map((s, i) => (
+            <ReorderRow
+              key={s.id}
+              position={s.position}
+              count={shots.length}
+              label={label(s)}
+              disabled={busy}
+              onMove={canManage ? (d) => move(i, d) : undefined}
+              title={
+                <span className="flex flex-wrap items-center gap-2">
+                  {roleLabels[s.role]}
+                  <StatusBadge tone={s.usedBy > 1 ? "info" : "neutral"}>{s.usedBy > 1 ? `Dibagikan ke ${s.usedBy} Variant` : "Milik Variant ini"}</StatusBadge>
+                </span>
+              }
+              meta={
+                <>
+                  <span className="block">{s.action ? snippet(s.action) : "Aksi belum ditulis"}</span>
+                  {s.dialogue ? <span className="block">&ldquo;{snippet(s.dialogue)}&rdquo;</span> : null}
+                  <span className="block">
+                    {s.sku ? `${s.sku.productName} / ${s.sku.name}${s.skuAsset ? `, aset versi ${s.skuAsset.version}` : ""}` : "SKU belum dipilih"}
+                    {s.scene ? `, Scene ${s.scene.name} versi ${s.scene.version}` : ""}
+                  </span>
+                </>
+              }
+              trailing={
+                <>
+                  <span className="font-semibold text-foreground">{s.durationSeconds} detik</span>
+                  <span>{audioLabels[s.audioMode]}</span>
+                  <StatusBadge tone={s.routeChosen ? "info" : "neutral"}>
+                    {routeLabels[s.productionRoute]}
+                    {s.routeChosen ? "" : ", saran"}
+                  </StatusBadge>
+                </>
+              }
+              actions={
+                canManage && options ? (
+                  <>
+                    <ShotDialog
+                      shot={s}
+                      versionId={version.id}
+                      options={options}
+                      trigger={
+                        <Button variant="outline" size="sm" className="max-md:h-11" aria-label={`Ubah ${label(s)}`}>
+                          <PencilIcon data-icon="inline-start" />
+                          Ubah
+                        </Button>
+                      }
+                    />
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="max-md:h-11"
+                      disabled={busy}
+                      aria-label={`Duplikat ${label(s)}`}
+                      onClick={() => void fetcher.submit({ intent: "duplicate", versionId: String(version.id), shotId: String(s.id) }, { method: "post" })}
+                    >
+                      <CopyIcon data-icon="inline-start" />
+                      Duplikat
+                    </Button>
+                  </>
+                ) : undefined
+              }
+            />
+          ))}
+        </DataList>
+      </Section>
+
+      <Section title="Dipakai semua Variant">
+        <p className="text-meta text-muted-foreground">
+          Character {character.name}, versi {character.version}. SKU: {skus.map((k) => `${k.productName} / ${k.name}`).join(", ")}.
+        </p>
+      </Section>
+    </div>
+  );
+}

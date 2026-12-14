@@ -27,6 +27,7 @@ const messages: Record<string, string> = {
     "Video ditolak: gunakan MP4 dengan codec H.264, durasi paling lama 60 detik, dan sisi 256 sampai 8192 px. Perbaiki video, lalu impor lagi.",
   character_version_not_locked: "Versi Character ini belum terkunci. Selesaikan gate Character dan kunci versinya, atau pilih versi yang sudah terkunci.",
   version_locked: "Versi ini sudah terkunci dan tidak bisa diubah lagi. Muat ulang halaman untuk melihat keadaan terbarunya.",
+  shot_limit: "Storyboard ini sudah berisi 20 Shot, batas maksimalnya. Ubah Shot yang ada, bukan menambah yang baru.",
   bad_csrf_token: "Sesi halaman ini sudah tidak berlaku. Muat ulang halaman, lalu coba lagi.",
 };
 
@@ -83,7 +84,11 @@ const auditActions: Record<string, string> = {
   "product.created": "Product dibuat",
   "reference.downloaded": "Referensi diunduh",
   "reference.imported": "Referensi diimpor",
+  "shot.duplicated": "Shot diduplikat",
+  "shot.updated": "Shot diubah",
   "sku.created": "SKU dibuat",
+  "storyboard.created": "Storyboard dibuat",
+  "storyboard.reordered": "Urutan Shot diubah",
   "user.agency_role_granted": "Peran Agency diberikan",
   "user.disabled": "Akun dinonaktifkan",
 };
