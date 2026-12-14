@@ -1,0 +1,41 @@
+import { errorMessage } from "@/messages";
+import type { FormResult } from "@/routes/library-dialog";
+
+/** The server's size limit for an upload; it checks again. */
+const maxBytes = 50 * 1024 * 1024;
+
+/** Library files are never video (except gate evidence), so the shared upload messages need their own wording. */
+export const imageMessages: Record<string, string> = {
+  no_file: "Pilih gambar terlebih dahulu.",
+  unsupported_type: "Jenis berkas tidak didukung. Gunakan gambar PNG atau JPEG.",
+};
+export const evidenceMessages: Record<string, string> = {
+  no_file: "Pilih berkas bukti terlebih dahulu.",
+  unsupported_type: "Jenis berkas tidak didukung. Bukti berupa gambar PNG atau JPEG, atau video MP4.",
+};
+export const audioMessages: Record<string, string> = {
+  no_file: "Pilih audio pratinjau terlebih dahulu.",
+  unsupported_type: "Jenis berkas tidak didukung. Gunakan audio WAV atau MP3.",
+  invalid_input: "Isi bahasa dengan kode seperti id-ID, lalu pilih audio pratinjau.",
+};
+
+/** The Indonesian message for a failed file request, on the file field unless the server blamed another input. */
+export function fileFailure(code: string | undefined, messages: Record<string, string>, field = "file"): FormResult {
+  return { error: (code && messages[code]) || errorMessage(code), field };
+}
+
+/** The picked file, or the failure to show when there is none or it is over the limit. */
+export function pickFile(form: FormData, messages: Record<string, string>): File | FormResult {
+  const file = form.get("file");
+  if (!(file instanceof File) || file.size === 0) return fileFailure("no_file", messages);
+  if (file.size > maxBytes) return fileFailure("file_too_large", messages);
+  return file;
+}
+
+/** The multipart body the API reads: its text fields first, then the file. */
+export function uploadBody(text: Record<string, string>, file: File): FormData {
+  const body = new FormData();
+  for (const [name, value] of Object.entries(text)) body.set(name, value);
+  body.set("file", file);
+  return body;
+}
