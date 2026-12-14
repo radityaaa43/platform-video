@@ -51,11 +51,11 @@ export function ShotLimit({ label, shot, versionId, canRegenerate, canExtend, in
               className="max-md:h-11"
               loading={busy}
               disabled={inFlight}
-              aria-label={`Generate ulang ${label}`}
+              aria-label={`Buat ulang ${label}`}
               onClick={() => void fetcher.submit({ intent: "regenerate", versionId: String(versionId), shotId: String(shot.shotId) }, { method: "post" })}
             >
               {busy ? null : <RotateCwIcon data-icon="inline-start" />}
-              Generate ulang
+              Buat ulang
             </Button>
           </>
         ) : null}

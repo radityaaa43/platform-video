@@ -77,7 +77,7 @@ export function AppLayout() {
             id: n.id,
             title: "Batas generasi tercapai",
             detail: `Shot ${n.shotPosition}, Variant ${n.variantPosition}, ${n.campaignName}, ${n.brandName}`,
-            to: `/brands/${n.brandId}/campaigns/${n.campaignId}/storyboards/${n.adId}?variant=${n.variantId}`,
+            to: `/brands/${n.brandId}/campaigns/${n.campaignId}/storyboards/${n.adId}?variant=${n.variantId}#shot-${n.shotId}`,
             read: n.readAt != null,
           }))}
           onSelect={(n) => void api.POST("/notifications/{notificationId}/read", { params: { path: { notificationId: n.id } } }).then(() => revalidate())}

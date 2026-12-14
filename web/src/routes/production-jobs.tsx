@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { useRevalidator } from "react-router";
+import { useLocation, useRevalidator } from "react-router";
 
 import type { components } from "@/api/schema";
 import { DataList } from "@/design-system/components/data-list";
@@ -56,6 +56,12 @@ export function ProductionSection({ production, shots, versionId, canManage }: {
     return () => clearInterval(timer);
   }, [production.pending, revalidate, state]);
 
+  // A link to #shot-<id> (the bell's) lands on that Shot's group: focusing it scrolls it into view.
+  const { hash } = useLocation();
+  useEffect(() => {
+    if (hash.startsWith("#shot-")) document.getElementById(hash.slice(1))?.focus();
+  }, [hash]);
+
   const total = production.renderJobs.length;
   const done = production.renderJobs.filter((j) => j.status === "succeeded").length;
   const estimate = production.renderJobs.reduce((sum, j) => sum + j.estimatedMicros, 0);
@@ -82,7 +88,7 @@ export function ProductionSection({ production, shots, versionId, canManage }: {
           const nth = (j: RenderJob) => jobs.filter((x) => x.step === j.step).indexOf(j) + 1;
           const limit = production.shots.find((s) => s.shotId === shot.id);
           return (
-            <div key={shot.id} className="flex flex-col gap-1 md:grid md:grid-cols-[minmax(0,1fr)_auto] md:items-center">
+            <div key={shot.id} id={`shot-${shot.id}`} tabIndex={-1} className="scroll-mt-20 flex flex-col gap-1 outline-none md:grid md:grid-cols-[minmax(0,1fr)_auto] md:items-center">
               <h3 className="font-semibold">{`Shot ${shot.position}, ${roleLabels[shot.role]}`}</h3>
               {limit ? (
                 <ShotLimit

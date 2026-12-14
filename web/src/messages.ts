@@ -36,7 +36,7 @@ const messages: Record<string, string> = {
   draft_invalid_plan: "Draf AI melanggar aturan Shot, jadi tidak disimpan. Coba lagi, atau pilih Tulis sendiri.",
   planner_unavailable: "Draf dengan AI belum tersedia. Pilih Tulis sendiri.",
   bad_csrf_token: "Sesi halaman ini sudah tidak berlaku. Muat ulang halaman, lalu coba lagi.",
-  attempt_in_flight: "Shot ini masih punya percobaan yang berjalan. Tunggu sampai selesai, lalu generate ulang.",
+  attempt_in_flight: "Shot ini masih punya percobaan yang berjalan. Tunggu sampai selesai, lalu buat ulang.",
   not_regenerable: "Shot ini tidak dibuat lewat generasi. Impor klip berlisensi sebagai Take baru.",
   not_awaiting_limit_extension: "Shot ini tidak sedang menunggu perpanjangan batas. Muat ulang halaman untuk melihat keadaan terbarunya.",
 };

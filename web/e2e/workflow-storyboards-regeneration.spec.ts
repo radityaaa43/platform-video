@@ -65,17 +65,17 @@ test("an Editor regenerates one Shot into a new Take, and a Shot at its Generati
   await expectNoAxeViolations(e);
 
   // Selective Regeneration: only this Shot gets a new job, so 20 jobs in all.
-  await demo.getByRole("button", { name: `Generate ulang ${shotName}` }).click();
+  await demo.getByRole("button", { name: `Buat ulang ${shotName}` }).click();
   await expect(production(e).getByText("20 dari 20 Render Job selesai")).toBeVisible({ timeout: 60_000 });
   await expect(demo.getByText("Percobaan 2 dari 2")).toBeVisible();
   await expect(demo.getByRole("listitem")).toHaveCount(4); // 2 stills and 2 videos
   await expect(group(e, "Shot 2, Product reveal").getByRole("listitem")).toHaveCount(3);
 
   // The limit is reached: nothing is queued, the Shot waits, and the Editor is told.
-  await demo.getByRole("button", { name: `Generate ulang ${shotName}` }).click();
+  await demo.getByRole("button", { name: `Buat ulang ${shotName}` }).click();
   await expect(demo.getByText("Menunggu perpanjangan batas")).toBeVisible();
   await expect(demo.getByText(/Batas generasi tercapai/)).toBeVisible();
-  await expect(demo.getByRole("button", { name: `Generate ulang ${shotName}` })).toHaveCount(0);
+  await expect(demo.getByRole("button", { name: `Buat ulang ${shotName}` })).toHaveCount(0);
   await expect(production(e).getByText("20 dari 20 Render Job selesai")).toBeVisible();
   const bell = e.getByRole("button", { name: "Notifikasi, 1 belum dibaca" });
   await expect(bell).toBeVisible();
@@ -113,6 +113,15 @@ test("an Editor extends the limit with no approval and the Shot resumes", async 
   test.setTimeout(120_000);
   const e = await newEditor(browser);
   await openStoryboard(e);
+
+  // The bell's notification links to its Shot's group, focuses it, and is marked read.
+  await e.getByRole("button", { name: "Notifikasi, 1 belum dibaca" }).click();
+  await e.getByRole("link", { name: /Batas generasi tercapai/ }).click();
+  await expect(e).toHaveURL(/#shot-\d+$/);
+  await expect(e.locator(":focus")).toHaveAttribute("id", /^shot-\d+$/);
+  await expect(e.locator(":focus").getByRole("heading", { name: shotName, level: 3 })).toBeVisible();
+  await expect(e.getByRole("button", { name: "Notifikasi", exact: true })).toBeVisible();
+
   await group(e, shotName).getByRole("button", { name: `Tambah percobaan ${shotName}` }).click();
   const dialog = e.getByRole("dialog");
   await expect(dialog.getByText(/dicatat di jejak audit dan tidak memerlukan persetujuan/)).toBeVisible();
