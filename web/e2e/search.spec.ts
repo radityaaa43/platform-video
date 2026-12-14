@@ -25,6 +25,7 @@ async function shot(page: Page, name: string) {
   const wasDark = await page.evaluate(() => document.documentElement.classList.contains("dark"));
   for (const theme of ["light", "dark"]) {
     await page.evaluate((t) => document.documentElement.classList.toggle("dark", t === "dark"), theme);
+    await page.waitForTimeout(500); // let the theme's color transitions finish before the picture
     await page.screenshot({ path: join(process.env.SHOTS_DIR, `t9-${name}-${theme}.png`), fullPage: true });
   }
   await page.evaluate((d) => document.documentElement.classList.toggle("dark", d), wasDark);
