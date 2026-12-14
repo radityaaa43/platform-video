@@ -1,10 +1,13 @@
-import { ChevronLeftIcon, PencilIcon, PlusIcon } from "lucide-react";
-import { Link, redirect, useLoaderData, useRouteLoaderData, type ActionFunctionArgs, type LoaderFunctionArgs } from "react-router";
+import { PencilIcon, PlusIcon } from "lucide-react";
+import { redirect, useRouteLoaderData, type ActionFunctionArgs, type LoaderFunctionArgs } from "react-router";
 
 import { api } from "@/api/client";
-import { Monogram } from "@/components/monogram";
-import { Button } from "@/components/ui/button";
-import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
+import { EmptyState } from "@/design-system/components/empty-state";
+import { EntityCard, EntityGrid } from "@/design-system/components/entity-card";
+import { Monogram } from "@/design-system/components/monogram";
+import { PageHeader } from "@/design-system/components/page-header";
+import { Section } from "@/design-system/components/section";
+import { Button } from "@/design-system/ui/button";
 import type { appLoader } from "@/routes/app-layout";
 import { invalidNameResult, nameFailure, NameDialog, readName, type NameResult } from "@/routes/name-dialog";
 
@@ -30,80 +33,72 @@ export async function clientAction({ params, request }: ActionFunctionArgs): Pro
 }
 
 export function ClientPage() {
-  const client = useLoaderData<typeof clientLoader>();
+  const client = useRouteLoaderData<typeof clientLoader>("client")!; // the parent route loads it for this page
   const isAdmin = useRouteLoaderData<typeof appLoader>("app")?.user.agencyRole === "agency_admin";
   return (
-    <div className="flex w-full max-w-5xl flex-col gap-6">
-      <Link to="/clients" className="flex items-center gap-1 self-start text-sm font-medium text-primary underline-offset-4 hover:underline max-md:min-h-11">
-        <ChevronLeftIcon className="size-4" aria-hidden="true" />
-        Client
-      </Link>
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="flex min-w-0 items-center gap-4">
-          <Monogram id={client.id} name={client.name} className="size-14 rounded-xl text-lg" />
-          <div className="flex min-w-0 flex-col gap-1">
-            <h1 className="text-title font-semibold break-words">{client.name}</h1>
-            <p className="text-muted-foreground">
-              {isAdmin ? "Semua Brand milik Client ini." : "Brand milik Client ini yang ditugaskan kepada Anda."}
-            </p>
-          </div>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <NameDialog
-            title="Ubah nama Client"
-            description="Nama baru tampil di semua halaman. Brand dan aksesnya tidak berubah."
-            label="Nama Client"
-            submitLabel="Simpan nama"
-            hidden={{ intent: "rename" }}
-            defaultName={client.name}
-            trigger={
-              <Button variant="outline" className="max-md:h-11">
-                <PencilIcon data-icon="inline-start" />
-                Ubah nama
-              </Button>
-            }
-          />
-          <NameDialog
-            title="Tambah Brand"
-            description={`Brand baru dibuat di bawah ${client.name}.`}
-            label="Nama Brand"
-            submitLabel="Simpan Brand"
-            hidden={{ intent: "brand" }}
-            trigger={
-              <Button className="max-md:h-11">
-                <PlusIcon data-icon="inline-start" />
-                Tambah Brand
-              </Button>
-            }
-          />
-        </div>
-      </div>
-      <h2 className="text-lg font-semibold">Brand</h2>
-      {client.brands.length === 0 ? (
-        <Empty className="border">
-          <EmptyHeader>
-            <EmptyTitle>Belum ada Brand</EmptyTitle>
-            <EmptyDescription>
-              {isAdmin
+    <div className="flex w-full flex-col gap-6">
+      <PageHeader
+        back={{ to: "/clients", label: "Client" }}
+        leading={<Monogram id={client.id} name={client.name} className="size-16 rounded-[0.875rem] text-[1.375rem]" />}
+        title={client.name}
+        description={isAdmin ? "Semua Brand milik Client ini." : "Brand milik Client ini yang ditugaskan kepada Anda."}
+        actions={
+          <>
+            <NameDialog
+              title="Ubah nama Client"
+              description="Nama baru tampil di semua halaman. Brand dan aksesnya tidak berubah."
+              label="Nama Client"
+              submitLabel="Simpan nama"
+              savedMessage="Nama Client diubah."
+              hidden={{ intent: "rename" }}
+              defaultName={client.name}
+              trigger={
+                <Button variant="outline" className="max-md:h-11">
+                  <PencilIcon data-icon="inline-start" />
+                  Ubah nama
+                </Button>
+              }
+            />
+            <NameDialog
+              title="Tambah Brand"
+              description={`Brand baru dibuat di bawah ${client.name}.`}
+              label="Nama Brand"
+              submitLabel="Simpan Brand"
+              savedMessage="Brand tersimpan."
+              hidden={{ intent: "brand" }}
+              trigger={
+                <Button className="max-md:h-11">
+                  <PlusIcon data-icon="inline-start" />
+                  Tambah Brand
+                </Button>
+              }
+            />
+          </>
+        }
+      />
+      <Section title="Brand">
+        {client.brands.length === 0 ? (
+          <EmptyState
+            title="Belum ada Brand"
+            description={
+              isAdmin
                 ? "Brand yang ditambahkan ke Client ini akan tampil di sini."
-                : "Brand yang Anda buat di Client ini akan tampil di sini. Anda langsung bisa bekerja di Brand tersebut."}
-            </EmptyDescription>
-          </EmptyHeader>
-        </Empty>
-      ) : (
-        <ul className="grid grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] gap-4">
-          {client.brands.map((b) => (
-            <li key={b.id} className="flex flex-col overflow-hidden rounded-container border bg-card">
-              <Link to={`/clients/${client.id}/brands/${b.id}`} className="flex flex-1 flex-col">
-                <div className="flex h-28 items-center justify-center border-b bg-muted">
-                  <Monogram id={b.id} name={b.name} className="size-16 rounded-xl text-xl" />
-                </div>
-                <span className="p-4 font-medium break-words">{b.name}</span>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      )}
+                : "Brand yang Anda buat di Client ini akan tampil di sini. Anda langsung bisa bekerja di Brand tersebut."
+            }
+          />
+        ) : (
+          <EntityGrid>
+            {client.brands.map((b) => (
+              <EntityCard
+                key={b.id}
+                to={`/clients/${client.id}/brands/${b.id}`}
+                name={b.name}
+                mark={<Monogram id={b.id} name={b.name} className="size-16 rounded-[1rem] text-xl" />}
+              />
+            ))}
+          </EntityGrid>
+        )}
+      </Section>
     </div>
   );
 }

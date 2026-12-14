@@ -1,13 +1,13 @@
 import { Form, Link, redirect, useFetcher, useLoaderData, type ActionFunctionArgs, type LoaderFunctionArgs } from "react-router";
 
 import { api, setCsrfToken } from "@/api/client";
-import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Button, buttonVariants } from "@/components/ui/button";
-import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
-import { Spinner } from "@/components/ui/spinner";
+import { AuthShell } from "@/design-system/components/auth-shell";
+import { Alert, AlertDescription } from "@/design-system/ui/alert";
+import { Button, buttonVariants } from "@/design-system/ui/button";
+import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/design-system/ui/field";
+import { Input } from "@/design-system/ui/input";
 import { brandRoleLabel, errorMessage, roleLabel } from "@/messages";
-import { AuthShell } from "@/routes/login";
+
 
 // The token travels in the URL fragment, which browsers never send to a server.
 const tokenFromHash = () => window.location.hash.slice(1);
@@ -76,7 +76,7 @@ export function InvitationPage() {
         <Alert variant="destructive" role="alert">
           <AlertDescription>{error}</AlertDescription>
         </Alert>
-        <Link to="/login" className="text-sm font-medium text-primary underline underline-offset-4">
+        <Link to="/login" className="text-sm font-semibold text-primary underline-offset-4 hover:underline max-md:flex max-md:min-h-11 max-md:items-center">
           Ke halaman masuk
         </Link>
       </AuthShell>
@@ -95,8 +95,7 @@ export function InvitationPage() {
           <fetcher.Form method="post" className="flex flex-col gap-6">
             <input type="hidden" name="intent" value="claim" />
             <input type="hidden" name="grant" value={`peran ${roleName(invitation)}${target}`} />
-            <Button type="submit" disabled={submitting} className="max-md:h-11">
-              {submitting ? <Spinner data-icon="inline-start" /> : null}
+            <Button type="submit" loading={submitting} className="max-md:h-11">
               Terima undangan
             </Button>
           </fetcher.Form>
@@ -156,8 +155,7 @@ export function InvitationPage() {
             {invalid?.field === "confirm" ? <FieldError id="confirm-error">{invalid.message}</FieldError> : null}
           </Field>
         </FieldGroup>
-        <Button type="submit" disabled={submitting} className="max-md:h-11">
-          {submitting ? <Spinner data-icon="inline-start" /> : null}
+        <Button type="submit" loading={submitting} className="max-md:h-11">
           Simpan kata sandi
         </Button>
       </fetcher.Form>

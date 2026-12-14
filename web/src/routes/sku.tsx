@@ -1,12 +1,13 @@
-import { ChevronLeftIcon, DownloadIcon } from "lucide-react";
-import { Link, redirect, useLoaderData, type ActionFunctionArgs, type LoaderFunctionArgs } from "react-router";
+import { DownloadIcon } from "lucide-react";
+import { redirect, useLoaderData, type ActionFunctionArgs, type LoaderFunctionArgs } from "react-router";
 
 import { api } from "@/api/client";
-import { AspectRatio } from "@/components/ui/aspect-ratio";
-import { Badge } from "@/components/ui/badge";
-import { buttonVariants } from "@/components/ui/button";
-import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
-import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
+import { EmptyState } from "@/design-system/components/empty-state";
+import { PageHeader } from "@/design-system/components/page-header";
+import { AspectRatio } from "@/design-system/ui/aspect-ratio";
+import { Badge } from "@/design-system/ui/badge";
+import { buttonVariants } from "@/design-system/ui/button";
+import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/design-system/ui/card";
 import { errorMessage } from "@/messages";
 import { ReferenceDialog, type ImportResult } from "@/routes/reference-dialog";
 
@@ -51,32 +52,23 @@ export function SkuPage() {
   const { brandId, sku, canManage, references } = useLoaderData<typeof skuLoader>();
   const base = `/api/v1/brands/${brandId}/skus/${sku.id}/references`;
   return (
-    <div className="flex w-full max-w-5xl flex-col gap-6">
-      <Link to={`/brands/${brandId}/products`} className="flex items-center gap-1 self-start text-sm font-medium text-primary underline-offset-4 hover:underline max-md:min-h-11">
-        <ChevronLeftIcon className="size-4" aria-hidden="true" />
-        Product dan SKU
-      </Link>
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="flex min-w-0 flex-col gap-1">
-          <h1 className="text-title font-semibold break-words">{sku.name}</h1>
-          <p className="text-muted-foreground">
-            {canManage
-              ? "Referensi produk untuk SKU ini. Setiap impor menjadi versi baru; versi lama tidak pernah berubah."
-              : "Anda hanya bisa melihat dan mengunduh referensi SKU ini."}
-          </p>
-        </div>
-        {canManage ? <ReferenceDialog skuName={sku.name} /> : null}
-      </div>
+    <div className="flex w-full flex-col gap-6">
+      <PageHeader
+        back={{ to: `/brands/${brandId}/products`, label: "Product dan SKU" }}
+        title={sku.name}
+        description={
+          canManage
+            ? "Referensi produk untuk SKU ini. Setiap impor menjadi versi baru; versi lama tidak pernah berubah."
+            : "Anda hanya bisa melihat dan mengunduh referensi SKU ini."
+        }
+        actions={canManage ? <ReferenceDialog skuName={sku.name} /> : undefined}
+      />
 
       {references.length === 0 ? (
-        <Empty className="border">
-          <EmptyHeader>
-            <EmptyTitle>Belum ada referensi</EmptyTitle>
-            <EmptyDescription>
-              {canManage ? "Impor foto atau video produk agar Shot berikutnya memakai tampilan produk yang tepat." : "Referensi yang diimpor Editor akan tampil di sini."}
-            </EmptyDescription>
-          </EmptyHeader>
-        </Empty>
+        <EmptyState
+          title="Belum ada referensi"
+          description={canManage ? "Impor foto atau video produk agar Shot berikutnya memakai tampilan produk yang tepat." : "Referensi yang diimpor Editor akan tampil di sini."}
+        />
       ) : (
         <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {references.map((r) => (

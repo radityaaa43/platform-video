@@ -2,15 +2,15 @@ import { ShieldCheckIcon, UserCheckIcon, XIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useFetcher } from "react-router";
 
-import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { Field, FieldError, FieldGroup, FieldLabel, FieldLegend, FieldSet } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
-import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
-import { Spinner } from "@/components/ui/spinner";
-import { brandRoleLabel } from "@/messages";
+import { Alert, AlertDescription } from "@/design-system/ui/alert";
+import { Badge } from "@/design-system/ui/badge";
+import { Button } from "@/design-system/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/design-system/ui/dialog";
+import { Field, FieldContent, FieldDescription, FieldError, FieldGroup, FieldLabel, FieldLegend, FieldSet } from "@/design-system/ui/field";
+import { Input } from "@/design-system/ui/input";
+import { RadioGroup, RadioGroupItem } from "@/design-system/ui/radio-group";
+import { Spinner } from "@/design-system/ui/spinner";
+import { brandRoleHint, brandRoleLabel } from "@/messages";
 
 /** What the Brand route's action answers a grant, self-assignment or revoke with. */
 export type AssignResult = { ok: true } | { error: string; field?: "email" | "role" };
@@ -92,18 +92,18 @@ function AssignmentForm({ roles, self, onDone }: { roles: string[]; self?: { ema
             <RadioGroup name="role" defaultValue={roles.includes("editor") ? "editor" : roles[0]} aria-label="Peran">
               {roles.map((role) => (
                 <Field key={role} orientation="horizontal">
-                  <RadioGroupItem id={`assign-role-${role}`} value={role} />
-                  <FieldLabel htmlFor={`assign-role-${role}`} className="font-normal">
-                    {brandRoleLabel[role] ?? role}
-                  </FieldLabel>
+                  <RadioGroupItem id={`assign-role-${role}`} value={role} aria-describedby={`assign-role-${role}-hint`} />
+                  <FieldContent>
+                    <FieldLabel htmlFor={`assign-role-${role}`}>{brandRoleLabel[role] ?? role}</FieldLabel>
+                    <FieldDescription id={`assign-role-${role}-hint`}>{brandRoleHint[role]}</FieldDescription>
+                  </FieldContent>
                 </Field>
               ))}
             </RadioGroup>
             {result?.field === "role" ? <FieldError>{result.error}</FieldError> : null}
           </FieldSet>
         </FieldGroup>
-        <Button type="submit" disabled={submitting} className="max-md:h-11">
-          {submitting ? <Spinner data-icon="inline-start" /> : null}
+        <Button type="submit" loading={submitting} className="max-md:h-11">
           {self ? "Tetapkan diri saya" : "Beri akses"}
         </Button>
       </fetcher.Form>

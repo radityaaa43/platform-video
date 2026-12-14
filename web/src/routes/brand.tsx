@@ -1,16 +1,20 @@
-import { ChevronLeftIcon } from "lucide-react";
-import { Link, redirect, useFetcher, useLoaderData, useRouteLoaderData, type ActionFunctionArgs, type LoaderFunctionArgs } from "react-router";
+import { redirect, useFetcher, useLoaderData, useRouteLoaderData, type ActionFunctionArgs, type LoaderFunctionArgs } from "react-router";
 
 import { api, type BrandRole } from "@/api/client";
-import { Monogram } from "@/components/monogram";
-import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
-import { Spinner } from "@/components/ui/spinner";
+import { Monogram } from "@/design-system/components/monogram";
+import { DataList, DataListRow } from "@/design-system/components/data-list";
+import { EmptyState } from "@/design-system/components/empty-state";
+import { PageHeader } from "@/design-system/components/page-header";
+import { Section } from "@/design-system/components/section";
+import { StatusBadge, type Tone } from "@/design-system/components/status-badge";
+import { Alert, AlertDescription } from "@/design-system/ui/alert";
+import { Badge } from "@/design-system/ui/badge";
+import { Button } from "@/design-system/ui/button";
+import { toast } from "@/design-system/ui/sonner";
 import { brandRoleLabel, errorMessage, invitationStatusLabel } from "@/messages";
-import { AssignmentDialog, RoleChip, type AssignResult } from "@/routes/assignment-dialog";
 import type { appLoader } from "@/routes/app-layout";
+import { AssignmentDialog, RoleChip, type AssignResult } from "@/routes/assignment-dialog";
+import type { clientLoader } from "@/routes/client";
 import { InviteDialog, type InviteResult } from "@/routes/invite-dialog";
 
 export async function brandLoader({ params }: LoaderFunctionArgs) {
@@ -29,7 +33,9 @@ export async function brandAction({ params, request }: ActionFunctionArgs): Prom
       params: { path: { brandId, invitationId: Number(form.get("invitationId")) } },
     });
     if (response.status === 401) throw redirect("/login");
-    return error ? { error: errorMessage(error.error) } : { ok: true };
+    if (error) return { error: errorMessage(error.error) };
+    toast("Undangan dibatalkan.");
+    return { ok: true };
   }
   if (form.get("intent") === "unassign") {
     const { error, response } = await api.DELETE("/brands/{brandId}/assignments/{userId}/{role}", {
@@ -56,87 +62,72 @@ export async function brandAction({ params, request }: ActionFunctionArgs): Prom
   return { invited: { email: data.email, role: data.role, link: data.link } };
 }
 
+const invitationTone: Record<string, Tone> = { pending: "waiting", accepted: "pass", expired: "fail", revoked: "neutral" };
+
 const dateTime = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short" });
 
 export function BrandPage() {
   const { brand, invitableRoles, members, invitations } = useLoaderData<typeof brandLoader>();
+  const clientName = useRouteLoaderData<typeof clientLoader>("client")?.name ?? "Client";
   const me = useRouteLoaderData<typeof appLoader>("app")?.user;
   return (
-    <div className="flex w-full max-w-5xl flex-col gap-6">
-      <Link
-        to={`/clients/${brand.clientId}`}
-        className="flex items-center gap-1 self-start text-sm font-medium text-primary underline-offset-4 hover:underline max-md:min-h-11"
-      >
-        <ChevronLeftIcon className="size-4" aria-hidden="true" />
-        Client
-      </Link>
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="flex min-w-0 items-center gap-4">
-          <Monogram id={brand.id} name={brand.name} className="size-14 rounded-xl text-lg" />
-          <div className="flex min-w-0 flex-col gap-1">
-            <h1 className="text-title font-semibold break-words">{brand.name}</h1>
-            <p className="text-muted-foreground">Siapa yang punya akses ke Brand ini, dan undangan yang masih berjalan.</p>
-          </div>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {me?.agencyRole === "agency_admin" ? (
-            <AssignmentDialog roles={invitableRoles.filter((r) => r !== "account_manager")} brandName={brand.name} self={{ email: me.email }} />
-          ) : null}
-          <AssignmentDialog roles={invitableRoles} brandName={brand.name} />
-          <InviteDialog roles={invitableRoles} brandName={brand.name} />
-        </div>
-      </div>
+    <div className="flex w-full flex-col gap-6">
+      <PageHeader
+        back={{ to: `/clients/${brand.clientId}`, label: clientName }}
+        leading={<Monogram id={brand.id} name={brand.name} className="size-16 rounded-[0.875rem] text-[1.375rem]" />}
+        title={brand.name}
+        description="Siapa yang punya akses ke Brand ini, dan undangan yang masih berjalan."
+        actions={
+          <>
+            {me?.agencyRole === "agency_admin" ? (
+              <AssignmentDialog roles={invitableRoles.filter((r) => r !== "account_manager")} brandName={brand.name} self={{ email: me.email }} />
+            ) : null}
+            <AssignmentDialog roles={invitableRoles} brandName={brand.name} />
+            <InviteDialog roles={invitableRoles} brandName={brand.name} />
+          </>
+        }
+      />
 
-      <h2 className="text-lg font-semibold">Anggota</h2>
-      {members.length === 0 ? (
-        <Empty className="border">
-          <EmptyHeader>
-            <EmptyTitle>Belum ada anggota</EmptyTitle>
-            <EmptyDescription>Orang yang menerima undangan ke Brand ini akan tampil di sini beserta perannya.</EmptyDescription>
-          </EmptyHeader>
-        </Empty>
-      ) : (
-        <ul className="flex flex-col divide-y rounded-container border bg-card">
-          {members.map((m) => (
-            <li key={m.userId} className="flex flex-wrap items-center justify-between gap-2 p-4">
-              <span className="font-medium break-all">{m.email}</span>
-              <span className="flex flex-wrap items-start gap-1">
-                {m.roles.map((r) => (
+      <Section title="Anggota">
+        {members.length === 0 ? (
+          <EmptyState title="Belum ada anggota" description="Orang yang menerima undangan ke Brand ini akan tampil di sini beserta perannya." />
+        ) : (
+          <DataList>
+            {members.map((m) => (
+              <DataListRow
+                key={m.userId}
+                title={<span className="break-all">{m.email}</span>}
+                trailing={m.roles.map((r) => (
                   <RoleChip key={r} userId={m.userId} email={m.email} role={r} revocable={invitableRoles.includes(r)} />
                 ))}
-              </span>
-            </li>
-          ))}
-        </ul>
-      )}
+              />
+            ))}
+          </DataList>
+        )}
+      </Section>
 
-      <h2 className="text-lg font-semibold">Undangan</h2>
-      {invitations.length === 0 ? (
-        <Empty className="border">
-          <EmptyHeader>
-            <EmptyTitle>Belum ada undangan</EmptyTitle>
-            <EmptyDescription>Undangan yang Anda buat tampil di sini, lengkap dengan statusnya.</EmptyDescription>
-          </EmptyHeader>
-        </Empty>
-      ) : (
-        <ul className="flex flex-col divide-y rounded-container border bg-card">
-          {invitations.map((i) => (
-            <li key={i.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 p-4">
-              <div className="flex min-w-0 flex-col gap-1">
-                <span className="font-medium break-all">{i.email}</span>
-                {i.status === "pending" || i.status === "expired" ? (
-                  <span className="text-sm text-muted-foreground">Berlaku sampai {dateTime.format(new Date(i.expiresAt))}</span>
-                ) : null}
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <Badge variant="outline">{brandRoleLabel[i.role]}</Badge>
-                <Badge variant={i.status === "pending" ? "default" : "secondary"}>{invitationStatusLabel[i.status]}</Badge>
-                {i.status === "pending" ? <RevokeButton id={i.id} email={i.email} /> : null}
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
+      <Section title="Undangan">
+        {invitations.length === 0 ? (
+          <EmptyState title="Belum ada undangan" description="Undangan yang Anda buat tampil di sini, lengkap dengan statusnya." />
+        ) : (
+          <DataList>
+            {invitations.map((i) => (
+              <DataListRow
+                key={i.id}
+                title={<span className="break-all">{i.email}</span>}
+                meta={i.status === "pending" || i.status === "expired" ? `Berlaku sampai ${dateTime.format(new Date(i.expiresAt))}` : undefined}
+                trailing={
+                  <>
+                    <Badge variant="secondary">{brandRoleLabel[i.role]}</Badge>
+                    <StatusBadge tone={invitationTone[i.status]}>{invitationStatusLabel[i.status]}</StatusBadge>
+                    {i.status === "pending" ? <RevokeButton id={i.id} email={i.email} /> : null}
+                  </>
+                }
+              />
+            ))}
+          </DataList>
+        )}
+      </Section>
     </div>
   );
 }
@@ -148,9 +139,8 @@ function RevokeButton({ id, email }: { id: number; email: string }) {
     <fetcher.Form method="post" className="flex flex-col gap-2">
       <input type="hidden" name="intent" value="revoke" />
       <input type="hidden" name="invitationId" value={id} />
-      <Button type="submit" variant="outline" size="sm" disabled={fetcher.state !== "idle"} aria-label={`Batalkan undangan untuk ${email}`} className="max-md:h-11">
-        {fetcher.state !== "idle" ? <Spinner data-icon="inline-start" /> : null}
-        Batalkan
+      <Button type="submit" variant="destructive" size="sm" loading={fetcher.state !== "idle"} aria-label={`Cabut undangan untuk ${email}`} className="max-md:h-11">
+        Cabut
       </Button>
       {error ? (
         <Alert variant="destructive" role="alert">

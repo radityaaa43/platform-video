@@ -2,14 +2,13 @@ import { CheckIcon, CopyIcon, UserPlusIcon } from "lucide-react";
 import { useState } from "react";
 import { useFetcher } from "react-router";
 
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { Field, FieldError, FieldGroup, FieldLabel, FieldLegend, FieldSet } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
-import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
-import { Spinner } from "@/components/ui/spinner";
-import { brandRoleLabel } from "@/messages";
+import { Alert, AlertDescription, AlertTitle } from "@/design-system/ui/alert";
+import { Button } from "@/design-system/ui/button";
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/design-system/ui/dialog";
+import { Field, FieldContent, FieldDescription, FieldError, FieldGroup, FieldLabel, FieldLegend, FieldSet } from "@/design-system/ui/field";
+import { Input } from "@/design-system/ui/input";
+import { RadioGroup, RadioGroupItem } from "@/design-system/ui/radio-group";
+import { brandRoleHint, brandRoleLabel } from "@/messages";
 
 /** What the Brand route's action answers an invitation request with. */
 export type InviteResult = { invited: { email: string; role: string; link: string } } | { error: string; field?: "email" | "role" };
@@ -74,20 +73,23 @@ function InviteForm({ roles, brandName, onDone }: { roles: string[]; brandName: 
             <RadioGroup name="role" defaultValue={roles.includes("editor") ? "editor" : roles[0]} aria-label="Peran">
               {roles.map((role) => (
                 <Field key={role} orientation="horizontal">
-                  <RadioGroupItem id={`role-${role}`} value={role} />
-                  <FieldLabel htmlFor={`role-${role}`} className="font-normal">
-                    {brandRoleLabel[role] ?? role}
-                  </FieldLabel>
+                  <RadioGroupItem id={`role-${role}`} value={role} aria-describedby={`role-${role}-hint`} />
+                  <FieldContent>
+                    <FieldLabel htmlFor={`role-${role}`}>{brandRoleLabel[role] ?? role}</FieldLabel>
+                    <FieldDescription id={`role-${role}-hint`}>{brandRoleHint[role]}</FieldDescription>
+                  </FieldContent>
                 </Field>
               ))}
             </RadioGroup>
             {invalid?.field === "role" ? <FieldError>{invalid.error}</FieldError> : null}
           </FieldSet>
         </FieldGroup>
-        <Button type="submit" disabled={submitting} className="max-md:h-11">
-          {submitting ? <Spinner data-icon="inline-start" /> : null}
-          Buat undangan
-        </Button>
+        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          <DialogClose render={<Button variant="outline" className="max-md:h-11" />}>Batal</DialogClose>
+          <Button type="submit" loading={submitting} className="max-md:h-11">
+            Buat undangan
+          </Button>
+        </div>
       </fetcher.Form>
     </>
   );
@@ -112,8 +114,12 @@ function InviteLink({ email, role, link, brandName, onDone }: { email: string; r
         <Input id="invite-link" readOnly value={link} onFocus={(e) => e.currentTarget.select()} className="max-md:h-11" />
       </Field>
       <DialogFooter>
+        {/* The link shows once, so copying is the main action until it is done. */}
+        <Button variant={copied ? "default" : "outline"} className="max-md:h-11" onClick={onDone}>
+          Selesai
+        </Button>
         <Button
-          variant="outline"
+          variant={copied ? "outline" : "default"}
           className="max-md:h-11"
           onClick={() => {
             void navigator.clipboard.writeText(link).then(() => setCopied(true));
@@ -121,9 +127,6 @@ function InviteLink({ email, role, link, brandName, onDone }: { email: string; r
         >
           {copied ? <CheckIcon data-icon="inline-start" /> : <CopyIcon data-icon="inline-start" />}
           {copied ? "Tautan tersalin" : "Salin tautan"}
-        </Button>
-        <Button className="max-md:h-11" onClick={onDone}>
-          Selesai
         </Button>
       </DialogFooter>
     </>

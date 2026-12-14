@@ -44,6 +44,16 @@ export const brandRoleLabel: Record<string, string> = {
   client_viewer: "Client Viewer",
 };
 
+/** One line on what each Brand role does, shown when choosing a role (GLOSSARY.md). */
+export const brandRoleHint: Record<string, string> = {
+  account_manager: "Membuat Campaign dan memegang brief.",
+  editor: "Menyusun storyboard, menjalankan generasi, dan merakit video.",
+  qc_reviewer: "Memeriksa Take dan video akhir: PASS atau FAIL.",
+  publisher: "Menjadwalkan dan menerbitkan paket yang sudah disetujui.",
+  brand_approver: "Menyetujui atau meminta revisi paket publikasi.",
+  client_viewer: "Hanya melihat, tanpa mengubah apa pun.",
+};
+
 export const invitationStatusLabel: Record<string, string> = {
   pending: "Menunggu",
   accepted: "Diterima",

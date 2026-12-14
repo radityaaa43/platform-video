@@ -1,12 +1,13 @@
 import { redirect, useLoaderData, useSearchParams, Link, type LoaderFunctionArgs } from "react-router";
 
 import { api } from "@/api/client";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
-import { Field, FieldLabel } from "@/components/ui/field";
-import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Badge } from "@/design-system/ui/badge";
+import { Button } from "@/design-system/ui/button";
+import { EmptyState } from "@/design-system/components/empty-state";
+import { PageHeader } from "@/design-system/components/page-header";
+import { Field, FieldLabel } from "@/design-system/ui/field";
+import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/design-system/ui/select";
+import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/design-system/ui/table";
 import { auditActionLabel } from "@/messages";
 
 const number = (v: string | null) => (v ? Number(v) : undefined);
@@ -64,13 +65,8 @@ export function AuditPage() {
   const older = new URLSearchParams(params);
   if (page.nextBefore) older.set("before", String(page.nextBefore));
   return (
-    <div className="flex w-full max-w-6xl flex-col gap-6">
-      <div className="flex flex-col gap-1">
-        <h1 className="text-title font-semibold">Jejak audit</h1>
-        <p className="text-muted-foreground">
-          Siapa mengubah akses dan membuka materi Client, dari yang terbaru. Percobaan akses yang ditolak ikut tercatat.
-        </p>
-      </div>
+    <div className="flex w-full flex-col gap-6">
+      <PageHeader title="Jejak audit" description="Siapa mengubah akses dan membuka materi Client, dari yang terbaru. Percobaan akses yang ditolak ikut tercatat." />
       <div className="flex flex-col items-stretch gap-3 md:flex-row md:items-end">
         <FilterSelect
           id="audit-brand"
@@ -97,15 +93,9 @@ export function AuditPage() {
         ) : null}
       </div>
       {page.events.length === 0 ? (
-        <Empty className="border">
-          <EmptyHeader>
-            <EmptyTitle>Tidak ada kejadian</EmptyTitle>
-            <EmptyDescription>Tidak ada catatan yang cocok dengan filter ini. Ubah filter atau atur ulang.</EmptyDescription>
-          </EmptyHeader>
-        </Empty>
+        <EmptyState title="Tidak ada kejadian" description="Tidak ada catatan yang cocok dengan filter ini. Ubah filter atau atur ulang." />
       ) : (
-        <div className="rounded-container border bg-card">
-          <Table>
+        <Table>
             <TableCaption className="sr-only">Kejadian audit, dari yang terbaru</TableCaption>
             <TableHeader>
               <TableRow>
@@ -140,7 +130,6 @@ export function AuditPage() {
               ))}
             </TableBody>
           </Table>
-        </div>
       )}
       <div className="flex gap-2">
         {params.has("before") ? (

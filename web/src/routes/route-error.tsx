@@ -1,7 +1,7 @@
 import { isRouteErrorResponse, Link, useRevalidator, useRouteError } from "react-router";
 
-import { Button } from "@/components/ui/button";
-import { AuthShell } from "@/routes/login";
+import { Button } from "@/design-system/ui/button";
+import { AuthShell } from "@/design-system/components/auth-shell";
 
 function useErrorCopy() {
   const error = useRouteError();
@@ -18,7 +18,7 @@ export function RouteError() {
   return (
     <AuthShell title={title} description={description}>
       {retry ? <Button onClick={() => window.location.reload()}>Muat ulang</Button> : null}
-      <Link to="/clients" className="text-sm font-medium text-primary underline underline-offset-4">
+      <Link to="/clients" className="text-sm font-semibold text-primary underline-offset-4 hover:underline max-md:flex max-md:min-h-11 max-md:items-center">
         Kembali ke daftar Client
       </Link>
     </AuthShell>
@@ -31,13 +31,19 @@ export function PageError() {
   const revalidator = useRevalidator();
   return (
     <>
-      <h1 className="text-title font-semibold">{title}</h1>
-      <p className="text-muted-foreground">{description}</p>
+      <div className="flex flex-col gap-1.5">
+        <h1 className="text-title">{title}</h1>
+        <p className="max-w-[70ch] text-muted-foreground">{description}</p>
+      </div>
       {retry ? (
         <Button className="self-start max-md:h-11" disabled={revalidator.state === "loading"} onClick={() => revalidator.revalidate()}>
           Muat ulang
         </Button>
-      ) : null}
+      ) : (
+        <Link to="/clients" className="self-start text-sm font-semibold text-primary underline-offset-4 hover:underline max-md:flex max-md:min-h-11 max-md:items-center">
+          Kembali ke daftar Client
+        </Link>
+      )}
     </>
   );
 }

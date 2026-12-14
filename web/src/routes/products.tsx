@@ -1,11 +1,14 @@
-import { ChevronLeftIcon, PlusIcon } from "lucide-react";
-import { Link, redirect, useLoaderData, type ActionFunctionArgs, type LoaderFunctionArgs } from "react-router";
+import { PlusIcon } from "lucide-react";
+import { redirect, useLoaderData, type ActionFunctionArgs, type LoaderFunctionArgs } from "react-router";
 
 import { api } from "@/api/client";
-import { Monogram } from "@/components/monogram";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
+import { DataList, DataListRow } from "@/design-system/components/data-list";
+import { EmptyState } from "@/design-system/components/empty-state";
+import { Monogram } from "@/design-system/components/monogram";
+import { PageHeader } from "@/design-system/components/page-header";
+import { Section } from "@/design-system/components/section";
+import { Badge } from "@/design-system/ui/badge";
+import { Button } from "@/design-system/ui/button";
 import { invalidNameResult, nameFailure, NameDialog, readName, type NameResult } from "@/routes/name-dialog";
 
 export async function productsLoader({ params }: LoaderFunctionArgs) {
@@ -33,93 +36,79 @@ export async function productsAction({ params, request }: ActionFunctionArgs): P
 export function ProductsPage() {
   const { brand, canManage, products } = useLoaderData<typeof productsLoader>();
   return (
-    <div className="flex w-full max-w-5xl flex-col gap-6">
-      <Link to="/brands" className="flex items-center gap-1 self-start text-sm font-medium text-primary underline-offset-4 hover:underline max-md:min-h-11">
-        <ChevronLeftIcon className="size-4" aria-hidden="true" />
-        Brand saya
-      </Link>
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="flex min-w-0 items-center gap-4">
-          <Monogram id={brand.id} name={brand.name} className="size-14 rounded-xl text-lg" />
-          <div className="flex min-w-0 flex-col gap-1">
-            <h1 className="text-title font-semibold break-words">{brand.name}</h1>
-            <p className="text-muted-foreground">
-              {canManage
-                ? "Product adalah lini produk; SKU adalah varian yang dijual, dengan referensinya sendiri."
-                : "Anda hanya bisa melihat Product dan SKU di Brand ini."}
-            </p>
-          </div>
-        </div>
-        {canManage ? (
-          <NameDialog
-            title="Tambah Product"
-            description={`Product baru dibuat di ${brand.name}. SKU ditambahkan setelah Product tersimpan.`}
-            label="Nama Product"
-            submitLabel="Simpan Product"
-            hidden={{ intent: "product" }}
-            trigger={
-              <Button className="max-md:h-11">
-                <PlusIcon data-icon="inline-start" />
-                Tambah Product
-              </Button>
-            }
-          />
-        ) : null}
-      </div>
+    <div className="flex w-full flex-col gap-6">
+      <PageHeader
+        back={{ to: "/brands", label: "Brand saya" }}
+        leading={<Monogram id={brand.id} name={brand.name} className="size-14 rounded-xl text-lg" />}
+        title={brand.name}
+        description={
+          canManage
+            ? "Product adalah lini produk; SKU adalah varian yang dijual, dengan referensinya sendiri."
+            : "Anda hanya bisa melihat Product dan SKU di Brand ini."
+        }
+        actions={
+          canManage ? (
+            <NameDialog
+              title="Tambah Product"
+              description={`Product baru dibuat di ${brand.name}. SKU ditambahkan setelah Product tersimpan.`}
+              label="Nama Product"
+              submitLabel="Simpan Product"
+              hidden={{ intent: "product" }}
+              trigger={
+                <Button className="max-md:h-11">
+                  <PlusIcon data-icon="inline-start" />
+                  Tambah Product
+                </Button>
+              }
+            />
+          ) : undefined
+        }
+      />
 
       {products.length === 0 ? (
-        <Empty className="border">
-          <EmptyHeader>
-            <EmptyTitle>Belum ada Product</EmptyTitle>
-            <EmptyDescription>
-              {canManage ? "Product yang Anda tambahkan akan tampil di sini, lengkap dengan SKU-nya." : "Product yang ditambahkan Editor akan tampil di sini."}
-            </EmptyDescription>
-          </EmptyHeader>
-        </Empty>
+        <EmptyState
+          title="Belum ada Product"
+          description={canManage ? "Product yang Anda tambahkan akan tampil di sini, lengkap dengan SKU-nya." : "Product yang ditambahkan Editor akan tampil di sini."}
+        />
       ) : (
-        <ul className="flex flex-col gap-4">
+        <div className="flex flex-col gap-8">
           {products.map((p) => (
-            <li key={p.id} className="flex flex-col rounded-container border bg-card">
-              <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b p-4">
-                <div className="flex min-w-0 items-center gap-2">
-                  <h2 className="text-lg font-semibold break-words">{p.name}</h2>
+            <Section
+              key={p.id}
+              title={p.name}
+              action={
+                <div className="flex items-center gap-2">
                   <Badge variant="secondary">{p.skus.length} SKU</Badge>
+                  {canManage ? (
+                    <NameDialog
+                      title="Tambah SKU"
+                      description={`SKU baru dibuat di bawah ${p.name}.`}
+                      label="Nama SKU"
+                      submitLabel="Simpan SKU"
+                      hidden={{ intent: "sku", productId: String(p.id) }}
+                      trigger={
+                        <Button variant="outline" size="sm" aria-label={`Tambah SKU untuk ${p.name}`} className="max-md:h-11">
+                          <PlusIcon data-icon="inline-start" />
+                          Tambah SKU
+                        </Button>
+                      }
+                    />
+                  ) : null}
                 </div>
-                {canManage ? (
-                  <NameDialog
-                    title="Tambah SKU"
-                    description={`SKU baru dibuat di bawah ${p.name}.`}
-                    label="Nama SKU"
-                    submitLabel="Simpan SKU"
-                    hidden={{ intent: "sku", productId: String(p.id) }}
-                    trigger={
-                      <Button variant="outline" size="sm" aria-label={`Tambah SKU untuk ${p.name}`} className="max-md:h-11">
-                        <PlusIcon data-icon="inline-start" />
-                        Tambah SKU
-                      </Button>
-                    }
-                  />
-                ) : null}
-              </div>
+              }
+            >
               {p.skus.length === 0 ? (
-                <p className="p-4 text-sm text-muted-foreground">Belum ada SKU di Product ini.</p>
+                <p className="text-sm text-muted-foreground">Belum ada SKU di Product ini.</p>
               ) : (
-                <ul className="flex flex-col divide-y">
+                <DataList>
                   {p.skus.map((k) => (
-                    <li key={k.id}>
-                      <Link
-                        to={`/brands/${brand.id}/skus/${k.id}`}
-                        className="block p-4 font-medium break-words underline-offset-4 hover:underline focus-visible:underline max-md:min-h-11"
-                      >
-                        {k.name}
-                      </Link>
-                    </li>
+                    <DataListRow key={k.id} to={`/brands/${brand.id}/skus/${k.id}`} title={k.name} />
                   ))}
-                </ul>
+                </DataList>
               )}
-            </li>
+            </Section>
           ))}
-        </ul>
+        </div>
       )}
     </div>
   );

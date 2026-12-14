@@ -3,12 +3,13 @@ import { useEffect, useState } from "react";
 import { redirect, useFetcher, useLoaderData, useRouteLoaderData, type ActionFunctionArgs } from "react-router";
 
 import { api } from "@/api/client";
-import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
-import { Spinner } from "@/components/ui/spinner";
+import { DataList, DataListRow } from "@/design-system/components/data-list";
+import { EmptyState } from "@/design-system/components/empty-state";
+import { PageHeader } from "@/design-system/components/page-header";
+import { Alert, AlertDescription } from "@/design-system/ui/alert";
+import { Badge } from "@/design-system/ui/badge";
+import { Button } from "@/design-system/ui/button";
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/design-system/ui/dialog";
 import { errorMessage, roleLabel } from "@/messages";
 import type { appLoader } from "@/routes/app-layout";
 
@@ -32,32 +33,27 @@ export function UsersPage() {
   const users = useLoaderData<typeof usersLoader>();
   const me = useRouteLoaderData<typeof appLoader>("app")?.user;
   return (
-    <div className="flex w-full max-w-5xl flex-col gap-6">
-      <div className="flex flex-col gap-1">
-        <h1 className="text-title font-semibold">Pengguna</h1>
-        <p className="text-muted-foreground">Semua akun di Studio. Menonaktifkan akun mengakhiri semua sesinya seketika.</p>
-      </div>
+    <div className="flex w-full flex-col gap-6">
+      <PageHeader title="Pengguna" description="Semua akun di Studio. Menonaktifkan akun mengakhiri semua sesinya seketika." />
       {users.length === 0 ? (
-        <Empty className="border">
-          <EmptyHeader>
-            <EmptyTitle>Belum ada pengguna</EmptyTitle>
-            <EmptyDescription>Akun yang dibuat lewat undangan akan tampil di sini.</EmptyDescription>
-          </EmptyHeader>
-        </Empty>
+        <EmptyState title="Belum ada pengguna" description="Akun yang dibuat lewat undangan akan tampil di sini." />
       ) : (
-        <ul className="flex flex-col divide-y rounded-container border bg-card">
+        <DataList>
           {users.map((u) => (
-            <li key={u.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 p-4">
-              <span className="min-w-0 font-medium break-all">{u.email}</span>
-              <div className="flex flex-wrap items-center gap-2">
-                {u.agencyRole ? <Badge variant="outline">{roleLabel[u.agencyRole]}</Badge> : null}
-                {u.disabled ? <Badge variant="destructive">Dinonaktifkan</Badge> : null}
-                {u.email === me?.email ? <Badge variant="secondary">Anda</Badge> : null}
-                {!u.disabled && u.email !== me?.email ? <DisableDialog id={u.id} email={u.email} /> : null}
-              </div>
-            </li>
+            <DataListRow
+              key={u.id}
+              title={<span className="break-all">{u.email}</span>}
+              trailing={
+                <>
+                  {u.agencyRole ? <Badge variant="outline">{roleLabel[u.agencyRole]}</Badge> : null}
+                  {u.disabled ? <Badge variant="destructive">Dinonaktifkan</Badge> : null}
+                  {u.email === me?.email ? <Badge variant="secondary">Anda</Badge> : null}
+                  {!u.disabled && u.email !== me?.email ? <DisableDialog id={u.id} email={u.email} /> : null}
+                </>
+              }
+            />
           ))}
-        </ul>
+        </DataList>
       )}
     </div>
   );
@@ -106,8 +102,7 @@ function DisableForm({ id, onDone }: { id: number; onDone: () => void }) {
       ) : null}
       <DialogFooter>
         <DialogClose render={<Button type="button" variant="outline" className="max-md:h-11" />}>Batal</DialogClose>
-        <Button type="submit" variant="destructive" disabled={fetcher.state !== "idle"} className="max-md:h-11">
-          {fetcher.state !== "idle" ? <Spinner data-icon="inline-start" /> : null}
+        <Button type="submit" variant="destructive" loading={fetcher.state !== "idle"} className="max-md:h-11">
           Nonaktifkan akun
         </Button>
       </DialogFooter>

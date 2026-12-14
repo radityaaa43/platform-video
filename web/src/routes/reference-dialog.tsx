@@ -2,11 +2,10 @@ import { PlusIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useFetcher } from "react-router";
 
-import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
-import { Spinner } from "@/components/ui/spinner";
+import { Button } from "@/design-system/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/design-system/ui/dialog";
+import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/design-system/ui/field";
+import { Input } from "@/design-system/ui/input";
 
 /** What the SKU route action answers the import form with. */
 export type ImportResult = { ok: true } | { error: string };
@@ -65,8 +64,7 @@ function ImportForm({ onDone }: { onDone: () => void }) {
           {error ? <FieldError id="file-error">{error}</FieldError> : null}
         </Field>
       </FieldGroup>
-      <Button type="submit" disabled={submitting} className="max-md:h-11">
-        {submitting ? <Spinner data-icon="inline-start" /> : null}
+      <Button type="submit" loading={submitting} className="max-md:h-11">
         Impor
       </Button>
     </fetcher.Form>
