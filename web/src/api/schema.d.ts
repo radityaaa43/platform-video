@@ -1096,6 +1096,81 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/brands/{brandId}/campaigns": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+            };
+            cookie?: never;
+        };
+        /**
+         * The Brand's Campaigns with their briefs, newest first. Every role assigned on the Brand reads them (an Agency
+         *     Admin needs an assignment too); another Brand's Campaigns, or a missing Brand, get 404. No cost is part of a Campaign.
+         */
+        get: operations["listCampaigns"];
+        put?: never;
+        /**
+         * Create a Campaign with the Workflow V2 brief. Only an Account Manager assigned to the Brand may; other roles get 403.
+         *     400 invalid_input lists the invalid fields. The default Character Version must be locked (else 409
+         *     character_version_not_locked) and either the Brand's own or an Agency one covered by a valid Usage Grant; an id
+         *     that is neither is an invalid defaultCharacterVersionId. Every SKU must belong to the Brand. Records
+         *     campaign.created. Needs X-CSRF-Token.
+         */
+        post: operations["createCampaign"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/brands/{brandId}/campaigns/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+            };
+            cookie?: never;
+        };
+        /**
+         * What the Campaign form offers: the locked Character Versions the Brand may pin (its own, and Agency ones under a
+         *     valid Usage Grant) and the Brand's SKUs. Only an Account Manager assigned to the Brand; other roles get 403.
+         */
+        get: operations["getCampaignOptions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/brands/{brandId}/campaigns/{campaignId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                campaignId: number;
+            };
+            cookie?: never;
+        };
+        /** One Campaign. Same access as the list; another Brand's Campaign through this Brand is 404. */
+        get: operations["getCampaign"];
+        /**
+         * Replace the brief, the default Character Version and the SKU set. Same rules and errors as createCampaign;
+         *     records campaign.updated. The last write wins. Needs X-CSRF-Token.
+         */
+        put: operations["updateCampaign"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1721,15 +1796,96 @@ export interface components {
             canManage: boolean;
             grants: components["schemas"]["UsageGrant"][];
         };
+        CampaignInput: {
+            /** @description Unique in the Brand ignoring case; 409 name_taken otherwise. */
+            name: string;
+            goal: string;
+            audience: string;
+            channels: ("instagram" | "tiktok")[];
+            targetDurationSeconds: number;
+            /** @enum {string} */
+            language: "id" | "en";
+            tone: string;
+            cta: string;
+            /** Format: date */
+            deadline: string;
+            /** @description The number of Deliverables promised. */
+            deliverableTarget: number;
+            /** Format: int64 */
+            defaultCharacterVersionId: number;
+            skuIds: number[];
+        };
+        CampaignCharacter: {
+            /** Format: int64 */
+            versionId: number;
+            /** Format: int64 */
+            characterId: number;
+            name: string;
+            version: number;
+            agencyOwned: boolean;
+        };
+        CampaignSku: {
+            /** Format: int64 */
+            id: number;
+            name: string;
+            productName: string;
+        };
+        Campaign: {
+            /** Format: int64 */
+            id: number;
+            name: string;
+            goal: string;
+            audience: string;
+            channels: ("instagram" | "tiktok")[];
+            targetDurationSeconds: number;
+            /** @enum {string} */
+            language: "id" | "en";
+            tone: string;
+            cta: string;
+            /** Format: date */
+            deadline: string;
+            /** @description Deliverables promised. */
+            deliverableTarget: number;
+            /** @description Deliverables delivered; zero until Publication Packages exist. */
+            deliverablesDelivered: number;
+            defaultCharacter: components["schemas"]["CampaignCharacter"];
+            skus: components["schemas"]["CampaignSku"][];
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        BrandCampaigns: {
+            brand: components["schemas"]["Brand"];
+            /** @description The user may create and edit Campaigns in this Brand. */
+            canManage: boolean;
+            campaigns: components["schemas"]["Campaign"][];
+        };
+        CampaignOptions: {
+            characters: components["schemas"]["CampaignCharacter"][];
+            skus: components["schemas"]["CampaignSku"][];
+        };
     };
     responses: {
+        /** @description invalid_input, with the names of the fields that failed validation. */
+        InvalidCampaign: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": {
+                    error: string;
+                    fields?: string[];
+                };
+            };
+        };
         /**
          * @description Error code: unauthenticated, bad_credentials, bad_origin, bad_csrf_token, invalid_input,
          *     invitation_not_found, invitation_used, invitation_revoked, invitation_expired, invitation_wrong_email, assignment_not_allowed, email_taken,
          *     already_assigned, user_not_found, cannot_disable_self, mandate_changed,
          *     forbidden, not_found, name_taken, already_revoked, too_many_attempts, internal_error, and for a rejected reference
          *     import: file_too_large, unsupported_type, invalid_image, invalid_video. Library locks: gate_failed,
-         *     version_locked.
+         *     version_locked, character_version_not_locked.
          */
         Error: {
             headers: {
@@ -3482,6 +3638,148 @@ export interface operations {
             };
             401: components["responses"]["Error"];
             404: components["responses"]["Error"];
+        };
+    };
+    listCampaigns: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The Campaigns. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrandCampaigns"];
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    createCampaign: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CampaignInput"];
+            };
+        };
+        responses: {
+            /** @description Created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Campaign"];
+                };
+            };
+            400: components["responses"]["InvalidCampaign"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    getCampaignOptions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The choices. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignOptions"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    getCampaign: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                campaignId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The Campaign. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        brand: components["schemas"]["Brand"];
+                        /** @description The user may edit Campaigns in this Brand. */
+                        canManage: boolean;
+                        campaign: components["schemas"]["Campaign"];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    updateCampaign: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                campaignId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CampaignInput"];
+            };
+        };
+        responses: {
+            /** @description The Campaign as saved. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Campaign"];
+                };
+            };
+            400: components["responses"]["InvalidCampaign"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
         };
     };
 }

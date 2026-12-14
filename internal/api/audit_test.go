@@ -236,6 +236,7 @@ func TestDeniedBrandAccessIsRecordedAsAProbingAttempt(t *testing.T) {
 var auditedActions = []string{
 	"access.denied", "auth.sign_in", "auth.sign_out",
 	"brand.created", "brand_assignment.granted", "brand_assignment.revoked", "brand_assignment.self_assigned", "brand_mandate.changed",
+	"campaign.created", "campaign.updated",
 	"client.created", "client.renamed",
 	"invitation.accepted", "invitation.created", "invitation.issued", "invitation.revoked",
 	"character.check_recorded", "character.created", "character.image_added", "character.version_locked",
@@ -332,7 +333,15 @@ func (e *env) driveEveryAuditedAction() (secrets []string) {
 		t.Fatalf("change mandate: status %d", st)
 	}
 	e.passGate(admin, brand.ID, scene.ID) // character.*, voice.*
-	editor.catalog(999999)                // access.denied
+	list, _ := admin.characters(brand.ID)
+	campaign, st := manager.createCampaign(brand.ID, campaignBody("Peluncuran Serum", list.Characters[0].Versions[0].ID, sku.ID)) // campaign.created
+	if st != http.StatusCreated {
+		t.Fatalf("campaign: status %d", st)
+	}
+	if _, st := manager.editCampaign(brand.ID, campaign.ID, campaignBody("Peluncuran Serum 2", list.Characters[0].Versions[0].ID, sku.ID)); st != http.StatusOK { // campaign.updated
+		t.Fatalf("campaign edit: status %d", st)
+	}
+	editor.catalog(999999) // access.denied
 
 	for _, b := range []*browser{admin, editor, viewer, manager} {
 		secrets = append(secrets, b.csrf)

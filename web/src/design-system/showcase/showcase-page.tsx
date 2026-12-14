@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { BrandNav } from "@/design-system/components/brand-nav";
 import { Breadcrumbs } from "@/design-system/components/breadcrumbs";
 import { DataList, DataListRow } from "@/design-system/components/data-list";
+import { DetailList } from "@/design-system/components/detail-list";
 import { EmptyState } from "@/design-system/components/empty-state";
 import { EntityCard, EntityGrid } from "@/design-system/components/entity-card";
 import { Monogram } from "@/design-system/components/monogram";
@@ -404,6 +405,17 @@ function ThemePanel({ theme, label }: { theme: "light" | "dark"; label: string }
           <DataListRow title="budi@contoh.id" meta="Dikirim 3 hari lalu" trailing={<StatusBadge tone="waiting">Menunggu</StatusBadge>} />
           <DataListRow to="/design-system" title="Baris tautan" meta="Seluruh baris bisa diklik" />
         </DataList>
+      </Section>
+
+      <Section title="DetailList">
+        <DetailList
+          items={[
+            { label: "Tujuan", value: "Naikkan penjualan serum baru" },
+            { label: "Bahasa", value: "Bahasa Indonesia" },
+            { label: "Audiens", value: "Perempuan 25-34 tahun di kota besar" },
+            { label: "Tenggat", value: "31 Januari 2027" },
+          ]}
+        />
       </Section>
 
       <Section title="EmptyState">

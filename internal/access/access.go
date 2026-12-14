@@ -114,10 +114,12 @@ func AuthorizeInvitation(actor Actor, held []string, role string) error {
 type BrandAction int
 
 const (
-	ReadCatalog   BrandAction = iota // see Products, SKUs and Scenes; preview and download their files
-	ManageCatalog                    // create Products, SKUs and Scenes; import reference files; add Scene versions
-	ReadMandate                      // see the Brand Mandate and its history
-	ManageMandate                    // change the Brand Mandate: Account Manager only (ADR 0011)
+	ReadCatalog     BrandAction = iota // see Products, SKUs and Scenes; preview and download their files
+	ManageCatalog                      // create Products, SKUs and Scenes; import reference files; add Scene versions
+	ReadMandate                        // see the Brand Mandate and its history
+	ManageMandate                      // change the Brand Mandate: Account Manager only (ADR 0011)
+	ReadCampaigns                      // see Campaigns and their briefs; no cost is part of them
+	ManageCampaigns                    // create and edit Campaigns: Account Manager only
 )
 
 // AuthorizeBrand checks action on a Brand where the actor holds the roles in held. Production material needs a
@@ -128,13 +130,13 @@ func AuthorizeBrand(held []string, action BrandAction) error {
 		return ErrNotVisible
 	}
 	switch action {
-	case ReadCatalog, ReadMandate:
+	case ReadCatalog, ReadMandate, ReadCampaigns:
 		return nil
 	case ManageCatalog:
 		if slices.Contains(held, "editor") || slices.Contains(held, "account_manager") {
 			return nil
 		}
-	case ManageMandate:
+	case ManageMandate, ManageCampaigns:
 		if slices.Contains(held, "account_manager") {
 			return nil
 		}

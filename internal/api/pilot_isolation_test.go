@@ -71,6 +71,19 @@ func changes(ok int) func(pilotCell) int {
 	}
 }
 
+// manages is for actions only an Account Manager of the Brand may do (Campaigns).
+func manages(ok int) func(pilotCell) int {
+	return func(c pilotCell) int {
+		switch {
+		case c.content == "-":
+			return http.StatusNotFound
+		case c.staff == "am":
+			return ok
+		}
+		return http.StatusForbidden
+	}
+}
+
 // staffs is for actions that need the right to staff the Brand; amOK is false for the Account Manager role,
 // which only an Agency Admin grants.
 func staffs(ok int, amOK bool) func(pilotCell) int {
@@ -93,8 +106,10 @@ type pilot struct {
 	products map[string]int64
 	skus     map[string]int64
 	chars    map[string]characterJSON
-	target   int64 // an account that holds editor on A1 only and is the subject of assign and revoke
-	n        int   // makes emails and names unique
+	versions map[string]int64 // a locked Character Version of each Brand
+	camps    map[string]int64 // a Campaign of each Brand
+	target   int64            // an account that holds editor on A1 only and is the subject of assign and revoke
+	n        int              // makes emails and names unique
 }
 
 // otherBrand is a Brand of the pilot shape that is not brand.
@@ -113,7 +128,7 @@ func newPilot(t *testing.T) *pilot {
 	e := newEnv(t)
 	admin := e.bootstrapAdmin()
 	admin.signIn(adminEmail, adminPassword)
-	p := &pilot{e: e, admin: admin, clients: map[string]clientJSON{}, brands: map[string]brandJSON{}, products: map[string]int64{}, skus: map[string]int64{}, chars: map[string]characterJSON{}}
+	p := &pilot{e: e, admin: admin, clients: map[string]clientJSON{}, brands: map[string]brandJSON{}, products: map[string]int64{}, skus: map[string]int64{}, chars: map[string]characterJSON{}, versions: map[string]int64{}, camps: map[string]int64{}}
 	p.clients["A"], p.clients["B"] = admin.createClient("Kopi Lereng"), admin.createClient("Glow Lab")
 	p.brands["A1"] = admin.createBrand(p.clients["A"].ID, "Kopi Pagi")
 	p.brands["A2"] = admin.createBrand(p.clients["A"].ID, "Kopi Senja")
@@ -122,7 +137,17 @@ func newPilot(t *testing.T) *pilot {
 	for _, b := range pilotBrands {
 		p.products[b], p.skus[b] = e.seedCatalog(p.id(b))
 		e.seedReference(p.id(b), p.skus[b], data)
-		p.chars[b], _ = e.joined(admin, p.id(b), "seed-"+b+"@mitra.test", "editor").createCharacter(p.id(b), "Seed", "", "seed.png", data)
+		seeder := e.joined(admin, p.id(b), "seed-"+b+"@mitra.test", "editor")
+		p.chars[b], _ = seeder.createCharacter(p.id(b), "Seed", "", "seed.png", data)
+		locked, _ := seeder.createCharacter(p.id(b), "Locked", "", "locked.png", data)
+		e.lockSQL(locked.ID)
+		p.versions[b] = locked.Versions[0].ID
+		var campaignID int64
+		if err := e.pool.QueryRow(t.Context(), `INSERT INTO campaigns (brand_id, name, goal, audience, channels, target_duration_seconds, language, tone, cta, deadline, deliverable_target, default_character_version_id, created_by)
+			VALUES ($1, 'Seed', 'g', 'a', ARRAY['instagram'], 30, 'id', 't', 'c', '2027-01-31', 3, $2, $3) RETURNING id`, p.id(b), p.versions[b], e.userID(adminEmail)).Scan(&campaignID); err != nil {
+			t.Fatal(err)
+		}
+		p.camps[b] = campaignID
 	}
 	e.joined(admin, p.id("A1"), "target@mitra.test", "editor")
 	p.target = e.userID("target@mitra.test")
@@ -215,6 +240,42 @@ func (p *pilot) actions(t *testing.T) []pilotAction {
 		}},
 		{"lock another Brand's Character Version through this Brand", changes(http.StatusNotFound), func(p *pilot, who *browser, b string) int {
 			_, _, st := who.lockCharacter(p.id(b), p.chars[otherBrand(b)].ID)
+			return st
+		}},
+		{"list Campaigns", readable, func(p *pilot, who *browser, b string) int {
+			_, st := who.campaigns(p.id(b))
+			return st
+		}},
+		{"read a Campaign", readable, func(p *pilot, who *browser, b string) int {
+			_, st := who.campaign(p.id(b), p.camps[b])
+			return st
+		}},
+		{"read another Brand's Campaign through this Brand", func(pilotCell) int { return http.StatusNotFound }, func(p *pilot, who *browser, b string) int {
+			_, st := who.campaign(p.id(b), p.camps[otherBrand(b)])
+			return st
+		}},
+		{"read the Campaign form options", manages(http.StatusOK), func(p *pilot, who *browser, b string) int {
+			_, st := who.campaignOptions(p.id(b))
+			return st
+		}},
+		{"create a Campaign", manages(http.StatusCreated), func(p *pilot, who *browser, b string) int {
+			_, st := who.createCampaign(p.id(b), campaignBody(fmt.Sprintf("Campaign %d", p.next()), p.versions[b], p.skus[b]))
+			return st
+		}},
+		{"edit a Campaign", manages(http.StatusOK), func(p *pilot, who *browser, b string) int {
+			_, st := who.editCampaign(p.id(b), p.camps[b], campaignBody(fmt.Sprintf("Campaign %d", p.next()), p.versions[b], p.skus[b]))
+			return st
+		}},
+		{"edit another Brand's Campaign through this Brand", manages(http.StatusNotFound), func(p *pilot, who *browser, b string) int {
+			_, st := who.editCampaign(p.id(b), p.camps[otherBrand(b)], campaignBody(fmt.Sprintf("Campaign %d", p.next()), p.versions[b], p.skus[b]))
+			return st
+		}},
+		{"create a Campaign with another Brand's Character Version (400)", manages(http.StatusBadRequest), func(p *pilot, who *browser, b string) int {
+			_, st := who.createCampaign(p.id(b), campaignBody(fmt.Sprintf("Campaign %d", p.next()), p.versions[otherBrand(b)], p.skus[b]))
+			return st
+		}},
+		{"create a Campaign with another Brand's SKU (400)", manages(http.StatusBadRequest), func(p *pilot, who *browser, b string) int {
+			_, st := who.createCampaign(p.id(b), campaignBody(fmt.Sprintf("Campaign %d", p.next()), p.versions[b], p.skus[otherBrand(b)]))
 			return st
 		}},
 		{"invite an Editor", staffs(http.StatusCreated, true), func(p *pilot, who *browser, b string) int {

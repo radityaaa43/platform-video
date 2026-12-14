@@ -26,7 +26,7 @@ export async function signOutAction() {
 export function AppLayout() {
   const { user } = useLoaderData<typeof appLoader>();
   const matches = useMatches();
-  const brand = (matches.find((m) => ["brand", "products", "scenes", "claims", "usage-grants", "characters", "character", "voices", "settings"].includes(m.id))?.loaderData as { brand: { id: number; name: string } } | undefined)?.brand;
+  const brand = (matches.find((m) => ["brand", "products", "scenes", "claims", "usage-grants", "characters", "character", "voices", "settings", "campaigns", "campaign"].includes(m.id))?.loaderData as { brand: { id: number; name: string } } | undefined)?.brand;
   const client = useRouteLoaderData<typeof clientLoader>("client");
   return (
     <AppShell

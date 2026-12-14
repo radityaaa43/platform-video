@@ -22,6 +22,7 @@ import (
 
 	"github.com/radityaaa43/platform-video/internal/access"
 	"github.com/radityaaa43/platform-video/internal/audit"
+	"github.com/radityaaa43/platform-video/internal/campaign"
 	"github.com/radityaaa43/platform-video/internal/catalog"
 	"github.com/radityaaa43/platform-video/internal/identity"
 	"github.com/radityaaa43/platform-video/internal/mandate"
@@ -54,11 +55,12 @@ type server struct {
 	aud    *audit.Service
 	rights *rights.Service
 	man    *mandate.Service
+	camp   *campaign.Service
 }
 
 // New returns the HTTP handler for /api/v1.
 func New(cfg Config, ids *identity.Service) http.Handler {
-	s := &server{cfg: cfg, origin: strings.TrimRight(cfg.PublicURL, "/"), ids: ids, org: &organization.Service{Pool: ids.Pool}, cat: &catalog.Service{Pool: ids.Pool, Storage: cfg.Storage}, rights: &rights.Service{Pool: ids.Pool, Now: ids.Now}, aud: &audit.Service{Pool: ids.Pool}, man: &mandate.Service{Pool: ids.Pool}}
+	s := &server{cfg: cfg, origin: strings.TrimRight(cfg.PublicURL, "/"), ids: ids, org: &organization.Service{Pool: ids.Pool}, cat: &catalog.Service{Pool: ids.Pool, Storage: cfg.Storage}, rights: &rights.Service{Pool: ids.Pool, Now: ids.Now}, aud: &audit.Service{Pool: ids.Pool}, man: &mandate.Service{Pool: ids.Pool}, camp: &campaign.Service{Pool: ids.Pool, Now: ids.Now}}
 	r := chi.NewRouter()
 	r.Use(securityHeaders, s.sameOrigin)
 	r.Route("/api/v1", func(r chi.Router) {
@@ -125,6 +127,11 @@ func New(cfg Config, ids *identity.Service) http.Handler {
 			r.Post("/brands/{brandID}/characters/{characterID}/versions/{version}/checks/{check}", s.recordCharacterCheck)
 			r.Get("/brands/{brandID}/characters/{characterID}/versions/{version}/checks/{checkID}/evidence", s.previewCharacterEvidence())
 			r.Post("/brands/{brandID}/characters/{characterID}/versions/{version}/lock", s.lockCharacterVersion)
+			r.Get("/brands/{brandID}/campaigns", s.listCampaigns)
+			r.Post("/brands/{brandID}/campaigns", s.createCampaign)
+			r.Get("/brands/{brandID}/campaigns/options", s.campaignOptions)
+			r.Get("/brands/{brandID}/campaigns/{campaignID}", s.getCampaign)
+			r.Put("/brands/{brandID}/campaigns/{campaignID}", s.updateCampaign)
 			r.Get("/agency/characters", s.listCharacters)
 			r.Post("/agency/characters", s.createCharacter)
 		})
@@ -397,6 +404,7 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 	var throttled *identity.ThrottledError
 	var rejection catalog.Rejection
 	var gate *catalog.GateError
+	var invalid *campaign.InvalidError
 	switch {
 	case errors.As(err, &throttled):
 		w.Header().Set("Retry-After", strconv.Itoa(int(math.Ceil(throttled.RetryAfter.Seconds()))))
@@ -409,11 +417,15 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 		writeError(w, http.StatusForbidden, "forbidden")
 	case errors.Is(err, organization.ErrNotFound):
 		writeError(w, http.StatusNotFound, "not_found")
+	case errors.As(err, &invalid):
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid_input", "fields": invalid.Fields})
+	case errors.Is(err, campaign.ErrVersionNotLocked):
+		writeError(w, http.StatusConflict, "character_version_not_locked")
 	case errors.Is(err, mandate.ErrChanged):
 		writeError(w, http.StatusConflict, "mandate_changed")
 	case errors.Is(err, mandate.ErrInvalidInput):
 		writeError(w, http.StatusBadRequest, "invalid_input")
-	case errors.Is(err, organization.ErrNameTaken), errors.Is(err, catalog.ErrNameTaken):
+	case errors.Is(err, organization.ErrNameTaken), errors.Is(err, catalog.ErrNameTaken), errors.Is(err, campaign.ErrNameTaken):
 		writeError(w, http.StatusConflict, "name_taken")
 	case errors.Is(err, organization.ErrInvalidInput), errors.Is(err, catalog.ErrInvalidInput), errors.Is(err, rights.ErrInvalidInput):
 		writeError(w, http.StatusBadRequest, "invalid_input")

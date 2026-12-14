@@ -86,6 +86,31 @@ type BrandMandateVersion struct {
 	CreatedAt                   pgtype.Timestamptz
 }
 
+type Campaign struct {
+	ID                        int64
+	BrandID                   int64
+	Name                      string
+	Goal                      string
+	Audience                  string
+	Channels                  []string
+	TargetDurationSeconds     int32
+	Language                  string
+	Tone                      string
+	Cta                       string
+	Deadline                  pgtype.Date
+	DeliverableTarget         int32
+	DefaultCharacterVersionID int64
+	CreatedBy                 int64
+	CreatedAt                 pgtype.Timestamptz
+	UpdatedAt                 pgtype.Timestamptz
+}
+
+type CampaignSku struct {
+	CampaignID int64
+	BrandID    int64
+	SkuID      int64
+}
+
 type Character struct {
 	ID        int64
 	BrandID   pgtype.Int8
