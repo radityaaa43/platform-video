@@ -280,6 +280,26 @@ paths:
                     type: array
                     items: { $ref: "#/components/schemas/MyBrand" }
         "401": { $ref: "#/components/responses/Error" }
+  /search:
+    get:
+      operationId: searchCatalog
+      summary: |
+        Search Products, SKUs and reference file names across the Brands the user holds a Brand Assignment on.
+        A case-insensitive substring match on the name. Results, pages and the total are computed over those
+        Brands only, so material of another Brand is not found and never counted; an Agency Admin needs an
+        assignment too. Products first, then SKUs, then reference files, each by name.
+      parameters:
+        - { name: q, in: query, required: true, description: "Text to find, 1 to 100 characters after trimming.", schema: { type: string } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { name: offset, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+      responses:
+        "200":
+          description: One page of matches.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SearchPage" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
   /brands/{brandId}/products:
     parameters:
       - { name: brandId, in: path, required: true, schema: { type: integer, format: int64 } }
@@ -758,6 +778,30 @@ components:
         roles:
           type: array
           items: { $ref: "#/components/schemas/BrandRole" }
+    SearchHit:
+      type: object
+      required: [type, id, name, brandId, brandName, clientName, productId]
+      properties:
+        type: { type: string, enum: [product, sku, reference] }
+        id: { type: integer, format: int64, description: "The id of the Product, SKU or reference file." }
+        name: { type: string, description: "The Product or SKU name, or the reference file name." }
+        context: { type: string, description: "The Product a SKU belongs to; the SKU a reference file belongs to." }
+        brandId: { type: integer, format: int64 }
+        brandName: { type: string }
+        clientName: { type: string }
+        productId: { type: integer, format: int64 }
+        skuId: { type: integer, format: int64, description: SKUs and reference files only. }
+        version: { type: integer, format: int32, description: Reference files only. }
+    SearchPage:
+      type: object
+      required: [total, limit, offset, results]
+      properties:
+        total: { type: integer, format: int64, description: "Matches over all pages, in the user's Brands only." }
+        limit: { type: integer, format: int32 }
+        offset: { type: integer, format: int32 }
+        results:
+          type: array
+          items: { $ref: "#/components/schemas/SearchHit" }
     Sku:
       type: object
       required: [id, productId, name]

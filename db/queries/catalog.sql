@@ -33,3 +33,31 @@ RETURNING id, name;
 INSERT INTO skus (brand_id, product_id, name) VALUES ($1, $2, $3)
 ON CONFLICT (product_id, lower(btrim(name))) DO NOTHING
 RETURNING id, product_id, name;
+
+-- name: SearchCatalog :many
+-- Products, SKUs and reference files whose name contains @term, only in Brands where @user_id holds one of
+-- @roles. The Brand scope is part of the query, so rows and total never include another Brand's material.
+-- strpos, not LIKE: the term is plain text, with no wildcards to escape.
+WITH my_brands AS (
+    SELECT DISTINCT brand_id FROM brand_assignments WHERE user_id = @user_id::bigint AND role = ANY(@roles::text[])
+), hits AS (
+    SELECT 'product'::text AS kind, 0 AS rank, p.id, p.brand_id, p.id AS product_id,
+           NULL::bigint AS sku_id, NULL::integer AS version, p.name, ''::text AS context
+    FROM products p JOIN my_brands m ON m.brand_id = p.brand_id
+    WHERE strpos(lower(p.name), lower(@term::text)) > 0
+    UNION ALL
+    SELECT 'sku', 1, k.id, k.brand_id, k.product_id, k.id, NULL, k.name, p.name
+    FROM skus k JOIN my_brands m ON m.brand_id = k.brand_id JOIN products p ON p.id = k.product_id
+    WHERE strpos(lower(k.name), lower(@term::text)) > 0
+    UNION ALL
+    SELECT 'reference', 2, r.id, r.brand_id, k.product_id, r.sku_id, r.version, r.original_filename, k.name
+    FROM reference_files r JOIN my_brands m ON m.brand_id = r.brand_id JOIN skus k ON k.id = r.sku_id
+    WHERE strpos(lower(r.original_filename), lower(@term::text)) > 0
+)
+SELECT h.kind, h.id, h.brand_id, b.name AS brand_name, c.name AS client_name, h.product_id, h.sku_id, h.version,
+       h.name, h.context, count(*) OVER ()::bigint AS total
+FROM hits h
+JOIN brands b ON b.id = h.brand_id
+JOIN clients c ON c.id = b.client_id
+ORDER BY h.rank, lower(h.name), h.id
+LIMIT @page_size::integer OFFSET @page_offset::integer;

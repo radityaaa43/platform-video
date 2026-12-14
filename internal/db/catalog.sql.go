@@ -7,6 +7,8 @@ package db
 
 import (
 	"context"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const createProduct = `-- name: CreateProduct :one
@@ -230,6 +232,95 @@ func (q *Queries) ListProductSKUs(ctx context.Context, arg ListProductSKUsParams
 	for rows.Next() {
 		var i ListProductSKUsRow
 		if err := rows.Scan(&i.ID, &i.ProductID, &i.Name); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const searchCatalog = `-- name: SearchCatalog :many
+WITH my_brands AS (
+    SELECT DISTINCT brand_id FROM brand_assignments WHERE user_id = $3::bigint AND role = ANY($4::text[])
+), hits AS (
+    SELECT 'product'::text AS kind, 0 AS rank, p.id, p.brand_id, p.id AS product_id,
+           NULL::bigint AS sku_id, NULL::integer AS version, p.name, ''::text AS context
+    FROM products p JOIN my_brands m ON m.brand_id = p.brand_id
+    WHERE strpos(lower(p.name), lower($5::text)) > 0
+    UNION ALL
+    SELECT 'sku', 1, k.id, k.brand_id, k.product_id, k.id, NULL, k.name, p.name
+    FROM skus k JOIN my_brands m ON m.brand_id = k.brand_id JOIN products p ON p.id = k.product_id
+    WHERE strpos(lower(k.name), lower($5::text)) > 0
+    UNION ALL
+    SELECT 'reference', 2, r.id, r.brand_id, k.product_id, r.sku_id, r.version, r.original_filename, k.name
+    FROM reference_files r JOIN my_brands m ON m.brand_id = r.brand_id JOIN skus k ON k.id = r.sku_id
+    WHERE strpos(lower(r.original_filename), lower($5::text)) > 0
+)
+SELECT h.kind, h.id, h.brand_id, b.name AS brand_name, c.name AS client_name, h.product_id, h.sku_id, h.version,
+       h.name, h.context, count(*) OVER ()::bigint AS total
+FROM hits h
+JOIN brands b ON b.id = h.brand_id
+JOIN clients c ON c.id = b.client_id
+ORDER BY h.rank, lower(h.name), h.id
+LIMIT $2::integer OFFSET $1::integer
+`
+
+type SearchCatalogParams struct {
+	PageOffset int32
+	PageSize   int32
+	UserID     int64
+	Roles      []string
+	Term       string
+}
+
+type SearchCatalogRow struct {
+	Kind       string
+	ID         int64
+	BrandID    int64
+	BrandName  string
+	ClientName string
+	ProductID  int64
+	SkuID      pgtype.Int8
+	Version    pgtype.Int4
+	Name       string
+	Context    string
+	Total      int64
+}
+
+// Products, SKUs and reference files whose name contains @term, only in Brands where @user_id holds one of
+// @roles. The Brand scope is part of the query, so rows and total never include another Brand's material.
+// strpos, not LIKE: the term is plain text, with no wildcards to escape.
+func (q *Queries) SearchCatalog(ctx context.Context, arg SearchCatalogParams) ([]SearchCatalogRow, error) {
+	rows, err := q.db.Query(ctx, searchCatalog,
+		arg.PageOffset,
+		arg.PageSize,
+		arg.UserID,
+		arg.Roles,
+		arg.Term,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []SearchCatalogRow
+	for rows.Next() {
+		var i SearchCatalogRow
+		if err := rows.Scan(
+			&i.Kind,
+			&i.ID,
+			&i.BrandID,
+			&i.BrandName,
+			&i.ClientName,
+			&i.ProductID,
+			&i.SkuID,
+			&i.Version,
+			&i.Name,
+			&i.Context,
+			&i.Total,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

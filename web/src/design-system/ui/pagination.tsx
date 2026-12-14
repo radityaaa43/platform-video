@@ -1,7 +1,8 @@
 import * as React from "react"
 import { cn } from "cn"
 
-import { Button } from "@/design-system/ui/button"
+import { buttonVariants } from "@/design-system/ui/button"
+import type { VariantProps } from "class-variance-authority"
 import { ChevronLeftIcon, ChevronRightIcon, MoreHorizontalIcon } from "lucide-react"
 
 function Pagination({ className, ...props }: React.ComponentProps<"nav">) {
@@ -35,31 +36,26 @@ function PaginationItem({ ...props }: React.ComponentProps<"li">) {
 
 type PaginationLinkProps = {
   isActive?: boolean
-} & Pick<React.ComponentProps<typeof Button>, "size"> &
+  /** The element to render, so a router `Link` can replace the plain anchor and keep navigation in the app. */
+  render?: React.ReactElement
+} & Pick<VariantProps<typeof buttonVariants>, "size"> &
   React.ComponentProps<"a">
 
 function PaginationLink({
   className,
   isActive,
   size = "icon",
+  render = <a />,
   ...props
 }: PaginationLinkProps) {
-  return (
-    <Button
-      variant={isActive ? "outline" : "ghost"}
-      size={size}
-      className={cn(className)}
-      nativeButton={false}
-      render={
-        <a
-          aria-current={isActive ? "page" : undefined}
-          data-slot="pagination-link"
-          data-active={isActive}
-          {...props}
-        />
-      }
-    />
-  )
+  // A plain element styled as a button keeps its link role; Button would mark it role="button".
+  return React.cloneElement(render, {
+    "aria-current": isActive ? "page" : undefined,
+    "data-slot": "pagination-link",
+    "data-active": isActive,
+    className: cn(buttonVariants({ variant: isActive ? "outline" : "ghost", size }), className),
+    ...props,
+  } as React.Attributes)
 }
 
 function PaginationPrevious({

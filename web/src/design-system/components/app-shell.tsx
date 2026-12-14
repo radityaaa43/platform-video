@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { LayoutDashboardIcon, LogOutIcon, PackageIcon, ScrollTextIcon, UserCogIcon, UsersIcon } from "lucide-react";
+import { LayoutDashboardIcon, LogOutIcon, PackageIcon, ScrollTextIcon, SearchIcon, UserCogIcon, UsersIcon } from "lucide-react";
 import { Form, Link, NavLink, useLocation, useMatch } from "react-router";
 
 import { Breadcrumbs } from "@/design-system/components/breadcrumbs";
@@ -46,6 +46,7 @@ export function AppShell({ user, brand, crumbs, children }: Props) {
   const onDashboard = useMatch("/dashboard") !== null;
   const onClients = useMatch("/clients/*") !== null;
   const onBrands = useMatch("/brands/*") !== null;
+  const onSearch = useMatch("/search") !== null;
   const onUsers = useMatch("/users") !== null;
   const onAudit = useMatch("/audit") !== null;
   return (
@@ -86,6 +87,12 @@ export function AppShell({ user, brand, crumbs, children }: Props) {
                     <SidebarMenuButton isActive={onBrands} render={<NavLink to="/brands" />}>
                       <PackageIcon />
                       Brand saya
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                  <SidebarMenuItem>
+                    <SidebarMenuButton isActive={onSearch} render={<NavLink to="/search" />}>
+                      <SearchIcon />
+                      Cari
                     </SidebarMenuButton>
                   </SidebarMenuItem>
                   {user.agencyRole === "agency_admin" ? (

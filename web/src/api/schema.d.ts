@@ -226,6 +226,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search Products, SKUs and reference file names across the Brands the user holds a Brand Assignment on.
+         *     A case-insensitive substring match on the name. Results, pages and the total are computed over those
+         *     Brands only, so material of another Brand is not found and never counted; an Agency Admin needs an
+         *     assignment too. Products first, then SKUs, then reference files, each by name.
+         */
+        get: operations["searchCatalog"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/brands/{brandId}/products": {
         parameters: {
             query?: never;
@@ -657,6 +679,47 @@ export interface components {
             clientName: string;
             name: string;
             roles: components["schemas"]["BrandRole"][];
+        };
+        SearchHit: {
+            /** @enum {string} */
+            type: "product" | "sku" | "reference";
+            /**
+             * Format: int64
+             * @description The id of the Product, SKU or reference file.
+             */
+            id: number;
+            /** @description The Product or SKU name, or the reference file name. */
+            name: string;
+            /** @description The Product a SKU belongs to; the SKU a reference file belongs to. */
+            context?: string;
+            /** Format: int64 */
+            brandId: number;
+            brandName: string;
+            clientName: string;
+            /** Format: int64 */
+            productId: number;
+            /**
+             * Format: int64
+             * @description SKUs and reference files only.
+             */
+            skuId?: number;
+            /**
+             * Format: int32
+             * @description Reference files only.
+             */
+            version?: number;
+        };
+        SearchPage: {
+            /**
+             * Format: int64
+             * @description Matches over all pages, in the user's Brands only.
+             */
+            total: number;
+            /** Format: int32 */
+            limit: number;
+            /** Format: int32 */
+            offset: number;
+            results: components["schemas"]["SearchHit"][];
         };
         Sku: {
             /** Format: int64 */
@@ -1174,6 +1237,33 @@ export interface operations {
                     };
                 };
             };
+            401: components["responses"]["Error"];
+        };
+    };
+    searchCatalog: {
+        parameters: {
+            query: {
+                /** @description Text to find, 1 to 100 characters after trimming. */
+                q: string;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of matches. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SearchPage"];
+                };
+            };
+            400: components["responses"]["Error"];
             401: components["responses"]["Error"];
         };
     };

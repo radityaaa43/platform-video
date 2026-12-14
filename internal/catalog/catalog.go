@@ -62,6 +62,44 @@ func (s *Service) ListMyBrands(ctx context.Context, actor access.Actor) ([]db.Li
 	return db.New(s.Pool).ListMyBrands(ctx, actor.UserID)
 }
 
+// MaxSearchLimit is the largest page a search returns.
+const MaxSearchLimit = 100
+
+// SearchResult is one page of matches and the number of matches over all pages.
+type SearchResult struct {
+	Total int64
+	Hits  []db.SearchCatalogRow
+}
+
+// Search finds Products, SKUs and reference files whose name contains term, in the Brands where the actor holds a
+// role that may read the catalog. Brand scope, pagination and total are all computed in SQL.
+func (s *Service) Search(ctx context.Context, actor access.Actor, term string, limit, offset int) (SearchResult, error) {
+	term, err := cleanName(term)
+	if err != nil || limit < 1 || limit > MaxSearchLimit || offset < 0 {
+		return SearchResult{}, ErrInvalidInput
+	}
+	q := db.New(s.Pool)
+	arg := db.SearchCatalogParams{UserID: actor.UserID, Roles: access.RolesFor(access.ReadCatalog), Term: term, PageSize: int32(limit), PageOffset: int32(offset)}
+	rows, err := q.SearchCatalog(ctx, arg)
+	if err != nil {
+		return SearchResult{}, err
+	}
+	if len(rows) == 0 && offset > 0 {
+		// A page past the end carries no total: ask for the first row to learn it.
+		arg.PageSize, arg.PageOffset = 1, 0
+		first, err := q.SearchCatalog(ctx, arg)
+		if err != nil || len(first) == 0 {
+			return SearchResult{Hits: []db.SearchCatalogRow{}}, err
+		}
+		return SearchResult{Total: first[0].Total, Hits: []db.SearchCatalogRow{}}, nil
+	}
+	out := SearchResult{Hits: rows}
+	if len(rows) > 0 {
+		out.Total = rows[0].Total
+	}
+	return out, nil
+}
+
 func (s *Service) List(ctx context.Context, actor access.Actor, brandID int64) (Catalog, error) {
 	q := db.New(s.Pool)
 	brand, err := authorize(ctx, q, actor, brandID, access.ReadCatalog)
