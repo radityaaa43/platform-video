@@ -5,6 +5,7 @@ package workqueue
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -15,11 +16,9 @@ import (
 )
 
 // The kinds of item. The page tells each kind how to word itself and where it links.
-//
-// Seam: Final Video QC (#28) adds a "final_video_qc" kind here, one item per Video Version waiting for it, listed for the
-// roles access.ReviewTakes allows. It is not listed now because no Final Video QC data exists yet.
 const (
 	TakeQC          = "take_qc"           // Takes waiting for QC, one item per Brand
+	FinalVideoQC    = "final_video_qc"    // Video Versions waiting for Final Video QC, one item per Brand
 	StoryboardDraft = "storyboard_draft"  // a draft Storyboard Version to lock, one item per Variant
 	ShotWithoutPass = "shot_without_pass" // Shots of a locked Variant without a PASS Take, one item per Variant
 	UnreadNotice    = "notification"      // an unread notification, one item per notification
@@ -32,7 +31,7 @@ type Item struct {
 	BrandID, CampaignID, AdID, VariantID, ShotID int64
 	BrandName, CampaignName                      string
 	VariantPosition, ShotPosition                int32
-	More                                         bool // take_qc only: more Takes wait than the QC queue lists, so Count is a lower bound
+	More                                         bool // QC kinds only: more wait than the QC queue lists, so Count is a lower bound
 }
 
 type Service struct {
@@ -41,7 +40,7 @@ type Service struct {
 	Notes *notification.Service
 }
 
-// Queue lists the actor's work: the Takes they may review, the drafts and Shots an Editor or Account Manager works on, and
+// Queue lists the actor's work: the Takes and Video Versions they may review, the drafts and Shots an Editor or Account Manager works on, and
 // their unread notifications. A role that may do none of it gets an empty list.
 func (s *Service) Queue(ctx context.Context, actor access.Actor) ([]Item, error) {
 	out := []Item{}
@@ -51,18 +50,30 @@ func (s *Service) Queue(ctx context.Context, actor access.Actor) ([]Item, error)
 	if err != nil {
 		return nil, err
 	}
-	index := map[int64]int{} // Brand to its position in out
-	for _, t := range takes {
-		if !t.CanReview { // Segregation of Duties: a Take the person made is someone else's to review
-			continue
-		}
-		i, ok := index[t.BrandID.Int64]
+	index := map[string]int{} // kind and Brand to the item's position in out
+	count := func(kind string, brandID int64, brandName string, more bool) {
+		key := fmt.Sprint(kind, brandID)
+		i, ok := index[key]
 		if !ok {
 			i = len(out)
-			index[t.BrandID.Int64] = i
-			out = append(out, Item{Kind: TakeQC, BrandID: t.BrandID.Int64, BrandName: t.BrandName, More: more})
+			index[key] = i
+			out = append(out, Item{Kind: kind, BrandID: brandID, BrandName: brandName, More: more})
 		}
 		out[i].Count++
+	}
+	for _, t := range takes {
+		if t.CanReview { // Segregation of Duties: a Take the person made is someone else's to review
+			count(TakeQC, t.BrandID.Int64, t.BrandName, more)
+		}
+	}
+	videos, more, err := s.QC.FinalQueue(ctx, actor)
+	if err != nil {
+		return nil, err
+	}
+	for _, v := range videos {
+		if v.CanReview { // likewise an External Finish the person uploaded
+			count(FinalVideoQC, v.BrandID, v.BrandName, more)
+		}
 	}
 
 	roles := access.RolesFor(access.ManageStoryboards)

@@ -70,7 +70,7 @@ export function AppLayout() {
           : undefined
       }
       lastBrand={lastBrand}
-      qcCount={workQueue?.filter((i) => i.kind === "take_qc").reduce((n, i) => n + i.count, 0)}
+      qcCount={workQueue?.filter((i) => i.kind === "take_qc" || i.kind === "final_video_qc").reduce((n, i) => n + i.count, 0)}
       qcMore={workQueue?.some((i) => i.more)}
       crumbs={buildCrumbs(matches)}
       notifications={

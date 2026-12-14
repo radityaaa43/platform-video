@@ -133,3 +133,23 @@ func TestTheWorkQueueListsEachRolesOwnItemsOfItsOwnBrandsOnly(t *testing.T) {
 		}
 	}
 }
+
+func TestTheWorkQueueListsVideoVersionsWaitingForFinalVideoQCForTheQCReviewerOnly(t *testing.T) {
+	f := newQCFixture(t)
+	vv := f.assembleVersion(f.vs[0])
+	got, n := ofKind(f.qc.workQueue(), "final_video_qc")
+	if len(got) != 1 || n != 1 || got[0].BrandID != f.brandID || got[0].BrandName != "Kopi Pagi" {
+		t.Errorf("Final Video QC items: %+v, want one Video Version of Kopi Pagi", got)
+	}
+	for name, b := range map[string]*browser{"Editor": f.other, "Client Viewer": f.viewer} {
+		if got, _ := ofKind(b.workQueue(), "final_video_qc"); len(got) != 0 {
+			t.Errorf("%s sees %+v", name, got)
+		}
+	}
+	if _, st := f.qc.reviewVideo(f.brandID, vv.ID, passFinal()); st != http.StatusCreated {
+		t.Fatalf("review: status %d, %s", st, f.qc.body)
+	}
+	if got, _ := ofKind(f.qc.workQueue(), "final_video_qc"); len(got) != 0 {
+		t.Errorf("a reviewed Video Version stays in the work queue: %+v", got)
+	}
+}

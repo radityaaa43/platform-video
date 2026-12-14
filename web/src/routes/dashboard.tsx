@@ -1,4 +1,4 @@
-import { BellIcon, ClipboardCheckIcon, FilmIcon, LockIcon } from "lucide-react";
+import { BellIcon, ClapperboardIcon, ClipboardCheckIcon, FilmIcon, LockIcon } from "lucide-react";
 import { Link, redirect, useLoaderData, useRouteLoaderData } from "react-router";
 
 import { api } from "@/api/client";
@@ -24,6 +24,8 @@ function describe(i: WorkItem) {
   switch (i.kind) {
     case "take_qc":
       return { icon: ClipboardCheckIcon, title: `${i.count}${i.more ? "+" : ""} Take menunggu QC`, meta: where, to: "/qc" };
+    case "final_video_qc":
+      return { icon: ClapperboardIcon, title: `${i.count}${i.more ? "+" : ""} Video Version menunggu Final Video QC`, meta: where, to: "/qc" };
     case "storyboard_draft":
       return { icon: LockIcon, title: `Kunci Storyboard Version Variant ${i.variantPosition}`, meta: where, to: variantPage(i) };
     case "shot_without_pass":

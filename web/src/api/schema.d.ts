@@ -2942,16 +2942,17 @@ export interface components {
         };
         /**
          * @description One thing to do. take_qc is one item per Brand and counts the Takes the user may review there (a Take the user made is
-         *     not counted under Segregation of Duties); the page is the QC queue. storyboard_draft is a draft Storyboard Version to
+         *     not counted under Segregation of Duties); the page is the QC queue. final_video_qc is the same for Video Versions waiting
+         *     for Final Video QC (an External Finish the user uploaded is not counted), also on the QC queue page. storyboard_draft is a draft Storyboard Version to
          *     lock, one per Variant. shot_without_pass counts the Shots of a Variant, whose latest Storyboard Version is locked,
          *     that have no Take with QC PASS. notification is one unread notification, with its Shot. The Campaign, Ad and Variant
-         *     fields are present for every kind except take_qc.
+         *     fields are present for every kind except the two QC kinds.
          */
         WorkItem: {
             /** @enum {string} */
-            kind: "take_qc" | "storyboard_draft" | "shot_without_pass" | "notification";
+            kind: "take_qc" | "final_video_qc" | "storyboard_draft" | "shot_without_pass" | "notification";
             count: number;
-            /** @description Only for take_qc. More Takes wait than the QC queue lists (it shows the first 100), so count is a lower bound. */
+            /** @description Only for take_qc and final_video_qc. More wait than the QC queue lists (it shows the first 100), so count is a lower bound. */
             more?: boolean;
             /** Format: int64 */
             brandId: number;
