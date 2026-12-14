@@ -118,6 +118,9 @@ type Production struct {
 	Takes      []Take
 	// Pending is true while work is running or still to be queued, so the page keeps polling.
 	Pending bool
+	// Shots is where each Shot stands against its Generation Limit; an Editor may extend one that is stopped.
+	Shots          []ShotProduction
+	CanExtendLimit bool
 }
 
 // pending reports whether production of the Shots is unfinished: a job has not ended, a Shot has no still queued yet, or
@@ -200,6 +203,10 @@ func (s *Service) loadVersion(ctx context.Context, q *db.Queries, brand db.GetBr
 	}
 	if v.LockedAt != nil && canDo(brand, access.ReadCost) {
 		v.Production, err = loadProduction(ctx, q, brand.ID, versionID, v.Shots)
+		if err == nil {
+			v.Production.CanExtendLimit = canDo(brand, access.ExtendGenerationLimit)
+			v.Production.Shots, err = s.shotProductions(ctx, q, brand.ID, versionID, v.Shots, v.Production.RenderJobs)
+		}
 	}
 	return v, err
 }

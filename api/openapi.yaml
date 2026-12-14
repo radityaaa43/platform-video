@@ -1574,6 +1574,84 @@ paths:
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
+  /brands/{brandId}/storyboard-versions/{versionId}/shots/{shotId}/regenerations:
+    parameters:
+      - { name: brandId, in: path, required: true, schema: { type: integer, format: int64 } }
+      - { name: versionId, in: path, required: true, schema: { type: integer, format: int64 } }
+      - { name: shotId, in: path, required: true, schema: { type: integer, format: int64 } }
+    post:
+      operationId: regenerateShot
+      summary: |
+        Selective Regeneration: one more attempt at one Shot of a locked Storyboard Version with its specification
+        unchanged, which makes a new Take beside the old ones. Other Shots, Takes and Video Versions are not touched. The
+        attempt makes the Shot's action clip once a still exists, else another still. Cost never blocks it (ADR 0013): the
+        estimate is returned for information. When the Shot has used its Generation Limit (failed attempts included) nothing
+        is queued, the Shot waits for an Editor and the Editors get a notification (outcome awaiting_limit_extension).
+        409 attempt_in_flight while an attempt of that step is running, not_regenerable for a Real Footage Shot. Editor and
+        Account Manager only. Needs X-CSRF-Token.
+      responses:
+        "200":
+          description: The attempt was queued, or the Shot stopped at its limit.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GenerationAttempt" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /brands/{brandId}/shots/{shotId}/limit-extensions:
+    parameters:
+      - { name: brandId, in: path, required: true, schema: { type: integer, format: int64 } }
+      - { name: shotId, in: path, required: true, schema: { type: integer, format: int64 } }
+    post:
+      operationId: extendGenerationLimit
+      summary: |
+        An Editor gives a Shot that stopped at its Generation Limit more attempts, 1 to 10, for one step type. It is an
+        audited action (shot.limit_extended) with no approval step, resolves the Editors' notifications and resumes the
+        Shot by queueing the attempt that was waiting. 409 not_awaiting_limit_extension when the Shot is not stopped at that
+        step. Editor only. Needs X-CSRF-Token.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [step, attempts]
+              properties:
+                step: { type: string, enum: [keyframe, action] }
+                attempts: { type: integer, minimum: 1, maximum: 10 }
+      responses:
+        "200":
+          description: The Shot resumed with a new attempt.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GenerationAttempt" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /notifications:
+    get:
+      operationId: listNotifications
+      summary: The signed-in user's newest in-app notifications (at most 20), for Brands they are still assigned to, with how many are unread.
+      responses:
+        "200":
+          description: The inbox.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/NotificationInbox" }
+        "401": { $ref: "#/components/responses/Error" }
+  /notifications/{notificationId}/read:
+    parameters:
+      - { name: notificationId, in: path, required: true, schema: { type: integer, format: int64 } }
+    post:
+      operationId: readNotification
+      summary: Marks one of the signed-in user's own notifications read. Needs X-CSRF-Token.
+      responses:
+        "204": { description: Marked read. }
+        "401": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
 components:
   responses:
     InvalidCampaign:
@@ -2566,9 +2644,54 @@ components:
         estimatedMicros: { type: integer, format: int64 }
         actualMicros: { type: integer, format: int64 }
         takeId: { type: integer, format: int64 }
+    GenerationAttempt:
+      type: object
+      required: [outcome, step]
+      properties:
+        outcome: { type: string, enum: [started, awaiting_limit_extension] }
+        step: { type: string, enum: [keyframe, action], description: The limit's step type. }
+        renderJobId: { type: integer, format: int64, description: Present when started. }
+        estimatedMicros: { type: integer, format: int64, description: Present when started; information only. }
+    ShotProduction:
+      type: object
+      required: [shotId, step, attempts, limit, awaitingExtension, regenerationMicros]
+      description: |
+        Where a Shot stands against its Generation Limit for the step a regeneration would run. attempts counts Render Jobs
+        of that step type, failed ones included. regenerationMicros is the estimate of one more attempt, information only.
+      properties:
+        shotId: { type: integer, format: int64 }
+        step: { type: string, enum: [keyframe, action] }
+        attempts: { type: integer }
+        limit: { type: integer, description: The Brand Mandate's limit for the step plus every extension. }
+        awaitingExtension: { type: boolean, description: The Shot stopped at its limit and waits for an Editor. }
+        regenerationMicros: { type: integer, format: int64 }
+    Notification:
+      type: object
+      required: [id, kind, brandId, brandName, campaignName, variantPosition, versionId, shotId, shotPosition, step, createdAt]
+      properties:
+        id: { type: integer, format: int64 }
+        kind: { type: string, enum: [generation_limit_reached] }
+        brandId: { type: integer, format: int64 }
+        brandName: { type: string }
+        campaignName: { type: string }
+        variantPosition: { type: integer }
+        versionId: { type: integer, format: int64, description: The Storyboard Version whose page shows the Shot. }
+        shotId: { type: integer, format: int64 }
+        shotPosition: { type: integer }
+        step: { type: string, enum: [keyframe, action] }
+        createdAt: { type: string, format: date-time }
+        readAt: { type: [string, "null"], format: date-time }
+    NotificationInbox:
+      type: object
+      required: [unread, notifications]
+      properties:
+        unread: { type: integer }
+        notifications:
+          type: array
+          items: { $ref: "#/components/schemas/Notification" }
     StoryboardProduction:
       type: object
-      required: [renderJobs, takes, pending]
+      required: [renderJobs, takes, pending, shots, canExtendLimit]
       description: |
         The Render Jobs and Takes of a locked version's Shots. Present only for a locked version and only for roles that
         may see cost (Agency staff), never for a Brand Approver or Client Viewer (ADR 0013). Production starts when the version
@@ -2581,6 +2704,10 @@ components:
           type: array
           items: { $ref: "#/components/schemas/ProductionTake" }
         pending: { type: boolean, description: True while a job has not ended or a Shot still awaits its next job. Poll while it is true. }
+        shots:
+          type: array
+          items: { $ref: "#/components/schemas/ShotProduction" }
+        canExtendLimit: { type: boolean, description: The caller may extend a stopped Shot's Generation Limit (Editor). }
     StoryboardGateGap:
       type: object
       required: [check, message]
