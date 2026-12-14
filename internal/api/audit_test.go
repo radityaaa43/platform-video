@@ -238,7 +238,7 @@ var auditedActions = []string{
 	"brand.created", "brand_assignment.granted", "brand_assignment.revoked", "brand_assignment.self_assigned",
 	"client.created", "client.renamed",
 	"invitation.accepted", "invitation.created", "invitation.issued", "invitation.revoked",
-	"product.created", "reference.downloaded", "reference.imported", "sku.created", "user.agency_role_granted", "user.disabled",
+	"product.created", "reference.downloaded", "reference.imported", "scene.created", "scene.version_created", "sku.created", "user.agency_role_granted", "user.disabled",
 }
 
 // driveEveryAuditedAction does, through the API, each thing in auditedActions and returns every secret it
@@ -298,6 +298,13 @@ func (e *env) driveEveryAuditedAction() (secrets []string) {
 	}
 	if st := admin.content(brand.ID, sku.ID, 1, "download", ""); st != http.StatusOK { // reference.downloaded
 		t.Fatalf("download: status %d", st)
+	}
+	scene, st := admin.createScene(brand.ID, "Dapur", "kitchen.png", pngFile(t, 300, 300, 2)) // scene.created
+	if st != http.StatusCreated {
+		t.Fatalf("scene: status %d", st)
+	}
+	if _, st := admin.replaceScene(brand.ID, scene.ID, "kitchen2.png", pngFile(t, 300, 300, 3)); st != http.StatusCreated { // scene.version_created
+		t.Fatalf("scene version: status %d", st)
 	}
 	editor.catalog(999999) // access.denied
 
