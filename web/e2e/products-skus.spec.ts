@@ -87,7 +87,7 @@ test("an Account Manager builds Products and SKUs that a Client Viewer only read
   });
 
   await test.step("an Agency Admin without an assignment cannot open the Brand's Products", async () => {
-    await page.getByRole("link", { name: "Brand saya" }).click();
+    await page.getByRole("link", { name: "Brand saya", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Brand saya", level: 1 })).toBeVisible();
     await expect(page.getByText("Belum ada Brand")).toBeVisible();
     await expectNoAxeViolations(page);
@@ -101,7 +101,7 @@ test("an Account Manager builds Products and SKUs that a Client Viewer only read
 
   await test.step("the Account Manager adds a Product and SKUs", async () => {
     const m = manager.page;
-    await m.getByRole("link", { name: "Brand saya" }).click();
+    await m.getByRole("link", { name: "Brand saya", exact: true }).click();
     await m.getByRole("link", { name: /Brand Katalog/ }).click();
     await expect(m.getByRole("heading", { name: "Brand Katalog", level: 1 })).toBeVisible();
     await expect(m.getByText("Belum ada Product")).toBeVisible();
