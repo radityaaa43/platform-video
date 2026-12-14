@@ -16,6 +16,7 @@ import (
 	"github.com/radityaaa43/platform-video/internal/audit"
 	"github.com/radityaaa43/platform-video/internal/catalog"
 	"github.com/radityaaa43/platform-video/internal/db"
+	"github.com/radityaaa43/platform-video/internal/rights"
 	"github.com/radityaaa43/platform-video/internal/storage"
 )
 
@@ -32,16 +33,23 @@ type Service struct {
 	Pool    *pgxpool.Pool
 	Storage storage.Storage
 	Queue   Queue // nil: Retry cannot queue; only tests leave it nil
+	// Catalog checks an External Finish's file; Rights judges the Approved Claims it declares.
+	Catalog *catalog.Service
+	Rights  *rights.Service
 }
 
-// VideoVersion is one assembled video of a Storyboard Version.
+// VideoVersion is one video of a Storyboard Version: assembled from its Selected Takes (Manifest) or an External
+// Finish (External). QC is its Final Video QC decision, nil until reviewed.
 type VideoVersion struct {
 	ID         int64
 	Version    int32
+	Origin     string // "assembled" or "external"
 	Checksum   string
 	SizeBytes  int64
 	DurationMs int64
 	Manifest   Manifest
+	External   *ExternalFinish
+	QC         *FinalQC
 	CreatedAt  time.Time
 }
 
@@ -59,6 +67,7 @@ type View struct {
 	Assembling bool
 	Failure    *Failure
 	CanRetry   bool
+	CanFinish  bool // the actor may upload an External Finish
 }
 
 // authorize runs the read policy and returns the roles the actor holds on the Brand.
@@ -83,11 +92,27 @@ func (s *Service) List(ctx context.Context, actor access.Actor, brandID, version
 	if err != nil {
 		return View{}, err
 	}
-	out := View{Versions: make([]VideoVersion, len(rows)), CanRetry: access.AuthorizeBrand(held, access.ManageStoryboards) == nil}
+	reviews, err := finalReviews(ctx, q, brandID, versionID)
+	if err != nil {
+		return View{}, err
+	}
+	canManage := access.AuthorizeBrand(held, access.ManageStoryboards) == nil
+	out := View{Versions: make([]VideoVersion, len(rows)), CanRetry: canManage, CanFinish: canManage}
+	latestAssembled := -1 // rows are newest first; an External Finish selects no Takes, so it does not say what was last assembled
 	for i, r := range rows {
-		v := VideoVersion{ID: r.ID, Version: r.Version, Checksum: r.Checksum, SizeBytes: r.SizeBytes, DurationMs: r.DurationMs, CreatedAt: r.CreatedAt.Time}
-		if err := json.Unmarshal(r.Manifest, &v.Manifest); err != nil {
-			return View{}, err
+		v := VideoVersion{ID: r.ID, Version: r.Version, Origin: r.Origin, Checksum: r.Checksum, SizeBytes: r.SizeBytes, DurationMs: r.DurationMs, CreatedAt: r.CreatedAt.Time, QC: reviews[r.ID]}
+		if r.Origin == "external" {
+			v.External = new(ExternalFinish)
+			if err := json.Unmarshal(r.Manifest, v.External); err != nil {
+				return View{}, err
+			}
+		} else {
+			if latestAssembled < 0 {
+				latestAssembled = i
+			}
+			if err := json.Unmarshal(r.Manifest, &v.Manifest); err != nil {
+				return View{}, err
+			}
 		}
 		out.Versions[i] = v
 	}
@@ -96,7 +121,7 @@ func (s *Service) List(ctx context.Context, actor access.Actor, brandID, version
 		return View{}, err
 	}
 	if key, ready := selectionKey(shots); ready {
-		if len(rows) > 0 && rows[0].SelectionKey == key {
+		if latestAssembled >= 0 && rows[latestAssembled].SelectionKey == key {
 			return out, nil
 		}
 		f, err := q.GetAssemblyFailure(ctx, db.GetAssemblyFailureParams{VersionID: versionID, BrandID: brandID})
@@ -168,6 +193,9 @@ func (s *Service) Open(ctx context.Context, actor access.Actor, brandID, id int6
 		return nil, 0, err
 	}
 	if subtitles {
+		if vv.SubtitlesUri == "" { // an External Finish has no sidecar file: its subtitles, if any, are in the video
+			return nil, 0, access.ErrNotVisible
+		}
 		return s.reader(ctx, vv.SubtitlesUri)
 	}
 	if download {

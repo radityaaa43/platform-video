@@ -33,7 +33,8 @@ ORDER BY ss.position;
 SELECT id FROM storyboard_versions WHERE id = @id AND brand_id = @brand_id AND locked_at IS NOT NULL FOR UPDATE;
 
 -- name: GetLatestVideoSelection :one
-SELECT version, selection_key FROM video_versions WHERE storyboard_version_id = @version_id AND brand_id = @brand_id ORDER BY version DESC LIMIT 1;
+-- An External Finish makes no selection, so only assembled versions say which Selected Takes were last assembled.
+SELECT version, selection_key FROM video_versions WHERE storyboard_version_id = @version_id AND brand_id = @brand_id AND origin = 'assembled' ORDER BY version DESC LIMIT 1;
 
 -- name: InsertVideoVersion :one
 INSERT INTO video_versions (brand_id, storyboard_version_id, version, selection_key, uri, subtitles_uri, checksum, size_bytes, duration_ms, manifest)
@@ -42,11 +43,11 @@ FROM video_versions WHERE storyboard_version_id = @version_id
 RETURNING id, version, created_at;
 
 -- name: ListVideoVersions :many
-SELECT id, version, selection_key, checksum, size_bytes, duration_ms, manifest, created_at
+SELECT id, version, origin, selection_key, checksum, size_bytes, duration_ms, manifest, created_at
 FROM video_versions WHERE storyboard_version_id = @version_id AND brand_id = @brand_id ORDER BY version DESC;
 
 -- name: GetVideoVersion :one
-SELECT id, uri, subtitles_uri, checksum, version, size_bytes FROM video_versions WHERE id = @id AND brand_id = @brand_id;
+SELECT id, uri, subtitles_uri, checksum, version, size_bytes, origin FROM video_versions WHERE id = @id AND brand_id = @brand_id;
 
 -- name: UpsertAssemblyFailure :exec
 INSERT INTO video_assembly_failures (storyboard_version_id, brand_id, selection_key, code, take_id)
@@ -59,3 +60,20 @@ SELECT selection_key, code, take_id FROM video_assembly_failures WHERE storyboar
 
 -- name: DeleteAssemblyFailure :execrows
 DELETE FROM video_assembly_failures WHERE storyboard_version_id = @version_id AND brand_id = @brand_id;
+
+-- name: GetVersionLock :one
+-- Whether a Storyboard Version of the Brand exists, and whether it is locked (an External Finish needs it locked).
+SELECT (locked_at IS NOT NULL)::boolean AS locked FROM storyboard_versions WHERE id = @id AND brand_id = @brand_id;
+
+-- name: ListVersionSKUIDs :many
+-- The SKUs the Shots of a Storyboard Version are about: the ones a declared Approved Claim has to cover.
+SELECT DISTINCT s.sku_id FROM storyboard_shots ss
+JOIN shots s ON s.id = ss.shot_id AND s.brand_id = ss.brand_id
+WHERE ss.storyboard_version_id = @version_id AND ss.brand_id = @brand_id AND s.sku_id IS NOT NULL;
+
+-- name: InsertExternalFinish :one
+-- Numbered with the assembled versions of the Storyboard Version; the caller holds LockVersionForAssembly.
+INSERT INTO video_versions (brand_id, storyboard_version_id, version, selection_key, uri, subtitles_uri, checksum, size_bytes, duration_ms, manifest, origin, created_by)
+SELECT @brand_id, @version_id, COALESCE(max(version), 0) + 1, '', @uri, '', @checksum, @size_bytes, @duration_ms, @manifest, 'external', @created_by
+FROM video_versions WHERE storyboard_version_id = @version_id
+RETURNING id, version, created_at;

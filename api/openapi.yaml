@@ -416,6 +416,106 @@ paths:
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
+  /qc/video-versions:
+    get:
+      operationId: listFinalQCVideoVersions
+      summary: |
+        The Final Video QC queue: Video Versions not yet reviewed, oldest first (at most 100), only in the Brands where the
+        user holds the QC Reviewer role: every External Finish, and the newest assembled version of each Storyboard Version
+        (an older one was superseded by a changed Selected Take). Anyone else gets an empty list, never another Brand's
+        Video Versions. `canReview` is false for an External Finish the user uploaded while the Brand Mandate enables
+        Segregation of Duties.
+      responses:
+        "200":
+          description: The Video Versions waiting for Final Video QC.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [videoVersions, more]
+                properties:
+                  videoVersions:
+                    type: array
+                    items: { $ref: "#/components/schemas/QCVideoVersion" }
+                  more: { type: boolean, description: "True when Video Versions beyond these 100 wait." }
+        "401": { $ref: "#/components/responses/Error" }
+  /brands/{brandId}/video-versions/{videoVersionId}/review:
+    parameters:
+      - { name: brandId, in: path, required: true, schema: { type: integer, format: int64 } }
+      - { name: videoVersionId, in: path, required: true, schema: { type: integer, format: int64 } }
+    post:
+      operationId: recordFinalVideoReview
+      summary: |
+        Records Final Video QC of a Video Version, assembled or External Finish: PASS or FAIL for each aspect (continuity,
+        audio, subtitles, cta, ai_disclosure, claims, export_spec). A FAIL on any aspect makes the review FAIL and the Video
+        Version not packageable; a PASS needs all seven judged (else 400 invalid_input). The record stores the aspects, the
+        reviewer, kind "human" and the Brand Mandate version in force. A Video Version is reviewed once (409
+        already_reviewed); a changed mind is a new Video Version. A review of an External Finish judges the uploaded file,
+        never the base Storyboard Version's manifest, and no review carries over from another Video Version. With
+        Segregation of Duties on, the user who uploaded an External Finish gets 403. QC Reviewer only. Records
+        video_version.reviewed. Needs X-CSRF-Token.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [aspects]
+              properties:
+                aspects:
+                  type: object
+                  description: Aspect to result. Allowed aspects are continuity, audio, subtitles, cta, ai_disclosure, claims and export_spec.
+                  additionalProperties: { type: string, enum: [PASS, FAIL] }
+                notes: { type: string, maxLength: 1000 }
+      responses:
+        "201":
+          description: The recorded review.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FinalVideoReview" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /brands/{brandId}/storyboard-versions/{versionId}/external-finishes:
+    parameters:
+      - { name: brandId, in: path, required: true, schema: { type: integer, format: int64 } }
+      - { name: versionId, in: path, required: true, schema: { type: integer, format: int64 } }
+    post:
+      operationId: uploadExternalFinish
+      summary: |
+        Uploads a video finished outside the platform as a new Video Version of a locked Storyboard Version. The form has
+        the text fields "assets" (JSON array of the extra assets it uses, each {label, license}, at most 20 and 4 KiB in all) and
+        "claimIds" (JSON array of the Approved Claims it declares, at most 10), both before the "file" part: an MP4
+        checked like every upload (50 MiB, H.264, at most 60 s). Every declared Claim must exist in the Brand and be valid
+        today for a SKU of the version (422 claim_not_approved with the offending claimIds). The Video Version records
+        what was declared and what the file measures; it is never assumed identical to the base manifest, so it needs its
+        own Final Video QC. 409 version_not_locked for a draft version. Editor and Account Manager only. Records
+        video_version.external_finish_uploaded. Needs X-CSRF-Token.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                assets: { type: string, description: 'JSON array of {"label": string, "license": string}.' }
+                claimIds: { type: string, description: JSON array of Approved Claim IDs. }
+                file: { type: string, format: binary }
+      responses:
+        "201":
+          description: The External Finish as a Video Version.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/VideoVersion" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
   /brands/{brandId}/video-versions/{videoVersionId}/stream:
     parameters:
       - { name: brandId, in: path, required: true, schema: { type: integer, format: int64 } }
@@ -3009,10 +3109,86 @@ components:
             marker: { type: string, example: metadata }
             text: { type: string }
         durationMs: { type: integer, format: int64 }
+    FinalQCAspects:
+      type: object
+      description: Aspect to result. A review that passed has all seven; a failed one has at least the failing aspect.
+      additionalProperties: { type: string, enum: [PASS, FAIL] }
+    FinalVideoQC:
+      type: object
+      required: [id, kind, result, mandateVersion, aspects, createdAt]
+      description: The Final Video QC decision of a Video Version.
+      properties:
+        id: { type: integer, format: int64 }
+        kind: { type: string, enum: [human, automated] }
+        result: { type: string, enum: [PASS, FAIL] }
+        reviewer: { type: string, description: "The QC Reviewer's email; absent for Automated QC." }
+        mandateVersion: { type: integer, description: "The Brand Mandate version in force when the review was recorded." }
+        notes: { type: string }
+        aspects: { $ref: "#/components/schemas/FinalQCAspects" }
+        createdAt: { type: string, format: date-time }
+    FinalVideoReview:
+      type: object
+      required: [id, videoVersionId, kind, result, mandateVersion, packageable]
+      properties:
+        id: { type: integer, format: int64 }
+        videoVersionId: { type: integer, format: int64 }
+        kind: { type: string, enum: [human, automated] }
+        result: { type: string, enum: [PASS, FAIL] }
+        mandateVersion: { type: integer }
+        packageable: { type: boolean, description: "True only after a PASS; one FAIL blocks packaging." }
+    ExternalFinish:
+      type: object
+      required: [assets, claims, width, height]
+      description: |
+        What the Editor declared about an External Finish and what the uploaded file measures. Nothing here is copied from
+        the base Storyboard Version's manifest, which does not describe this file.
+      properties:
+        assets:
+          type: array
+          items:
+            type: object
+            required: [label, license]
+            properties:
+              label: { type: string }
+              license: { type: string }
+        claims:
+          type: array
+          description: The declared Approved Claims, with their text when they were declared.
+          items:
+            type: object
+            required: [id, text]
+            properties:
+              id: { type: integer, format: int64 }
+              text: { type: string }
+        width: { type: integer, description: Measured from the file. }
+        height: { type: integer, description: Measured from the file. }
+    QCVideoVersion:
+      type: object
+      required: [id, brandId, brandName, clientName, campaignName, coreMessage, storyboardVersionId, variantPosition, version, origin, durationMs, sizeBytes, createdAt, canReview]
+      description: A Video Version waiting for Final Video QC, with where it belongs.
+      properties:
+        id: { type: integer, format: int64 }
+        brandId: { type: integer, format: int64 }
+        brandName: { type: string }
+        clientName: { type: string }
+        campaignName: { type: string }
+        coreMessage: { type: string }
+        storyboardVersionId: { type: integer, format: int64 }
+        variantPosition: { type: integer, description: "The Variant's number in its Ad." }
+        version: { type: integer }
+        origin: { type: string, enum: [assembled, external] }
+        durationMs: { type: integer, format: int64 }
+        sizeBytes: { type: integer, format: int64 }
+        createdAt: { type: string, format: date-time }
+        canReview: { type: boolean, description: "False when Segregation of Duties forbids this reviewer: they uploaded the External Finish." }
+        external: { $ref: "#/components/schemas/ExternalFinish" }
     VideoVersion:
       type: object
-      required: [id, version, checksum, sizeBytes, durationMs, createdAt, manifest]
-      description: An immutable assembled video, numbered per Storyboard Version. The checksum is the SHA-256 of the MP4.
+      required: [id, version, origin, checksum, sizeBytes, durationMs, createdAt, packageable]
+      description: |
+        An immutable video, numbered per Storyboard Version: assembled from its Selected Takes (it has a manifest) or an
+        External Finish (it has `external`). The checksum is the SHA-256 of the MP4. `qc` is its Final Video QC decision,
+        absent until reviewed; `packageable` is true only after a PASS, so one FAIL, or no review yet, blocks packaging.
       properties:
         id: { type: integer, format: int64 }
         version: { type: integer }
@@ -3020,10 +3196,14 @@ components:
         sizeBytes: { type: integer, format: int64 }
         durationMs: { type: integer, format: int64 }
         createdAt: { type: string, format: date-time }
+        origin: { type: string, enum: [assembled, external] }
         manifest: { $ref: "#/components/schemas/VideoVersionManifest" }
+        external: { $ref: "#/components/schemas/ExternalFinish" }
+        qc: { $ref: "#/components/schemas/FinalVideoQC" }
+        packageable: { type: boolean }
     StoryboardVideo:
       type: object
-      required: [versions, assembling, canRetry]
+      required: [versions, assembling, canRetry, canFinish]
       description: |
         The Video Versions of a locked version, newest first. Present only for roles that may see video (Agency staff).
         Assembly starts by itself when the last Selected Take is set and again whenever one changes; the page polls while assembling is true.
@@ -3033,6 +3213,7 @@ components:
           items: { $ref: "#/components/schemas/VideoVersion" }
         assembling: { type: boolean, description: "Every Shot has a Selected Take but no Video Version was made from them yet, and nothing has failed." }
         canRetry: { type: boolean, description: "The caller may ask for a failed assembly again (Editor, Account Manager)." }
+        canFinish: { type: boolean, description: "The caller may upload an External Finish (Editor, Account Manager)." }
         failure:
           type: object
           description: Present once the assembly of the current Selected Takes ran out of attempts. Never a path or FFmpeg output.

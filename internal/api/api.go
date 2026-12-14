@@ -86,7 +86,7 @@ func New(cfg Config, ids *identity.Service) http.Handler {
 	if q, ok := cfg.Production.(qc.AssemblyQueue); ok { // the same insert-only Runner that queues production queues assembly
 		s.qc.Assembly = q
 	}
-	s.video = &assembly.Service{Pool: ids.Pool, Storage: cfg.Storage}
+	s.video = &assembly.Service{Pool: ids.Pool, Storage: cfg.Storage, Catalog: s.cat, Rights: s.rights}
 	if q, ok := cfg.Production.(assembly.Queue); ok {
 		s.video.Queue = q
 	}
@@ -113,6 +113,9 @@ func New(cfg Config, ids *identity.Service) http.Handler {
 			r.Get("/brands", s.listMyBrands)
 			r.Get("/search", s.search)
 			r.Get("/qc/takes", s.listQCTakes)
+			r.Get("/qc/video-versions", s.listFinalQC)
+			r.Post("/brands/{brandID}/video-versions/{videoVersionID}/review", s.recordFinalReview)
+			r.Post("/brands/{brandID}/storyboard-versions/{versionID}/external-finishes", s.uploadExternalFinish)
 			r.Post("/brands/{brandID}/takes/{takeID}/review", s.recordTakeReview)
 			r.Put("/brands/{brandID}/shots/{shotID}/selected-take", s.selectTake)
 			r.Post("/brands/{brandID}/storyboard-versions/{versionID}/assembly-retries", s.retryAssembly)
@@ -495,6 +498,7 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 	var invalid *campaign.InvalidError
 	var invalidShot *storyboard.InvalidError
 	var draftErr *storyboard.DraftError
+	var claimsErr *assembly.ClaimsError
 	var storyboardGate *storyboard.GateError
 	switch {
 	case errors.As(err, &throttled):
@@ -541,6 +545,10 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.Is(err, qc.ErrCreatorUnknown):
 		s.recordDenied(r, http.StatusForbidden)
 		writeError(w, http.StatusForbidden, "creator_unknown")
+	case errors.As(err, &claimsErr):
+		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"error": "claim_not_approved", "claimIds": claimsErr.ClaimIDs})
+	case errors.Is(err, assembly.ErrVersionNotLocked):
+		writeError(w, http.StatusConflict, "version_not_locked")
 	case errors.Is(err, assembly.ErrNothingToRetry):
 		writeError(w, http.StatusConflict, "nothing_to_retry")
 	case errors.Is(err, qc.ErrAlreadyReviewed):

@@ -102,7 +102,11 @@ func (s *Service) Queue(ctx context.Context, actor access.Actor) (items []QueueI
 // validAspects checks the reviewer's answers and returns the review result: one FAIL fails the Take, and a PASS needs
 // every aspect that applies to the Take to have been judged.
 func validAspects(aspects map[string]string, talking bool) (string, error) {
-	applicable := aspectsOf(talking)
+	return judge(aspects, aspectsOf(talking))
+}
+
+// judge is validAspects for any gate: applicable are the aspects the gate asks for.
+func judge(aspects map[string]string, applicable []string) (string, error) {
 	result := "PASS"
 	for a, r := range aspects {
 		if !slices.Contains(applicable, a) || r != "PASS" && r != "FAIL" {

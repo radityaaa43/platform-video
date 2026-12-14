@@ -51,7 +51,7 @@ func (q *Queries) GetAssemblyFailure(ctx context.Context, arg GetAssemblyFailure
 }
 
 const getLatestVideoSelection = `-- name: GetLatestVideoSelection :one
-SELECT version, selection_key FROM video_versions WHERE storyboard_version_id = $1 AND brand_id = $2 ORDER BY version DESC LIMIT 1
+SELECT version, selection_key FROM video_versions WHERE storyboard_version_id = $1 AND brand_id = $2 AND origin = 'assembled' ORDER BY version DESC LIMIT 1
 `
 
 type GetLatestVideoSelectionParams struct {
@@ -64,6 +64,7 @@ type GetLatestVideoSelectionRow struct {
 	SelectionKey string
 }
 
+// An External Finish makes no selection, so only assembled versions say which Selected Takes were last assembled.
 func (q *Queries) GetLatestVideoSelection(ctx context.Context, arg GetLatestVideoSelectionParams) (GetLatestVideoSelectionRow, error) {
 	row := q.db.QueryRow(ctx, getLatestVideoSelection, arg.VersionID, arg.BrandID)
 	var i GetLatestVideoSelectionRow
@@ -71,8 +72,25 @@ func (q *Queries) GetLatestVideoSelection(ctx context.Context, arg GetLatestVide
 	return i, err
 }
 
+const getVersionLock = `-- name: GetVersionLock :one
+SELECT (locked_at IS NOT NULL)::boolean AS locked FROM storyboard_versions WHERE id = $1 AND brand_id = $2
+`
+
+type GetVersionLockParams struct {
+	ID      int64
+	BrandID int64
+}
+
+// Whether a Storyboard Version of the Brand exists, and whether it is locked (an External Finish needs it locked).
+func (q *Queries) GetVersionLock(ctx context.Context, arg GetVersionLockParams) (bool, error) {
+	row := q.db.QueryRow(ctx, getVersionLock, arg.ID, arg.BrandID)
+	var locked bool
+	err := row.Scan(&locked)
+	return locked, err
+}
+
 const getVideoVersion = `-- name: GetVideoVersion :one
-SELECT id, uri, subtitles_uri, checksum, version, size_bytes FROM video_versions WHERE id = $1 AND brand_id = $2
+SELECT id, uri, subtitles_uri, checksum, version, size_bytes, origin FROM video_versions WHERE id = $1 AND brand_id = $2
 `
 
 type GetVideoVersionParams struct {
@@ -87,6 +105,7 @@ type GetVideoVersionRow struct {
 	Checksum     string
 	Version      int32
 	SizeBytes    int64
+	Origin       string
 }
 
 func (q *Queries) GetVideoVersion(ctx context.Context, arg GetVideoVersionParams) (GetVideoVersionRow, error) {
@@ -99,7 +118,49 @@ func (q *Queries) GetVideoVersion(ctx context.Context, arg GetVideoVersionParams
 		&i.Checksum,
 		&i.Version,
 		&i.SizeBytes,
+		&i.Origin,
 	)
+	return i, err
+}
+
+const insertExternalFinish = `-- name: InsertExternalFinish :one
+INSERT INTO video_versions (brand_id, storyboard_version_id, version, selection_key, uri, subtitles_uri, checksum, size_bytes, duration_ms, manifest, origin, created_by)
+SELECT $1, $2, COALESCE(max(version), 0) + 1, '', $3, '', $4, $5, $6, $7, 'external', $8
+FROM video_versions WHERE storyboard_version_id = $2
+RETURNING id, version, created_at
+`
+
+type InsertExternalFinishParams struct {
+	BrandID    int64
+	VersionID  int64
+	Uri        string
+	Checksum   string
+	SizeBytes  int64
+	DurationMs int64
+	Manifest   []byte
+	CreatedBy  pgtype.Int8
+}
+
+type InsertExternalFinishRow struct {
+	ID        int64
+	Version   int32
+	CreatedAt pgtype.Timestamptz
+}
+
+// Numbered with the assembled versions of the Storyboard Version; the caller holds LockVersionForAssembly.
+func (q *Queries) InsertExternalFinish(ctx context.Context, arg InsertExternalFinishParams) (InsertExternalFinishRow, error) {
+	row := q.db.QueryRow(ctx, insertExternalFinish,
+		arg.BrandID,
+		arg.VersionID,
+		arg.Uri,
+		arg.Checksum,
+		arg.SizeBytes,
+		arg.DurationMs,
+		arg.Manifest,
+		arg.CreatedBy,
+	)
+	var i InsertExternalFinishRow
+	err := row.Scan(&i.ID, &i.Version, &i.CreatedAt)
 	return i, err
 }
 
@@ -255,8 +316,40 @@ func (q *Queries) ListVersionAssemblyShots(ctx context.Context, arg ListVersionA
 	return items, nil
 }
 
+const listVersionSKUIDs = `-- name: ListVersionSKUIDs :many
+SELECT DISTINCT s.sku_id FROM storyboard_shots ss
+JOIN shots s ON s.id = ss.shot_id AND s.brand_id = ss.brand_id
+WHERE ss.storyboard_version_id = $1 AND ss.brand_id = $2 AND s.sku_id IS NOT NULL
+`
+
+type ListVersionSKUIDsParams struct {
+	VersionID int64
+	BrandID   int64
+}
+
+// The SKUs the Shots of a Storyboard Version are about: the ones a declared Approved Claim has to cover.
+func (q *Queries) ListVersionSKUIDs(ctx context.Context, arg ListVersionSKUIDsParams) ([]pgtype.Int8, error) {
+	rows, err := q.db.Query(ctx, listVersionSKUIDs, arg.VersionID, arg.BrandID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.Int8
+	for rows.Next() {
+		var sku_id pgtype.Int8
+		if err := rows.Scan(&sku_id); err != nil {
+			return nil, err
+		}
+		items = append(items, sku_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listVideoVersions = `-- name: ListVideoVersions :many
-SELECT id, version, selection_key, checksum, size_bytes, duration_ms, manifest, created_at
+SELECT id, version, origin, selection_key, checksum, size_bytes, duration_ms, manifest, created_at
 FROM video_versions WHERE storyboard_version_id = $1 AND brand_id = $2 ORDER BY version DESC
 `
 
@@ -268,6 +361,7 @@ type ListVideoVersionsParams struct {
 type ListVideoVersionsRow struct {
 	ID           int64
 	Version      int32
+	Origin       string
 	SelectionKey string
 	Checksum     string
 	SizeBytes    int64
@@ -288,6 +382,7 @@ func (q *Queries) ListVideoVersions(ctx context.Context, arg ListVideoVersionsPa
 		if err := rows.Scan(
 			&i.ID,
 			&i.Version,
+			&i.Origin,
 			&i.SelectionKey,
 			&i.Checksum,
 			&i.SizeBytes,

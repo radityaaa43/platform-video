@@ -203,13 +203,7 @@ func (s *Service) ClaimValidityIn(ctx context.Context, q *db.Queries, actor acce
 	if err != nil {
 		return Validity{}, err
 	}
-	inForce := c.Versions[len(c.Versions)-1] // versions are newest first
-	for _, v := range c.Versions {
-		if !at.Before(v.effectiveFrom()) {
-			inForce = v
-			break
-		}
-	}
+	inForce := c.InForce(at)
 	switch {
 	case c.RevokedAt != nil && !at.Before(*c.RevokedAt):
 		return Validity{Reason: "revoked"}, nil
@@ -221,6 +215,16 @@ func (s *Service) ClaimValidityIn(ctx context.Context, q *db.Queries, actor acce
 		return Validity{Reason: "expired"}, nil
 	}
 	return Validity{Valid: true}, nil
+}
+
+// InForce is the version in force at a time: the newest whose effective start is not after it, else the first.
+func (c Claim) InForce(at time.Time) ClaimVersion {
+	for _, v := range c.Versions { // newest first
+		if !at.Before(v.effectiveFrom()) {
+			return v
+		}
+	}
+	return c.Versions[len(c.Versions)-1]
 }
 
 // effectiveFrom is when the version replaces the one before it: not before it was written, nor before it is valid.
