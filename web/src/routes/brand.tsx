@@ -12,6 +12,8 @@ import { Badge } from "@/design-system/ui/badge";
 import { Button } from "@/design-system/ui/button";
 import { toast } from "@/design-system/ui/sonner";
 import { brandRoleLabel, errorMessage, invitationStatusLabel } from "@/messages";
+import type { appLoader } from "@/routes/app-layout";
+import { AssignmentDialog, RoleChip, type AssignResult } from "@/routes/assignment-dialog";
 import type { clientLoader } from "@/routes/client";
 import { InviteDialog, type InviteResult } from "@/routes/invite-dialog";
 
@@ -22,8 +24,8 @@ export async function brandLoader({ params }: LoaderFunctionArgs) {
   return data;
 }
 
-/** The form's `intent` says which request this is: invite someone, or revoke a pending Invitation. */
-export async function brandAction({ params, request }: ActionFunctionArgs): Promise<InviteResult | { ok: true } | { error: string }> {
+/** The form's `intent` says which request this is: invite, revoke an Invitation, grant a role or take one away. */
+export async function brandAction({ params, request }: ActionFunctionArgs): Promise<InviteResult | AssignResult> {
   const form = await request.formData();
   const brandId = Number(params.brandId);
   if (form.get("intent") === "revoke") {
@@ -35,10 +37,22 @@ export async function brandAction({ params, request }: ActionFunctionArgs): Prom
     toast("Undangan dibatalkan.");
     return { ok: true };
   }
+  if (form.get("intent") === "unassign") {
+    const { error, response } = await api.DELETE("/brands/{brandId}/assignments/{userId}/{role}", {
+      params: { path: { brandId, userId: Number(form.get("userId")), role: String(form.get("role")) as BrandRole } },
+    });
+    if (response.status === 401) throw redirect("/login");
+    return error ? { error: errorMessage(error.error) } : { ok: true };
+  }
   const email = String(form.get("email") ?? "").trim();
   const role = String(form.get("role") ?? "");
   if (!/^[^\s@]+@[^\s@]+$/.test(email)) return { error: "Isi alamat email yang valid, misalnya nama@perusahaan.com.", field: "email" };
   if (!(role in brandRoleLabel)) return { error: "Pilih satu peran.", field: "role" };
+  if (form.get("intent") === "grant") {
+    const { error, response } = await api.POST("/brands/{brandId}/assignments", { params: { path: { brandId } }, body: { email, role: role as BrandRole } });
+    if (response.status === 401) throw redirect("/login");
+    return error ? { error: errorMessage(error.error), ...(error.error === "user_not_found" ? { field: "email" as const } : {}) } : { ok: true };
+  }
   const { data, error, response } = await api.POST("/brands/{brandId}/invitations", {
     params: { path: { brandId } },
     body: { email, role: role as BrandRole },
@@ -55,6 +69,7 @@ const dateTime = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeSty
 export function BrandPage() {
   const { brand, invitableRoles, members, invitations } = useLoaderData<typeof brandLoader>();
   const clientName = useRouteLoaderData<typeof clientLoader>("client")?.name ?? "Client";
+  const me = useRouteLoaderData<typeof appLoader>("app")?.user;
   return (
     <div className="flex w-full flex-col gap-6">
       <PageHeader
@@ -62,7 +77,15 @@ export function BrandPage() {
         leading={<Monogram id={brand.id} name={brand.name} className="size-16 rounded-[0.875rem] text-[1.375rem]" />}
         title={brand.name}
         description="Siapa yang punya akses ke Brand ini, dan undangan yang masih berjalan."
-        actions={<InviteDialog roles={invitableRoles} brandName={brand.name} />}
+        actions={
+          <>
+            {me?.agencyRole === "agency_admin" ? (
+              <AssignmentDialog roles={invitableRoles.filter((r) => r !== "account_manager")} brandName={brand.name} self={{ email: me.email }} />
+            ) : null}
+            <AssignmentDialog roles={invitableRoles} brandName={brand.name} />
+            <InviteDialog roles={invitableRoles} brandName={brand.name} />
+          </>
+        }
       />
 
       <Section title="Anggota">
@@ -75,9 +98,7 @@ export function BrandPage() {
                 key={m.userId}
                 title={<span className="break-all">{m.email}</span>}
                 trailing={m.roles.map((r) => (
-                  <Badge key={r} variant="secondary">
-                    {brandRoleLabel[r]}
-                  </Badge>
+                  <RoleChip key={r} userId={m.userId} email={m.email} role={r} revocable={invitableRoles.includes(r)} />
                 ))}
               />
             ))}

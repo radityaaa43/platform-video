@@ -7,9 +7,9 @@ const named = (label: string | undefined): CrumbHandle => ({ crumb: () => label 
 describe("buildCrumbs", () => {
   it("lists the routes that name themselves, outermost first", () => {
     const trail = buildCrumbs([
-      { pathname: "/", handle: undefined, loaderData: undefined },
-      { pathname: "/clients", handle: named("Client"), loaderData: undefined },
-      { pathname: "/clients/4", handle: { crumb: (d: unknown) => (d as { name: string }).name }, loaderData: { name: "Kopi Lereng" } },
+      { pathname: "/", params: {}, handle: undefined, loaderData: undefined },
+      { pathname: "/clients", params: {}, handle: named("Client"), loaderData: undefined },
+      { pathname: "/clients/4", params: {}, handle: { crumb: (d: unknown) => (d as { name: string }).name }, loaderData: { name: "Kopi Lereng" } },
     ]);
     expect(trail).toEqual([
       { to: "/clients", label: "Client" },
@@ -18,6 +18,14 @@ describe("buildCrumbs", () => {
   });
 
   it("skips a route whose loader failed, so it has no label", () => {
-    expect(buildCrumbs([{ pathname: "/clients/9", handle: named(undefined), loaderData: undefined }])).toEqual([]);
+    expect(buildCrumbs([{ pathname: "/clients/9", params: {}, handle: named(undefined), loaderData: undefined }])).toEqual([]);
+  });
+
+  it("puts a route's named parents before it", () => {
+    const sku: CrumbHandle = { crumb: () => "Rose 02", parents: (p) => [{ to: `/brands/${p.brandId}/products`, label: "Product dan SKU" }] };
+    expect(buildCrumbs([{ pathname: "/brands/3/skus/8", params: { brandId: "3" }, handle: sku, loaderData: undefined }])).toEqual([
+      { to: "/brands/3/products", label: "Product dan SKU" },
+      { to: "/brands/3/skus/8", label: "Rose 02" },
+    ]);
   });
 });

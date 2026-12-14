@@ -54,6 +54,31 @@ type Invitation struct {
 	Role       pgtype.Text
 }
 
+type Product struct {
+	ID        int64
+	BrandID   int64
+	Name      string
+	CreatedAt pgtype.Timestamptz
+}
+
+type ReferenceFile struct {
+	ID               int64
+	BrandID          int64
+	SkuID            int64
+	Version          int32
+	Kind             string
+	ObjectKey        string
+	OriginalFilename string
+	ContentType      string
+	SizeBytes        int64
+	Sha256           string
+	Width            int32
+	Height           int32
+	DurationMs       pgtype.Int4
+	ImportedBy       int64
+	ImportedAt       pgtype.Timestamptz
+}
+
 type RenderJob struct {
 	ID                  int64
 	OperationID         string
@@ -101,6 +126,14 @@ type SignInAttempt struct {
 	ID          int64
 	Subject     []byte
 	AttemptedAt pgtype.Timestamptz
+}
+
+type Sku struct {
+	ID        int64
+	BrandID   int64
+	ProductID int64
+	Name      string
+	CreatedAt pgtype.Timestamptz
 }
 
 type Take struct {

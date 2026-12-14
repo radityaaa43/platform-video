@@ -24,6 +24,7 @@ const (
 	CreateClient
 	RenameClient
 	CreateBrand
+	ManageUsers // list accounts and disable them
 )
 
 // Authorize returns nil when actor may perform action, else ErrForbidden.
@@ -31,6 +32,10 @@ func Authorize(actor Actor, action Action) error {
 	switch action {
 	case ListClients, CreateClient, RenameClient, CreateBrand:
 		if actor.AgencyRole == "agency_admin" || actor.AgencyRole == "account_manager" {
+			return nil
+		}
+	case ManageUsers:
+		if actor.AgencyRole == "agency_admin" {
 			return nil
 		}
 	}
@@ -74,7 +79,21 @@ func AuthorizeMembers(actor Actor, held []string) error {
 	return AuthorizeInvitation(actor, held, "")
 }
 
-// AuthorizeInvitation checks who may invite someone to role on a Brand, or revoke such an Invitation.
+// AuthorizeGrant checks who may give the existing account targetID a role on a Brand: the Invitation rules, and
+// only an Agency Admin may name themself (self-assignment, ADR 0008). Otherwise an Account Manager could hand
+// themself QC Reviewer or Brand Approver, which an Invitation to an existing account never allowed.
+func AuthorizeGrant(actor Actor, held []string, role string, targetID int64) error {
+	if err := AuthorizeInvitation(actor, held, role); err != nil {
+		return err
+	}
+	if targetID == actor.UserID && actor.AgencyRole != "agency_admin" {
+		return ErrForbidden
+	}
+	return nil
+}
+
+// AuthorizeInvitation checks who may invite someone to role on a Brand, or revoke such an Invitation. Revoking a
+// Brand Assignment follows the same rules, so no path raises access further.
 // An empty role asks only whether the actor may invite at all. held lists the actor's roles on the Brand.
 func AuthorizeInvitation(actor Actor, held []string, role string) error {
 	invitable := InvitableRoles(actor, held)
@@ -85,6 +104,33 @@ func AuthorizeInvitation(actor Actor, held []string, role string) error {
 		return ErrForbidden
 	}
 	return nil
+}
+
+// BrandAction is something an actor asks to do with a Brand's production material (Products, SKUs and their reference files now;
+// Campaigns, Characters and the rest later).
+type BrandAction int
+
+const (
+	ReadCatalog   BrandAction = iota // see Products and SKUs; preview and download their reference files
+	ManageCatalog                    // create Products and SKUs; import reference files
+)
+
+// AuthorizeBrand checks action on a Brand where the actor holds the roles in held. Production material needs a
+// Brand Assignment, so a role-less actor, an Agency Admin included, gets ErrNotVisible. An assigned actor whose
+// roles do not permit the action gets ErrForbidden.
+func AuthorizeBrand(held []string, action BrandAction) error {
+	if len(held) == 0 {
+		return ErrNotVisible
+	}
+	switch action {
+	case ReadCatalog:
+		return nil
+	case ManageCatalog:
+		if slices.Contains(held, "editor") || slices.Contains(held, "account_manager") {
+			return nil
+		}
+	}
+	return ErrForbidden
 }
 
 // AgencyRoleFor returns the Agency-level role an Invitation for a Brand role also grants, or "" for none.

@@ -260,16 +260,294 @@ paths:
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
+  /brands:
+    get:
+      operationId: listMyBrands
+      summary: |
+        The Brands the user holds a Brand Assignment on, with their roles there. Nothing else: an
+        Agency Admin without assignments gets an empty list, and a Brand created under the user's
+        Client stays out of it until they are assigned.
+      responses:
+        "200":
+          description: The user's Brands, by Client name then Brand name.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [brands]
+                properties:
+                  brands:
+                    type: array
+                    items: { $ref: "#/components/schemas/MyBrand" }
+        "401": { $ref: "#/components/responses/Error" }
+  /brands/{brandId}/products:
+    parameters:
+      - { name: brandId, in: path, required: true, schema: { type: integer, format: int64 } }
+    get:
+      operationId: listProducts
+      summary: |
+        The Brand's Products with their SKUs. Every role assigned on the Brand may read. A Brand the
+        user is not assigned to, or that does not exist, gets 404 (an Agency Admin needs an assignment too).
+      responses:
+        "200":
+          description: The Brand's catalog.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BrandCatalog" }
+        "401": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+    post:
+      operationId: createProduct
+      summary: |
+        Create a Product in the Brand. Editor and Account Manager (assigned on the Brand) only; the other
+        roles get 403. Names are unique in a Brand, ignoring case. Needs X-CSRF-Token.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Name" }
+      responses:
+        "201":
+          description: Created.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Product" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /brands/{brandId}/products/{productId}:
+    parameters:
+      - { name: brandId, in: path, required: true, schema: { type: integer, format: int64 } }
+      - { name: productId, in: path, required: true, schema: { type: integer, format: int64 } }
+    get:
+      operationId: getProduct
+      summary: A Product of the Brand with its SKUs. A Product of another Brand answers 404, like a missing one.
+      responses:
+        "200":
+          description: The Product.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Product" }
+        "401": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  /brands/{brandId}/products/{productId}/skus:
+    parameters:
+      - { name: brandId, in: path, required: true, schema: { type: integer, format: int64 } }
+      - { name: productId, in: path, required: true, schema: { type: integer, format: int64 } }
+    post:
+      operationId: createSku
+      summary: |
+        Create a SKU under a Product of the Brand. Editor and Account Manager (assigned on the Brand) only.
+        Names are unique within a Product, ignoring case. Needs X-CSRF-Token.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Name" }
+      responses:
+        "201":
+          description: Created.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Sku" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /brands/{brandId}/skus/{skuId}:
+    parameters:
+      - { name: brandId, in: path, required: true, schema: { type: integer, format: int64 } }
+      - { name: skuId, in: path, required: true, schema: { type: integer, format: int64 } }
+    get:
+      operationId: getSku
+      summary: A SKU of the Brand. A SKU of another Brand answers 404, like a missing one.
+      responses:
+        "200":
+          description: The SKU.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Sku" }
+        "401": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  /brands/{brandId}/assignments:
+    parameters:
+      - { name: brandId, in: path, required: true, schema: { type: integer, format: int64 } }
+    post:
+      operationId: grantBrandAssignment
+      summary: |
+        Give an existing account one more role on the Brand, which applies on that user's next request.
+        Same authority as an Invitation: an Agency Admin may grant any role on any Brand, an Account Manager
+        every role except account_manager on Brands where they hold an account_manager assignment. Granting
+        account_manager also grants the Agency-level Account Manager role. An Agency Admin may name their own
+        email to self-assign; that is audited as self_assigned. Needs X-CSRF-Token.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/GrantBrandAssignment" }
+      responses:
+        "204": { description: Granted. }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /brands/{brandId}/assignments/{userId}/{role}:
+    parameters:
+      - { name: brandId, in: path, required: true, schema: { type: integer, format: int64 } }
+      - { name: userId, in: path, required: true, schema: { type: integer, format: int64 } }
+      - { name: role, in: path, required: true, schema: { $ref: "#/components/schemas/BrandRole" } }
+    delete:
+      operationId: revokeBrandAssignment
+      summary: |
+        Take one role on the Brand away from a user; their next request on the Brand is refused. Allowed for
+        whoever may grant that role. Needs X-CSRF-Token.
+      responses:
+        "204": { description: Revoked. }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  /users:
+    get:
+      operationId: listUsers
+      summary: Every account with its Agency-level role and whether it is disabled. Agency Admin only.
+      responses:
+        "200":
+          description: Accounts ordered by email.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [users]
+                properties:
+                  users:
+                    type: array
+                    items: { $ref: "#/components/schemas/AgencyUser" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+  /users/{userId}/disable:
+    parameters:
+      - { name: userId, in: path, required: true, schema: { type: integer, format: int64 } }
+    post:
+      operationId: disableUser
+      summary: |
+        Disable an account and delete all its sessions, so its next request is 401 and it cannot sign in.
+        Agency Admin only; an Agency Admin cannot disable themself. Disabling a disabled account succeeds.
+        Needs X-CSRF-Token.
+      responses:
+        "204": { description: Disabled. }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /brands/{brandId}/skus/{skuId}/references:
+    parameters:
+      - { name: brandId, in: path, required: true, schema: { type: integer, format: int64 } }
+      - { name: skuId, in: path, required: true, schema: { type: integer, format: int64 } }
+    get:
+      operationId: listReferences
+      summary: |
+        The SKU's Product Reference Pack: every imported version, newest first. Every role assigned on the Brand
+        may read. A SKU of another Brand answers 404, like a missing one.
+      responses:
+        "200":
+          description: The SKU's reference files.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ReferenceList" }
+        "401": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+    post:
+      operationId: importReference
+      summary: |
+        Import a PNG, JPEG or MP4 file (at most 50 MiB) as the SKU's next reference version. Editor and Account
+        Manager (assigned on the Brand) only. The upload waits in quarantine until its size, real content type
+        (sniffed, not the extension), image dimensions (256 to 8192 px per side) and, for video, codec (H.264),
+        container (MP4) and duration (at most 60 s) are checked; a rejected file is deleted and answers 400.
+        An import never changes an earlier version. Needs X-CSRF-Token.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+      responses:
+        "201":
+          description: Imported as a new version.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ReferenceFile" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  /brands/{brandId}/skus/{skuId}/references/{version}/preview:
+    parameters:
+      - { name: brandId, in: path, required: true, schema: { type: integer, format: int64 } }
+      - { name: skuId, in: path, required: true, schema: { type: integer, format: int64 } }
+      - { name: version, in: path, required: true, schema: { type: integer, format: int32 } }
+    get:
+      operationId: previewReference
+      summary: |
+        The reference file for inline display, streamed through the API with the policy checked on every request.
+        Supports HTTP Range (206) so video can seek. Every role assigned on the Brand may read. There are no
+        signed URLs: a revoked assignment is refused on the next request.
+      responses:
+        "200": { $ref: "#/components/responses/ReferenceContent" }
+        "206": { $ref: "#/components/responses/ReferenceContent" }
+        "401": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "416": { $ref: "#/components/responses/RangeNotSatisfiable" }
+  /brands/{brandId}/skus/{skuId}/references/{version}/download:
+    parameters:
+      - { name: brandId, in: path, required: true, schema: { type: integer, format: int64 } }
+      - { name: skuId, in: path, required: true, schema: { type: integer, format: int64 } }
+      - { name: version, in: path, required: true, schema: { type: integer, format: int32 } }
+    get:
+      operationId: downloadReference
+      summary: |
+        The original imported file as an attachment, under the same rules as the preview. Each request is audited.
+      responses:
+        "200": { $ref: "#/components/responses/ReferenceContent" }
+        "206": { $ref: "#/components/responses/ReferenceContent" }
+        "401": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "416": { $ref: "#/components/responses/RangeNotSatisfiable" }
 components:
   responses:
     Error:
       description: |
         Error code: unauthenticated, bad_credentials, bad_origin, bad_csrf_token, invalid_input,
         invitation_not_found, invitation_used, invitation_revoked, invitation_expired, invitation_wrong_email, assignment_not_allowed, email_taken,
-        forbidden, not_found, name_taken, too_many_attempts, internal_error.
+        already_assigned, user_not_found, cannot_disable_self,
+        forbidden, not_found, name_taken, too_many_attempts, internal_error, and for a rejected reference
+        import: file_too_large, unsupported_type, invalid_image, invalid_video.
       content:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
+    ReferenceContent:
+      description: The file bytes (all of them, or the requested range).
+      headers:
+        Accept-Ranges: { schema: { type: string } }
+        Content-Range: { schema: { type: string } }
+        Content-Disposition: { schema: { type: string } }
+      content:
+        image/png: { schema: { type: string, format: binary } }
+        image/jpeg: { schema: { type: string, format: binary } }
+        video/mp4: { schema: { type: string, format: binary } }
+    RangeNotSatisfiable:
+      description: The requested byte range lies outside the file.
+      headers:
+        Content-Range: { schema: { type: string } }
+      content:
+        text/plain: { schema: { type: string } }
   schemas:
     Error:
       type: object
@@ -347,6 +625,20 @@ components:
           type: array
           description: Newest first.
           items: { $ref: "#/components/schemas/BrandInvitation" }
+    GrantBrandAssignment:
+      type: object
+      required: [email, role]
+      properties:
+        email: { type: string, maxLength: 254 }
+        role: { $ref: "#/components/schemas/BrandRole" }
+    AgencyUser:
+      type: object
+      required: [id, email, agencyRole, disabled]
+      properties:
+        id: { type: integer, format: int64 }
+        email: { type: string }
+        agencyRole: { $ref: "#/components/schemas/AgencyRole" }
+        disabled: { type: boolean }
     Credentials:
       type: object
       required: [email, password]
@@ -390,6 +682,67 @@ components:
         id: { type: integer, format: int64 }
         clientId: { type: integer, format: int64 }
         name: { type: string }
+    MyBrand:
+      type: object
+      required: [id, clientId, clientName, name, roles]
+      properties:
+        id: { type: integer, format: int64 }
+        clientId: { type: integer, format: int64 }
+        clientName: { type: string }
+        name: { type: string }
+        roles:
+          type: array
+          items: { $ref: "#/components/schemas/BrandRole" }
+    Sku:
+      type: object
+      required: [id, productId, name]
+      properties:
+        id: { type: integer, format: int64 }
+        productId: { type: integer, format: int64 }
+        name: { type: string }
+    ReferenceFile:
+      type: object
+      required: [version, kind, filename, contentType, size, sha256, width, height, importedBy, importedAt]
+      properties:
+        version: { type: integer, format: int32, description: Starts at 1 for each SKU; never reused or changed. }
+        kind: { type: string, enum: [image, video] }
+        filename: { type: string, description: The name the file was imported with. }
+        contentType: { type: string, enum: [image/png, image/jpeg, video/mp4] }
+        size: { type: integer, format: int64, description: Bytes. }
+        sha256: { type: string, description: Lowercase hex SHA-256 of the file. }
+        width: { type: integer, format: int32 }
+        height: { type: integer, format: int32 }
+        durationMs: { type: integer, format: int32, description: Videos only. }
+        importedBy: { type: string, description: Email of the person who imported it. }
+        importedAt: { type: string, format: date-time }
+    ReferenceList:
+      type: object
+      required: [canManage, references]
+      properties:
+        canManage: { type: boolean, description: The user may import references into this SKU. }
+        references:
+          type: array
+          description: Newest version first.
+          items: { $ref: "#/components/schemas/ReferenceFile" }
+    Product:
+      type: object
+      required: [id, name, skus]
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string }
+        skus:
+          type: array
+          items: { $ref: "#/components/schemas/Sku" }
+    BrandCatalog:
+      type: object
+      required: [brand, canManage, products]
+      properties:
+        brand: { $ref: "#/components/schemas/Brand" }
+        canManage: { type: boolean, description: The user may create Products and SKUs in this Brand. }
+        products:
+          type: array
+          description: By name.
+          items: { $ref: "#/components/schemas/Product" }
     ClientDetail:
       type: object
       required: [id, name, brands]

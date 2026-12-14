@@ -20,6 +20,8 @@ Each agent gets values no other running agent uses:
 ## Agent duties
 
 - Test-first at the spec's seams, required skills loaded, `scripts/check.sh` (full) and Playwright green, code review against the base commit.
+- Build UI from the design system's standard components. A component the project lacks comes from shadcn/ui first (`npx shadcn@4.24.1 search` then `add`, blocks included: sidebar, dashboard, table, form, chart), restyled to the design-system tokens; hand-write a reusable component only when shadcn/ui has nothing suitable.
+- Every added component becomes reusable in the design system: it lives in `web/src/design-system/` (`ui/` or `components/`), never in a route file, carries no page-specific styling or data (variants and props instead), and is listed in the design system's README and shown with its states in the `/design-system` showcase.
 - Commit on the worktree branch. Never push, open or merge PRs, or edit issues: the coordinator does that.
 - Final report: branch, commits, exact test results, screenshots, unmet criteria and risks.
 

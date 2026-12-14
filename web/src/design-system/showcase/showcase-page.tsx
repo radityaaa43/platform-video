@@ -14,6 +14,7 @@ import { StatusBadge } from "@/design-system/components/status-badge";
 import { StudioMark } from "@/design-system/components/studio-mark";
 import { ThemeToggle } from "@/design-system/components/theme-toggle";
 import { Alert, AlertDescription, AlertTitle } from "@/design-system/ui/alert";
+import { AspectRatio } from "@/design-system/ui/aspect-ratio";
 import { Avatar, AvatarFallback } from "@/design-system/ui/avatar";
 import { Badge } from "@/design-system/ui/badge";
 import { Breadcrumb, BreadcrumbEllipsis, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from "@/design-system/ui/breadcrumb";
@@ -229,6 +230,9 @@ function ThemePanel({ theme, label }: { theme: "light" | "dark"; label: string }
           <Skeleton className="h-4 w-2/3" />
           <Skeleton className="h-4 w-1/2" />
         </div>
+        <AspectRatio ratio={16 / 9} className="flex items-center justify-center rounded-lg bg-muted text-sm text-muted-foreground">
+          16:9
+        </AspectRatio>
         <div className="flex items-center gap-3">
           <Spinner />
           <StudioMark className="size-6" />

@@ -43,6 +43,8 @@ jobs:
           node-version: 26
           cache: npm
           cache-dependency-path: web/package-lock.json
+      - name: Install FFmpeg (reference import checks video with FFprobe)
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
       - name: Quality gate
         run: scripts/check.sh
         env:

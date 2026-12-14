@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { LayoutDashboardIcon, LogOutIcon, UsersIcon } from "lucide-react";
+import { LayoutDashboardIcon, LogOutIcon, PackageIcon, UserCogIcon, UsersIcon } from "lucide-react";
 import { Form, Link, NavLink, useLocation, useMatch } from "react-router";
 
 import { Breadcrumbs } from "@/design-system/components/breadcrumbs";
@@ -25,7 +25,8 @@ import {
 import type { Crumb } from "@/lib/crumbs";
 
 type Props = {
-  user: { email: string; roleLabel?: string };
+  /** `agencyRole` decides which navigation entries show: Client for Agency staff, Pengguna for the Agency Admin. */
+  user: { email: string; roleLabel?: string; agencyRole?: string | null };
   /** The open Brand and its Client, when a Brand page is showing. */
   brand?: { id: number; name: string; clientName?: string };
   crumbs: Crumb[];
@@ -44,6 +45,8 @@ function CloseNavOnNavigate() {
 export function AppShell({ user, brand, crumbs, children }: Props) {
   const onDashboard = useMatch("/dashboard") !== null;
   const onClients = useMatch("/clients/*") !== null;
+  const onBrands = useMatch("/brands/*") !== null;
+  const onUsers = useMatch("/users") !== null;
   return (
     <SidebarProvider className="h-svh overflow-hidden">
       <a
@@ -70,12 +73,28 @@ export function AppShell({ user, brand, crumbs, children }: Props) {
                       Dashboard
                     </SidebarMenuButton>
                   </SidebarMenuItem>
+                  {user.agencyRole ? (
+                    <SidebarMenuItem>
+                      <SidebarMenuButton isActive={onClients} render={<NavLink to="/clients" />}>
+                        <UsersIcon />
+                        Client
+                      </SidebarMenuButton>
+                    </SidebarMenuItem>
+                  ) : null}
                   <SidebarMenuItem>
-                    <SidebarMenuButton isActive={onClients} render={<NavLink to="/clients" />}>
-                      <UsersIcon />
-                      Client
+                    <SidebarMenuButton isActive={onBrands} render={<NavLink to="/brands" />}>
+                      <PackageIcon />
+                      Brand saya
                     </SidebarMenuButton>
                   </SidebarMenuItem>
+                  {user.agencyRole === "agency_admin" ? (
+                    <SidebarMenuItem>
+                      <SidebarMenuButton isActive={onUsers} render={<NavLink to="/users" />}>
+                        <UserCogIcon />
+                        Pengguna
+                      </SidebarMenuButton>
+                    </SidebarMenuItem>
+                  ) : null}
                 </SidebarMenu>
               </nav>
             </SidebarGroupContent>

@@ -20,8 +20,10 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/radityaaa43/platform-video/internal/access"
+	"github.com/radityaaa43/platform-video/internal/catalog"
 	"github.com/radityaaa43/platform-video/internal/identity"
 	"github.com/radityaaa43/platform-video/internal/organization"
+	"github.com/radityaaa43/platform-video/internal/storage"
 )
 
 // Config holds what the HTTP layer needs from the environment.
@@ -32,6 +34,8 @@ type Config struct {
 	// (Nginx: X-Real-IP, which it overwrites). Empty means the connection's own address. Set it only
 	// behind a proxy that overwrites the header: otherwise clients can forge it to evade throttling.
 	ClientIPHeader string
+	// Storage holds Product Reference Pack files. Handlers and the Catalog use only the interface.
+	Storage storage.Storage
 }
 
 // The __Host- prefix makes browsers refuse the cookie unless it is Secure, Path=/ and has no Domain.
@@ -42,11 +46,12 @@ type server struct {
 	origin string
 	ids    *identity.Service
 	org    *organization.Service
+	cat    *catalog.Service
 }
 
 // New returns the HTTP handler for /api/v1.
 func New(cfg Config, ids *identity.Service) http.Handler {
-	s := &server{cfg: cfg, origin: strings.TrimRight(cfg.PublicURL, "/"), ids: ids, org: &organization.Service{Pool: ids.Pool}}
+	s := &server{cfg: cfg, origin: strings.TrimRight(cfg.PublicURL, "/"), ids: ids, org: &organization.Service{Pool: ids.Pool}, cat: &catalog.Service{Pool: ids.Pool, Storage: cfg.Storage}}
 	r := chi.NewRouter()
 	r.Use(securityHeaders, s.sameOrigin)
 	r.Route("/api/v1", func(r chi.Router) {
@@ -67,6 +72,20 @@ func New(cfg Config, ids *identity.Service) http.Handler {
 			r.Get("/brands/{brandID}/members", s.listBrandMembers)
 			r.Post("/brands/{brandID}/invitations", s.createInvitation)
 			r.Delete("/brands/{brandID}/invitations/{invitationID}", s.revokeInvitation)
+			r.Get("/brands", s.listMyBrands)
+			r.Get("/brands/{brandID}/products", s.listProducts)
+			r.Post("/brands/{brandID}/products", s.createProduct)
+			r.Get("/brands/{brandID}/products/{productID}", s.getProduct)
+			r.Post("/brands/{brandID}/products/{productID}/skus", s.createSKU)
+			r.Get("/brands/{brandID}/skus/{skuID}", s.getSKU)
+			r.Post("/brands/{brandID}/assignments", s.grantAssignment)
+			r.Delete("/brands/{brandID}/assignments/{userID}/{role}", s.revokeAssignment)
+			r.Get("/users", s.listUsers)
+			r.Post("/users/{userID}/disable", s.disableUser)
+			r.Get("/brands/{brandID}/skus/{skuID}/references", s.listReferences)
+			r.Post("/brands/{brandID}/skus/{skuID}/references", s.importReference)
+			r.Get("/brands/{brandID}/skus/{skuID}/references/{version}/preview", s.serveReference(false))
+			r.Get("/brands/{brandID}/skus/{skuID}/references/{version}/download", s.serveReference(true))
 		})
 	})
 	if cfg.WebDir != "" {
@@ -335,6 +354,7 @@ func decode(w http.ResponseWriter, r *http.Request, v any) bool {
 // fail maps domain errors to the ADR 0008 statuses; anything else is logged without request data.
 func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 	var throttled *identity.ThrottledError
+	var rejection catalog.Rejection
 	switch {
 	case errors.As(err, &throttled):
 		w.Header().Set("Retry-After", strconv.Itoa(int(math.Ceil(throttled.RetryAfter.Seconds()))))
@@ -345,10 +365,12 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 		writeError(w, http.StatusForbidden, "forbidden")
 	case errors.Is(err, organization.ErrNotFound):
 		writeError(w, http.StatusNotFound, "not_found")
-	case errors.Is(err, organization.ErrNameTaken):
+	case errors.Is(err, organization.ErrNameTaken), errors.Is(err, catalog.ErrNameTaken):
 		writeError(w, http.StatusConflict, "name_taken")
-	case errors.Is(err, organization.ErrInvalidInput):
+	case errors.Is(err, organization.ErrInvalidInput), errors.Is(err, catalog.ErrInvalidInput):
 		writeError(w, http.StatusBadRequest, "invalid_input")
+	case errors.As(err, &rejection):
+		writeError(w, http.StatusBadRequest, string(rejection))
 	case errors.Is(err, identity.ErrNoSession):
 		writeError(w, http.StatusUnauthorized, "unauthenticated")
 	case errors.Is(err, identity.ErrBadCredentials):
@@ -369,6 +391,12 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 		writeError(w, http.StatusConflict, "assignment_not_allowed")
 	case errors.Is(err, identity.ErrEmailTaken):
 		writeError(w, http.StatusConflict, "email_taken")
+	case errors.Is(err, identity.ErrAlreadyAssigned):
+		writeError(w, http.StatusConflict, "already_assigned")
+	case errors.Is(err, identity.ErrCannotDisableSelf):
+		writeError(w, http.StatusConflict, "cannot_disable_self")
+	case errors.Is(err, identity.ErrUserNotFound):
+		writeError(w, http.StatusNotFound, "user_not_found")
 	default:
 		slog.ErrorContext(r.Context(), "request failed", "method", r.Method, "path", r.URL.Path, "error", err)
 		writeError(w, http.StatusInternalServerError, "internal_error")
@@ -467,4 +495,60 @@ func (s *server) listBrandMembers(w http.ResponseWriter, r *http.Request) {
 		"members":        members,
 		"invitations":    invitations,
 	})
+}
+
+func (s *server) grantAssignment(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Email string `json:"email"`
+		Role  string `json:"role"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	if err := s.ids.GrantAssignment(r.Context(), actor(r), brandID(r), in.Email, in.Role); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// userID reads the {userID} path segment; an unparsable one names no user, so it is a 404.
+func userID(r *http.Request) int64 {
+	id, _ := strconv.ParseInt(chi.URLParam(r, "userID"), 10, 64)
+	return id
+}
+
+func (s *server) revokeAssignment(w http.ResponseWriter, r *http.Request) {
+	if err := s.ids.RevokeAssignment(r.Context(), actor(r), brandID(r), userID(r), chi.URLParam(r, "role")); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *server) listUsers(w http.ResponseWriter, r *http.Request) {
+	rows, err := s.ids.ListUsers(r.Context(), actor(r))
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	type user struct {
+		ID         int64  `json:"id"`
+		Email      string `json:"email"`
+		AgencyRole string `json:"agencyRole"`
+		Disabled   bool   `json:"disabled"`
+	}
+	users := []user{}
+	for _, u := range rows {
+		users = append(users, user{ID: u.ID, Email: u.Email, AgencyRole: u.AgencyRole.String, Disabled: u.Disabled})
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"users": users})
+}
+
+func (s *server) disableUser(w http.ResponseWriter, r *http.Request) {
+	if err := s.ids.DisableUser(r.Context(), actor(r), userID(r)); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }

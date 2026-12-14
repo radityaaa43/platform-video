@@ -200,6 +200,7 @@ Every component uses semantic tokens only, works in both themes, and is covered 
 | **DropdownMenu** | Several secondary actions on one object. | `DropdownMenuTrigger`, `DropdownMenuContent`, `DropdownMenuItem` (`variant="destructive"`), `DropdownMenuLabel`, `DropdownMenuSeparator`, checkbox and radio items. | Don't hide the only way to do a primary task in a menu. |
 | **Tabs** | Switching views of one object. | `Tabs`, `TabsList`, `TabsTrigger`, `TabsContent`. | Don't use for navigation between pages; use links. |
 | **Table** | Repeated data with several comparable columns. | `Table`, `TableHeader`, `TableBody`, `TableRow`, `TableHead`, `TableCell`, `TableCaption`. | Do use DataList for one-column lists. Don't use for layout. |
+| **AspectRatio** | A media frame with a fixed shape, such as a reference image or video preview. | `ratio` (width divided by height); children fill it (`absolute inset-0`). | Do give media an accessible name. Don't use it to crop product images; use `object-contain`. |
 | **Avatar** | A person's initials or picture. | `Avatar`, `AvatarFallback`, `AvatarImage`, `AvatarGroup`. | Use Monogram for Clients and Brands. |
 | **Separator** | A visual divider inside a block. | `orientation`. | Don't use for spacing. |
 | **Skeleton** | Layout placeholder while data loads. | `className` sets the size. | Don't leave one on screen without a loading state that ends. |
@@ -232,7 +233,7 @@ Every component uses semantic tokens only, works in both themes, and is covered 
 
 ### Where each component comes from
 
-- **From shadcn/ui** (added with `npx shadcn@4.24.1 add <name>`, base-nova on Base UI, then restyled to the tokens and reviewed): everything in `ui/` (Alert, Avatar, Badge, Breadcrumb, Button, Card, Dialog, DropdownMenu, Empty, Field, Input, Label, Pagination, Popover, Progress, RadioGroup, Select, Separator, Sheet, Sidebar, Skeleton, Sonner, Spinner, Table, Tabs, Tooltip). Local changes: no `dark:` overrides, token colours, shadows `shadow-overlay`, Button gains `loading`, Breadcrumb's current page is plain text, Sonner reads our theme store instead of `next-themes`.
+- **From shadcn/ui** (added with `npx shadcn@4.24.1 add <name>`, base-nova on Base UI, then restyled to the tokens and reviewed): everything in `ui/` (Alert, AspectRatio, Avatar, Badge, Breadcrumb, Button, Card, Dialog, DropdownMenu, Empty, Field, Input, Label, Pagination, Popover, Progress, RadioGroup, Select, Separator, Sheet, Sidebar, Skeleton, Sonner, Spinner, Table, Tabs, Tooltip). Local changes: no `dark:` overrides, token colours, shadows `shadow-overlay`, Button gains `loading`, Breadcrumb's current page is plain text, Sonner reads our theme store instead of `next-themes`.
 - **Composites** (hand-written in `components/`, built only from the primitives above): AppShell (on the shadcn Sidebar), AuthShell, PageHeader, Breadcrumbs (on Breadcrumb), Section, DataList, EntityCard, Monogram, StatusBadge (on Badge), StatTile, EmptyState (on Empty), ThemeToggle, StudioMark. None of these exists in shadcn; they carry Studio vocabulary such as the workflow tones.
 - **Not added yet:** Command and Chart (Recharts). Nothing searches or plots data before M4; add them with the CLI when a ticket needs them, restyle, then list them here.
 

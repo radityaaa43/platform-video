@@ -205,6 +205,281 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/brands": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The Brands the user holds a Brand Assignment on, with their roles there. Nothing else: an
+         *     Agency Admin without assignments gets an empty list, and a Brand created under the user's
+         *     Client stays out of it until they are assigned.
+         */
+        get: operations["listMyBrands"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/brands/{brandId}/products": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+            };
+            cookie?: never;
+        };
+        /**
+         * The Brand's Products with their SKUs. Every role assigned on the Brand may read. A Brand the
+         *     user is not assigned to, or that does not exist, gets 404 (an Agency Admin needs an assignment too).
+         */
+        get: operations["listProducts"];
+        put?: never;
+        /**
+         * Create a Product in the Brand. Editor and Account Manager (assigned on the Brand) only; the other
+         *     roles get 403. Names are unique in a Brand, ignoring case. Needs X-CSRF-Token.
+         */
+        post: operations["createProduct"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/brands/{brandId}/products/{productId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                productId: number;
+            };
+            cookie?: never;
+        };
+        /** A Product of the Brand with its SKUs. A Product of another Brand answers 404, like a missing one. */
+        get: operations["getProduct"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/brands/{brandId}/products/{productId}/skus": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                productId: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create a SKU under a Product of the Brand. Editor and Account Manager (assigned on the Brand) only.
+         *     Names are unique within a Product, ignoring case. Needs X-CSRF-Token.
+         */
+        post: operations["createSku"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/brands/{brandId}/skus/{skuId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                skuId: number;
+            };
+            cookie?: never;
+        };
+        /** A SKU of the Brand. A SKU of another Brand answers 404, like a missing one. */
+        get: operations["getSku"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/brands/{brandId}/assignments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Give an existing account one more role on the Brand, which applies on that user's next request.
+         *     Same authority as an Invitation: an Agency Admin may grant any role on any Brand, an Account Manager
+         *     every role except account_manager on Brands where they hold an account_manager assignment. Granting
+         *     account_manager also grants the Agency-level Account Manager role. An Agency Admin may name their own
+         *     email to self-assign; that is audited as self_assigned. Needs X-CSRF-Token.
+         */
+        post: operations["grantBrandAssignment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/brands/{brandId}/assignments/{userId}/{role}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                userId: number;
+                role: components["schemas"]["BrandRole"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Take one role on the Brand away from a user; their next request on the Brand is refused. Allowed for
+         *     whoever may grant that role. Needs X-CSRF-Token.
+         */
+        delete: operations["revokeBrandAssignment"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every account with its Agency-level role and whether it is disabled. Agency Admin only. */
+        get: operations["listUsers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/users/{userId}/disable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Disable an account and delete all its sessions, so its next request is 401 and it cannot sign in.
+         *     Agency Admin only; an Agency Admin cannot disable themself. Disabling a disabled account succeeds.
+         *     Needs X-CSRF-Token.
+         */
+        post: operations["disableUser"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/brands/{brandId}/skus/{skuId}/references": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                skuId: number;
+            };
+            cookie?: never;
+        };
+        /**
+         * The SKU's Product Reference Pack: every imported version, newest first. Every role assigned on the Brand
+         *     may read. A SKU of another Brand answers 404, like a missing one.
+         */
+        get: operations["listReferences"];
+        put?: never;
+        /**
+         * Import a PNG, JPEG or MP4 file (at most 50 MiB) as the SKU's next reference version. Editor and Account
+         *     Manager (assigned on the Brand) only. The upload waits in quarantine until its size, real content type
+         *     (sniffed, not the extension), image dimensions (256 to 8192 px per side) and, for video, codec (H.264),
+         *     container (MP4) and duration (at most 60 s) are checked; a rejected file is deleted and answers 400.
+         *     An import never changes an earlier version. Needs X-CSRF-Token.
+         */
+        post: operations["importReference"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/brands/{brandId}/skus/{skuId}/references/{version}/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                skuId: number;
+                version: number;
+            };
+            cookie?: never;
+        };
+        /**
+         * The reference file for inline display, streamed through the API with the policy checked on every request.
+         *     Supports HTTP Range (206) so video can seek. Every role assigned on the Brand may read. There are no
+         *     signed URLs: a revoked assignment is refused on the next request.
+         */
+        get: operations["previewReference"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/brands/{brandId}/skus/{skuId}/references/{version}/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                skuId: number;
+                version: number;
+            };
+            cookie?: never;
+        };
+        /** The original imported file as an attachment, under the same rules as the preview. Each request is audited. */
+        get: operations["downloadReference"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -267,6 +542,17 @@ export interface components {
             /** @description Newest first. */
             invitations: components["schemas"]["BrandInvitation"][];
         };
+        GrantBrandAssignment: {
+            email: string;
+            role: components["schemas"]["BrandRole"];
+        };
+        AgencyUser: {
+            /** Format: int64 */
+            id: number;
+            email: string;
+            agencyRole: components["schemas"]["AgencyRole"];
+            disabled: boolean;
+        };
         Credentials: {
             email: string;
             password: string;
@@ -302,6 +588,74 @@ export interface components {
             clientId: number;
             name: string;
         };
+        MyBrand: {
+            /** Format: int64 */
+            id: number;
+            /** Format: int64 */
+            clientId: number;
+            clientName: string;
+            name: string;
+            roles: components["schemas"]["BrandRole"][];
+        };
+        Sku: {
+            /** Format: int64 */
+            id: number;
+            /** Format: int64 */
+            productId: number;
+            name: string;
+        };
+        ReferenceFile: {
+            /**
+             * Format: int32
+             * @description Starts at 1 for each SKU; never reused or changed.
+             */
+            version: number;
+            /** @enum {string} */
+            kind: "image" | "video";
+            /** @description The name the file was imported with. */
+            filename: string;
+            /** @enum {string} */
+            contentType: "image/png" | "image/jpeg" | "video/mp4";
+            /**
+             * Format: int64
+             * @description Bytes.
+             */
+            size: number;
+            /** @description Lowercase hex SHA-256 of the file. */
+            sha256: string;
+            /** Format: int32 */
+            width: number;
+            /** Format: int32 */
+            height: number;
+            /**
+             * Format: int32
+             * @description Videos only.
+             */
+            durationMs?: number;
+            /** @description Email of the person who imported it. */
+            importedBy: string;
+            /** Format: date-time */
+            importedAt: string;
+        };
+        ReferenceList: {
+            /** @description The user may import references into this SKU. */
+            canManage: boolean;
+            /** @description Newest version first. */
+            references: components["schemas"]["ReferenceFile"][];
+        };
+        Product: {
+            /** Format: int64 */
+            id: number;
+            name: string;
+            skus: components["schemas"]["Sku"][];
+        };
+        BrandCatalog: {
+            brand: components["schemas"]["Brand"];
+            /** @description The user may create Products and SKUs in this Brand. */
+            canManage: boolean;
+            /** @description By name. */
+            products: components["schemas"]["Product"][];
+        };
         ClientDetail: {
             /** Format: int64 */
             id: number;
@@ -313,7 +667,9 @@ export interface components {
         /**
          * @description Error code: unauthenticated, bad_credentials, bad_origin, bad_csrf_token, invalid_input,
          *     invitation_not_found, invitation_used, invitation_revoked, invitation_expired, invitation_wrong_email, assignment_not_allowed, email_taken,
-         *     forbidden, not_found, name_taken, too_many_attempts, internal_error.
+         *     already_assigned, user_not_found, cannot_disable_self,
+         *     forbidden, not_found, name_taken, too_many_attempts, internal_error, and for a rejected reference
+         *     import: file_too_large, unsupported_type, invalid_image, invalid_video.
          */
         Error: {
             headers: {
@@ -321,6 +677,30 @@ export interface components {
             };
             content: {
                 "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description The file bytes (all of them, or the requested range). */
+        ReferenceContent: {
+            headers: {
+                "Accept-Ranges"?: string;
+                "Content-Range"?: string;
+                "Content-Disposition"?: string;
+                [name: string]: unknown;
+            };
+            content: {
+                "image/png": string;
+                "image/jpeg": string;
+                "video/mp4": string;
+            };
+        };
+        /** @description The requested byte range lies outside the file. */
+        RangeNotSatisfiable: {
+            headers: {
+                "Content-Range"?: string;
+                [name: string]: unknown;
+            };
+            content: {
+                "text/plain": string;
             };
         };
     };
@@ -711,6 +1091,368 @@ export interface operations {
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
+        };
+    };
+    listMyBrands: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The user's Brands, by Client name then Brand name. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        brands: components["schemas"]["MyBrand"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+        };
+    };
+    listProducts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The Brand's catalog. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrandCatalog"];
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    createProduct: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Name"];
+            };
+        };
+        responses: {
+            /** @description Created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Product"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    getProduct: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                productId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The Product. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Product"];
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    createSku: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                productId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Name"];
+            };
+        };
+        responses: {
+            /** @description Created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Sku"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    getSku: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                skuId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The SKU. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Sku"];
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    grantBrandAssignment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GrantBrandAssignment"];
+            };
+        };
+        responses: {
+            /** @description Granted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    revokeBrandAssignment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                userId: number;
+                role: components["schemas"]["BrandRole"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Revoked. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    listUsers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Accounts ordered by email. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        users: components["schemas"]["AgencyUser"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    disableUser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Disabled. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    listReferences: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                skuId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The SKU's reference files. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReferenceList"];
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    importReference: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                skuId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Imported as a new version. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReferenceFile"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    previewReference: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                skuId: number;
+                version: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["ReferenceContent"];
+            206: components["responses"]["ReferenceContent"];
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            416: components["responses"]["RangeNotSatisfiable"];
+        };
+    };
+    downloadReference: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                skuId: number;
+                version: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["ReferenceContent"];
+            206: components["responses"]["ReferenceContent"];
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            416: components["responses"]["RangeNotSatisfiable"];
         };
     };
 }

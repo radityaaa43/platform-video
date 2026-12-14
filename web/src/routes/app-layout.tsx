@@ -26,11 +26,11 @@ export async function signOutAction() {
 export function AppLayout() {
   const { user } = useLoaderData<typeof appLoader>();
   const matches = useMatches();
-  const brand = (matches.find((m) => m.id === "brand")?.loaderData as { brand: { id: number; name: string } } | undefined)?.brand;
+  const brand = (matches.find((m) => m.id === "brand" || m.id === "products")?.loaderData as { brand: { id: number; name: string } } | undefined)?.brand;
   const client = useRouteLoaderData<typeof clientLoader>("client");
   return (
     <AppShell
-      user={{ email: user.email, roleLabel: user.agencyRole ? roleLabel[user.agencyRole] : undefined }}
+      user={{ email: user.email, agencyRole: user.agencyRole, roleLabel: user.agencyRole ? roleLabel[user.agencyRole] : undefined }}
       brand={brand ? { ...brand, clientName: client?.name } : undefined}
       crumbs={buildCrumbs(matches)}
     >

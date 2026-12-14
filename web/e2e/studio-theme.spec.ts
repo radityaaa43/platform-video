@@ -1,12 +1,13 @@
 import { join } from "node:path";
 
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Browser, type Page } from "@playwright/test";
 
 // Runs after pilot-shape.spec.ts (files run alphabetically, one worker), which leaves the admin and two Clients.
 const email = "admin@agency.test";
 const password = "correct horse battery";
 const emptyClient = "Klien Tanpa Brand";
+const editorEmail = "editor@katalog.test"; // left by sku-references.spec.ts with Brand Katalog, Rose Lipstick / Rose 02 and two reference versions
 
 const themes = ["light", "dark"] as const;
 const screens = [
@@ -37,6 +38,17 @@ async function signIn(page: Page) {
   await page.getByLabel("Kata sandi", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Masuk" }).click();
   await expect(page).toHaveURL(/\/clients$/);
+}
+
+async function personPage(browser: Browser, theme: (typeof themes)[number], screen: (typeof screens)[number]) {
+  const context = await browser.newContext({ colorScheme: theme, viewport: { width: screen.width, height: screen.height }, locale: "id-ID" });
+  const page = await context.newPage();
+  await page.goto("/login");
+  await page.getByLabel("Email").fill(editorEmail);
+  await page.getByLabel("Kata sandi", { exact: true }).fill(password);
+  await page.getByRole("button", { name: "Masuk" }).click();
+  await expect(page).toHaveURL(/\/brands$/);
+  return { context, page };
 }
 
 for (const theme of themes) {
@@ -186,6 +198,45 @@ for (const theme of themes) {
           await page.goto("/clients/999999");
           await expect(page.getByRole("heading", { name: "Halaman tidak ditemukan" })).toBeVisible();
           await check(page, shot("not-found"));
+        });
+      });
+
+      test("Users, Brands, Products and SKU pages pass axe and fit the screen", async ({ page, browser }) => {
+        test.setTimeout(90_000);
+        const shot = (name: string) => `${name}-${theme}-${screen.width}`;
+
+        await test.step("Agency Admin: Users and the Brand access dialog", async () => {
+          await signIn(page);
+          await page.goto("/users");
+          await expect(page.getByRole("heading", { name: "Pengguna", level: 1 })).toBeVisible();
+          await check(page, shot("users"));
+
+          await page.goto("/brands");
+          await expect(page.getByRole("heading", { name: "Brand saya", level: 1 })).toBeVisible();
+          await check(page, shot("brands-empty"));
+
+          await page.goto("/clients");
+          await page.getByRole("link", { name: /^Kopi Lereng Nusantara/ }).click();
+          await page.getByRole("link", { name: /^Kopi Pagi/ }).click();
+          await page.getByRole("button", { name: "Beri akses" }).click();
+          await expect(page.getByRole("dialog")).toBeVisible();
+          await check(page, shot("brand-access-dialog"));
+          await page.keyboard.press("Escape");
+        });
+
+        await test.step("Editor: Brand saya, Products and the SKU references", async () => {
+          const { context, page: editor } = await personPage(browser, theme, screen);
+          await check(editor, shot("brands"));
+          await editor.getByRole("link", { name: /Brand Katalog/ }).click();
+          await expect(editor.getByRole("heading", { name: "Rose Lipstick", level: 2 })).toBeVisible();
+          await check(editor, shot("products"));
+          await editor.getByRole("link", { name: "Rose 02" }).click();
+          await expect(editor.getByRole("img", { name: /rose-02\.png/ })).toBeVisible();
+          await check(editor, shot("sku"));
+          await editor.getByRole("button", { name: "Impor referensi" }).click();
+          await expect(editor.getByRole("dialog")).toBeVisible();
+          await check(editor, shot("sku-import"));
+          await context.close();
         });
       });
     });
