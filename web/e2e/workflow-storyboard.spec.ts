@@ -69,7 +69,7 @@ test("an Editor creates a storyboard, edits, reorders and duplicates Shots, and 
   const dialog = e.getByRole("dialog");
   await expectNoAxeViolations(e);
   await expect(dialog.getByRole("radio", { name: "Tulis sendiri" })).toBeChecked();
-  await expect(dialog.getByRole("radio", { name: /Draf dengan AI/ })).toBeDisabled();
+  await expect(dialog.getByRole("radio", { name: /Draf dengan AI/ })).toBeEnabled();
   await expect(dialog.getByText(/Perkiraan biaya US\$/)).toBeVisible(); // information only, for staff
 
   await dialog.getByRole("button", { name: "Buat storyboard" }).click();

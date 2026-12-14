@@ -28,6 +28,13 @@ const messages: Record<string, string> = {
   character_version_not_locked: "Versi Character ini belum terkunci. Selesaikan gate Character dan kunci versinya, atau pilih versi yang sudah terkunci.",
   version_locked: "Versi ini sudah terkunci dan tidak bisa diubah lagi. Muat ulang halaman untuk melihat keadaan terbarunya.",
   shot_limit: "Storyboard ini sudah berisi 20 Shot, batas maksimalnya. Ubah Shot yang ada, bukan menambah yang baru.",
+  claim_not_approved:
+    "Draf AI menyebut klaim yang bukan Approved Claim berlaku untuk SKU Campaign ini, jadi draf tidak disimpan. Coba lagi, atau pilih Tulis sendiri.",
+  draft_provider_failed: "Penyedia AI menolak permintaan draf, dan tidak ada storyboard yang dibuat. Coba lagi, atau pilih Tulis sendiri.",
+  draft_outcome_unknown:
+    "Hasil draf AI belum pasti: penyedia mungkin sudah memprosesnya, tetapi tidak ada storyboard yang dibuat. Cek biaya di penyedia sebelum mencoba lagi, karena setiap percobaan bisa dikenai biaya.",
+  draft_invalid_plan: "Draf AI melanggar aturan Shot, jadi tidak disimpan. Coba lagi, atau pilih Tulis sendiri.",
+  planner_unavailable: "Draf dengan AI belum tersedia. Pilih Tulis sendiri.",
   bad_csrf_token: "Sesi halaman ini sudah tidak berlaku. Muat ulang halaman, lalu coba lagi.",
 };
 

@@ -8,11 +8,11 @@ import { PageHeader } from "@/design-system/components/page-header";
 import { ReorderRow } from "@/design-system/components/reorder-row";
 import { Section } from "@/design-system/components/section";
 import { StatusBadge } from "@/design-system/components/status-badge";
-import { Alert, AlertDescription } from "@/design-system/ui/alert";
+import { Alert, AlertDescription, AlertTitle } from "@/design-system/ui/alert";
 import { Button, buttonVariants } from "@/design-system/ui/button";
 import { cn } from "@/lib/utils";
 import { ShotDialog } from "@/routes/shot-dialog";
-import { audioLabels, createStoryboard, duplicateShot, reorderShots, roleLabels, routeLabels, saveShot, type CreateResult, type MoveResult, type Shot, type ShotResult } from "@/routes/storyboard-form";
+import { audioLabels, createStoryboard, draftCostText, duplicateShot, reorderShots, roleLabels, routeLabels, saveShot, type CreateResult, type MoveResult, type Shot, type ShotResult } from "@/routes/storyboard-form";
 
 export async function storyboardLoader({ params, request }: LoaderFunctionArgs) {
   const path = { brandId: Number(params.brandId), campaignId: Number(params.campaignId) };
@@ -92,6 +92,16 @@ export function StoryboardPage() {
           </Link>
         ))}
       </nav>
+
+      {version.draftedByAi ? (
+        <Alert role="status">
+          <AlertTitle>Draf dari AI</AlertTitle>
+          <AlertDescription>
+            Periksa setiap Shot dan klaimnya. Versi ini baru bisa masuk produksi setelah Editor mengunci.
+            {version.draft ? ` Biaya draf ${draftCostText(version.draft)}. Hanya informasi.` : null}
+          </AlertDescription>
+        </Alert>
+      ) : null}
 
       <Section title="Linimasa">
         <DurationTimeline segments={shots.map((s) => ({ id: s.id, label: `${roleLabels[s.role]}`, seconds: s.durationSeconds }))} targetSeconds={campaign.targetDurationSeconds} />
