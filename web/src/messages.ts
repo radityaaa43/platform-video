@@ -11,6 +11,7 @@ const messages: Record<string, string> = {
   invitation_wrong_email: "Undangan ini untuk email lain. Keluar, lalu masuk dengan email yang diundang.",
   not_found: "Data ini tidak ditemukan. Muat ulang halaman, lalu coba lagi.",
   assignment_not_allowed: "Akun ini adalah Agency Admin dan tidak bisa menjadi Account Manager di Brand. Minta pengundang memilih peran lain.",
+  already_revoked: "Data ini sudah dicabut sebelumnya. Muat ulang halaman untuk melihat keadaan terbaru.",
   name_taken: "Nama ini sudah dipakai. Gunakan nama lain.",
   bad_origin: "Permintaan ditolak karena tidak berasal dari Studio. Muat ulang halaman, lalu coba lagi.",
   forbidden: "Akun Anda tidak punya akses ke halaman ini. Minta akses kepada Agency Admin.",

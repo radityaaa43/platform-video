@@ -8,6 +8,7 @@ import { AppLayout, appLoader, signOutAction } from "@/routes/app-layout";
 import { BrandPage, brandAction, brandLoader } from "@/routes/brand";
 import { AuditPage, auditLoader } from "@/routes/audit";
 import { BrandsPage, brandsLoader } from "@/routes/brands";
+import { ClaimsPage, claimsAction, claimsLoader } from "@/routes/claims";
 import { ClientPage, clientAction, clientLoader } from "@/routes/client";
 import { ClientsPage, clientsAction, clientsLoader } from "@/routes/clients";
 import { DashboardPage } from "@/routes/dashboard";
@@ -19,6 +20,7 @@ import { ScenesPage, scenesAction, scenesLoader } from "@/routes/scenes";
 import { PageError, RouteError } from "@/routes/route-error";
 import { SearchPage, searchLoader } from "@/routes/search";
 import { SkuPage, skuAction, skuLoader } from "@/routes/sku";
+import { UsageGrantsPage, grantsAction, grantsLoader } from "@/routes/usage-grants";
 import { UsersPage, usersAction, usersLoader } from "@/routes/users";
 import { Spinner } from "@/design-system/ui/spinner";
 import { followSystemTheme } from "@/lib/theme";
@@ -80,6 +82,36 @@ const router = createBrowserRouter([
             handle: {
               crumb: (data) => (data as { sku: { name: string } } | undefined)?.sku.name,
               parents: (params) => [{ to: `/brands/${params.brandId}/products`, label: "Product dan SKU" }],
+            } satisfies CrumbHandle,
+            ErrorBoundary: PageError,
+          },
+          {
+            id: "claims",
+            path: ":brandId/claims",
+            Component: ClaimsPage,
+            loader: claimsLoader,
+            action: claimsAction,
+            handle: {
+              crumb: () => "Approved Claim",
+              parents: (params, data) => {
+                const brand = (data as { brand: { name: string } } | undefined)?.brand;
+                return brand ? [{ to: `/brands/${params.brandId}/products`, label: brand.name }] : [];
+              },
+            } satisfies CrumbHandle,
+            ErrorBoundary: PageError,
+          },
+          {
+            id: "usage-grants",
+            path: ":brandId/usage-grants",
+            Component: UsageGrantsPage,
+            loader: grantsLoader,
+            action: grantsAction,
+            handle: {
+              crumb: () => "Usage Grant",
+              parents: (params, data) => {
+                const brand = (data as { brand: { name: string } } | undefined)?.brand;
+                return brand ? [{ to: `/brands/${params.brandId}/products`, label: brand.name }] : [];
+              },
             } satisfies CrumbHandle,
             ErrorBoundary: PageError,
           },
