@@ -3,10 +3,10 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Browser, type Page } from "@playwright/test";
 
 import { acceptanceEnv } from "../playwright.config";
+import { expectNoAxeViolations } from "./axe";
 
 // Pilot isolation acceptance for M2 step 1 (ticket #12). It runs in its own project, against its own database and
 // server, so the whole story starts at the operator's bootstrap command and does not depend on the other specs.
@@ -26,13 +26,6 @@ function ffmpeg(name: string, ...args: string[]) {
   const out = join(fixtures, name);
   execFileSync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", ...args, out]);
   return out;
-}
-
-async function expectNoAxeViolations(page: Page) {
-  // axe reads mid-fade colors, so wait for the theme and dialog transitions first
-  await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running" || a.effect?.getComputedTiming().iterations === Infinity));
-  const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
-  expect(violations).toEqual([]);
 }
 
 async function expectNoHorizontalOverflow(page: Page) {
