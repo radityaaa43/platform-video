@@ -1,0 +1,189 @@
+import { expect, test, type Browser, type Page } from "@playwright/test";
+
+import { serverEnv } from "../playwright.config";
+import { expectNoAxeViolations } from "./axe";
+
+// Runs after pilot-shape.spec.ts (files run alphabetically, one worker): the Agency Admin exists by now.
+const adminEmail = "admin@agency.test";
+const password = "correct horse battery";
+const managerEmail = "manager@mandat.test";
+const editorEmail = "editor@mandat.test";
+const approverEmail = "approver@mandat.test";
+
+async function expectNoHorizontalOverflow(page: Page) {
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(overflow).toBeLessThanOrEqual(0);
+}
+
+async function signIn(page: Page, email: string) {
+  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Kata sandi", { exact: true }).fill(password);
+  await page.getByRole("button", { name: "Masuk" }).click();
+}
+
+/** Opens the invitation form, picks the role, and returns the link shown once. */
+async function invite(page: Page, email: string, role: string): Promise<string> {
+  await page.getByRole("button", { name: "Undang orang" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Email").fill(email);
+  await dialog.getByRole("radio", { name: role }).click();
+  await dialog.getByRole("button", { name: "Buat undangan" }).click();
+  const link = await dialog.getByLabel("Tautan undangan").inputValue();
+  await dialog.getByRole("button", { name: "Selesai" }).click();
+  await expect(dialog).toBeHidden();
+  return link;
+}
+
+/** Accepts an Invitation as a new person in their own browser context and signs in. */
+async function acceptAndSignIn(browser: Browser, link: string, email: string, viewport?: { width: number; height: number }) {
+  const context = await browser.newContext({ baseURL: serverEnv.PUBLIC_URL, locale: "id-ID", ...(viewport ? { viewport } : {}) });
+  const page = await context.newPage();
+  await page.goto(link);
+  await page.getByLabel("Kata sandi baru").fill(password);
+  await page.getByLabel("Ulangi kata sandi").fill(password);
+  await page.getByRole("button", { name: "Simpan kata sandi" }).click();
+  await expect(page).toHaveURL(/\/login\?accepted=1$/);
+  await signIn(page, email);
+  await expect(page.getByText(email)).toBeVisible();
+  return { context, page };
+}
+
+async function openSettings(page: Page, viaMenu = true) {
+  if (viaMenu) await page.getByRole("link", { name: "Brand saya" }).click(); // the menu is collapsed on a phone
+  await page.getByRole("link", { name: /Brand Mandat/ }).click();
+  await page.getByRole("link", { name: "Pengaturan Brand" }).click();
+  await expect(page.getByRole("heading", { name: "Pengaturan Brand", level: 1 })).toBeVisible();
+}
+
+const approvalSwitch = (page: Page) => page.getByRole("switch", { name: "Approval Brand dan QC manusia wajib" });
+
+test("an Account Manager versions the Brand Mandate that other roles only read", async ({ page, browser }) => {
+  let managerLink = "";
+  let editorLink = "";
+  let approverLink = "";
+
+  await test.step("the Agency Admin sets up a Brand and invites a manager, an editor and an approver", async () => {
+    await page.goto("/login");
+    await signIn(page, adminEmail);
+    await page.getByRole("button", { name: "Tambah Client" }).click();
+    await page.getByRole("dialog").getByLabel("Nama Client").fill("Mitra Mandat");
+    await page.getByRole("dialog").getByRole("button", { name: "Simpan Client" }).click();
+    await expect(page.getByRole("dialog")).toBeHidden();
+    await page.getByRole("link", { name: /^Mitra Mandat/ }).click();
+    await page.getByRole("button", { name: "Tambah Brand" }).click();
+    await page.getByRole("dialog").getByLabel("Nama Brand").fill("Brand Mandat");
+    await page.getByRole("dialog").getByRole("button", { name: "Simpan Brand" }).click();
+    await expect(page.getByRole("dialog")).toBeHidden();
+    await page.getByRole("link", { name: /Brand Mandat/ }).click();
+    managerLink = await invite(page, managerEmail, "Account Manager");
+    editorLink = await invite(page, editorEmail, "Editor");
+    approverLink = await invite(page, approverEmail, "Brand Approver");
+  });
+
+  const editor = await acceptAndSignIn(browser, editorLink, editorEmail);
+  const approver = await acceptAndSignIn(browser, approverLink, approverEmail);
+  const manager = await acceptAndSignIn(browser, managerLink, managerEmail);
+  const m = manager.page;
+
+  await test.step("a new Brand shows the default mandate as version 1", async () => {
+    await openSettings(m);
+    await expect(m.getByText("Versi 1", { exact: true })).toBeVisible();
+    await expect(m.getByText("Pengaturan awal Brand")).toBeVisible();
+    await expect(approvalSwitch(m)).toBeChecked();
+    await expect(m.getByRole("radio", { name: /Salah satu Brand Approver/ })).toBeChecked();
+    await expect(m.getByRole("switch", { name: "Segregation of Duties" })).not.toBeChecked();
+    await expect(m.getByRole("switch", { name: "Auto Publication" })).not.toBeChecked();
+    await expect(m.getByLabel("Still per Shot, minimal")).toHaveValue("2");
+    await expect(m.getByLabel("Still per Shot, maksimal")).toHaveValue("4");
+    await expect(m.getByLabel("Take bicara per Shot")).toHaveValue("2");
+    await expect(m.getByLabel("Ronde koreksi aksi per Shot")).toHaveValue("2");
+    await expect(m.getByRole("alert")).toHaveCount(0); // no read-only banner for the Account Manager
+    await expect(m.getByRole("button", { name: "Simpan sebagai versi baru" })).toBeDisabled();
+    await expectNoAxeViolations(m);
+  });
+
+  await test.step("waiving Approval hides Approval Policy and Segregation of Duties and saves version 2", async () => {
+    await approvalSwitch(m).click();
+    await expect(m.getByText("Approval Policy", { exact: true })).toBeHidden();
+    await expect(m.getByRole("switch", { name: "Segregation of Duties" })).toBeHidden();
+    await expectNoAxeViolations(m);
+    await m.getByRole("button", { name: "Simpan sebagai versi baru" }).click();
+    await expect(m.getByText("Versi 2 tersimpan dan berlaku sekarang.")).toBeVisible();
+    await expect(m.getByText("Versi 2", { exact: true })).toBeVisible();
+    await expect(m.getByText(`Diubah oleh ${managerEmail}`)).toBeVisible();
+    await expect(approvalSwitch(m)).not.toBeChecked();
+    await expect(m.getByText("Segregation of Duties", { exact: true })).toBeHidden();
+  });
+
+  await test.step("requiring Approval again, ALL policy, Segregation of Duties, limits and approver save version 3", async () => {
+    await approvalSwitch(m).click();
+    await m.getByRole("radio", { name: /Semua Brand Approver/ }).click();
+    await m.getByRole("switch", { name: "Segregation of Duties" }).click();
+    await m.getByRole("switch", { name: "Auto Publication" }).click();
+    await m.getByLabel("Take bicara per Shot").fill("3");
+    await m.getByRole("checkbox", { name: approverEmail }).check();
+    await expectNoAxeViolations(m);
+    await m.getByRole("button", { name: "Simpan sebagai versi baru" }).click();
+    await expect(m.getByText("Versi 3 tersimpan dan berlaku sekarang.")).toBeVisible();
+    await m.reload();
+    await expect(approvalSwitch(m)).toBeChecked();
+    await expect(m.getByRole("radio", { name: /Semua Brand Approver/ })).toBeChecked();
+    await expect(m.getByRole("switch", { name: "Segregation of Duties" })).toBeChecked();
+    await expect(m.getByRole("switch", { name: "Auto Publication" })).toBeChecked();
+    await expect(m.getByLabel("Take bicara per Shot")).toHaveValue("3");
+    await expect(m.getByRole("checkbox", { name: approverEmail })).toBeChecked();
+  });
+
+  await test.step("an invalid Generation Limit is explained and saves nothing", async () => {
+    await m.getByLabel("Still per Shot, minimal").fill("5");
+    await m.getByRole("button", { name: "Simpan sebagai versi baru" }).click();
+    await expect(m.getByRole("alert")).toContainText("Still minimal tidak boleh lebih besar dari Still maksimal");
+    await expectNoAxeViolations(m);
+    await m.reload();
+    await expect(m.getByText("Versi 3", { exact: true })).toBeVisible();
+  });
+
+  await test.step("the Editor sees the mandate read-only with an explanation", async () => {
+    const e = editor.page;
+    await openSettings(e);
+    await expect(e.getByRole("status")).toContainText("Brand Mandate hanya bisa diubah oleh Account Manager");
+    await expect(e.getByText("Versi 3", { exact: true })).toBeVisible();
+    await expect(approvalSwitch(e)).toBeDisabled();
+    await expect(e.getByLabel("Take bicara per Shot")).toBeDisabled();
+    await expect(e.getByLabel("Take bicara per Shot")).toHaveValue("3");
+    await expect(e.getByText(approverEmail)).toBeVisible();
+    await expect(e.getByRole("button", { name: "Simpan sebagai versi baru" })).toHaveCount(0);
+    await expectNoAxeViolations(e);
+  });
+
+  await test.step("an approver who lost the role is dropped from the form, so the next version still saves", async () => {
+    const revoke = page.getByRole("button", { name: `Cabut peran Brand Approver dari ${approverEmail}` });
+    await revoke.click();
+    await expect(revoke).toHaveCount(0);
+    await m.reload();
+    await expect(m.getByRole("checkbox", { name: approverEmail })).toHaveCount(0);
+    await m.getByLabel("Take bicara per Shot").fill("2");
+    await m.getByRole("button", { name: "Simpan sebagai versi baru" }).click();
+    await expect(m.getByText("Versi 4 tersimpan dan berlaku sekarang.")).toBeVisible();
+    await m.reload();
+    await expect(m.getByText(approverEmail)).toHaveCount(0);
+  });
+
+  await editor.context.close();
+  await approver.context.close();
+  await manager.context.close();
+});
+
+test("the Brand Mandate page fits a 390 px phone", async ({ browser }) => {
+  const context = await browser.newContext({ baseURL: serverEnv.PUBLIC_URL, locale: "id-ID", viewport: { width: 390, height: 844 } });
+  const page = await context.newPage();
+  await page.goto("/login");
+  await signIn(page, managerEmail);
+  await expect(page).toHaveURL(/\/clients$/);
+  await page.goto("/brands");
+  await openSettings(page, false);
+  await expect(page.getByText("Versi 4", { exact: true })).toBeVisible();
+  await expectNoHorizontalOverflow(page);
+  await expectNoAxeViolations(page);
+  await context.close();
+});
