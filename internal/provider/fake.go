@@ -31,6 +31,8 @@ type Fake struct {
 const (
 	fakeVoiceMicrosPerKChar = 80_000  // US$0.08 per 1K characters
 	fakeVideoMicrosPerSec   = 100_000 // US$0.10 per second
+	fakeScriptBaseMicros    = 20_000  // US$0.02 per draft
+	fakeScriptVariantMicros = 10_000  // plus US$0.01 per Variant
 )
 
 func (f *Fake) Name() string { return "fake" }
@@ -94,4 +96,50 @@ func (f *Fake) Status(ctx context.Context, id string) (VideoStatus, error) {
 
 func (f *Fake) Download(ctx context.Context, url string) ([]byte, error) {
 	return []byte("fake video " + url), nil
+}
+
+func (f *Fake) EstimateScriptMicros(r ScriptRequest) int64 {
+	return fakeScriptBaseMicros + int64(r.Variants)*fakeScriptVariantMicros
+}
+
+// PlanScript drafts a deterministic storyboard: the first offered Claim and Scene are used, each Variant's hook and
+// CTA carry its number so they differ, and the three shared Shots are written once.
+func (f *Fake) PlanScript(ctx context.Context, r ScriptRequest) (Script, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.Mode == FakeReject {
+		return Script{}, fmt.Errorf("%w: fake rejection", ErrRejected)
+	}
+	f.calls++
+	f.generations++
+	if f.Mode == FakeAmbiguous {
+		return Script{}, fmt.Errorf("%w: fake timeout after submit", ErrAmbiguous)
+	}
+	shot := func(role string, seconds int, audio, action, dialogue string) ScriptShot {
+		s := ScriptShot{Role: role, Seconds: seconds, Framing: "medium", Action: action, Dialogue: dialogue, AudioMode: audio}
+		if len(r.Scenes) > 0 {
+			s.SceneVersionID = r.Scenes[0].VersionID
+		}
+		return s
+	}
+	result := shot("result_detail", 4, "voice_over", "Close-up kulit setelah pemakaian", r.CoreMessage)
+	if len(r.Claims) > 0 {
+		result.Dialogue = r.Claims[0].Text
+		result.ClaimIDs = []int64{r.Claims[0].ID}
+	}
+	out := Script{
+		Model: "fake-planner", CostMicros: f.EstimateScriptMicros(r), CostSource: "provider",
+		Shared: []ScriptShot{
+			shot("product_reveal", 4, "voice_over", "Produk tampil di meja", "Kenalan dengan produknya."),
+			shot("demonstration", 6, "voice_over", "Presenter menunjukkan cara pakai", "Cukup tiga langkah."),
+			result,
+		},
+	}
+	for i := 1; i <= r.Variants; i++ {
+		out.Variants = append(out.Variants, ScriptVariant{
+			Hook: shot("hook", 3, "talking", "Presenter menyapa kamera", fmt.Sprintf("Hook %d: %s", i, r.CoreMessage)),
+			CTA:  shot("cta", 3, "talking", "Presenter menunjuk ke bawah", fmt.Sprintf("CTA %d: %s", i, r.CTA)),
+		})
+	}
+	return out, nil
 }

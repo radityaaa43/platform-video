@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/radityaaa43/platform-video/internal/provider"
 )
 
 type auditEventJSON struct {
@@ -242,7 +244,7 @@ var auditedActions = []string{
 	"character.check_recorded", "character.created", "character.image_added", "character.version_locked",
 	"claim.created", "claim.revoked", "claim.versioned",
 	"product.created", "reference.downloaded", "reference.imported", "scene.created", "scene.version_created", "shot.duplicated", "shot.updated", "sku.created",
-	"storyboard.created", "storyboard.reordered",
+	"storyboard.created", "storyboard.draft_failed", "storyboard.reordered",
 	"usage_grant.created", "usage_grant.revoked", "user.agency_role_granted", "user.disabled",
 	"voice.created", "voice.version_locked",
 }
@@ -346,6 +348,14 @@ func (e *env) driveEveryAuditedAction() (secrets []string) {
 	if st != http.StatusCreated {
 		t.Fatalf("storyboard: status %d", st)
 	}
+	if _, st := manager.createAIAd(brand.ID, campaign.ID, "Serum Rose bikin kulit lembap", 2); st != http.StatusCreated { // storyboard.created, drafted by AI
+		t.Fatalf("AI draft: status %d", st)
+	}
+	e.planner.Mode = provider.FakeReject
+	if _, st := manager.createAIAd(brand.ID, campaign.ID, "Serum Rose bikin kulit lembap", 2); st != http.StatusBadGateway { // storyboard.draft_failed
+		t.Fatalf("failed AI draft: status %d", st)
+	}
+	e.planner.Mode = provider.FakeOK
 	version, _ := manager.storyboard(brand.ID, ad.Ad.Variants[0].StoryboardVersionID)
 	if _, st := manager.editShot(brand.ID, version.ID, version.Shots[0].ID, shotBody(sku.ID, 0)); st != http.StatusOK { // shot.updated
 		t.Fatalf("shot edit: status %d", st)

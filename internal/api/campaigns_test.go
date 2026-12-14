@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/radityaaa43/platform-video/internal/api"
 )
 
 type campaignCharacterJSON struct {
@@ -153,8 +155,8 @@ type campaignFixture struct {
 	viewer                *browser
 }
 
-func newCampaignFixture(t *testing.T) *campaignFixture {
-	e := newEnv(t)
+func newCampaignFixture(t *testing.T, opts ...func(*api.Config)) *campaignFixture {
+	e := newEnv(t, opts...)
 	brandID, skuID, admin, editor, viewer := e.catalogWithEditor()
 	manager := e.joined(admin, brandID, "manager@mitra.test", "account_manager")
 	return &campaignFixture{e: e, brandID: brandID, skuID: skuID, version: e.lockedCharacterVersion(editor, brandID), admin: admin, manager: manager, other: editor, viewer: viewer}

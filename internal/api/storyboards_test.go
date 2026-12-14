@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/radityaaa43/platform-video/internal/api"
 )
 
 type assetJSON struct {
@@ -83,6 +85,12 @@ type versionJSON struct {
 	TotalSeconds  int                    `json:"totalSeconds"`
 	Shots         []shotJSON             `json:"shots"`
 	Options       *storyboardOptionsJSON `json:"options"`
+	DraftedByAI   bool                   `json:"draftedByAi"`
+	Draft         *struct {
+		Provider        string `json:"provider"`
+		EstimatedMicros int64  `json:"estimatedMicros"`
+		ActualMicros    int64  `json:"actualMicros"`
+	} `json:"draft"`
 }
 
 func (v versionJSON) roles() []string {
@@ -169,8 +177,8 @@ type storyboardFixture struct {
 	campaignID int64
 }
 
-func newStoryboardFixture(t *testing.T) *storyboardFixture {
-	f := &storyboardFixture{campaignFixture: newCampaignFixture(t)}
+func newStoryboardFixture(t *testing.T, opts ...func(*api.Config)) *storyboardFixture {
+	f := &storyboardFixture{campaignFixture: newCampaignFixture(t, opts...)}
 	f.e.seedReference(f.brandID, f.skuID, pngFile(t, 300, 300, 21))
 	c, st := f.manager.createCampaign(f.brandID, f.body("Kampanye"))
 	if st != http.StatusCreated {

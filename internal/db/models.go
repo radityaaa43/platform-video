@@ -310,6 +310,12 @@ type Shot struct {
 	UpdatedAt       pgtype.Timestamptz
 }
 
+type ShotClaim struct {
+	ShotID  int64
+	BrandID int64
+	ClaimID int64
+}
+
 type ShotSourceAsset struct {
 	ShotID          int64
 	BrandID         int64
@@ -330,6 +336,22 @@ type Sku struct {
 	CreatedAt pgtype.Timestamptz
 }
 
+type StoryboardDraft struct {
+	ID                  int64
+	BrandID             int64
+	CampaignID          int64
+	AdID                pgtype.Int8
+	Status              string
+	Provider            string
+	Model               string
+	EstimatedCostMicros int64
+	ActualCostMicros    pgtype.Int8
+	CostSource          pgtype.Text
+	FailureCode         pgtype.Text
+	CreatedBy           int64
+	CreatedAt           pgtype.Timestamptz
+}
+
 type StoryboardShot struct {
 	StoryboardVersionID int64
 	BrandID             int64
@@ -338,12 +360,13 @@ type StoryboardShot struct {
 }
 
 type StoryboardVersion struct {
-	ID        int64
-	BrandID   int64
-	VariantID int64
-	Version   int32
-	CreatedBy int64
-	CreatedAt pgtype.Timestamptz
+	ID          int64
+	BrandID     int64
+	VariantID   int64
+	Version     int32
+	CreatedBy   int64
+	CreatedAt   pgtype.Timestamptz
+	DraftedByAi bool
 }
 
 type Take struct {

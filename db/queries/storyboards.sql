@@ -22,12 +22,12 @@ ORDER BY lower(k.name), k.id LIMIT 1;
 INSERT INTO variants (brand_id, ad_id, position) VALUES (@brand_id, @ad_id, @position) RETURNING id;
 
 -- name: InsertShot :one
-INSERT INTO shots (brand_id, ad_id, variant_id, role, duration_seconds, audio_mode, production_route, sku_id, sku_asset_id)
-VALUES (@brand_id, @ad_id, sqlc.narg('variant_id'), @role, @duration_seconds, @audio_mode, @production_route, sqlc.narg('sku_id'), sqlc.narg('sku_asset_id'))
+INSERT INTO shots (brand_id, ad_id, variant_id, role, duration_seconds, framing, action, dialogue, audio_mode, production_route, sku_id, sku_asset_id, scene_version_id)
+VALUES (@brand_id, @ad_id, sqlc.narg('variant_id'), @role, @duration_seconds, @framing, @action, @dialogue, @audio_mode, @production_route, sqlc.narg('sku_id'), sqlc.narg('sku_asset_id'), sqlc.narg('scene_version_id'))
 RETURNING id;
 
 -- name: InsertStoryboardVersion :one
-INSERT INTO storyboard_versions (brand_id, variant_id, version, created_by) VALUES (@brand_id, @variant_id, 1, @created_by) RETURNING id;
+INSERT INTO storyboard_versions (brand_id, variant_id, version, created_by, drafted_by_ai) VALUES (@brand_id, @variant_id, 1, @created_by, @drafted_by_ai) RETURNING id;
 
 -- name: InsertStoryboardShot :exec
 INSERT INTO storyboard_shots (storyboard_version_id, brand_id, shot_id, position) VALUES (@storyboard_version_id, @brand_id, @shot_id, @position);
@@ -66,7 +66,7 @@ GROUP BY v.id, sv.id
 ORDER BY v.ad_id, v.position;
 
 -- name: GetStoryboardVersion :one
-SELECT sv.id, sv.version, sv.variant_id, v.position AS variant_position, v.ad_id,
+SELECT sv.id, sv.version, sv.drafted_by_ai, sv.variant_id, v.position AS variant_position, v.ad_id,
        a.core_message, a.campaign_id, c.name AS campaign_name, c.target_duration_seconds
 FROM storyboard_versions sv
 JOIN variants v ON v.id = sv.variant_id
@@ -168,3 +168,28 @@ SELECT shot_id FROM storyboard_shots WHERE storyboard_version_id = @version_id A
 UPDATE storyboard_shots ss SET position = o.pos::int
 FROM unnest(@shot_ids::bigint[]) WITH ORDINALITY AS o(shot_id, pos)
 WHERE ss.storyboard_version_id = @version_id AND ss.brand_id = @brand_id AND ss.shot_id = o.shot_id;
+
+-- name: GetCampaignDraftBrief :one
+-- What the script planner drafts from besides the SKUs, Scenes and Claims: the brief and the pinned Character's persona.
+SELECT c.goal, c.audience, c.target_duration_seconds, c.language, c.tone, c.cta, ch.name AS character_name, ch.persona
+FROM campaigns c
+JOIN character_versions v ON v.id = c.default_character_version_id
+JOIN characters ch ON ch.id = v.character_id
+WHERE c.id = @id AND c.brand_id = @brand_id;
+
+-- name: ListCampaignSKUNames :many
+-- Same order as GetAdDefaultSKU, so the first row is the SKU new Shots start on.
+SELECT k.id, k.name, p.name AS product_name
+FROM campaign_skus cs JOIN skus k ON k.id = cs.sku_id JOIN products p ON p.id = k.product_id
+WHERE cs.campaign_id = @campaign_id AND cs.brand_id = @brand_id
+ORDER BY lower(k.name), k.id;
+
+-- name: InsertStoryboardDraft :exec
+INSERT INTO storyboard_drafts (brand_id, campaign_id, ad_id, status, provider, model, estimated_cost_micros, actual_cost_micros, cost_source, failure_code, created_by)
+VALUES (@brand_id, @campaign_id, sqlc.narg('ad_id'), @status, @provider, @model, @estimated_cost_micros, sqlc.narg('actual_cost_micros'), sqlc.narg('cost_source'), sqlc.narg('failure_code'), @created_by);
+
+-- name: GetAdDraft :one
+SELECT provider, model, estimated_cost_micros, actual_cost_micros, cost_source FROM storyboard_drafts WHERE ad_id = @ad_id AND brand_id = @brand_id;
+
+-- name: InsertShotClaims :exec
+INSERT INTO shot_claims (shot_id, brand_id, claim_id) SELECT @shot_id::bigint, @brand_id::bigint, c FROM unnest(@claim_ids::bigint[]) AS c;
