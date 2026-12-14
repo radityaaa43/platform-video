@@ -157,6 +157,7 @@ test("an Editor locks a Variant only when the Step 06 gate holds, reads it as lo
   await expect(e.getByText("Fork", { exact: true })).toBeVisible();
   await expect(e.getByText("Produk muncul di tangan presenter")).toBeVisible();
   await openVariant(e, 1);
+  await e.getByRole("tab", { name: "Shot", exact: true }).click(); // a locked Variant opens on Produksi
   await expect(e.getByText("Produk muncul di meja")).toBeVisible();
   await expect(e.getByText("Fork", { exact: true })).toHaveCount(0);
 });

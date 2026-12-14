@@ -74,9 +74,9 @@ test("the default tab follows the version state", async ({ browser }) => {
   await expect(tab(e, "Produksi")).toHaveAttribute("aria-selected", "true");
   await expect(e.getByRole("region", { name: "Produksi" })).toBeVisible();
 
-  // Variant 3 is a draft: Shot is the only view, so there is no tab bar.
+  // Variant 3 is a draft: it opens on Shot, its authoring view.
   await openVariant(e, 3);
-  await expect(tablist(e)).toHaveCount(0);
+  await expect(tab(e, "Shot")).toHaveAttribute("aria-selected", "true");
   await expect(e.getByRole("region", { name: "Linimasa" })).toBeVisible();
   await expect(e.getByRole("region", { name: "Kunci versi" })).toBeVisible();
 });
@@ -104,6 +104,7 @@ test("tabs switch by pointer and keyboard, keep their place on reload, and drop 
   await expect(e).toHaveURL(/tab=video/);
 
   await tab(e, "Produksi").click();
+  await expect(e).toHaveURL(/tab=produksi/);
   await e.reload();
   await expect(tab(e, "Produksi")).toHaveAttribute("aria-selected", "true");
   await expect(e.getByRole("region", { name: "Produksi" })).toBeVisible();
@@ -126,6 +127,11 @@ test("a #shot-<id> link opens the tab that holds the Shot and scrolls to it", as
   const locked = await shotsOf(0);
   const last = locked.at(-1)!;
   await e.goto(`${base}?variant=${variants[0]!.id}#shot-${last}`);
+  await expect(tab(e, "Produksi")).toHaveAttribute("aria-selected", "true");
+  await expect(e.locator(`#shot-${last}`)).toBeInViewport();
+
+  // The hash wins over a tab that does not hold the Shot.
+  await e.goto(`${base}?variant=${variants[0]!.id}&tab=take#shot-${last}`);
   await expect(tab(e, "Produksi")).toHaveAttribute("aria-selected", "true");
   await expect(e.locator(`#shot-${last}`)).toBeInViewport();
 

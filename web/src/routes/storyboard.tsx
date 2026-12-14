@@ -92,10 +92,13 @@ export function StoryboardPage() {
   const asked = params.get("tab");
   // Without a pick the view follows the state: a Video Version ready, else production running, else the draft. A link to
   // #shot-<id> (the bell's) means the Shot, which the Produksi view lists too, so it never lands on Video.
+  const toShot = hash.startsWith("#shot-");
   let fallback: Tab = "shot";
-  if (version.production) fallback = "produksi";
-  if (version.video?.versions.length && !hash.startsWith("#shot-")) fallback = "video";
-  const tab = tabs.find((t) => t === asked) ?? fallback;
+  if (version.production && locked) fallback = "produksi"; // a draft can list the jobs of Shots it shares, but is still authored in Shot
+  if (version.video?.versions.length && !toShot) fallback = "video";
+  // Only Shot and Produksi hold the Shot, so a #shot-<id> link overrides a ?tab= that does not.
+  const picked = tabs.find((t) => t === asked && (!toShot || t === "shot" || t === "produksi"));
+  const tab = picked ?? fallback;
   const open = (next: Tab) => void navigate({ search: `?${new URLSearchParams({ ...Object.fromEntries(params), tab: next })}` }, { replace: true });
   // The router does not scroll to a #shot-<id> link, and its Shot may sit in a tab that has just opened.
   useEffect(() => {
@@ -142,9 +145,9 @@ export function StoryboardPage() {
 
       <Tabs value={tab} onValueChange={(next) => open(next as Tab)} className="gap-6">
         {tabs.length > 1 ? (
-          <TabsList variant="line" aria-label="Tampilan Variant" className="w-full justify-start border-b group-data-horizontal/tabs:h-auto">
+          <TabsList variant="line" aria-label="Tampilan Variant" className="w-full justify-start gap-5 border-b px-0 group-data-horizontal/tabs:h-auto">
             {tabs.map((t) => (
-              <TabsTrigger key={t} value={t} className="flex-none px-3 max-md:h-11">
+              <TabsTrigger key={t} value={t} className="flex-none px-0 max-md:h-11">
                 {tabLabels[t]}
               </TabsTrigger>
             ))}
