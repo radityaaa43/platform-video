@@ -407,18 +407,16 @@ func (s *Service) Create(ctx context.Context, actor access.Actor, brandID, campa
 		if err := audit.Record(ctx, q, audit.Event{Actor: actor.UserID, Action: "storyboard.created", Brand: brandID, SubjectType: "ad", SubjectID: adID, Metadata: map[string]string{"variants": strconv.Itoa(in.Variants), "mode": in.Mode}}); err != nil {
 			return err
 		}
-		if d != nil {
-			err := q.InsertStoryboardDraft(ctx, db.InsertStoryboardDraftParams{
-				BrandID: brandID, CampaignID: campaignID, AdID: pgtype.Int8{Int64: adID, Valid: true}, Status: "succeeded", Provider: d.planner,
-				Model: d.script.Model, EstimatedCostMicros: d.estimated, ActualCostMicros: pgtype.Int8{Int64: d.script.CostMicros, Valid: true},
-				CostSource: pgtype.Text{String: d.script.CostSource, Valid: true}, CreatedBy: actor.UserID,
-			})
-			if err != nil {
+		if d != nil { // the operation row was committed before the paid call; this only links it to the Ad
+			if err := q.LinkStoryboardDraft(ctx, db.LinkStoryboardDraftParams{ID: d.id, BrandID: brandID, AdID: pgtype.Int8{Int64: adID, Valid: true}}); err != nil {
 				return err
 			}
 		}
 		out, err = adView(ctx, q, brand, campaignID, adID)
 		return err
 	})
+	if err != nil && d != nil { // the paid call stays on record: its row keeps the actual cost and says the save failed
+		_ = s.failDraft(ctx, actor, brandID, campaignID, d, &DraftError{Code: "save_failed", Err: err})
+	}
 	return out, err
 }

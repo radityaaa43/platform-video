@@ -225,3 +225,33 @@ func TestAIDraftNeedsAPlannerAnEditorRoleAndValidInput(t *testing.T) {
 		t.Errorf("no planner: status %d, %s", st, none.other.body)
 	}
 }
+
+func TestAIDraftCostStaysOnRecordWhenSavingTheAdFails(t *testing.T) {
+	fake := &provider.Fake{}
+	f := newStoryboardFixture(t, withPlanner(fake, nil))
+	ctx := context.Background()
+	// Every Ad insert fails from here on, as a database error after the paid call would.
+	for _, q := range []string{
+		"CREATE FUNCTION refuse_ad() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'ad refused'; END $$",
+		"CREATE TRIGGER refuse_ad BEFORE INSERT ON ads FOR EACH ROW EXECUTE FUNCTION refuse_ad()",
+	} {
+		if _, err := f.e.pool.Exec(ctx, q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Cleanup(func() {
+		f.e.pool.Exec(ctx, "DROP TRIGGER refuse_ad ON ads")
+		f.e.pool.Exec(ctx, "DROP FUNCTION refuse_ad")
+	})
+
+	if _, st := f.other.createAIAd(f.brandID, f.campaignID, "Pesan", 2); st != http.StatusInternalServerError {
+		t.Fatalf("status %d, %s", st, f.other.body)
+	}
+	if n := f.leftBehind(); n != 0 || fake.Calls() != 1 {
+		t.Errorf("%d rows left behind, %d planner calls", n, fake.Calls())
+	}
+	if n := f.e.count(`SELECT count(*) FROM storyboard_drafts WHERE status = 'failed' AND failure_code = 'save_failed' AND ad_id IS NULL
+		AND estimated_cost_micros = 40000 AND actual_cost_micros = 40000 AND cost_source = 'provider'`); n != 1 {
+		t.Errorf("the paid call has no cost row: %d matches", n)
+	}
+}

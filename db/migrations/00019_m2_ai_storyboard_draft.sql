@@ -1,8 +1,9 @@
 -- +goose Up
 -- M2 step 4: the AI storyboard draft. A Storyboard Version the script planner drafted is marked, so it is reviewed and
 -- locked by an Editor before production. Each draft operation is one row with its estimated and actual cost, like a
--- Render Job: it is information only (ADR 0013). A failed operation keeps its row without an Ad, so a paid call that
--- left nothing behind is still on record.
+-- Render Job: it is information only (ADR 0013). The row is committed as `pending` with the estimate before the
+-- planner is called, gets the actual cost right after the call, and is linked to the Ad when that is saved; a failed
+-- operation keeps its row without an Ad, so a paid call that left nothing behind is still on record.
 
 ALTER TABLE storyboard_versions ADD COLUMN drafted_by_ai boolean NOT NULL DEFAULT false;
 
@@ -11,7 +12,7 @@ CREATE TABLE storyboard_drafts (
     brand_id              bigint NOT NULL REFERENCES brands (id),
     campaign_id           bigint NOT NULL,
     ad_id                 bigint,
-    status                text NOT NULL CHECK (status IN ('succeeded', 'failed')),
+    status                text NOT NULL CHECK (status IN ('pending', 'succeeded', 'failed')),
     provider              text NOT NULL,
     model                 text NOT NULL DEFAULT '',
     estimated_cost_micros bigint NOT NULL CHECK (estimated_cost_micros >= 0),
@@ -25,7 +26,7 @@ CREATE TABLE storyboard_drafts (
     UNIQUE (ad_id),
     CHECK ((status = 'succeeded') = (ad_id IS NOT NULL)),
     CHECK ((status = 'failed') = (failure_code IS NOT NULL)),
-    CHECK (status = 'failed' OR (actual_cost_micros IS NOT NULL AND cost_source IS NOT NULL)),
+    CHECK (status <> 'succeeded' OR (actual_cost_micros IS NOT NULL AND cost_source IS NOT NULL)),
     CHECK ((actual_cost_micros IS NULL) = (cost_source IS NULL))
 );
 CREATE INDEX storyboard_drafts_brand_id_idx ON storyboard_drafts (brand_id);

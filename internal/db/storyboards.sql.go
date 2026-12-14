@@ -11,6 +11,30 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const completeStoryboardDraft = `-- name: CompleteStoryboardDraft :exec
+UPDATE storyboard_drafts SET model = $1, actual_cost_micros = $2, cost_source = $3 WHERE id = $4 AND brand_id = $5
+`
+
+type CompleteStoryboardDraftParams struct {
+	Model            string
+	ActualCostMicros pgtype.Int8
+	CostSource       pgtype.Text
+	ID               int64
+	BrandID          int64
+}
+
+// The Provider answered and charged: keep the actual cost whatever happens to the draft next.
+func (q *Queries) CompleteStoryboardDraft(ctx context.Context, arg CompleteStoryboardDraftParams) error {
+	_, err := q.db.Exec(ctx, completeStoryboardDraft,
+		arg.Model,
+		arg.ActualCostMicros,
+		arg.CostSource,
+		arg.ID,
+		arg.BrandID,
+	)
+	return err
+}
+
 const copyShotSourceAssets = `-- name: CopyShotSourceAssets :exec
 INSERT INTO shot_source_assets (shot_id, brand_id, reference_file_id)
 SELECT $1::bigint, a.brand_id, a.reference_file_id FROM shot_source_assets a WHERE a.shot_id = $2 AND a.brand_id = $3
@@ -113,6 +137,21 @@ func (q *Queries) DuplicateShot(ctx context.Context, arg DuplicateShotParams) (i
 	var id int64
 	err := row.Scan(&id)
 	return id, err
+}
+
+const failStoryboardDraft = `-- name: FailStoryboardDraft :exec
+UPDATE storyboard_drafts SET status = 'failed', failure_code = $1 WHERE id = $2 AND brand_id = $3 AND status = 'pending'
+`
+
+type FailStoryboardDraftParams struct {
+	FailureCode pgtype.Text
+	ID          int64
+	BrandID     int64
+}
+
+func (q *Queries) FailStoryboardDraft(ctx context.Context, arg FailStoryboardDraftParams) error {
+	_, err := q.db.Exec(ctx, failStoryboardDraft, arg.FailureCode, arg.ID, arg.BrandID)
+	return err
 }
 
 const getAd = `-- name: GetAd :one
@@ -499,40 +538,32 @@ func (q *Queries) InsertShotSourceAssets(ctx context.Context, arg InsertShotSour
 	return err
 }
 
-const insertStoryboardDraft = `-- name: InsertStoryboardDraft :exec
-INSERT INTO storyboard_drafts (brand_id, campaign_id, ad_id, status, provider, model, estimated_cost_micros, actual_cost_micros, cost_source, failure_code, created_by)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+const insertStoryboardDraft = `-- name: InsertStoryboardDraft :one
+INSERT INTO storyboard_drafts (brand_id, campaign_id, status, provider, estimated_cost_micros, created_by)
+VALUES ($1, $2, 'pending', $3, $4, $5)
+RETURNING id
 `
 
 type InsertStoryboardDraftParams struct {
 	BrandID             int64
 	CampaignID          int64
-	AdID                pgtype.Int8
-	Status              string
 	Provider            string
-	Model               string
 	EstimatedCostMicros int64
-	ActualCostMicros    pgtype.Int8
-	CostSource          pgtype.Text
-	FailureCode         pgtype.Text
 	CreatedBy           int64
 }
 
-func (q *Queries) InsertStoryboardDraft(ctx context.Context, arg InsertStoryboardDraftParams) error {
-	_, err := q.db.Exec(ctx, insertStoryboardDraft,
+// Committed before the planner is called, so a paid call always has its row.
+func (q *Queries) InsertStoryboardDraft(ctx context.Context, arg InsertStoryboardDraftParams) (int64, error) {
+	row := q.db.QueryRow(ctx, insertStoryboardDraft,
 		arg.BrandID,
 		arg.CampaignID,
-		arg.AdID,
-		arg.Status,
 		arg.Provider,
-		arg.Model,
 		arg.EstimatedCostMicros,
-		arg.ActualCostMicros,
-		arg.CostSource,
-		arg.FailureCode,
 		arg.CreatedBy,
 	)
-	return err
+	var id int64
+	err := row.Scan(&id)
+	return id, err
 }
 
 const insertStoryboardShot = `-- name: InsertStoryboardShot :exec
@@ -594,6 +625,21 @@ func (q *Queries) InsertVariant(ctx context.Context, arg InsertVariantParams) (i
 	var id int64
 	err := row.Scan(&id)
 	return id, err
+}
+
+const linkStoryboardDraft = `-- name: LinkStoryboardDraft :exec
+UPDATE storyboard_drafts SET status = 'succeeded', ad_id = $1 WHERE id = $2 AND brand_id = $3 AND status = 'pending'
+`
+
+type LinkStoryboardDraftParams struct {
+	AdID    pgtype.Int8
+	ID      int64
+	BrandID int64
+}
+
+func (q *Queries) LinkStoryboardDraft(ctx context.Context, arg LinkStoryboardDraftParams) error {
+	_, err := q.db.Exec(ctx, linkStoryboardDraft, arg.AdID, arg.ID, arg.BrandID)
+	return err
 }
 
 const listAdSKUs = `-- name: ListAdSKUs :many

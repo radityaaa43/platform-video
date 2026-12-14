@@ -184,9 +184,21 @@ FROM campaign_skus cs JOIN skus k ON k.id = cs.sku_id JOIN products p ON p.id = 
 WHERE cs.campaign_id = @campaign_id AND cs.brand_id = @brand_id
 ORDER BY lower(k.name), k.id;
 
--- name: InsertStoryboardDraft :exec
-INSERT INTO storyboard_drafts (brand_id, campaign_id, ad_id, status, provider, model, estimated_cost_micros, actual_cost_micros, cost_source, failure_code, created_by)
-VALUES (@brand_id, @campaign_id, sqlc.narg('ad_id'), @status, @provider, @model, @estimated_cost_micros, sqlc.narg('actual_cost_micros'), sqlc.narg('cost_source'), sqlc.narg('failure_code'), @created_by);
+-- name: InsertStoryboardDraft :one
+-- Committed before the planner is called, so a paid call always has its row.
+INSERT INTO storyboard_drafts (brand_id, campaign_id, status, provider, estimated_cost_micros, created_by)
+VALUES (@brand_id, @campaign_id, 'pending', @provider, @estimated_cost_micros, @created_by)
+RETURNING id;
+
+-- name: CompleteStoryboardDraft :exec
+-- The Provider answered and charged: keep the actual cost whatever happens to the draft next.
+UPDATE storyboard_drafts SET model = @model, actual_cost_micros = @actual_cost_micros, cost_source = @cost_source WHERE id = @id AND brand_id = @brand_id;
+
+-- name: FailStoryboardDraft :exec
+UPDATE storyboard_drafts SET status = 'failed', failure_code = @failure_code WHERE id = @id AND brand_id = @brand_id AND status = 'pending';
+
+-- name: LinkStoryboardDraft :exec
+UPDATE storyboard_drafts SET status = 'succeeded', ad_id = @ad_id WHERE id = @id AND brand_id = @brand_id AND status = 'pending';
 
 -- name: GetAdDraft :one
 SELECT provider, model, estimated_cost_micros, actual_cost_micros, cost_source FROM storyboard_drafts WHERE ad_id = @ad_id AND brand_id = @brand_id;

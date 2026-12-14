@@ -44,6 +44,7 @@ func (e *DraftError) Unwrap() error { return e.Err }
 
 // drafted is a planner answer that passed every check, ready to be saved with the Ad.
 type drafted struct {
+	id        int64 // the storyboard_drafts row, committed before the paid call
 	script    provider.Script
 	planner   string
 	estimated int64
@@ -113,40 +114,40 @@ func (s *Service) draft(ctx context.Context, actor access.Actor, brandID, campai
 		}
 	}
 
+	// The operation and its estimate are committed before the paid call, so no later failure can hide the call.
 	d := &drafted{planner: s.Planner.Name(), estimated: s.Planner.EstimateScriptMicros(req)}
+	if d.id, err = q.InsertStoryboardDraft(ctx, db.InsertStoryboardDraftParams{BrandID: brandID, CampaignID: campaignID, Provider: d.planner, EstimatedCostMicros: d.estimated, CreatedBy: actor.UserID}); err != nil {
+		return nil, err
+	}
 	script, err := s.Planner.PlanScript(ctx, req)
 	if err != nil {
 		code := "provider_failed"
 		if errors.Is(err, provider.ErrAmbiguous) || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 			code = "outcome_unknown"
 		}
-		return nil, s.failDraft(ctx, actor, brandID, campaignID, d, nil, &DraftError{Code: code, Err: err})
+		return nil, s.failDraft(ctx, actor, brandID, campaignID, d, &DraftError{Code: code, Err: err})
 	}
 	d.script = script
 	if d.script.CostSource != "provider" {
 		d.script.CostSource = "estimate"
 	}
+	// The Provider charged: commit the actual cost now, whether or not the draft is then accepted and saved.
+	if err := q.CompleteStoryboardDraft(context.WithoutCancel(ctx), db.CompleteStoryboardDraftParams{ID: d.id, BrandID: brandID, Model: script.Model, ActualCostMicros: pgtype.Int8{Int64: script.CostMicros, Valid: true}, CostSource: pgtype.Text{String: d.script.CostSource, Valid: true}}); err != nil {
+		return nil, err
+	}
 	if err := checkScript(req, script, offered); err != nil {
-		return nil, s.failDraft(ctx, actor, brandID, campaignID, d, &d.script, err)
+		return nil, s.failDraft(ctx, actor, brandID, campaignID, d, err)
 	}
 	return d, nil
 }
 
-// failDraft records the failed operation and its audit entry on their own, then returns err.
-func (s *Service) failDraft(ctx context.Context, actor access.Actor, brandID, campaignID int64, d *drafted, script *provider.Script, err *DraftError) error {
+// failDraft closes the operation as failed, with its audit entry, then returns err. The actual cost, if the Provider
+// answered, is already on the row.
+func (s *Service) failDraft(ctx context.Context, actor access.Actor, brandID, campaignID int64, d *drafted, err *DraftError) error {
 	ctx = context.WithoutCancel(ctx) // the record must survive a client that gave up
-	p := db.InsertStoryboardDraftParams{
-		BrandID: brandID, CampaignID: campaignID, Status: "failed", Provider: d.planner, EstimatedCostMicros: d.estimated,
-		FailureCode: pgtype.Text{String: err.Code, Valid: true}, CreatedBy: actor.UserID,
-	}
-	if script != nil { // the Provider answered, so it charged
-		p.Model = script.Model
-		p.ActualCostMicros = pgtype.Int8{Int64: script.CostMicros, Valid: true}
-		p.CostSource = pgtype.Text{String: script.CostSource, Valid: true}
-	}
 	rec := pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
 		q := db.New(tx)
-		if err := q.InsertStoryboardDraft(ctx, p); err != nil {
+		if err := q.FailStoryboardDraft(ctx, db.FailStoryboardDraftParams{ID: d.id, BrandID: brandID, FailureCode: pgtype.Text{String: err.Code, Valid: true}}); err != nil {
 			return err
 		}
 		return audit.Record(ctx, q, audit.Event{Actor: actor.UserID, Action: "storyboard.draft_failed", Brand: brandID, SubjectType: "campaign", SubjectID: campaignID, Metadata: map[string]string{"code": err.Code}})
