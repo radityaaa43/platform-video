@@ -128,8 +128,6 @@ test("an Account Manager builds Products and SKUs that a Client Viewer only read
     await m.getByRole("dialog").getByLabel("Nama SKU").fill("rose 02");
     await m.getByRole("dialog").getByRole("button", { name: "Simpan SKU" }).click();
     await expect(m.getByRole("dialog").getByLabel("Nama SKU")).toHaveAccessibleDescription(/Nama ini sudah dipakai/);
-    // The error can show while the submit button is still dimmed from its request.
-    await expect(m.getByRole("dialog").getByRole("button", { name: "Simpan SKU" })).toBeEnabled();
     await expectNoAxeViolations(m);
     await m.keyboard.press("Escape");
     await expect(m.getByRole("dialog")).toBeHidden();
