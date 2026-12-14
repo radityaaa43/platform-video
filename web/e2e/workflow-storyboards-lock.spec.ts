@@ -186,9 +186,14 @@ test("locking starts production by itself and the Variant page shows each Render
   const production = e.getByRole("region", { name: "Produksi" });
   await expect(production.getByText("19 dari 19 Render Job selesai")).toBeVisible({ timeout: 60_000 });
   await expect(production.getByRole("progressbar", { name: "Kemajuan produksi" })).toHaveAttribute("aria-valuenow", "100");
-  // The per-Shot plan list is gone once jobs exist; each Shot is one heading with one compact row per job.
+  // The per-Shot plan list is gone once jobs exist; each Shot is one summary row that opens onto its jobs.
   await expect(e.getByText("Rencana produksi")).toHaveCount(0);
-  const group = (name: string) => production.locator("div").filter({ has: e.getByRole("heading", { name, level: 3 }) }).last();
+  const group = (name: string) => production.locator("[id^=shot-]").filter({ has: e.getByRole("heading", { name, level: 3 }) });
+  await expect(production.getByRole("listitem")).toHaveCount(0);
+  await expect(group("Shot 1, Hook")).toContainText("5 dari 5 job selesai");
+  await expect(production.getByText(/^\d+ (gagal|berjalan)$/)).toHaveCount(0); // a badge shows only for an exception
+  await expect(production.getByText("Selesai", { exact: true })).toHaveCount(0);
+  for (const name of ["Shot 1, Hook", "Shot 3, Demonstration"]) await group(name).getByRole("button", { name }).click();
   const keyframe = group("Shot 1, Hook").getByRole("listitem").filter({ hasText: "Keyframe 1" });
   await expect(keyframe).toContainText("Selesai");
   await expect(keyframe).toContainText("Provider fake");
@@ -223,6 +228,9 @@ for (const theme of themes) {
       await openCampaign(page);
       await expectNoHorizontalOverflow(page);
       await expectNoAxeViolations(page);
+      // The Storyboard list is the page's work: it starts in the first 700 px, also on a phone.
+      const top = await page.getByRole("link", { name: new RegExp(message) }).evaluate((el) => el.getBoundingClientRect().top + window.scrollY);
+      expect(top).toBeLessThan(700);
       await shot(page, `campaign-${theme}-${screen.width}`, "t80");
       await page.getByRole("link", { name: new RegExp(message) }).click();
       await expect(page.getByRole("heading", { name: message, level: 1 })).toBeVisible();

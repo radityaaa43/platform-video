@@ -144,7 +144,7 @@ export function ScenesPage() {
                         trigger={
                           <Button variant="outline" size="sm" aria-label={`Ganti gambar ${s.name}`} className="max-md:h-11">
                             <ImagePlusIcon data-icon="inline-start" />
-                            Ganti gambar
+                            Ganti
                           </Button>
                         }
                       />
@@ -170,7 +170,7 @@ function VersionsDialog({ scene, preview }: { scene: Scene; preview: (scene: Sce
         render={
           <Button variant="outline" size="sm" aria-label={`Riwayat versi ${scene.name}`} className="max-md:h-11">
             <HistoryIcon data-icon="inline-start" />
-            Riwayat versi
+            Riwayat
           </Button>
         }
       />

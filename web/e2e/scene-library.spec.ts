@@ -175,6 +175,9 @@ for (const theme of ["light", "dark"] as const) {
       await expect(page.getByText("Versi 2").first()).toBeVisible();
       await expectNoHorizontalOverflow(page);
       await expectNoAxeViolations(page);
+      // A card's actions share one row, as on the Character cards.
+      const tops = await Promise.all(["Riwayat versi Dapur pagi", "Ganti gambar Dapur pagi"].map(async (name) => (await page.getByRole("button", { name }).boundingBox())!.y));
+      expect(Math.abs(tops[0]! - tops[1]!)).toBeLessThan(1);
       await shot(page, `scene-gallery-${theme}-${screen.width}`);
 
       await page.getByRole("button", { name: "Tambah Scene" }).click();

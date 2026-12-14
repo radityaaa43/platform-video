@@ -1,5 +1,5 @@
 import { useId, useState } from "react";
-import { MoreHorizontalIcon, PlusIcon } from "lucide-react";
+import { ChevronRightIcon, MoreHorizontalIcon, PlusIcon } from "lucide-react";
 import { toast } from "sonner";
 
 import { BrandNav } from "@/design-system/components/brand-nav";
@@ -51,6 +51,7 @@ import { Switch } from "@/design-system/ui/switch";
 import { Spinner } from "@/design-system/ui/spinner";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/design-system/ui/table";
 import { Textarea } from "@/design-system/ui/textarea";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/design-system/ui/collapsible";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/design-system/ui/tabs";
 import { ToggleGroup, ToggleGroupItem } from "@/design-system/ui/toggle-group";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/design-system/ui/tooltip";
@@ -234,6 +235,19 @@ function ThemePanel({ theme, label }: { theme: "light" | "dark"; label: string }
             Isi tab kedua.
           </TabsContent>
         </Tabs>
+      </Section>
+
+      <Section title="Collapsible">
+        <Collapsible className="flex flex-col gap-1">
+          <h3 className="font-semibold">
+            <CollapsibleTrigger className="group flex min-h-11 w-full items-center gap-2 rounded-md text-left md:min-h-9">
+              <ChevronRightIcon className="size-4 shrink-0 text-muted-foreground transition-transform group-data-[panel-open]:rotate-90" aria-hidden="true" />
+              Shot 1, Hook
+            </CollapsibleTrigger>
+          </h3>
+          <p className="pl-6 text-meta text-muted-foreground">5 dari 5 job selesai</p>
+          <CollapsibleContent className="pl-6 text-sm">Keyframe, Voice dan Talking video milik Shot ini.</CollapsibleContent>
+        </Collapsible>
       </Section>
 
       <Section title="Table">
