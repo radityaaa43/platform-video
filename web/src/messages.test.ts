@@ -11,7 +11,8 @@ const recordedActions = [
   "reference.imported", "scene.created", "scene.version_created", "shot.duplicated", "shot.forked", "shot.limit_extended", "shot.updated",
   "sku.created", "storyboard.created", "storyboard.draft_failed", "storyboard.locked", "storyboard.reordered", "take.imported",
   "take.reviewed", "take.selected", "usage_grant.created", "usage_grant.revoked", "user.agency_role_granted", "user.disabled",
-  "video_version.assembled", "video_version.assembly_failed", "video_version.downloaded", "video_version.reassembly_requested",
+  "video_version.assembled", "video_version.assembly_failed", "video_version.downloaded", "video_version.external_finish_uploaded",
+  "video_version.reassembly_requested", "video_version.reviewed",
   "voice.created", "voice.version_locked",
 ];
 
@@ -28,6 +29,7 @@ describe("audit trail labels", () => {
     expect(auditDetail("take.reviewed", { result: "FAIL", failed_aspects: "identity,lip_sync", shot_id: "9", kind: "human" })).toBe(
       "Take gagal QC pada Identitas, Sinkronisasi bibir.",
     );
+    expect(auditDetail("video_version.reviewed", { result: "FAIL", failed_aspects: "cta,subtitles" })).toBe("Video Version gagal QC pada Ajakan bertindak, Subtitel.");
     expect(auditDetail("auth.sign_in", {})).toBe("");
   });
 

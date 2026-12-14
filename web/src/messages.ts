@@ -124,7 +124,9 @@ const auditActions: Record<string, string> = {
   "video_version.assembled": "Video Version dirakit",
   "video_version.assembly_failed": "Perakitan Video Version gagal",
   "video_version.downloaded": "Video Version diunduh",
+  "video_version.external_finish_uploaded": "External Finish diunggah",
   "video_version.reassembly_requested": "Perakitan ulang diminta",
+  "video_version.reviewed": "Video Version diperiksa QC",
   "voice.created": "Voice dibuat",
   "voice.version_locked": "Versi Voice dikunci",
 };
@@ -175,11 +177,11 @@ function deniedDetail(m: Metadata, subjectId?: number | null): string {
   return m.status === "404" ? `${attempt}, tetapi datanya tidak tersedia bagi akun ini.` : `${attempt} tanpa izin.`;
 }
 
-function reviewedDetail(m: Metadata): string {
-  if (m.result !== "FAIL") return "Take lulus QC.";
+const reviewedDetail = (subject: string) => (m: Metadata) => {
+  if (m.result !== "FAIL") return `${subject} lulus QC.`;
   const failed = (m.failed_aspects ?? "").split(",").filter(Boolean).map((k) => (k in qcAspectLabel ? qcAspectLabel[k as keyof typeof qcAspectLabel] : "aspek lain"));
-  return failed.length ? `Take gagal QC pada ${failed.join(", ")}.` : "Take gagal QC.";
-}
+  return failed.length ? `${subject} gagal QC pada ${failed.join(", ")}.` : `${subject} gagal QC.`;
+};
 
 /** The sentence under an audit action's label. Never an id, a key or a route: an action without one shows nothing. */
 const auditDetails: Record<string, (m: Metadata, subjectId?: number | null) => string> = {
@@ -214,7 +216,7 @@ const auditDetails: Record<string, (m: Metadata, subjectId?: number | null) => s
   "storyboard.created": (m) => `${m.mode === "ai" ? "Draf AI" : "Ditulis sendiri"}, ${m.variants} Variant.`,
   "storyboard.draft_failed": () => "Draf AI tidak disimpan.",
   "take.imported": (m) => `Take${quoted(m.filename)} diimpor.`,
-  "take.reviewed": reviewedDetail,
+  "take.reviewed": reviewedDetail("Take"),
   "take.selected": () => "Take dipilih untuk dirakit.",
   "usage_grant.created": (m) => `Izin ${m.assetKind === "voice" ? "Voice" : "Character"} dicatat.`,
   "usage_grant.revoked": (m) => `Izin ${m.assetKind === "voice" ? "Voice" : "Character"} dicabut.`,
@@ -222,6 +224,8 @@ const auditDetails: Record<string, (m: Metadata, subjectId?: number | null) => s
   "video_version.assembled": (m) => `Video Version ${m.version} dirakit.`,
   "video_version.assembly_failed": () => "Perakitan gagal.",
   "video_version.downloaded": (m) => `Video Version ${m.version} diunduh.`,
+  "video_version.external_finish_uploaded": (m) => `Video Version ${m.version} dari berkas${quoted(m.filename)} diunggah.`,
+  "video_version.reviewed": reviewedDetail("Video Version"),
   "video_version.reassembly_requested": () => "Perakitan diulang setelah gagal.",
   "voice.created": created("Voice"),
   "voice.version_locked": (m) => `Versi ${m.version} dikunci.`,
