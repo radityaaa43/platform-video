@@ -490,7 +490,7 @@ paths:
         the text fields "assets" (JSON array of the extra assets it uses, each {label, license}, at most 20 and 4 KiB in all) and
         "claimIds" (JSON array of the Approved Claims it declares, at most 10), both before the "file" part: an MP4
         checked like every upload (50 MiB, H.264, at most 60 s). Every declared Claim must exist in the Brand and be valid
-        today for a SKU of the version (422 claim_not_approved with the offending claimIds). The Video Version records
+        today for every SKU the version's Shots are about (422 claim_not_approved with the offending claimIds). The Video Version records
         what was declared and what the file measures; it is never assumed identical to the base manifest, so it needs its
         own Final Video QC. 409 version_not_locked for a draft version. Editor and Account Manager only. Records
         video_version.external_finish_uploaded. Needs X-CSRF-Token.

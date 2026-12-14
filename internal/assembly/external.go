@@ -30,7 +30,7 @@ const (
 // ErrVersionNotLocked: an External Finish references a locked Storyboard Version, and this one is still a draft.
 var ErrVersionNotLocked = errors.New("storyboard version is not locked")
 
-// ClaimsError lists the declared Approved Claims that are unknown to the Brand or not valid for a SKU of the version.
+// ClaimsError lists the declared Approved Claims that are unknown to the Brand or not valid for every SKU of the version.
 type ClaimsError struct{ ClaimIDs []int64 }
 
 func (e *ClaimsError) Error() string { return fmt.Sprintf("claims not approved: %v", e.ClaimIDs) }
@@ -73,7 +73,7 @@ type FinalQC struct {
 func (v VideoVersion) Packageable() bool { return v.QC != nil && v.QC.Result == "PASS" }
 
 // UploadExternalFinish stores a video finished outside the platform as a new Video Version of a locked Storyboard Version.
-// The file is checked like every upload, every declared Approved Claim must be valid today for a SKU of the version, and
+// The file is checked like every upload, every declared Approved Claim must be valid today for every SKU of the version, and
 // the result is audited. Editor and Account Manager only; the actor is authorized before a byte is read. The Video
 // Version records what was declared and what the file measures, never the base manifest, so it needs its own Final Video QC.
 func (s *Service) UploadExternalFinish(ctx context.Context, actor access.Actor, brandID, versionID int64, filename string, assets []DeclaredAsset, claimIDs []int64, file io.Reader) (VideoVersion, error) {
@@ -96,16 +96,7 @@ func (s *Service) UploadExternalFinish(ctx context.Context, actor access.Actor, 
 	} else if !locked {
 		return VideoVersion{}, ErrVersionNotLocked
 	}
-	declared, err := s.declaredClaims(ctx, q, actor, brandID, versionID, claimIDs)
-	if err != nil {
-		return VideoVersion{}, err
-	}
 	clip, err := s.Catalog.StageClip(ctx, brandID, "video-versions", file)
-	if err != nil {
-		return VideoVersion{}, err
-	}
-	ext := ExternalFinish{Assets: assets, Claims: declared, Width: clip.Width, Height: clip.Height}
-	raw, err := json.Marshal(ext)
 	if err != nil {
 		return VideoVersion{}, err
 	}
@@ -123,6 +114,17 @@ func (s *Service) UploadExternalFinish(ctx context.Context, actor access.Actor, 
 		if _, err := qt.LockVersionForAssembly(ctx, db.LockVersionForAssemblyParams{ID: versionID, BrandID: brandID}); errors.Is(err, pgx.ErrNoRows) {
 			return access.ErrNotVisible
 		} else if err != nil {
+			return err
+		}
+		// Inside the transaction, after the lock: a Claim revoked while the file uploaded is not stored as valid.
+		// shortcut: a refused Claim leaves the staged file in storage (content-addressed, private to the Brand); sweep orphans with the other staged uploads.
+		declared, err := s.declaredClaims(ctx, qt, actor, brandID, versionID, claimIDs)
+		if err != nil {
+			return err
+		}
+		ext := ExternalFinish{Assets: assets, Claims: declared, Width: clip.Width, Height: clip.Height}
+		raw, err := json.Marshal(ext)
+		if err != nil {
 			return err
 		}
 		vv, err := qt.InsertExternalFinish(ctx, db.InsertExternalFinishParams{BrandID: brandID, VersionID: versionID, Uri: clip.Key, Checksum: clip.SHA256,
@@ -157,9 +159,9 @@ func validDeclarations(assets []DeclaredAsset, claimIDs []int64) error {
 	return nil
 }
 
-// declaredClaims checks every declared Claim exists in the Brand and is valid today for at least one SKU the version's
-// Shots are about, and returns them with their text. An unknown Claim, or another Brand's, is as not approved as an expired one.
-// shortcut: a Claim scoped to one of two SKUs passes; require every SKU when a Variant may mix SKUs under different Claims.
+// declaredClaims checks every declared Claim exists in the Brand and is valid today for every SKU the version's Shots
+// are about (Approved Claims are per SKU: one cleared for another SKU does not pass), and returns them with their text.
+// An unknown Claim, or another Brand's, is as not approved as an expired one. Shots about no SKU approve no Claim.
 func (s *Service) declaredClaims(ctx context.Context, q *db.Queries, actor access.Actor, brandID, versionID int64, claimIDs []int64) ([]DeclaredClaim, error) {
 	skus, err := q.ListVersionSKUIDs(ctx, db.ListVersionSKUIDsParams{VersionID: versionID, BrandID: brandID})
 	if err != nil {
@@ -169,15 +171,16 @@ func (s *Service) declaredClaims(ctx context.Context, q *db.Queries, actor acces
 	out := []DeclaredClaim{}
 	var bad []int64
 	for _, id := range slices.Compact(slices.Sorted(slices.Values(claimIDs))) {
-		ok := false
+		ok := len(skus) > 0
 		for _, sku := range skus {
 			v, err := s.Rights.ClaimValidityIn(ctx, q, actor, brandID, id, sku.Int64, now)
 			if errors.Is(err, access.ErrNotVisible) {
+				ok = false
 				break
 			} else if err != nil {
 				return nil, err
 			}
-			if ok = v.Valid; ok {
+			if ok = v.Valid; !ok {
 				break
 			}
 		}

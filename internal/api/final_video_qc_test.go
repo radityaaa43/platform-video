@@ -362,6 +362,54 @@ func TestAnExternalFinishIsValidatedLikeOtherImportsAndItsClaimsMustBeValid(t *t
 	}
 }
 
+func TestAnExternalFinishClaimMustCoverEverySKUTheStoryboardUses(t *testing.T) {
+	f := newQCFixture(t)
+	v := f.vs[0]
+	productID := f.e.count(`SELECT product_id FROM skus WHERE id = $1`, f.skuID)
+	other, st := f.manager.createSKU(f.brandID, int64(productID), "Varian lain")
+	if st != http.StatusCreated {
+		t.Fatalf("sku: status %d, %s", st, f.manager.body)
+	}
+	forOther, st := f.manager.createClaim(f.brandID, map[string]any{"text": "Khusus varian lain", "sources": []string{"Brief"},
+		"scope": scopeJSON{Kind: "skus", ProductIDs: []int64{}, SkuIDs: []int64{other.ID}}, "validFrom": "2026-01-01T00:00:00Z", "validUntil": "2030-01-01T00:00:00Z"})
+	if st != http.StatusCreated {
+		t.Fatalf("claim: status %d, %s", st, f.manager.body)
+	}
+	forUsed, st := f.manager.createClaim(f.brandID, map[string]any{"text": "Khusus varian ini", "sources": []string{"Brief"},
+		"scope": scopeJSON{Kind: "skus", ProductIDs: []int64{}, SkuIDs: []int64{f.skuID}}, "validFrom": "2026-01-01T00:00:00Z", "validUntil": "2030-01-01T00:00:00Z"})
+	if st != http.StatusCreated {
+		t.Fatalf("claim: status %d, %s", st, f.manager.body)
+	}
+	clip := goodVideo(t)
+	// A Claim cleared for another SKU of the same Brand is not approved for this storyboard.
+	var refused struct {
+		Error    string  `json:"error"`
+		ClaimIDs []int64 `json:"claimIds"`
+	}
+	if st := f.other.uploadFinish(f.brandID, v.ID, nil, []int64{forOther.ID}, clip, nil); st != http.StatusUnprocessableEntity {
+		t.Fatalf("Claim of another SKU: status %d, want 422, %s", st, f.other.body)
+	} else if err := json.Unmarshal([]byte(f.other.body), &refused); err != nil || refused.Error != "claim_not_approved" || !slices.Equal(refused.ClaimIDs, []int64{forOther.ID}) {
+		t.Errorf("Claim of another SKU: %s", f.other.body)
+	}
+	if n := f.e.count(`SELECT count(*) FROM video_versions WHERE origin = 'external'`); n != 0 {
+		t.Errorf("%d External Finishes stored after the refusal", n)
+	}
+	if st := f.other.uploadFinish(f.brandID, v.ID, nil, []int64{forUsed.ID}, clip, nil); st != http.StatusCreated {
+		t.Errorf("Claim of the SKU the Shots use: status %d, %s", st, f.other.body)
+	}
+	// When the Shots are about two SKUs, a Claim has to cover both: one SKU's Claim does not clear the other's Shot.
+	if _, err := f.e.pool.Exec(t.Context(), `UPDATE shots SET sku_id = $1, sku_asset_id = NULL WHERE id = (SELECT shot_id FROM storyboard_shots WHERE storyboard_version_id = $2 ORDER BY position LIMIT 1)`, other.ID, v.ID); err != nil {
+		t.Fatal(err)
+	}
+	if st := f.other.uploadFinish(f.brandID, v.ID, nil, []int64{forUsed.ID}, clip, nil); st != http.StatusUnprocessableEntity {
+		t.Errorf("Claim of one of two SKUs: status %d, want 422, %s", st, f.other.body)
+	}
+	both := f.manager.mustClaim(f, "Untuk semua varian")
+	if st := f.other.uploadFinish(f.brandID, v.ID, nil, []int64{both}, clip, nil); st != http.StatusCreated {
+		t.Errorf("Claim of the whole Brand: status %d, %s", st, f.other.body)
+	}
+}
+
 func TestAnExternalFinishReferencesALockedStoryboardVersionOfTheUsersBrand(t *testing.T) {
 	f := newQCFixture(t)
 	draft := f.shotsForProduction(f.ad(f.other, "Pesan lain", 1), nil)[0]
