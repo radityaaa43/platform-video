@@ -224,7 +224,8 @@ test("an Account Manager builds a Voice and a Character, passes the five checks 
   });
 
   await test.step("a Usage Grant names its Voice, not its id", async () => {
-    await openLibrary(m, "Voice");
+    await m.getByRole("navigation", { name: "Library" }).getByRole("link", { name: "Voice", exact: true }).click();
+    await expect(m.getByRole("heading", { name: "Voice", level: 1 })).toBeVisible();
     const src = await m.getByLabel("Pratinjau Nadia Indonesia, versi 1").getAttribute("src");
     const voiceId = src?.match(/\/voices\/(\d+)\//)?.[1] ?? "";
     expect(voiceId).not.toBe("");
