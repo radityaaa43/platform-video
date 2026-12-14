@@ -52,7 +52,7 @@ WHERE ss.storyboard_version_id = @version_id AND ss.brand_id = @brand_id;
 -- name: ListNotifications :many
 -- A person's newest notifications, only for Brands they are still assigned to.
 SELECT n.id, n.kind, n.brand_id, b.name AS brand_name, n.shot_id, n.version_id, n.step, n.created_at, n.read_at,
-       c.name AS campaign_name, v.position AS variant_position, ss.position AS shot_position
+       c.id AS campaign_id, c.name AS campaign_name, a.id AS ad_id, v.id AS variant_id, v.position AS variant_position, ss.position AS shot_position
 FROM notifications n
 JOIN brands b ON b.id = n.brand_id
 JOIN storyboard_versions sv ON sv.id = n.version_id

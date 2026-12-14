@@ -18,12 +18,12 @@ type Service struct {
 
 // Item names the Shot a limit notification is about, so the page can say where to go.
 type Item struct {
-	ID                                  int64
-	Kind, Step, BrandName, CampaignName string
-	BrandID, ShotID, VersionID          int64
-	VariantPosition, ShotPosition       int32
-	CreatedAt                           time.Time
-	ReadAt                              *time.Time
+	ID                                                      int64
+	Kind, Step, BrandName, CampaignName                     string
+	BrandID, CampaignID, AdID, VariantID, ShotID, VersionID int64
+	VariantPosition, ShotPosition                           int32
+	CreatedAt                                               time.Time
+	ReadAt                                                  *time.Time
 }
 
 // Inbox is a person's newest notifications and how many of all of theirs are unread.
@@ -44,7 +44,7 @@ func (s *Service) List(ctx context.Context, actor access.Actor) (Inbox, error) {
 	}
 	out := Inbox{Unread: int(unread), Items: make([]Item, len(rows))}
 	for i, r := range rows {
-		out.Items[i] = Item{ID: r.ID, Kind: r.Kind, Step: r.Step, BrandName: r.BrandName, CampaignName: r.CampaignName, BrandID: r.BrandID, ShotID: r.ShotID,
+		out.Items[i] = Item{ID: r.ID, Kind: r.Kind, Step: r.Step, BrandName: r.BrandName, CampaignName: r.CampaignName, BrandID: r.BrandID, CampaignID: r.CampaignID, AdID: r.AdID, VariantID: r.VariantID, ShotID: r.ShotID,
 			VersionID: r.VersionID, VariantPosition: int32(r.VariantPosition), ShotPosition: int32(r.ShotPosition), CreatedAt: r.CreatedAt.Time}
 		if r.ReadAt.Valid {
 			out.Items[i].ReadAt = &r.ReadAt.Time

@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+name={jobs.filter((x) => x.step === j.step).length > 1 ? `${stepLabels[j.step]} ${nth(j)}` : stepLabels[j.step]}import { useEffect } from "react";
 import { useRevalidator } from "react-router";
 
 import type { components } from "@/api/schema";
@@ -6,6 +6,7 @@ import { DataList } from "@/design-system/components/data-list";
 import { Section } from "@/design-system/components/section";
 import { StatusBadge, type Tone } from "@/design-system/components/status-badge";
 import { Progress } from "@/design-system/ui/progress";
+import { ShotLimit } from "@/routes/generation-limit";
 import { roleLabels, routeLabels, type Shot } from "@/routes/storyboard-form";
 
 type Production = components["schemas"]["StoryboardProduction"];
@@ -45,7 +46,7 @@ function Row({ name, detail, status }: { name: React.ReactNode; detail?: React.R
 }
 
 /** Production starts at the lock, so this only reads it: each Render Job's status, Provider, estimate and actual cost, grouped by Shot. Agency staff only (the API leaves it out for other roles). */
-export function ProductionSection({ production, shots }: { production: Production; shots: Shot[] }) {
+export function ProductionSection({ production, shots, versionId, canManage }: { production: Production; shots: Shot[]; versionId: number; canManage: boolean }) {
   const { revalidate, state } = useRevalidator();
   useEffect(() => {
     if (!production.pending) return;
@@ -79,9 +80,21 @@ export function ProductionSection({ production, shots }: { production: Productio
           if (!real && jobs.length === 0) return null;
           const takes = production.takes.filter((t) => t.shotId === shot.id).length;
           const nth = (j: RenderJob) => jobs.filter((x) => x.step === j.step).indexOf(j) + 1;
+          const limit = production.shots.find((s) => s.shotId === shot.id);
           return (
-            <div key={shot.id} className="flex flex-col gap-1">
+            <div key={shot.id} className="flex flex-col gap-1 md:grid md:grid-cols-[minmax(0,1fr)_auto] md:items-center">
               <h3 className="font-semibold">{`Shot ${shot.position}, ${roleLabels[shot.role]}`}</h3>
+              {limit ? (
+                <ShotLimit
+                  label={`Shot ${shot.position}, ${roleLabels[shot.role]}`}
+                  shot={limit}
+                  versionId={versionId}
+                  canRegenerate={canManage}
+                  canExtend={production.canExtendLimit}
+                  inFlight={jobs.some((j) => !["succeeded", "failed", "cancelled"].includes(j.status))}
+                />
+              ) : null}
+              <div className="md:col-span-2">
               <DataList>
                 {real ? (
                   <Row
@@ -111,6 +124,7 @@ export function ProductionSection({ production, shots }: { production: Productio
                   })
                 )}
               </DataList>
+              </div>
             </div>
           );
         })}

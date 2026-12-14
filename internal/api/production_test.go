@@ -542,6 +542,7 @@ func TestATimeoutOfTheVoiceProviderIsNeverRetriedAndStartsNoTalkingJob(t *testin
 	if f.voice.Calls() != 2 || f.e.count(`SELECT count(*) FROM render_jobs WHERE step = 'talking_video'`) != 0 {
 		t.Errorf("%d voice calls, talking jobs queued without audio", f.voice.Calls())
 	}
+}
 
 func (l *lazyStarter) Regenerate(ctx context.Context, a access.Actor, brandID, versionID, shotID int64) (production.Attempt, error) {
 	return l.r.Regenerate(ctx, a, brandID, versionID, shotID)

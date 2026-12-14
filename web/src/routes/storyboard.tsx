@@ -12,6 +12,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/design-system/ui/alert";
 import { Button, buttonVariants } from "@/design-system/ui/button";
 import { cn } from "@/lib/utils";
 import { ProductionSection } from "@/routes/production-jobs";
+import { extendLimit, regenerateShot, type LimitResult } from "@/routes/generation-limit-form";
 import { ShotDialog } from "@/routes/shot-dialog";
 import { LockPanel } from "@/routes/storyboard-lock";
 import { audioLabels, createStoryboard, draftCostText, duplicateShot, lockStoryboard, reorderShots, roleLabels, routeLabels, saveShot, type CreateResult, type LockResult, type MoveResult, type Shot, type ShotResult } from "@/routes/storyboard-form";
@@ -36,7 +37,7 @@ export async function createStoryboardAction({ params, request }: ActionFunction
 }
 
 /** The form's `intent` says which request this is: save a Shot, duplicate one, set a new order, or lock the version. */
-export async function storyboardAction({ params, request }: ActionFunctionArgs): Promise<ShotResult | MoveResult | LockResult> {
+export async function storyboardAction({ params, request }: ActionFunctionArgs): Promise<ShotResult | MoveResult | LockResult | LimitResult> {
   const form = await request.formData();
   const brandId = Number(params.brandId);
   const versionId = Number(form.get("versionId"));
@@ -47,6 +48,10 @@ export async function storyboardAction({ params, request }: ActionFunctionArgs):
       return duplicateShot(brandId, versionId, Number(form.get("shotId")));
     case "lock":
       return lockStoryboard(brandId, versionId);
+    case "regenerate":
+      return regenerateShot(brandId, versionId, Number(form.get("shotId")));
+    case "extend":
+      return extendLimit(brandId, Number(form.get("shotId")), form.get("step") === "keyframe" ? "keyframe" : "action", Number(form.get("attempts")));
     case "reorder":
       return reorderShots(brandId, versionId, String(form.get("shotIds") ?? "").split(",").map(Number));
     default:
@@ -110,7 +115,7 @@ export function StoryboardPage() {
       ) : null}
       {locked ? <LockPanel versionId={version.id} version={version.version} locked lockedAt={version.lockedAt} lockedBy={version.lockedBy} editable={canManage} plan={version.plan} shots={shots} /> : null}
 
-      {version.production ? <ProductionSection production={version.production} shots={shots} /> : null}
+      {version.production ? <ProductionSection production={version.production} shots={shots} versionId={version.id} canManage={canManage} /> : null}
 
       <Section title="Linimasa">
         <DurationTimeline segments={shots.map((s) => ({ id: s.id, label: `${roleLabels[s.role]}`, seconds: s.durationSeconds }))} targetSeconds={campaign.targetDurationSeconds} />

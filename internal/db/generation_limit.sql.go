@@ -120,7 +120,7 @@ func (q *Queries) GetVersionShotAttribution(ctx context.Context, arg GetVersionS
 
 const listNotifications = `-- name: ListNotifications :many
 SELECT n.id, n.kind, n.brand_id, b.name AS brand_name, n.shot_id, n.version_id, n.step, n.created_at, n.read_at,
-       c.name AS campaign_name, v.position AS variant_position, ss.position AS shot_position
+       c.id AS campaign_id, c.name AS campaign_name, a.id AS ad_id, v.id AS variant_id, v.position AS variant_position, ss.position AS shot_position
 FROM notifications n
 JOIN brands b ON b.id = n.brand_id
 JOIN storyboard_versions sv ON sv.id = n.version_id
@@ -143,7 +143,10 @@ type ListNotificationsRow struct {
 	Step            string
 	CreatedAt       pgtype.Timestamptz
 	ReadAt          pgtype.Timestamptz
+	CampaignID      int64
 	CampaignName    string
+	AdID            int64
+	VariantID       int64
 	VariantPosition int32
 	ShotPosition    int32
 }
@@ -168,7 +171,10 @@ func (q *Queries) ListNotifications(ctx context.Context, userID int64) ([]ListNo
 			&i.Step,
 			&i.CreatedAt,
 			&i.ReadAt,
+			&i.CampaignID,
 			&i.CampaignName,
+			&i.AdID,
+			&i.VariantID,
 			&i.VariantPosition,
 			&i.ShotPosition,
 		); err != nil {

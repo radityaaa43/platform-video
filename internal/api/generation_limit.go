@@ -75,7 +75,7 @@ func (s *server) listNotifications(w http.ResponseWriter, r *http.Request) {
 }
 
 func notificationJSON(n notification.Item) map[string]any {
-	return map[string]any{"id": n.ID, "kind": n.Kind, "brandId": n.BrandID, "brandName": n.BrandName, "campaignName": n.CampaignName,
+	return map[string]any{"id": n.ID, "kind": n.Kind, "brandId": n.BrandID, "brandName": n.BrandName, "campaignId": n.CampaignID, "campaignName": n.CampaignName, "adId": n.AdID, "variantId": n.VariantID,
 		"variantPosition": n.VariantPosition, "versionId": n.VersionID, "shotId": n.ShotID, "shotPosition": n.ShotPosition, "step": n.Step,
 		"createdAt": n.CreatedAt, "readAt": n.ReadAt}
 }

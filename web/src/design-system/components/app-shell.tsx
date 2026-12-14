@@ -36,6 +36,8 @@ type Props = {
   /** The Brand the person opened last that they may still open, shown outside a Brand. */
   lastBrand?: { id: number; name: string; clientName: string };
   crumbs: Crumb[];
+  /** The notification bell, at the right of the top bar. */
+  notifications?: React.ReactNode;
   children: React.ReactNode;
 };
 
@@ -60,7 +62,7 @@ function BrandCard({ brand }: { brand: { id: number; name: string; clientName?: 
 }
 
 /** The signed-in frame: skip link, sidebar (navigation, Brand scope, theme, user), top bar with breadcrumb, and the working panel. */
-export function AppShell({ user, brand, lastBrand, crumbs, children }: Props) {
+export function AppShell({ user, brand, lastBrand, crumbs, notifications, children }: Props) {
   const onDashboard = useMatch("/dashboard") !== null;
   const onClients = useMatch("/clients/*") !== null;
   const onBrands = useMatch("/brands/*") !== null;
@@ -197,6 +199,7 @@ export function AppShell({ user, brand, lastBrand, crumbs, children }: Props) {
         <header className="flex h-14 shrink-0 items-center gap-2 px-2 md:px-4">
           <SidebarTrigger className="size-11 md:hidden" />
           <Breadcrumbs crumbs={crumbs} />
+          {notifications ? <div className="ml-auto">{notifications}</div> : null}
         </header>
         <main
           id="main"
