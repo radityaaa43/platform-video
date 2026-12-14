@@ -24,5 +24,19 @@ CREATE TABLE video_versions (
 );
 CREATE INDEX video_versions_brand_id_idx ON video_versions (brand_id);
 
+-- Why the last assembly of a Storyboard Version gave up, kept so the page can say so instead of assembling for ever. It
+-- holds a code and the Take at fault, never a path or FFmpeg's output. selection_key says which Selected Takes failed:
+-- a changed Selected Take makes the row stale. An Editor's retry deletes it.
+CREATE TABLE video_assembly_failures (
+    storyboard_version_id bigint PRIMARY KEY,
+    brand_id              bigint NOT NULL,
+    selection_key         text NOT NULL,
+    code                  text NOT NULL CHECK (code IN ('unreadable_take', 'encode_failed', 'timeout', 'unexpected')),
+    take_id               bigint,
+    failed_at             timestamptz NOT NULL DEFAULT now(),
+    FOREIGN KEY (storyboard_version_id, brand_id) REFERENCES storyboard_versions (id, brand_id)
+);
+CREATE INDEX video_assembly_failures_brand_id_idx ON video_assembly_failures (brand_id);
+
 -- +goose Down
-DROP TABLE video_versions;
+DROP TABLE video_assembly_failures, video_versions;

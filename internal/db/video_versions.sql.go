@@ -11,6 +11,45 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const deleteAssemblyFailure = `-- name: DeleteAssemblyFailure :execrows
+DELETE FROM video_assembly_failures WHERE storyboard_version_id = $1 AND brand_id = $2
+`
+
+type DeleteAssemblyFailureParams struct {
+	VersionID int64
+	BrandID   int64
+}
+
+func (q *Queries) DeleteAssemblyFailure(ctx context.Context, arg DeleteAssemblyFailureParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteAssemblyFailure, arg.VersionID, arg.BrandID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const getAssemblyFailure = `-- name: GetAssemblyFailure :one
+SELECT selection_key, code, take_id FROM video_assembly_failures WHERE storyboard_version_id = $1 AND brand_id = $2
+`
+
+type GetAssemblyFailureParams struct {
+	VersionID int64
+	BrandID   int64
+}
+
+type GetAssemblyFailureRow struct {
+	SelectionKey string
+	Code         string
+	TakeID       pgtype.Int8
+}
+
+func (q *Queries) GetAssemblyFailure(ctx context.Context, arg GetAssemblyFailureParams) (GetAssemblyFailureRow, error) {
+	row := q.db.QueryRow(ctx, getAssemblyFailure, arg.VersionID, arg.BrandID)
+	var i GetAssemblyFailureRow
+	err := row.Scan(&i.SelectionKey, &i.Code, &i.TakeID)
+	return i, err
+}
+
 const getLatestVideoSelection = `-- name: GetLatestVideoSelection :one
 SELECT version, selection_key FROM video_versions WHERE storyboard_version_id = $1 AND brand_id = $2 ORDER BY version DESC LIMIT 1
 `
@@ -281,4 +320,30 @@ func (q *Queries) LockVersionForAssembly(ctx context.Context, arg LockVersionFor
 	var id int64
 	err := row.Scan(&id)
 	return id, err
+}
+
+const upsertAssemblyFailure = `-- name: UpsertAssemblyFailure :exec
+INSERT INTO video_assembly_failures (storyboard_version_id, brand_id, selection_key, code, take_id)
+VALUES ($1, $2, $3, $4, $5)
+ON CONFLICT (storyboard_version_id) DO UPDATE
+SET selection_key = EXCLUDED.selection_key, code = EXCLUDED.code, take_id = EXCLUDED.take_id, failed_at = now()
+`
+
+type UpsertAssemblyFailureParams struct {
+	VersionID    int64
+	BrandID      int64
+	SelectionKey string
+	Code         string
+	TakeID       pgtype.Int8
+}
+
+func (q *Queries) UpsertAssemblyFailure(ctx context.Context, arg UpsertAssemblyFailureParams) error {
+	_, err := q.db.Exec(ctx, upsertAssemblyFailure,
+		arg.VersionID,
+		arg.BrandID,
+		arg.SelectionKey,
+		arg.Code,
+		arg.TakeID,
+	)
+	return err
 }

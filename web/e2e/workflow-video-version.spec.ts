@@ -169,6 +169,31 @@ test("choosing another Selected Take makes version 2 and keeps version 1 playabl
   await shot(e, "two-versions");
 });
 
+test("a failed assembly says why and an Editor asks for it again with Rakit ulang", async ({ browser }) => {
+  // The API's answer for a Variant whose last assembly ran out of attempts (the Go tests force a real FFmpeg failure).
+  const e = await newPerson(browser, editorEmail);
+  await e.route(/\/api\/v1\/brands\/\d+\/storyboard-versions\/\d+$/, async (route) => {
+    const res = await route.fetch();
+    const body = await res.json();
+    body.video = { versions: [], assembling: false, canRetry: true, failure: { code: "encode_failed" } };
+    await route.fulfill({ response: res, json: body });
+  });
+  let retried = 0;
+  await e.route(/assembly-retries$/, async (route) => {
+    retried++;
+    await route.fulfill({ status: 202 });
+  });
+  await openStoryboard(e);
+  const alert = section(e).getByRole("alert");
+  await expect(alert).toContainText("Perakitan video gagal. FFmpeg gagal menyusun video. Anda bisa mencoba lagi.");
+  await expect(section(e).getByText("Merakit video")).toHaveCount(0);
+  await expectNoAxeViolations(e);
+  await expectNoHorizontalOverflow(e);
+  await shot(e, "assembly-failed");
+  await alert.getByRole("button", { name: "Rakit ulang" }).click();
+  await expect.poll(() => retried).toBe(1);
+});
+
 for (const theme of themes) {
   for (const screen of screens) {
     test(`the Video Version section is accessible and fits the screen, ${theme} theme, ${screen.width} px`, async ({ browser }) => {

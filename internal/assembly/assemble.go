@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/radityaaa43/platform-video/internal/audit"
@@ -37,6 +38,26 @@ const (
 	Disclosure    = "AI Disclosure: this video contains AI-generated content"
 	encodeTimeout = 8 * time.Minute
 )
+
+// Error is an assembly that failed, with the code the page shows and the Take at fault (0 when none). Err is the detail
+// for the log: a response never carries it, because FFmpeg's messages name files.
+type Error struct {
+	Code   string
+	TakeID int64
+	Err    error
+}
+
+func (e *Error) Error() string { return e.Code + ": " + e.Err.Error() }
+func (e *Error) Unwrap() error { return e.Err }
+
+// unreadable says a Take could not be read as media. A missing FFprobe is not the Take's fault, so it is "unexpected".
+func unreadable(takeID int64, err error) error {
+	var exit *exec.ExitError
+	if errors.As(err, &exit) {
+		return &Error{Code: "unreadable_take", TakeID: takeID, Err: err}
+	}
+	return &Error{Code: "unexpected", Err: err}
+}
 
 // Args is the River job of one assembly. It names no Takes: the job reads the Selected Takes when it runs, so a retry or
 // a stale job still assembles what is selected now, and never assembles the same selection twice.
@@ -167,7 +188,10 @@ func (a *Assembler) Assemble(ctx context.Context, brandID, versionID int64) erro
 	}
 	out := filepath.Join(dir, "out.mp4")
 	if err := run(work, ffmpegArgs(segs, subs, out)); err != nil {
-		return err
+		if errors.Is(work.Err(), context.DeadlineExceeded) {
+			return &Error{Code: "timeout", Err: err}
+		}
+		return &Error{Code: "encode_failed", Err: err}
 	}
 	info, err := Probe(work, out)
 	if err != nil {
@@ -211,6 +235,9 @@ func (a *Assembler) Assemble(ctx context.Context, brandID, versionID int64) erro
 		if err := a.put(ctx, subsURI, subs); err != nil {
 			return err
 		}
+		if _, err := qt.DeleteAssemblyFailure(ctx, db.DeleteAssemblyFailureParams{VersionID: versionID, BrandID: brandID}); err != nil {
+			return err
+		}
 		vv, err := qt.InsertVideoVersion(ctx, db.InsertVideoVersionParams{BrandID: brandID, VersionID: versionID, SelectionKey: key, Uri: uri,
 			SubtitlesUri: subsURI, Checksum: sum, SizeBytes: size, DurationMs: total, Manifest: raw})
 		if err != nil {
@@ -218,6 +245,30 @@ func (a *Assembler) Assemble(ctx context.Context, brandID, versionID int64) erro
 		}
 		return audit.Record(ctx, qt, audit.Event{Action: "video_version.assembled", Brand: brandID, SubjectType: "video_version", SubjectID: vv.ID,
 			Metadata: map[string]string{"storyboard_version_id": fmt.Sprint(versionID), "version": fmt.Sprint(vv.Version), "checksum": sum}})
+	})
+}
+
+// RecordFailure keeps why the assembly of the Storyboard Version's current Selected Takes gave up, for the page to show.
+// The worker calls it on a job's last attempt.
+func (a *Assembler) RecordFailure(ctx context.Context, brandID, versionID int64, cause error) error {
+	failure := &Error{Code: "unexpected"} // what an error that is not an *Error comes to
+	errors.As(cause, &failure)
+	return pgx.BeginFunc(ctx, a.Pool, func(tx pgx.Tx) error {
+		q := db.New(tx)
+		rows, err := q.ListVersionAssemblyShots(ctx, db.ListVersionAssemblyShotsParams{VersionID: versionID, BrandID: brandID})
+		if err != nil {
+			return err
+		}
+		key, ready := selectionKey(rows)
+		if !ready {
+			return nil
+		}
+		if err := q.UpsertAssemblyFailure(ctx, db.UpsertAssemblyFailureParams{VersionID: versionID, BrandID: brandID, SelectionKey: key, Code: failure.Code,
+			TakeID: pgtype.Int8{Int64: failure.TakeID, Valid: failure.TakeID != 0}}); err != nil {
+			return err
+		}
+		return audit.Record(ctx, q, audit.Event{Action: "video_version.assembly_failed", Brand: brandID, SubjectType: "storyboard_version", SubjectID: versionID,
+			Metadata: map[string]string{"code": failure.Code}})
 	})
 }
 
@@ -261,10 +312,10 @@ func (a *Assembler) fetch(ctx context.Context, dir string, rows []db.ListVersion
 		}
 		vi, err := Probe(ctx, s.video)
 		if err != nil {
-			return nil, fmt.Errorf("Take %d: %w", r.TakeID, err)
+			return nil, unreadable(r.TakeID, err)
 		}
 		if _, _, _, ok := vi.Stream("video"); !ok {
-			return nil, fmt.Errorf("Take %d has no video stream", r.TakeID)
+			return nil, &Error{Code: "unreadable_take", TakeID: r.TakeID, Err: errors.New("no video stream")}
 		}
 		_, _, _, s.videoSound = vi.Stream("audio")
 		seconds := vi.Seconds()
@@ -275,7 +326,7 @@ func (a *Assembler) fetch(ctx context.Context, dir string, rows []db.ListVersion
 			}
 			ai, err := Probe(ctx, s.audio)
 			if err != nil {
-				return nil, fmt.Errorf("audio Take %d: %w", r.AudioTakeID, err)
+				return nil, unreadable(r.AudioTakeID, err)
 			}
 			seconds = ai.Seconds()
 		}

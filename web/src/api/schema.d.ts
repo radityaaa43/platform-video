@@ -322,6 +322,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/brands/{brandId}/storyboard-versions/{versionId}/assembly-retries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                versionId: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Queues the assembly of a locked version again after it ran out of attempts (video.failure is set). It is local
+         *     FFmpeg, not a paid call. Editor and Account Manager only; 409 nothing_to_retry when no assembly of the current
+         *     Selected Takes has failed. Audited as video_version.reassembly_requested. Needs X-CSRF-Token.
+         */
+        post: operations["retryAssembly"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/brands/{brandId}/video-versions/{videoVersionId}/stream": {
         parameters: {
             query?: never;
@@ -2829,8 +2853,20 @@ export interface components {
          */
         StoryboardVideo: {
             versions: components["schemas"]["VideoVersion"][];
-            /** @description Every Shot has a Selected Take but no Video Version was made from them yet. */
+            /** @description Every Shot has a Selected Take but no Video Version was made from them yet, and nothing has failed. */
             assembling: boolean;
+            /** @description The caller may ask for a failed assembly again (Editor, Account Manager). */
+            canRetry: boolean;
+            /** @description Present once the assembly of the current Selected Takes ran out of attempts. Never a path or FFmpeg output. */
+            failure?: {
+                /** @enum {string} */
+                code: "unreadable_take" | "encode_failed" | "timeout" | "unexpected";
+                /**
+                 * Format: int64
+                 * @description The Take that could not be read, for unreadable_take.
+                 */
+                takeId?: number;
+            };
         };
         StoryboardGateGap: {
             /** @enum {string} */
@@ -3500,6 +3536,31 @@ export interface operations {
                         takeId: number;
                     };
                 };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    retryAssembly: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                versionId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The assembly is queued. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];

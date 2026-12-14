@@ -253,7 +253,7 @@ var auditedActions = []string{
 }
 
 // auditedByVideoTests are recorded by assembly, which needs the render worker and real clips: video_versions_test.go drives them.
-var auditedByVideoTests = []string{"video_version.assembled", "video_version.downloaded"}
+var auditedByVideoTests = []string{"video_version.assembled", "video_version.assembly_failed", "video_version.downloaded", "video_version.reassembly_requested"}
 
 // driveEveryAuditedAction does, through the API, each thing in auditedActions and returns every secret it
 // handed out or received: passwords, Invitation tokens, session cookies and CSRF tokens.

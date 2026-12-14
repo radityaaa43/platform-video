@@ -119,7 +119,7 @@ export function StoryboardPage() {
 
       {version.production ? <ProductionSection production={version.production} shots={shots} versionId={version.id} canManage={canManage} cost={variant.cost} sharedCost={ad.cost?.sharedShots} /> : null}
       {version.production ? <TakeSelection brandId={brand.id} production={version.production} shots={shots} canManage={canManage} /> : null}
-      {version.video ? <VideoVersionSection brandId={brand.id} video={version.video} production={version.production} /> : null}
+      {version.video ? <VideoVersionSection brandId={brand.id} versionId={version.id} video={version.video} production={version.production} shots={shots} /> : null}
 
       <Section title="Linimasa">
         <DurationTimeline segments={shots.map((s) => ({ id: s.id, label: `${roleLabels[s.role]}`, seconds: s.durationSeconds }))} targetSeconds={campaign.targetDurationSeconds} />

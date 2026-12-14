@@ -47,3 +47,15 @@ FROM video_versions WHERE storyboard_version_id = @version_id AND brand_id = @br
 
 -- name: GetVideoVersion :one
 SELECT id, uri, subtitles_uri, checksum, version, size_bytes FROM video_versions WHERE id = @id AND brand_id = @brand_id;
+
+-- name: UpsertAssemblyFailure :exec
+INSERT INTO video_assembly_failures (storyboard_version_id, brand_id, selection_key, code, take_id)
+VALUES (@version_id, @brand_id, @selection_key, @code, sqlc.narg(take_id))
+ON CONFLICT (storyboard_version_id) DO UPDATE
+SET selection_key = EXCLUDED.selection_key, code = EXCLUDED.code, take_id = EXCLUDED.take_id, failed_at = now();
+
+-- name: GetAssemblyFailure :one
+SELECT selection_key, code, take_id FROM video_assembly_failures WHERE storyboard_version_id = @version_id AND brand_id = @brand_id;
+
+-- name: DeleteAssemblyFailure :execrows
+DELETE FROM video_assembly_failures WHERE storyboard_version_id = @version_id AND brand_id = @brand_id;

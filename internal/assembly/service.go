@@ -19,10 +19,19 @@ import (
 	"github.com/radityaaa43/platform-video/internal/storage"
 )
 
+// ErrNothingToRetry: the Storyboard Version has no failed assembly of its current Selected Takes.
+var ErrNothingToRetry = errors.New("no failed assembly to retry")
+
+// Queue inserts an assembly job in tx; production.Runner does.
+type Queue interface {
+	QueueAssembly(ctx context.Context, tx pgx.Tx, brandID, versionID int64) error
+}
+
 // Service is what the API reads of Video Versions. Every call runs the Brand policy.
 type Service struct {
 	Pool    *pgxpool.Pool
 	Storage storage.Storage
+	Queue   Queue // nil: Retry cannot queue; only tests leave it nil
 }
 
 // VideoVersion is one assembled video of a Storyboard Version.
@@ -36,34 +45,45 @@ type VideoVersion struct {
 	CreatedAt  time.Time
 }
 
+// Failure is why the assembly of the current Selected Takes gave up: a code, and the Take at fault when there is one.
+type Failure struct {
+	Code   string
+	TakeID int64
+}
+
 // View is the Video Versions of a Storyboard Version, newest first. Assembling is true while its Selected Takes are
-// complete but no Video Version has been made from them yet, so the page keeps polling.
+// complete but no Video Version has been made from them yet and nothing has failed, so the page keeps polling. Failure is
+// set once the assembly ran out of attempts; an Editor or Account Manager (CanRetry) can ask for it again.
 type View struct {
 	Versions   []VideoVersion
 	Assembling bool
+	Failure    *Failure
+	CanRetry   bool
 }
 
-func authorize(ctx context.Context, q *db.Queries, actor access.Actor, brandID int64) error {
+// authorize runs the read policy and returns the roles the actor holds on the Brand.
+func authorize(ctx context.Context, q *db.Queries, actor access.Actor, brandID int64) ([]string, error) {
 	brand, err := q.GetBrandAccess(ctx, db.GetBrandAccessParams{UserID: actor.UserID, BrandID: brandID})
 	if errors.Is(err, pgx.ErrNoRows) {
-		return access.ErrNotVisible
+		return nil, access.ErrNotVisible
 	} else if err != nil {
-		return err
+		return nil, err
 	}
-	return access.AuthorizeBrand(brand.HeldRoles, access.ReadVideo)
+	return brand.HeldRoles, access.AuthorizeBrand(brand.HeldRoles, access.ReadVideo)
 }
 
 // List returns the Video Versions of a Storyboard Version. A role that may not see video gets access.ErrForbidden.
 func (s *Service) List(ctx context.Context, actor access.Actor, brandID, versionID int64) (View, error) {
 	q := db.New(s.Pool)
-	if err := authorize(ctx, q, actor, brandID); err != nil {
+	held, err := authorize(ctx, q, actor, brandID)
+	if err != nil {
 		return View{}, err
 	}
 	rows, err := q.ListVideoVersions(ctx, db.ListVideoVersionsParams{VersionID: versionID, BrandID: brandID})
 	if err != nil {
 		return View{}, err
 	}
-	out := View{Versions: make([]VideoVersion, len(rows))}
+	out := View{Versions: make([]VideoVersion, len(rows)), CanRetry: access.AuthorizeBrand(held, access.ManageStoryboards) == nil}
 	for i, r := range rows {
 		v := VideoVersion{ID: r.ID, Version: r.Version, Checksum: r.Checksum, SizeBytes: r.SizeBytes, DurationMs: r.DurationMs, CreatedAt: r.CreatedAt.Time}
 		if err := json.Unmarshal(r.Manifest, &v.Manifest); err != nil {
@@ -76,17 +96,69 @@ func (s *Service) List(ctx context.Context, actor access.Actor, brandID, version
 		return View{}, err
 	}
 	if key, ready := selectionKey(shots); ready {
-		current := len(rows) > 0 && rows[0].SelectionKey == key
-		out.Assembling = !current
+		if len(rows) > 0 && rows[0].SelectionKey == key {
+			return out, nil
+		}
+		f, err := q.GetAssemblyFailure(ctx, db.GetAssemblyFailureParams{VersionID: versionID, BrandID: brandID})
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return View{}, err
+		}
+		if err == nil && f.SelectionKey == key {
+			out.Failure = &Failure{Code: f.Code, TakeID: f.TakeID.Int64}
+		} else {
+			out.Assembling = true
+		}
 	}
 	return out, nil
+}
+
+// Retry queues the assembly of a Storyboard Version again after it ran out of attempts. It is local FFmpeg, not a paid
+// call, so an Editor or Account Manager may ask for it; the request is audited. Only a failed assembly of the current
+// Selected Takes is retried (ErrNothingToRetry).
+func (s *Service) Retry(ctx context.Context, actor access.Actor, brandID, versionID int64) error {
+	held, err := authorize(ctx, db.New(s.Pool), actor, brandID)
+	if err != nil {
+		return err
+	}
+	if err := access.AuthorizeBrand(held, access.ManageStoryboards); err != nil {
+		return err
+	}
+	return pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
+		q := db.New(tx)
+		if _, err := q.LockVersionForAssembly(ctx, db.LockVersionForAssemblyParams{ID: versionID, BrandID: brandID}); errors.Is(err, pgx.ErrNoRows) {
+			return access.ErrNotVisible
+		} else if err != nil {
+			return err
+		}
+		f, err := q.GetAssemblyFailure(ctx, db.GetAssemblyFailureParams{VersionID: versionID, BrandID: brandID})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrNothingToRetry
+		} else if err != nil {
+			return err
+		}
+		rows, err := q.ListVersionAssemblyShots(ctx, db.ListVersionAssemblyShotsParams{VersionID: versionID, BrandID: brandID})
+		if err != nil {
+			return err
+		}
+		if key, ready := selectionKey(rows); !ready || key != f.SelectionKey {
+			return ErrNothingToRetry
+		}
+		if _, err := q.DeleteAssemblyFailure(ctx, db.DeleteAssemblyFailureParams{VersionID: versionID, BrandID: brandID}); err != nil {
+			return err
+		}
+		if err := audit.Record(ctx, q, audit.Event{Actor: actor.UserID, Action: "video_version.reassembly_requested", Brand: brandID, SubjectType: "storyboard_version", SubjectID: versionID,
+			Metadata: map[string]string{"code": f.Code}}); err != nil {
+			return err
+		}
+		return s.Queue.QueueAssembly(ctx, tx, brandID, versionID)
+	})
 }
 
 // Open runs the policy and opens the MP4 (or its WebVTT subtitles) for streaming; the caller closes it. A download of the
 // video is audited before any byte is sent. The policy runs on every call, so a revoked assignment fails the next request.
 func (s *Service) Open(ctx context.Context, actor access.Actor, brandID, id int64, subtitles, download bool) (io.ReadSeekCloser, int64, error) {
 	q := db.New(s.Pool)
-	if err := authorize(ctx, q, actor, brandID); err != nil {
+	if _, err := authorize(ctx, q, actor, brandID); err != nil {
 		return nil, 0, err
 	}
 	vv, err := q.GetVideoVersion(ctx, db.GetVideoVersionParams{ID: id, BrandID: brandID})

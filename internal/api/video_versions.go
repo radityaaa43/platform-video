@@ -26,8 +26,25 @@ func (s *server) videoJSON(r *http.Request, out map[string]any) error {
 		versions[i] = map[string]any{"id": v.ID, "version": v.Version, "checksum": v.Checksum, "sizeBytes": v.SizeBytes, "durationMs": v.DurationMs,
 			"createdAt": v.CreatedAt, "manifest": v.Manifest}
 	}
-	out["video"] = map[string]any{"versions": versions, "assembling": view.Assembling}
+	video := map[string]any{"versions": versions, "assembling": view.Assembling, "canRetry": view.CanRetry}
+	if f := view.Failure; f != nil {
+		failure := map[string]any{"code": f.Code}
+		if f.TakeID != 0 {
+			failure["takeId"] = f.TakeID
+		}
+		video["failure"] = failure
+	}
+	out["video"] = video
 	return nil
+}
+
+// retryAssembly asks for the assembly of a Storyboard Version again after it gave up. Editor and Account Manager only.
+func (s *server) retryAssembly(w http.ResponseWriter, r *http.Request) {
+	if err := s.video.Retry(r.Context(), actor(r), brandID(r), pathID(r, "versionID")); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusAccepted)
 }
 
 // serveVideo streams a Video Version, or its WebVTT subtitles. The policy runs on every call, so there is no URL that

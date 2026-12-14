@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -51,7 +52,7 @@ func NewRunner(svc *Service, kf KeyframeProvider, act ActionProvider, voice Voic
 	r := &Runner{Service: svc, Keyframes: kf, Actions: act, Voice: voice, Talking: talking, Poll: poll}
 	workers := river.NewWorkers()
 	river.AddWorker(workers, &renderWorker{r: r})
-	river.AddWorker(workers, &assembleWorker{a: &assembly.Assembler{Pool: svc.Pool, Storage: svc.Storage}})
+	river.AddWorker(workers, &assembleWorker{a: &assembly.Assembler{Pool: svc.Pool, Storage: svc.Storage}, poll: poll})
 	c, err := river.NewClient(riverpgxv5.New(svc.Pool), &river.Config{
 		// One heavy encode at a time (ENGINEERING.md): assembly has its own queue of one.
 		Queues:            map[string]river.QueueConfig{river.QueueDefault: {MaxWorkers: 10}, assemblyQueue: {MaxWorkers: 1}},
@@ -75,11 +76,24 @@ func (r *Runner) QueueAssembly(ctx context.Context, tx pgx.Tx, brandID, versionI
 
 type assembleWorker struct {
 	river.WorkerDefaults[assembly.Args]
-	a *assembly.Assembler
+	a    *assembly.Assembler
+	poll time.Duration
 }
 
+// Work assembles; on the last attempt it also records why it failed, so the page stops saying "assembling".
 func (w *assembleWorker) Work(ctx context.Context, job *river.Job[assembly.Args]) error {
-	return w.a.Assemble(ctx, job.Args.BrandID, job.Args.StoryboardVersionID)
+	err := w.a.Assemble(ctx, job.Args.BrandID, job.Args.StoryboardVersionID)
+	if err != nil && job.Attempt >= job.MaxAttempts {
+		if rerr := w.a.RecordFailure(context.WithoutCancel(ctx), job.Args.BrandID, job.Args.StoryboardVersionID, err); rerr != nil {
+			slog.Error("recording a failed assembly", "storyboard_version_id", job.Args.StoryboardVersionID, "error", rerr)
+		}
+	}
+	return err
+}
+
+// NextRetry waits five polls after the first failure and ten after the second: seconds in the worker, milliseconds in tests.
+func (w *assembleWorker) NextRetry(job *river.Job[assembly.Args]) time.Time {
+	return time.Now().Add(time.Duration(job.Attempt) * 5 * w.poll)
 }
 
 // Timeout leaves room for an encode: River's default of one minute is too short for it.

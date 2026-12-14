@@ -400,6 +400,22 @@ paths:
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
+  /brands/{brandId}/storyboard-versions/{versionId}/assembly-retries:
+    parameters:
+      - { name: brandId, in: path, required: true, schema: { type: integer, format: int64 } }
+      - { name: versionId, in: path, required: true, schema: { type: integer, format: int64 } }
+    post:
+      operationId: retryAssembly
+      summary: |
+        Queues the assembly of a locked version again after it ran out of attempts (video.failure is set). It is local
+        FFmpeg, not a paid call. Editor and Account Manager only; 409 nothing_to_retry when no assembly of the current
+        Selected Takes has failed. Audited as video_version.reassembly_requested. Needs X-CSRF-Token.
+      responses:
+        "202": { description: The assembly is queued. }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
   /brands/{brandId}/video-versions/{videoVersionId}/stream:
     parameters:
       - { name: brandId, in: path, required: true, schema: { type: integer, format: int64 } }
@@ -3007,7 +3023,7 @@ components:
         manifest: { $ref: "#/components/schemas/VideoVersionManifest" }
     StoryboardVideo:
       type: object
-      required: [versions, assembling]
+      required: [versions, assembling, canRetry]
       description: |
         The Video Versions of a locked version, newest first. Present only for roles that may see video (Agency staff).
         Assembly starts by itself when the last Selected Take is set and again whenever one changes; the page polls while assembling is true.
@@ -3015,7 +3031,15 @@ components:
         versions:
           type: array
           items: { $ref: "#/components/schemas/VideoVersion" }
-        assembling: { type: boolean, description: Every Shot has a Selected Take but no Video Version was made from them yet. }
+        assembling: { type: boolean, description: "Every Shot has a Selected Take but no Video Version was made from them yet, and nothing has failed." }
+        canRetry: { type: boolean, description: "The caller may ask for a failed assembly again (Editor, Account Manager)." }
+        failure:
+          type: object
+          description: Present once the assembly of the current Selected Takes ran out of attempts. Never a path or FFmpeg output.
+          required: [code]
+          properties:
+            code: { type: string, enum: [unreadable_take, encode_failed, timeout, unexpected] }
+            takeId: { type: integer, format: int64, description: "The Take that could not be read, for unreadable_take." }
     StoryboardGateGap:
       type: object
       required: [check, message]

@@ -87,6 +87,9 @@ func New(cfg Config, ids *identity.Service) http.Handler {
 		s.qc.Assembly = q
 	}
 	s.video = &assembly.Service{Pool: ids.Pool, Storage: cfg.Storage}
+	if q, ok := cfg.Production.(assembly.Queue); ok {
+		s.video.Queue = q
+	}
 	r := chi.NewRouter()
 	r.Use(securityHeaders, s.sameOrigin)
 	r.Route("/api/v1", func(r chi.Router) {
@@ -112,6 +115,7 @@ func New(cfg Config, ids *identity.Service) http.Handler {
 			r.Get("/qc/takes", s.listQCTakes)
 			r.Post("/brands/{brandID}/takes/{takeID}/review", s.recordTakeReview)
 			r.Put("/brands/{brandID}/shots/{shotID}/selected-take", s.selectTake)
+			r.Post("/brands/{brandID}/storyboard-versions/{versionID}/assembly-retries", s.retryAssembly)
 			r.Get("/brands/{brandID}/video-versions/{videoVersionID}/stream", s.serveVideo(false, false))
 			r.Get("/brands/{brandID}/video-versions/{videoVersionID}/download", s.serveVideo(false, true))
 			r.Get("/brands/{brandID}/video-versions/{videoVersionID}/subtitles", s.serveVideo(true, false))
@@ -537,6 +541,8 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.Is(err, qc.ErrCreatorUnknown):
 		s.recordDenied(r, http.StatusForbidden)
 		writeError(w, http.StatusForbidden, "creator_unknown")
+	case errors.Is(err, assembly.ErrNothingToRetry):
+		writeError(w, http.StatusConflict, "nothing_to_retry")
 	case errors.Is(err, qc.ErrAlreadyReviewed):
 		writeError(w, http.StatusConflict, "already_reviewed")
 	case errors.Is(err, qc.ErrNotReviewable):

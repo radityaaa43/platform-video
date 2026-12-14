@@ -1,6 +1,7 @@
 package api_test
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -28,6 +29,11 @@ type videoView struct {
 	Video *struct {
 		Versions   []videoVersionJSON `json:"versions"`
 		Assembling bool               `json:"assembling"`
+		CanRetry   bool               `json:"canRetry"`
+		Failure    *struct {
+			Code   string `json:"code"`
+			TakeID int64  `json:"takeId"`
+		} `json:"failure"`
 	} `json:"video"`
 }
 
@@ -292,5 +298,92 @@ func TestOnlyAgencyStaffOfTheBrandSeeAndDownloadAVideoVersion(t *testing.T) {
 	}
 	if st, _ := f.get(f.other, fmt.Sprintf("/api/v1/brands/%d/video-versions/999999/stream", f.brandID)); st != http.StatusNotFound {
 		t.Errorf("unknown id: status %d, want 404", st)
+	}
+}
+
+func (f *qcFixture) retryAssembly(who *browser, versionID int64) int {
+	f.e.t.Helper()
+	return who.do("POST", fmt.Sprintf("/api/v1/brands/%d/storyboard-versions/%d/assembly-retries", f.brandID, versionID), nil, nil)
+}
+
+func TestAnAssemblyThatKeepsFailingIsShownWithItsReasonAndAnEditorCanReassemble(t *testing.T) {
+	f := newQCFixture(t)
+	v := f.vs[0]
+	takes := f.takesOf(v)
+	for _, ids := range takes {
+		f.pass(ids[0])
+	}
+	// The first Shot's Selected Take is a file that is not media, so FFmpeg cannot assemble this Variant.
+	var uri string
+	if err := f.e.pool.QueryRow(context.Background(), `SELECT uri FROM takes WHERE id = $1`, takes[0][0]).Scan(&uri); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(f.e.files, filepath.FromSlash(uri))
+	good, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(file, []byte("not media"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for i, ids := range takes {
+		if st := f.other.selectTake(f.brandID, v.Shots[i].ID, ids[0]); st != http.StatusOK {
+			t.Fatalf("select: status %d, %s", st, f.other.body)
+		}
+	}
+
+	// After its last attempt the page says why, instead of assembling for ever.
+	deadline := time.Now().Add(60 * time.Second)
+	var got videoView
+	for {
+		if got = f.video(f.other, v.ID); got.Video != nil && got.Video.Failure != nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("no assembly failure in time: %s", f.other.body)
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	if fl := got.Video.Failure; fl.Code != "unreadable_take" || fl.TakeID != takes[0][0] || got.Video.Assembling || len(got.Video.Versions) != 0 || !got.Video.CanRetry {
+		t.Errorf("failed assembly: %+v, assembling %v, %d versions, can retry %v", got.Video.Failure, got.Video.Assembling, len(got.Video.Versions), got.Video.CanRetry)
+	}
+	if strings.Contains(f.other.body, uri) || strings.Contains(f.other.body, f.e.files) {
+		t.Error("the response names a file path")
+	}
+	if rv := f.video(f.qc, v.ID); rv.Video == nil || rv.Video.CanRetry {
+		t.Errorf("a QC Reviewer may not retry: %+v", rv.Video)
+	}
+
+	// Only an Editor or Account Manager of the Brand retries, and only a failed assembly.
+	other := f.admin.createBrand(f.admin.createClient("Teh Hutan").ID, "Teh Pagi")
+	stranger := f.e.joined(f.admin, other.ID, "stranger@teh.test", "editor")
+	for name, c := range map[string]struct {
+		who  *browser
+		id   int64
+		want int
+	}{"QC Reviewer": {f.qc, v.ID, http.StatusForbidden}, "Client Viewer": {f.viewer, v.ID, http.StatusForbidden}, "nothing failed": {f.other, f.vs[1].ID, http.StatusConflict}} {
+		if st := f.retryAssembly(c.who, c.id); st != c.want {
+			t.Errorf("%s: status %d, want %d", name, st, c.want)
+		}
+	}
+	if st := stranger.do("POST", fmt.Sprintf("/api/v1/brands/%d/storyboard-versions/%d/assembly-retries", f.brandID, v.ID), nil, nil); st != http.StatusNotFound {
+		t.Errorf("stranger: status %d, want 404", st)
+	}
+
+	// With the file good again, "Rakit ulang" assembles it, clears the failure and is audited.
+	if err := os.WriteFile(file, good, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if st := f.retryAssembly(f.other, v.ID); st != http.StatusAccepted {
+		t.Fatalf("retry: status %d, %s", st, f.other.body)
+	}
+	f.waitForVideoVersions(v.ID, 1)
+	if got := f.video(f.other, v.ID); got.Video.Failure != nil {
+		t.Errorf("failure after a good assembly: %+v", got.Video.Failure)
+	}
+	for _, action := range []string{"video_version.assembly_failed", "video_version.reassembly_requested"} {
+		if n := f.e.count(`SELECT count(*) FROM audit_events WHERE action = $1 AND brand_id = $2`, action, f.brandID); n != 1 {
+			t.Errorf("%d %s audit events, want 1", n, action)
+		}
 	}
 }
