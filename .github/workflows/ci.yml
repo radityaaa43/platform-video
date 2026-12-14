@@ -15,7 +15,7 @@ concurrency:
 jobs:
   go:
     runs-on: ubuntu-24.04
-    timeout-minutes: 45 # the full gate took about 23 min on main at #87; a slow apt mirror once added 16 min
+    timeout-minutes: 45 # the full gate took about 23 min on main at #87; a slow apt mirror added 16-19 min before FFmpeg was cached
     services:
       postgres:
         image: postgres:18
@@ -43,8 +43,26 @@ jobs:
           node-version: 26
           cache: npm
           cache-dependency-path: web/package-lock.json
+      # The Ubuntu mirror has served FFmpeg at 55 kB/s (19 min), so its packages are cached.
+      - name: Cache FFmpeg packages
+        id: ffmpeg-debs
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/ffmpeg-debs
+          key: ffmpeg-debs-ubuntu-24.04-v1
       - name: Install FFmpeg (reference import checks video with FFprobe)
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+        env:
+          CACHE_HIT: ${{ steps.ffmpeg-debs.outputs.cache-hit }}
+        run: |
+          if [ "$CACHE_HIT" != true ]; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends --download-only ffmpeg
+            mkdir -p ~/ffmpeg-debs && cp /var/cache/apt/archives/*.deb ~/ffmpeg-debs/
+          fi
+          # A newer runner image can refuse the cached versions; then install from the mirror.
+          sudo apt-get install -y --no-install-recommends ~/ffmpeg-debs/*.deb ||
+            { sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg; }
+          ffprobe -version | head -1
       - name: Quality gate
         run: scripts/check.sh
         env:
