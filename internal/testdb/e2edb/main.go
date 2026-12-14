@@ -9,6 +9,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 
@@ -16,11 +17,11 @@ import (
 )
 
 func main() {
-	run := run
+	do := run
 	if len(os.Args) > 1 && os.Args[1] == "expire-invitations" {
-		run = expireInvitations
+		do = expireInvitations
 	}
-	if err := run(context.Background(), os.Getenv("TEST_DATABASE_URL")); err != nil {
+	if err := do(context.Background(), os.Getenv("TEST_DATABASE_URL")); err != nil {
 		fmt.Fprintln(os.Stderr, "e2edb:", err)
 		os.Exit(1)
 	}
@@ -46,8 +47,8 @@ func run(ctx context.Context, url string) error {
 
 func expireInvitations(ctx context.Context, _ string) error {
 	url := os.Getenv("DATABASE_URL")
-	if url == "" {
-		return fmt.Errorf("DATABASE_URL is required")
+	if !strings.Contains(url, "/platform_e2e") {
+		return fmt.Errorf("DATABASE_URL must name a platform_e2e database, got %q", url)
 	}
 	conn, err := pgx.Connect(ctx, url)
 	if err != nil {

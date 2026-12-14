@@ -96,6 +96,14 @@ type pilot struct {
 	n        int   // makes emails and names unique
 }
 
+// otherBrand is a Brand of the pilot shape that is not brand.
+func otherBrand(brand string) string {
+	if brand == "B1" {
+		return "A1"
+	}
+	return "B1"
+}
+
 func (p *pilot) next() int { p.n++; return p.n }
 
 func (p *pilot) id(brand string) int64 { return p.brands[brand].ID }
@@ -126,6 +134,13 @@ func (p *pilot) actions(t *testing.T) []pilotAction {
 	return []pilotAction{
 		{"read a Product by ID", readable, func(p *pilot, who *browser, b string) int {
 			return status(who, "GET", brandPath(b, fmt.Sprintf("/products/%d", p.products[b])), nil)
+		}},
+		// Another Brand's ID asked for through this Brand is as missing as an unknown one, whatever the role.
+		{"read another Brand's Product through this Brand", func(pilotCell) int { return http.StatusNotFound }, func(p *pilot, who *browser, b string) int {
+			return status(who, "GET", brandPath(b, fmt.Sprintf("/products/%d", p.products[otherBrand(b)])), nil)
+		}},
+		{"read another Brand's SKU through this Brand", func(pilotCell) int { return http.StatusNotFound }, func(p *pilot, who *browser, b string) int {
+			return status(who, "GET", brandPath(b, fmt.Sprintf("/skus/%d", p.skus[otherBrand(b)])), nil)
 		}},
 		{"read a SKU by ID", readable, func(p *pilot, who *browser, b string) int {
 			return status(who, "GET", brandPath(b, fmt.Sprintf("/skus/%d", p.skus[b])), nil)

@@ -316,6 +316,8 @@ test("failure states speak Indonesian: expired Invitation, wrong password, rejec
     await expect(guest.page.getByRole("alert")).toHaveText("Email atau kata sandi salah. Periksa lagi, lalu masuk kembali.");
     await expectNoAxeViolations(guest.page);
     await shot(guest.page, "login-wrong-password");
+    await signIn(guest.page, "tidak-ada@kopi.test", "wrong password!"); // an unknown email gets the very same answer
+    await expect(guest.page.getByRole("alert")).toHaveText("Email atau kata sandi salah. Periksa lagi, lalu masuk kembali.");
     await guest.context.close();
   });
 
@@ -334,6 +336,11 @@ test("failure states speak Indonesian: expired Invitation, wrong password, rejec
     await expect(dialog.getByLabel("Berkas referensi")).toHaveAccessibleDescription(/Jenis berkas tidak didukung/);
     await expectNoAxeViolations(e);
     await shot(e, "import-rejected");
+    await e.setViewportSize({ width: 390, height: 844 });
+    await expectNoHorizontalOverflow(e);
+    await expectNoAxeViolations(e);
+    await shot(e, "import-rejected");
+    await e.setViewportSize({ width: 1440, height: 900 });
   });
 
   await test.step("an import the role no longer permits is refused, and the page falls back to the read-only view", async () => {
