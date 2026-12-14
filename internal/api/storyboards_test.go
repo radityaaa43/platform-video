@@ -384,7 +384,8 @@ func TestEditingAShotChecksItsReferencesAndSuggestsARouteFromTheActionRisk(t *te
 		"Close-up logo dan label di botol":                     "real_footage",
 		"Serum dituang pelan ke pipet":                         "hybrid",
 		"Presenter bicara ke kamera di dapur":                  "full_ai",
-		"":                                                     "full_ai",
+		"Presenter menunjukkan clip dan slip kain":             "full_ai",
+		"": "full_ai",
 	} {
 		body["action"] = action
 		if got, st := f.other.editShot(f.brandID, v0.ID, shot.ID, body); st != http.StatusOK || got.ProductionRoute != route || got.SuggestedRoute != route || got.RouteChosen {

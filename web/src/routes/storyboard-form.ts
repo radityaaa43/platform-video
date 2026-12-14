@@ -23,6 +23,7 @@ export const audioLabels: Record<string, string> = { talking: "Bicara ke kamera"
 export const routeLabels: Record<string, string> = { full_ai: "Full-AI", hybrid: "Hybrid", real_footage: "Real Footage", motion_transfer: "Motion Transfer" };
 
 export const emptyMessage = "Tulis pesan inti untuk Ad ini.";
+const longMessage = "Pesan inti paling banyak 500 karakter.";
 const variantsMessage = "Isi jumlah Variant antara 1 dan 10.";
 
 export type CreateResult = { errors: { coreMessage?: string; variants?: string; form?: string } };
@@ -32,7 +33,8 @@ export async function createStoryboard(brandId: number, campaignId: number, form
   const coreMessage = String(form.get("coreMessage") ?? "").trim();
   const variants = Number(form.get("variants"));
   const errors: CreateResult["errors"] = {};
-  if (coreMessage === "" || coreMessage.length > 500) errors.coreMessage = emptyMessage;
+  if (coreMessage === "") errors.coreMessage = emptyMessage;
+  else if (coreMessage.length > 500) errors.coreMessage = longMessage;
   if (!Number.isInteger(variants) || variants < 1 || variants > 10) errors.variants = variantsMessage;
   if (errors.coreMessage || errors.variants) return { errors };
   const { data, error, response } = await api.POST("/brands/{brandId}/campaigns/{campaignId}/ads", {
@@ -42,7 +44,7 @@ export async function createStoryboard(brandId: number, campaignId: number, form
   if (response.status === 401) throw redirect("/login");
   if (data) throw redirect(`/brands/${brandId}/campaigns/${campaignId}/storyboards/${data.ad.id}`);
   const fields = (error && "fields" in error ? error.fields : undefined) ?? [];
-  if (fields.includes("coreMessage")) errors.coreMessage = emptyMessage;
+  if (fields.includes("coreMessage")) errors.coreMessage = longMessage;
   if (fields.includes("variants")) errors.variants = variantsMessage;
   if (!errors.coreMessage && !errors.variants) errors.form = errorMessage(error?.error);
   return { errors };

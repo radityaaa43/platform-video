@@ -140,7 +140,9 @@ func AuthorizeBrand(held []string, action BrandAction) error {
 			return nil
 		}
 	case ReadCost:
-		if slices.ContainsFunc(held, func(r string) bool { return r != "brand_approver" && r != "client_viewer" }) {
+		if slices.ContainsFunc(held, func(r string) bool {
+			return slices.Contains([]string{"account_manager", "editor", "qc_reviewer", "publisher"}, r)
+		}) {
 			return nil
 		}
 	case ManageMandate, ManageCampaigns:

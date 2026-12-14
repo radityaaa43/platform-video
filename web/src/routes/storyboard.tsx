@@ -43,8 +43,10 @@ export async function storyboardAction({ params, request }: ActionFunctionArgs):
       return saveShot(brandId, versionId, form);
     case "duplicate":
       return duplicateShot(brandId, versionId, Number(form.get("shotId")));
-    default:
+    case "reorder":
       return reorderShots(brandId, versionId, String(form.get("shotIds") ?? "").split(",").map(Number));
+    default:
+      throw new Response(null, { status: 400 });
   }
 }
 

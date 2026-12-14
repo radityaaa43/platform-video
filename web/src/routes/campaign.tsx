@@ -21,6 +21,8 @@ export async function campaignLoader({ params }: LoaderFunctionArgs) {
   if (!data) throw new Response(null, { status: response.status });
   const path2 = { ...path, campaignId: Number(params.campaignId) };
   const [options, ads] = await Promise.all([loadCampaignOptions(path.brandId, data.canManage), api.GET("/brands/{brandId}/campaigns/{campaignId}/ads", { params: { path: path2 } })]);
+  if (ads.response.status === 401) throw redirect("/login");
+  if (!ads.data) throw new Response(null, { status: ads.response.status });
   return { ...data, options, storyboards: ads.data };
 }
 
@@ -106,7 +108,7 @@ export function CampaignPage() {
                 key={a.id}
                 to={`/brands/${brand.id}/campaigns/${c.id}/storyboards/${a.id}`}
                 title={a.coreMessage}
-                meta={`${a.variants.length} Variant, ${a.variants[0]?.totalSeconds ?? 0} detik dari target ${c.targetDurationSeconds}`}
+                meta={`${a.variants.length} Variant, target ${c.targetDurationSeconds} detik`}
               />
             ))}
           </DataList>
