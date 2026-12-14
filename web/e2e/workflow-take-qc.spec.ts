@@ -127,7 +127,11 @@ test("a QC Reviewer works the queue with the keyboard: j and k, arrows, Enter, p
 
   // Enter moves on to the review form; nothing can be saved until every aspect is judged or one fails.
   // Review Takes of two different shared Shots: a hook or CTA belongs to one Variant, so the second Variant could not show its Selected Take.
-  const roles = (await options.allInnerTexts()).map((t) => t.split("\n")[0]!.replace("Shot ", ""));
+  // A row reads "Shot 1, Hook · Take 2" over "Variant 1 · <Campaign>": the Brand is left out while the reviewer has one.
+  const titles = (await options.allInnerTexts()).map((t) => t.split("\n")[0]!);
+  for (const title of titles) expect(title).toMatch(/^Shot \d+, .+ · Take \d+$/);
+  expect(await options.first().innerText()).toMatch(/\nVariant \d+ · /);
+  const roles = titles.map((t) => /^Shot \d+, (.+) · Take \d+$/.exec(t)![1]!);
   const shared = (r: string) => !/^(hook|cta)$/i.test(r);
   const first = roles.findIndex(shared);
   const second = roles.findIndex((r, i) => i > first && shared(r) && r !== roles[first]);
@@ -139,7 +143,8 @@ test("a QC Reviewer works the queue with the keyboard: j and k, arrows, Enter, p
   await p.keyboard.press("Enter");
   await expect(p.getByRole("button", { name: "Identity: lulus" })).toBeFocused();
   await expect(p.getByRole("button", { name: "Simpan keputusan" })).toBeDisabled();
-  await expect(p.getByText("7 aspek belum dinilai.")).toBeVisible();
+  await expect(p.getByText("6 aspek belum dinilai.")).toBeVisible(); // lip-sync does not apply to a Take that is not of a Talking Shot
+  await expect(p.getByRole("button", { name: "Lip-sync: lulus" })).toHaveCount(0);
   await p.getByRole("button", { name: "Semua lulus" }).click();
   await expect(p.getByText("Hasil: Lulus.")).toBeVisible();
   await shot(p, "review-pass");
@@ -153,12 +158,17 @@ test("a QC Reviewer works the queue with the keyboard: j and k, arrows, Enter, p
   for (let i = 0; i < second - 1; i++) await p.keyboard.press("j");
   await expect(options.nth(second - 1)).toContainText(failedRole);
   await p.keyboard.press("Enter");
-  await p.getByRole("button", { name: "Lip-sync: gagal" }).click();
+  await p.getByRole("button", { name: "Claims: gagal" }).click();
   await expect(p.getByText("Hasil: Gagal.")).toBeVisible();
   await shot(p, "review-fail");
   await expectNoAxeViolations(p);
   await p.getByRole("button", { name: "Simpan keputusan" }).click();
   await expect(options).toHaveCount(queued - 2);
+
+  // A Take of a Talking Shot (hook, CTA) is judged on lip-sync as well.
+  await options.filter({ hasText: /^Shot \d+, (Hook|CTA) · / }).first().click();
+  await expect(p.getByRole("button", { name: "Lip-sync: lulus" })).toBeVisible();
+  await expect(p.getByText("7 aspek belum dinilai.")).toBeVisible();
 });
 
 test("an Editor picks a Selected Take among PASS Takes only, and the shared Shot keeps it in every Variant", async ({ browser }) => {

@@ -17,7 +17,7 @@ import { Field, FieldLabel } from "@/design-system/ui/field";
 import { toast } from "@/design-system/ui/sonner";
 import { Textarea } from "@/design-system/ui/textarea";
 import { ToggleGroup, ToggleGroupItem } from "@/design-system/ui/toggle-group";
-import { aspects, outcome, type AspectKey, type Judgement, type Verdict } from "@/routes/qc-form";
+import { aspectsFor, outcome, type AspectKey, type Judgement, type Verdict } from "@/routes/qc-form";
 import { framingLabels, roleLabels } from "@/routes/storyboard-form";
 
 type QCTake = components["schemas"]["QCTake"];
@@ -37,26 +37,32 @@ const refusals: Record<number, string> = {
   409: "Take ini sudah ditinjau.",
 };
 
+const unknownCreator = "Anda tidak boleh meninjau Take ini. Brand mengaktifkan Segregation of Duties, dan tidak tercatat siapa yang membuat Take ini.";
+
 /** Posts one Take QC decision; the queue reloads without the Take. */
 export async function qcAction({ request }: ActionFunctionArgs): Promise<SaveResult> {
   const form = await request.formData();
-  const { response } = await api.POST("/brands/{brandId}/takes/{takeId}/review", {
+  const { response, error } = await api.POST("/brands/{brandId}/takes/{takeId}/review", {
     params: { path: { brandId: Number(form.get("brandId")), takeId: Number(form.get("takeId")) } },
     body: { aspects: JSON.parse(String(form.get("aspects"))) as Record<string, Verdict>, notes: String(form.get("notes") ?? "") },
   });
   if (response.status === 401) throw redirect("/login");
   if (response.ok) return { saved: true };
+  if (response.status === 403 && (error as { error?: string } | undefined)?.error === "creator_unknown") return { error: unknownCreator };
   return { error: refusals[response.status] ?? "Keputusan belum tersimpan. Coba lagi." };
 }
 
 const day = new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 const sourceLabels = { generated: "Dihasilkan Provider", imported: "Footage berlisensi" } as const;
-const shotName = (t: QCTake) => roleLabels[t.shotRole] ?? t.shotRole;
+/** "Shot 1, Hook · Take 2": the Shot as the Variant page names it, and which of its Takes. */
+const takeTitle = (t: QCTake) => `Shot ${t.shotPosition}, ${roleLabels[t.shotRole] ?? t.shotRole} · Take ${t.takeNumber}`;
+const where = (t: QCTake) => `Variant ${t.variantPosition} · ${t.campaignName}`;
 
 function ReviewForm({ take, fetcher }: { take: QCTake; fetcher: FetcherWithComponents<SaveResult> }) {
   const [judgement, setJudgement] = useState<Judgement>({});
   const [notes, setNotes] = useState("");
-  const { result, missing } = outcome(judgement);
+  const shown = aspectsFor(take.talking);
+  const { result, missing } = outcome(judgement, take.talking);
   const busy = fetcher.state !== "idle";
   const set = (key: AspectKey, value: Verdict | undefined) => setJudgement((j) => ({ ...j, [key]: value }));
   const verdict =
@@ -82,14 +88,14 @@ function ReviewForm({ take, fetcher }: { take: QCTake; fetcher: FetcherWithCompo
             type="button"
             variant="outline"
             size="sm"
-            onClick={() => setJudgement(Object.fromEntries(aspects.map((a) => [a.key, "PASS"])) as Judgement)}
+            onClick={() => setJudgement(Object.fromEntries(shown.map((a) => [a.key, "PASS"])) as Judgement)}
           >
             <CheckCheckIcon data-icon="inline-start" />
             Semua lulus
           </Button>
         </div>
         <DataList>
-          {aspects.map((a) => (
+          {shown.map((a) => (
             <DataListRow
               key={a.key}
               title={<span id={`aspect-${a.key}`}>{a.label}</span>}
@@ -138,11 +144,9 @@ function Detail({ take, fetcher }: { take: QCTake; fetcher: FetcherWithComponent
   return (
     <div className="flex flex-col gap-5">
       <div className="flex flex-col gap-1">
-        <h3 className="text-lg font-semibold">
-          Shot {shotName(take)}
-        </h3>
+        <h3 className="text-lg font-semibold">{takeTitle(take)}</h3>
         <p className="text-meta text-muted-foreground">
-          {take.brandName}, {take.clientName}. Campaign {take.campaignName}.
+          {take.brandName}, {take.clientName} · {where(take)}
         </p>
       </div>
       <DetailList
@@ -160,7 +164,7 @@ function Detail({ take, fetcher }: { take: QCTake; fetcher: FetcherWithComponent
       ) : (
         <Alert role="status">
           <AlertTitle>Take ini tidak bisa Anda tinjau</AlertTitle>
-          <AlertDescription>Anda yang membuat Take ini, dan Brand mengaktifkan Segregation of Duties. QC Reviewer lain yang meninjaunya.</AlertDescription>
+          <AlertDescription>Brand mengaktifkan Segregation of Duties, dan Anda yang membuat Take ini atau tidak tercatat siapa yang membuatnya.</AlertDescription>
         </Alert>
       )}
     </div>
@@ -169,7 +173,8 @@ function Detail({ take, fetcher }: { take: QCTake; fetcher: FetcherWithComponent
 
 /** The QC queue: the video Takes of the Brands where the person is a QC Reviewer, and the one chosen beside it. */
 export function QCPage() {
-  const { takes } = useLoaderData<typeof qcLoader>();
+  const { takes, more } = useLoaderData<typeof qcLoader>();
+  const severalBrands = new Set(takes.map((t) => t.brandId)).size > 1;
   const fetcher = useFetcher<SaveResult>();
   const queue = useRef<HTMLDivElement>(null);
   const detail = useRef<HTMLDivElement>(null);
@@ -200,8 +205,8 @@ export function QCPage() {
                 label="Antrean QC"
                 items={takes.map((t) => ({
                   id: t.id,
-                  title: `Shot ${shotName(t)}`,
-                  meta: `${t.brandName}, ${t.campaignName}`,
+                  title: takeTitle(t),
+                  meta: severalBrands ? `${t.brandName} · ${where(t)}` : where(t),
                   trailing: day.format(new Date(t.createdAt)),
                 }))}
                 selectedId={current.id}
@@ -209,6 +214,7 @@ export function QCPage() {
                 onOpen={() => detail.current?.querySelector<HTMLElement>('[data-slot="toggle-group-item"]')?.focus()}
                 hint="Tekan j atau panah bawah untuk Take berikutnya, k atau panah atas untuk sebelumnya, Enter untuk mulai meninjau."
               />
+              {more ? <p className="px-1 pt-2 text-meta text-muted-foreground">Menampilkan 100 Take terlama. Selesaikan ini untuk melihat berikutnya.</p> : null}
             </div>
           </Section>
           <Section title="Tinjauan">

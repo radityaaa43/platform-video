@@ -24,7 +24,21 @@ import (
 // Aspects are the critical aspects of the gate (Workflow V2 Step 12), in the order a reviewer works through them.
 var Aspects = []string{"identity", "anatomy", "contact", "sku_colour_logo", "claims", "rights", "lip_sync"}
 
+// queueLimit is how many Takes the queue shows; Queue reads one more to know whether others wait.
+const queueLimit = 100
+
+// aspectsOf are the aspects that apply to a Take: lip-sync only to a Take of a Talking Shot. The others are not
+// applicable, so they are neither asked for nor stored.
+func aspectsOf(talking bool) []string {
+	if talking {
+		return Aspects
+	}
+	return slices.DeleteFunc(slices.Clone(Aspects), func(a string) bool { return a == "lip_sync" })
+}
+
 var (
+	// ErrCreatorUnknown: Segregation of Duties is on and nothing records who caused the Take, so nobody can show they are not its creator.
+	ErrCreatorUnknown  = errors.New("take creator unknown")
 	ErrInvalidInput    = errors.New("invalid input")
 	ErrAlreadyReviewed = errors.New("take already reviewed")
 	ErrNotReviewable   = errors.New("only a video Take is reviewed")
@@ -35,7 +49,8 @@ type Service struct {
 	Pool *pgxpool.Pool
 }
 
-// QueueItem is a Take waiting for QC. CanReview is false when Segregation of Duties forbids this reviewer: they created the Take.
+// QueueItem is a Take waiting for QC. CanReview is false when Segregation of Duties forbids this reviewer: they created
+// the Take, or nothing records who did.
 type QueueItem struct {
 	db.ListTakeQCQueueRow
 	CanReview bool
@@ -61,31 +76,36 @@ func authorize(ctx context.Context, q *db.Queries, actor access.Actor, brandID i
 }
 
 // Queue lists the video Takes waiting for QC in the Brands where the actor is a QC Reviewer, and no others.
-func (s *Service) Queue(ctx context.Context, actor access.Actor) ([]QueueItem, error) {
+// more is true when Takes beyond the first queueLimit wait.
+func (s *Service) Queue(ctx context.Context, actor access.Actor) (items []QueueItem, more bool, err error) {
 	rows, err := db.New(s.Pool).ListTakeQCQueue(ctx, db.ListTakeQCQueueParams{UserID: actor.UserID, Roles: access.RolesFor(access.ReviewTakes)})
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
-	out := make([]QueueItem, len(rows))
+	if more = len(rows) > queueLimit; more {
+		rows = rows[:queueLimit]
+	}
+	items = make([]QueueItem, len(rows))
 	for i, r := range rows {
-		out[i] = QueueItem{r, !r.SegregationOfDuties || r.CreatorID != actor.UserID}
+		items[i] = QueueItem{r, !r.SegregationOfDuties || r.CreatorID != 0 && r.CreatorID != actor.UserID}
 	}
-	return out, nil
+	return items, more, nil
 }
 
 // validAspects checks the reviewer's answers and returns the review result: one FAIL fails the Take, and a PASS needs
-// every aspect to have been judged.
-func validAspects(aspects map[string]string) (string, error) {
+// every aspect that applies to the Take to have been judged.
+func validAspects(aspects map[string]string, talking bool) (string, error) {
+	applicable := aspectsOf(talking)
 	result := "PASS"
 	for a, r := range aspects {
-		if !slices.Contains(Aspects, a) || r != "PASS" && r != "FAIL" {
+		if !slices.Contains(applicable, a) || r != "PASS" && r != "FAIL" {
 			return "", ErrInvalidInput
 		}
 		if r == "FAIL" {
 			result = "FAIL"
 		}
 	}
-	if result == "PASS" && len(aspects) != len(Aspects) {
+	if result == "PASS" && len(aspects) != len(applicable) {
 		return "", ErrInvalidInput
 	}
 	return result, nil
@@ -114,13 +134,16 @@ func (s *Service) Record(ctx context.Context, actor access.Actor, brandID, takeI
 		if err != nil {
 			return err
 		}
+		if mv.SegregationOfDuties && take.CreatorID == 0 { // fail closed: no recorded creator is not "someone else"
+			return ErrCreatorUnknown
+		}
 		if mv.SegregationOfDuties && take.CreatorID == actor.UserID {
 			return access.ErrForbidden
 		}
 		if take.Kind != "video" {
 			return ErrNotReviewable
 		}
-		result, err := validAspects(aspects)
+		result, err := validAspects(aspects, take.Talking)
 		if err != nil {
 			return err
 		}

@@ -1,21 +1,29 @@
 import { describe, expect, it } from "vitest";
 
-import { aspects, outcome, type Judgement } from "@/routes/qc-form";
+import { aspects, aspectsFor, outcome, type Judgement } from "@/routes/qc-form";
 
 const allPass = Object.fromEntries(aspects.map((a) => [a.key, "PASS"])) as Judgement;
 
 describe("Take QC outcome", () => {
   it("passes only when every aspect passed", () => {
-    expect(outcome(allPass)).toEqual({ result: "PASS", missing: 0 });
+    expect(outcome(allPass, true)).toEqual({ result: "PASS", missing: 0 });
+  });
+
+  it("does not ask for lip-sync of a Take that is not of a Talking Shot", () => {
+    const withoutLipSync: Judgement = { ...allPass };
+    delete withoutLipSync.lip_sync;
+    expect(aspectsFor(false).map((a) => a.key)).not.toContain("lip_sync");
+    expect(outcome(withoutLipSync, false)).toEqual({ result: "PASS", missing: 0 });
+    expect(outcome(withoutLipSync, true)).toEqual({ result: null, missing: 1 });
   });
 
   it("is undecided while an aspect is not judged and nothing failed", () => {
-    expect(outcome({ ...allPass, lip_sync: undefined })).toEqual({ result: null, missing: 1 });
-    expect(outcome({})).toEqual({ result: null, missing: 7 });
+    expect(outcome({ ...allPass, lip_sync: undefined }, true)).toEqual({ result: null, missing: 1 });
+    expect(outcome({}, true)).toEqual({ result: null, missing: 7 });
   });
 
   it("fails on one FAIL, even before the other aspects are judged", () => {
-    expect(outcome({ ...allPass, claims: "FAIL" })).toEqual({ result: "FAIL", missing: 0 });
-    expect(outcome({ identity: "FAIL" })).toEqual({ result: "FAIL", missing: 6 });
+    expect(outcome({ ...allPass, claims: "FAIL" }, true)).toEqual({ result: "FAIL", missing: 0 });
+    expect(outcome({ identity: "FAIL" }, true)).toEqual({ result: "FAIL", missing: 6 });
   });
 });

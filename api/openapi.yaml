@@ -314,11 +314,12 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [takes]
+                required: [takes, more]
                 properties:
                   takes:
                     type: array
                     items: { $ref: "#/components/schemas/QCTake" }
+                  more: { type: boolean, description: "True when Takes beyond these 100 wait." }
         "401": { $ref: "#/components/responses/Error" }
   /brands/{brandId}/takes/{takeId}/review:
     parameters:
@@ -328,10 +329,12 @@ paths:
       operationId: recordTakeReview
       summary: |
         Records the QC decision of a video Take: PASS or FAIL for each critical aspect. A FAIL on any aspect makes the
-        review FAIL and holds the Shot; a PASS needs all seven aspects judged (else 400 invalid_input). The record stores the
-        aspects, the reviewer, kind "human" and the Brand Mandate version in force. A Take is reviewed once (409
-        already_reviewed); only a video Take is reviewed (409 take_not_reviewable). With Segregation of Duties on, the user
-        who created the Take gets 403. QC Reviewer only. Records take.reviewed. Needs X-CSRF-Token.
+        review FAIL and holds the Shot; a PASS needs every aspect that applies judged (else 400 invalid_input): all seven for a
+        Take of a Talking Shot, and the six others for any other Take, whose lip-sync is not applicable, so it is not
+        accepted and not stored. The record stores the aspects, the reviewer, kind "human" and the Brand Mandate version
+        in force. A Take is reviewed once (409 already_reviewed); only a video Take is reviewed (409 take_not_reviewable).
+        With Segregation of Duties on, the user who created the Take gets 403, and so does everyone when nothing records
+        who created it (403 creator_unknown). QC Reviewer only. Records take.reviewed. Needs X-CSRF-Token.
       requestBody:
         required: true
         content:
@@ -2720,7 +2723,7 @@ components:
         selected: { type: boolean, description: "True for the Shot's Selected Take. A shared Shot has the same one in every Variant." }
     QCTake:
       type: object
-      required: [id, brandId, brandName, clientName, shotId, shotRole, framing, action, dialogue, durationSeconds, campaignName, coreMessage, source, durationMs, createdAt, canReview]
+      required: [id, brandId, brandName, clientName, shotId, shotRole, framing, action, dialogue, durationSeconds, campaignName, coreMessage, source, durationMs, createdAt, canReview, shotPosition, variantPosition, takeNumber, talking]
       description: A video Take waiting for QC, with the Shot it answers and where it belongs.
       properties:
         id: { type: integer, format: int64 }
@@ -2738,7 +2741,11 @@ components:
         source: { type: string, enum: [generated, imported] }
         durationMs: { type: integer, format: int64, description: "The Take's measured duration." }
         createdAt: { type: string, format: date-time }
-        canReview: { type: boolean, description: "False when Segregation of Duties forbids this reviewer, who created the Take." }
+        canReview: { type: boolean, description: "False when Segregation of Duties forbids this reviewer: they created the Take, or nothing records who did." }
+        shotPosition: { type: integer, description: "The Shot's number in the Variant that asked for the Take, as the Variant page shows it." }
+        variantPosition: { type: integer, description: "The Variant's number in its Ad." }
+        takeNumber: { type: integer, description: "The Take's number among the video Takes of its Shot, oldest first." }
+        talking: { type: boolean, description: "True for a Take of a Talking Shot, the only kind lip-sync applies to; a PASS needs no lip-sync for any other Take." }
     TakeReview:
       type: object
       required: [id, takeId, kind, result, mandateVersion]

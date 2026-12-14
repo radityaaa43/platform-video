@@ -283,10 +283,12 @@ export interface paths {
         put?: never;
         /**
          * Records the QC decision of a video Take: PASS or FAIL for each critical aspect. A FAIL on any aspect makes the
-         *     review FAIL and holds the Shot; a PASS needs all seven aspects judged (else 400 invalid_input). The record stores the
-         *     aspects, the reviewer, kind "human" and the Brand Mandate version in force. A Take is reviewed once (409
-         *     already_reviewed); only a video Take is reviewed (409 take_not_reviewable). With Segregation of Duties on, the user
-         *     who created the Take gets 403. QC Reviewer only. Records take.reviewed. Needs X-CSRF-Token.
+         *     review FAIL and holds the Shot; a PASS needs every aspect that applies judged (else 400 invalid_input): all seven for a
+         *     Take of a Talking Shot, and the six others for any other Take, whose lip-sync is not applicable, so it is not
+         *     accepted and not stored. The record stores the aspects, the reviewer, kind "human" and the Brand Mandate version
+         *     in force. A Take is reviewed once (409 already_reviewed); only a video Take is reviewed (409 take_not_reviewable).
+         *     With Segregation of Duties on, the user who created the Take gets 403, and so does everyone when nothing records
+         *     who created it (403 creator_unknown). QC Reviewer only. Records take.reviewed. Needs X-CSRF-Token.
          */
         post: operations["recordTakeReview"];
         delete?: never;
@@ -2508,8 +2510,16 @@ export interface components {
             durationMs: number;
             /** Format: date-time */
             createdAt: string;
-            /** @description False when Segregation of Duties forbids this reviewer, who created the Take. */
+            /** @description False when Segregation of Duties forbids this reviewer: they created the Take, or nothing records who did. */
             canReview: boolean;
+            /** @description The Shot's number in the Variant that asked for the Take, as the Variant page shows it. */
+            shotPosition: number;
+            /** @description The Variant's number in its Ad. */
+            variantPosition: number;
+            /** @description The Take's number among the video Takes of its Shot, oldest first. */
+            takeNumber: number;
+            /** @description True for a Take of a Talking Shot, the only kind lip-sync applies to; a PASS needs no lip-sync for any other Take. */
+            talking: boolean;
         };
         TakeReview: {
             /** Format: int64 */
@@ -3217,6 +3227,8 @@ export interface operations {
                 content: {
                     "application/json": {
                         takes: components["schemas"]["QCTake"][];
+                        /** @description True when Takes beyond these 100 wait. */
+                        more: boolean;
                     };
                 };
             };

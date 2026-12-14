@@ -484,6 +484,9 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 		writeError(w, http.StatusBadRequest, "invalid_input")
 	case errors.Is(err, production.ErrNotFootageShot):
 		writeError(w, http.StatusConflict, "not_footage_shot")
+	case errors.Is(err, qc.ErrCreatorUnknown):
+		s.recordDenied(r, http.StatusForbidden)
+		writeError(w, http.StatusForbidden, "creator_unknown")
 	case errors.Is(err, qc.ErrAlreadyReviewed):
 		writeError(w, http.StatusConflict, "already_reviewed")
 	case errors.Is(err, qc.ErrNotReviewable):

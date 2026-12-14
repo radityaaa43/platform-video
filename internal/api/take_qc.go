@@ -4,7 +4,7 @@ import "net/http"
 
 // listQCTakes is the QC queue of the Brands where the user is a QC Reviewer.
 func (s *server) listQCTakes(w http.ResponseWriter, r *http.Request) {
-	items, err := s.qc.Queue(r.Context(), actor(r))
+	items, more, err := s.qc.Queue(r.Context(), actor(r))
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -13,9 +13,10 @@ func (s *server) listQCTakes(w http.ResponseWriter, r *http.Request) {
 	for i, t := range items {
 		out[i] = map[string]any{"id": t.ID, "brandId": t.BrandID.Int64, "brandName": t.BrandName, "clientName": t.ClientName, "campaignName": t.CampaignName,
 			"coreMessage": t.CoreMessage, "shotId": t.ShotID.Int64, "shotRole": t.ShotRole, "framing": t.Framing, "action": t.Action, "dialogue": t.Dialogue,
-			"durationSeconds": t.DurationSeconds, "source": t.Source, "durationMs": t.DurationMs, "createdAt": t.CreatedAt.Time, "canReview": t.CanReview}
+			"durationSeconds": t.DurationSeconds, "source": t.Source, "durationMs": t.DurationMs, "createdAt": t.CreatedAt.Time, "canReview": t.CanReview,
+			"shotPosition": t.ShotPosition, "variantPosition": t.VariantPosition, "takeNumber": t.TakeNumber, "talking": t.Talking}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"takes": out})
+	writeJSON(w, http.StatusOK, map[string]any{"takes": out, "more": more})
 }
 
 func (s *server) recordTakeReview(w http.ResponseWriter, r *http.Request) {
