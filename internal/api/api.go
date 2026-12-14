@@ -36,6 +36,7 @@ import (
 	"github.com/radityaaa43/platform-video/internal/rights"
 	"github.com/radityaaa43/platform-video/internal/storage"
 	"github.com/radityaaa43/platform-video/internal/storyboard"
+	"github.com/radityaaa43/platform-video/internal/workqueue"
 )
 
 // Config holds what the HTTP layer needs from the environment.
@@ -75,6 +76,7 @@ type server struct {
 	notes  *notification.Service
 	qc     *qc.Service
 	video  *assembly.Service
+	work   *workqueue.Service
 }
 
 // New returns the HTTP handler for /api/v1.
@@ -86,6 +88,7 @@ func New(cfg Config, ids *identity.Service) http.Handler {
 	if q, ok := cfg.Production.(qc.AssemblyQueue); ok { // the same insert-only Runner that queues production queues assembly
 		s.qc.Assembly = q
 	}
+	s.work = &workqueue.Service{Pool: ids.Pool, QC: s.qc, Notes: s.notes}
 	s.video = &assembly.Service{Pool: ids.Pool, Storage: cfg.Storage, Catalog: s.cat, Rights: s.rights}
 	if q, ok := cfg.Production.(assembly.Queue); ok {
 		s.video.Queue = q
@@ -112,6 +115,7 @@ func New(cfg Config, ids *identity.Service) http.Handler {
 			r.Delete("/brands/{brandID}/invitations/{invitationID}", s.revokeInvitation)
 			r.Get("/brands", s.listMyBrands)
 			r.Get("/search", s.search)
+			r.Get("/work-queue", s.getWorkQueue)
 			r.Get("/qc/takes", s.listQCTakes)
 			r.Get("/qc/video-versions", s.listFinalQC)
 			r.Post("/brands/{brandID}/video-versions/{videoVersionID}/review", s.recordFinalReview)

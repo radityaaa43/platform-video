@@ -1738,6 +1738,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/work-queue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What the signed-in user has to do now, per role, in the Brands they are assigned to (Dashboard "Perlu tindakan Anda"). Empty when nothing waits. */
+        get: operations["getWorkQueue"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/notifications": {
         parameters: {
             query?: never;
@@ -2922,6 +2939,36 @@ export interface components {
             createdAt: string;
             /** Format: date-time */
             readAt?: string | null;
+        };
+        /**
+         * @description One thing to do. take_qc is one item per Brand and counts the Takes the user may review there (a Take the user made is
+         *     not counted under Segregation of Duties); the page is the QC queue. storyboard_draft is a draft Storyboard Version to
+         *     lock, one per Variant. shot_without_pass counts the Shots of a Variant, whose latest Storyboard Version is locked,
+         *     that have no Take with QC PASS. notification is one unread notification, with its Shot. The Campaign, Ad and Variant
+         *     fields are present for every kind except take_qc.
+         */
+        WorkItem: {
+            /** @enum {string} */
+            kind: "take_qc" | "storyboard_draft" | "shot_without_pass" | "notification";
+            count: number;
+            /** Format: int64 */
+            brandId: number;
+            brandName: string;
+            /** Format: int64 */
+            campaignId?: number;
+            campaignName?: string;
+            /** Format: int64 */
+            adId?: number;
+            /** Format: int64 */
+            variantId?: number;
+            variantPosition?: number;
+            /**
+             * Format: int64
+             * @description Only for a notification.
+             */
+            shotId?: number;
+            /** @description Only for a notification. */
+            shotPosition?: number;
         };
         NotificationInbox: {
             unread: number;
@@ -5817,6 +5864,29 @@ export interface operations {
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
+        };
+    };
+    getWorkQueue: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The work queue, in the order the Dashboard lists it. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["WorkItem"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
         };
     };
     listNotifications: {

@@ -1930,6 +1930,23 @@ paths:
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
+  /work-queue:
+    get:
+      operationId: getWorkQueue
+      summary: What the signed-in user has to do now, per role, in the Brands they are assigned to (Dashboard "Perlu tindakan Anda"). Empty when nothing waits.
+      responses:
+        "200":
+          description: The work queue, in the order the Dashboard lists it.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/WorkItem" }
+        "401": { $ref: "#/components/responses/Error" }
   /notifications:
     get:
       operationId: listNotifications
@@ -3096,6 +3113,27 @@ components:
         step: { type: string, enum: [keyframe, action, talking] }
         createdAt: { type: string, format: date-time }
         readAt: { type: [string, "null"], format: date-time }
+    WorkItem:
+      type: object
+      required: [kind, count, brandId, brandName]
+      description: |
+        One thing to do. take_qc is one item per Brand and counts the Takes the user may review there (a Take the user made is
+        not counted under Segregation of Duties); the page is the QC queue. storyboard_draft is a draft Storyboard Version to
+        lock, one per Variant. shot_without_pass counts the Shots of a Variant, whose latest Storyboard Version is locked,
+        that have no Take with QC PASS. notification is one unread notification, with its Shot. The Campaign, Ad and Variant
+        fields are present for every kind except take_qc.
+      properties:
+        kind: { type: string, enum: [take_qc, storyboard_draft, shot_without_pass, notification] }
+        count: { type: integer }
+        brandId: { type: integer, format: int64 }
+        brandName: { type: string }
+        campaignId: { type: integer, format: int64 }
+        campaignName: { type: string }
+        adId: { type: integer, format: int64 }
+        variantId: { type: integer, format: int64 }
+        variantPosition: { type: integer }
+        shotId: { type: integer, format: int64, description: Only for a notification. }
+        shotPosition: { type: integer, description: Only for a notification. }
     NotificationInbox:
       type: object
       required: [unread, notifications]
