@@ -69,8 +69,8 @@ export function VideoVersionSection({ brandId, video, production }: { brandId: n
                 {video.versions.length > 1 ? (
                   <ToggleGroup aria-label="Versi video" value={[String(current.id)]} onValueChange={(v) => setPicked(v[0] ? Number(v[0]) : null)} variant="outline" size="sm">
                     {video.versions.map((v) => (
-                      <ToggleGroupItem key={v.id} value={String(v.id)} aria-label={`Versi ${v.version}`}>
-                        V{v.version}
+                      <ToggleGroupItem key={v.id} value={String(v.id)}>
+                        Versi {v.version}
                       </ToggleGroupItem>
                     ))}
                   </ToggleGroup>
