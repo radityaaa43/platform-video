@@ -2628,11 +2628,12 @@ components:
         validUntil: { type: string, format: date-time, description: Must be after validFrom. }
     UsageGrant:
       type: object
-      required: [id, assetKind, assetId, scope, validFrom, validUntil, createdAt, revokedAt, status]
+      required: [id, assetKind, assetId, assetName, scope, validFrom, validUntil, createdAt, revokedAt, status]
       properties:
         id: { type: integer, format: int64 }
         assetKind: { type: string, enum: [character, voice] }
         assetId: { type: integer, format: int64 }
+        assetName: { type: [string, "null"], description: The Character or Voice name; null when the asset is missing or belongs to another Brand. }
         scope: { type: string }
         validFrom: { type: string, format: date-time }
         validUntil: { type: string, format: date-time }

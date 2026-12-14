@@ -153,6 +153,7 @@ type grantJSON struct {
 	ID         int64      `json:"id"`
 	AssetKind  string     `json:"assetKind"`
 	AssetID    int64      `json:"assetId"`
+	AssetName  *string    `json:"assetName"`
 	Scope      string     `json:"scope"`
 	ValidFrom  time.Time  `json:"validFrom"`
 	ValidUntil time.Time  `json:"validUntil"`
@@ -162,7 +163,11 @@ type grantJSON struct {
 }
 
 func toGrantJSON(g rights.Grant) grantJSON {
-	return grantJSON{ID: g.ID, AssetKind: g.AssetKind, AssetID: g.AssetID, Scope: g.Scope, ValidFrom: g.ValidFrom, ValidUntil: g.ValidUntil, CreatedAt: g.CreatedAt, RevokedAt: g.RevokedAt, Status: g.Status}
+	var name *string
+	if g.AssetName != "" {
+		name = &g.AssetName
+	}
+	return grantJSON{ID: g.ID, AssetKind: g.AssetKind, AssetID: g.AssetID, AssetName: name, Scope: g.Scope, ValidFrom: g.ValidFrom, ValidUntil: g.ValidUntil, CreatedAt: g.CreatedAt, RevokedAt: g.RevokedAt, Status: g.Status}
 }
 
 func (s *server) listGrants(w http.ResponseWriter, r *http.Request) {

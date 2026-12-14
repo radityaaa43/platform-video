@@ -88,7 +88,7 @@ test("the QC Reviewer watches the newest assembled Video Version in the QC queue
   await expect(review(p).getByText("7 aspek belum dinilai.")).toBeVisible();
   await review(p).getByRole("button", { name: "Semua lulus" }).click();
   await expect(review(p).getByText("Hasil: Lulus.")).toBeVisible();
-  await review(p).getByRole("button", { name: "CTA: gagal" }).click();
+  await review(p).getByRole("button", { name: "Ajakan bertindak: gagal" }).click();
   await expect(review(p).getByText("Hasil: Gagal.")).toBeVisible();
   await expectNoAxeViolations(p);
   await expectNoHorizontalOverflow(p);
@@ -105,7 +105,7 @@ test("the Variant page shows the failed Final Video QC and that the Video Versio
   await expect(s.getByRole("heading", { name: "Final Video QC" })).toBeVisible();
   await expect(s.getByText("Gagal", { exact: true }).first()).toBeVisible();
   await expect(s.getByText("Belum bisa dikemas", { exact: true })).toBeVisible();
-  await expect(s.getByRole("listitem").filter({ hasText: /^CTA\s*Gagal$/ })).toHaveCount(1);
+  await expect(s.getByRole("listitem").filter({ hasText: /^Ajakan bertindak\s*Gagal$/ })).toHaveCount(1);
   await expect(s.getByText("qc@katalog.test")).toBeVisible();
   await expectNoAxeViolations(e);
   await expectNoHorizontalOverflow(e);
@@ -204,7 +204,7 @@ test("the QC Reviewer passes the External Finish by keyboard and it becomes pack
   const options = queue(p).getByRole("option");
   await options.first().focus();
   await p.keyboard.press("Enter");
-  await expect(review(p).getByRole("button", { name: "Continuity: lulus" })).toBeFocused();
+  await expect(review(p).getByRole("button", { name: "Kontinuitas: lulus" })).toBeFocused();
   await review(p).getByRole("button", { name: "Semua lulus" }).click();
   await expect(review(p).getByText("Hasil: Lulus.")).toBeVisible();
   await review(p).getByLabel("Catatan (opsional)").fill("Klaim sesuai deklarasi");

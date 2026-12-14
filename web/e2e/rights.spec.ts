@@ -170,7 +170,7 @@ test("an Agency Admin records Usage Grants and revokes the face and the Voice se
   });
 
   await test.step("revoking the face leaves the Voice active", async () => {
-    await a.getByRole("button", { name: "Cabut izin Character (wajah) #7" }).click();
+    await a.getByRole("button", { name: "Cabut izin Character (wajah), aset tidak ditemukan" }).click();
     await a.getByRole("dialog").getByRole("button", { name: "Cabut izin", exact: true }).click();
     await expect(a.getByRole("dialog")).toBeHidden();
     const face = a.getByRole("listitem").filter({ hasText: "Character (wajah)" });

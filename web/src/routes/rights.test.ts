@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { claimsAction } from "./claims";
+import { formatPeriod } from "./rights-format";
 import { grantsAction } from "./usage-grants";
 
 function submit<T extends (args: never) => unknown>(action: T, fields: Record<string, string | string[]>): Promise<unknown> {
@@ -46,5 +47,12 @@ describe("grantsAction", () => {
   it("asks for the scope in words and a valid period", async () => {
     expect(await submit(grantsAction, { ...grant, scope: " " })).toEqual({ error: "Isi lingkup izin." });
     expect(await submit(grantsAction, { ...grant, validUntil: "" })).toEqual({ error: "Isi periode berlaku, dan pastikan tanggal berakhir setelah tanggal mulai." });
+  });
+});
+
+describe("validity period", () => {
+  it("shows dates only, and says so when there is no end", () => {
+    expect(formatPeriod("2026-12-01T12:00:00Z", "2027-12-01T12:00:00Z")).toBe("1 Des 2026 sampai 1 Des 2027");
+    expect(formatPeriod("2026-12-01T12:00:00Z", null)).toBe("mulai 1 Des 2026, tanpa batas waktu");
   });
 });

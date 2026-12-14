@@ -5,7 +5,9 @@ import { Button } from "@/design-system/ui/button";
 import { Popover, PopoverContent, PopoverHeader, PopoverTitle, PopoverTrigger } from "@/design-system/ui/popover";
 import { cn } from "@/lib/utils";
 
-export type NotificationItem = { id: number; title: string; detail: string; to: string; read: boolean };
+export type NotificationItem = { id: number; title: string; detail: string; createdAt: string; to: string; read: boolean };
+
+const when = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short" });
 
 /** The in-app inbox: a bell in the top bar with the unread count, opening the newest notifications. Each one links to the page it is about. */
 export function NotificationBell({ items, unread, onSelect }: { items: NotificationItem[]; unread: number; onSelect?: (item: NotificationItem) => void }) {
@@ -40,6 +42,9 @@ export function NotificationBell({ items, unread, onSelect }: { items: Notificat
                     {n.read ? null : <span className="sr-only">(belum dibaca)</span>}
                   </span>
                   <span className="text-meta text-muted-foreground">{n.detail}</span>
+                  <time dateTime={n.createdAt} className="text-meta text-muted-foreground">
+                    {when.format(new Date(n.createdAt))}
+                  </time>
                 </Link>
               </li>
             ))}

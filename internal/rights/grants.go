@@ -31,6 +31,7 @@ type Grant struct {
 	ID         int64
 	AssetKind  string
 	AssetID    int64
+	AssetName  string // empty when the asset is missing or not visible to the Brand
 	Scope      string
 	ValidFrom  time.Time
 	ValidUntil time.Time
@@ -148,7 +149,7 @@ func (s *Service) loadGrant(ctx context.Context, q *db.Queries, brandID, grantID
 func (s *Service) toGrant(r db.ListUsageGrantsRow) Grant {
 	from, until := r.ValidFrom.Time.UTC(), r.ValidUntil.Time.UTC()
 	return Grant{
-		ID: r.ID, AssetKind: r.AssetKind, AssetID: r.AssetID, Scope: r.Scope, ValidFrom: from, ValidUntil: until,
+		ID: r.ID, AssetKind: r.AssetKind, AssetID: r.AssetID, AssetName: r.AssetName, Scope: r.Scope, ValidFrom: from, ValidUntil: until,
 		CreatedAt: r.CreatedAt.Time.UTC(), RevokedAt: optional(r.RevokedAt), Status: status(r.RevokedAt.Valid, from, until, s.now()),
 	}
 }

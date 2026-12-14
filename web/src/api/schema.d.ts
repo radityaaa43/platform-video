@@ -2389,6 +2389,8 @@ export interface components {
             assetKind: "character" | "voice";
             /** Format: int64 */
             assetId: number;
+            /** @description The Character or Voice name; null when the asset is missing or belongs to another Brand. */
+            assetName: string | null;
             scope: string;
             /** Format: date-time */
             validFrom: string;

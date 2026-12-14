@@ -145,10 +145,10 @@ test("a QC Reviewer works the queue with the keyboard: j and k, arrows, Enter, p
   for (let i = 0; i < first; i++) await p.keyboard.press("j");
   await expect(options.nth(first)).toBeFocused();
   await p.keyboard.press("Enter");
-  await expect(p.getByRole("button", { name: "Identity: lulus" })).toBeFocused();
+  await expect(p.getByRole("button", { name: "Identitas: lulus" })).toBeFocused();
   await expect(p.getByRole("button", { name: "Simpan keputusan" })).toBeDisabled();
   await expect(p.getByText("6 aspek belum dinilai.")).toBeVisible(); // lip-sync does not apply to a Take that is not of a Talking Shot
-  await expect(p.getByRole("button", { name: "Lip-sync: lulus" })).toHaveCount(0);
+  await expect(p.getByRole("button", { name: "Sinkronisasi bibir: lulus" })).toHaveCount(0);
   // The footage is on the pane, and "Semua lulus" stays off, with its reason in view, until the Take has been played.
   const pane = p.getByRole("region", { name: "Tinjauan" });
   await expect(pane.locator("video")).toHaveCount(1);
@@ -174,7 +174,7 @@ test("a QC Reviewer works the queue with the keyboard: j and k, arrows, Enter, p
   for (let i = 0; i < second - 1; i++) await p.keyboard.press("j");
   await expect(options.nth(second - 1)).toContainText(failedRole);
   await p.keyboard.press("Enter");
-  await p.getByRole("button", { name: "Claims: gagal" }).click();
+  await p.getByRole("button", { name: "Klaim: gagal" }).click();
   await expect(p.getByText("Hasil: Gagal.")).toBeVisible();
   await shot(p, "review-fail");
   await expectNoAxeViolations(p);
@@ -183,7 +183,7 @@ test("a QC Reviewer works the queue with the keyboard: j and k, arrows, Enter, p
 
   // A Take of a Talking Shot (hook, CTA) is judged on lip-sync as well.
   await options.filter({ hasText: /^Shot \d+, (Hook|CTA) · / }).first().click();
-  await expect(p.getByRole("button", { name: "Lip-sync: lulus" })).toBeVisible();
+  await expect(p.getByRole("button", { name: "Sinkronisasi bibir: lulus" })).toBeVisible();
   await expect(p.getByText("7 aspek belum dinilai.")).toBeVisible();
 });
 

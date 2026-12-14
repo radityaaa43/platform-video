@@ -224,10 +224,14 @@ func (q *Queries) ListClaimVersions(ctx context.Context, arg ListClaimVersionsPa
 }
 
 const listUsageGrants = `-- name: ListUsageGrants :many
-SELECT id, brand_id, asset_kind, asset_id, scope, valid_from, valid_until, created_at, revoked_at
-FROM usage_grants WHERE brand_id = $1
-  AND ($2::bigint IS NULL OR id = $2::bigint)
-ORDER BY id DESC
+SELECT g.id, g.brand_id, g.asset_kind, g.asset_id, g.scope, g.valid_from, g.valid_until, g.created_at, g.revoked_at,
+       coalesce(c.name, v.name, '')::text AS asset_name
+FROM usage_grants g
+LEFT JOIN characters c ON g.asset_kind = 'character' AND c.id = g.asset_id AND coalesce(c.brand_id, g.brand_id) = g.brand_id
+LEFT JOIN voices v ON g.asset_kind = 'voice' AND v.id = g.asset_id AND coalesce(v.brand_id, g.brand_id) = g.brand_id
+WHERE g.brand_id = $1
+  AND ($2::bigint IS NULL OR g.id = $2::bigint)
+ORDER BY g.id DESC
 `
 
 type ListUsageGrantsParams struct {
@@ -245,8 +249,10 @@ type ListUsageGrantsRow struct {
 	ValidUntil pgtype.Timestamptz
 	CreatedAt  pgtype.Timestamptz
 	RevokedAt  pgtype.Timestamptz
+	AssetName  string
 }
 
+// asset_name is ” when the asset is missing, or owned by another Brand: a grant may cite any id, so a name is only read from an Agency-owned asset or the grant's own Brand.
 func (q *Queries) ListUsageGrants(ctx context.Context, arg ListUsageGrantsParams) ([]ListUsageGrantsRow, error) {
 	rows, err := q.db.Query(ctx, listUsageGrants, arg.BrandID, arg.GrantID)
 	if err != nil {
@@ -266,6 +272,7 @@ func (q *Queries) ListUsageGrants(ctx context.Context, arg ListUsageGrantsParams
 			&i.ValidUntil,
 			&i.CreatedAt,
 			&i.RevokedAt,
+			&i.AssetName,
 		); err != nil {
 			return nil, err
 		}

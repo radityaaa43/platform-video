@@ -345,6 +345,7 @@ type grantJSON struct {
 	ID         int64      `json:"id"`
 	AssetKind  string     `json:"assetKind"`
 	AssetID    int64      `json:"assetId"`
+	AssetName  *string    `json:"assetName"`
 	Scope      string     `json:"scope"`
 	ValidFrom  time.Time  `json:"validFrom"`
 	ValidUntil time.Time  `json:"validUntil"`
@@ -465,6 +466,42 @@ func TestAgencyAdminAndAccountManagerRecordUsageGrantsRevocableForFaceAndVoiceSe
 	past["validUntil"] = "2026-06-01T00:00:00Z"
 	if g, _ := manager.createGrant(brand.ID, past); g.Status != "expired" {
 		t.Errorf("a grant whose period is over: status %q", g.Status)
+	}
+}
+
+func TestUsageGrantsNameTheirAssetOnlyWhenTheBrandMayKnowIt(t *testing.T) {
+	e := newEnv(t)
+	brandID, _, admin, _, viewer := e.catalogWithEditor()
+	manager := e.joined(admin, brandID, "manager@mitra.test", "account_manager")
+	png := pngFile(t, 300, 300, 1)
+
+	face, _ := admin.createCharacterAt("/api/v1/agency/characters", "Nadia Indonesia", "", "nadia.png", png)
+	voice, _ := manager.createVoiceAt("/api/v1/agency/voices", "Suara Nadia")
+	own, _ := manager.createVoice(brandID, "Suara Brand Katalog")
+	// Another Brand's own Voice: the grant may cite its id, but its name is not for this Brand to read.
+	other := admin.createBrand(admin.createClient("Kopi Dua").ID, "Kopi Siang")
+	secret, _ := e.joined(admin, other.ID, "am2@mitra.test", "account_manager").createVoice(other.ID, "Rahasia Brand Lain")
+
+	for _, g := range []map[string]any{grantBody("character", face.ID), grantBody("voice", voice.ID), grantBody("voice", own.ID), grantBody("voice", secret.ID), grantBody("character", 999999)} {
+		if _, st := manager.createGrant(brandID, g); st != http.StatusCreated {
+			t.Fatalf("record grant %v: status %d", g, st)
+		}
+	}
+	list, st := viewer.grants(brandID)
+	if st != http.StatusOK || len(list.Grants) != 5 {
+		t.Fatalf("Client Viewer reads the grants: status %d, %+v", st, list)
+	}
+	name := func(g grantJSON) string {
+		if g.AssetName == nil {
+			return "<null>"
+		}
+		return *g.AssetName
+	}
+	// Newest first.
+	for i, want := range []string{"<null>", "<null>", "Suara Brand Katalog", "Suara Nadia", "Nadia Indonesia"} {
+		if got := name(list.Grants[i]); got != want {
+			t.Errorf("grant %d (%s #%d) is named %q, want %q", i, list.Grants[i].AssetKind, list.Grants[i].AssetID, got, want)
+		}
 	}
 }
 

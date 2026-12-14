@@ -75,8 +75,9 @@ export function AppLayout() {
           unread={inbox.unread}
           items={inbox.notifications.map((n) => ({
             id: n.id,
-            title: "Batas generasi tercapai",
-            detail: `Shot ${n.shotPosition}, Variant ${n.variantPosition}, ${n.campaignName}, ${n.brandName}`,
+            title: `Shot ${n.shotPosition} mencapai batas generasi`,
+            detail: `Variant ${n.variantPosition}, ${n.campaignName}, ${n.brandName}`,
+            createdAt: n.createdAt,
             to: `/brands/${n.brandId}/campaigns/${n.campaignId}/storyboards/${n.adId}?variant=${n.variantId}#shot-${n.shotId}`,
             read: n.readAt != null,
           }))}
