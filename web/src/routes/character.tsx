@@ -1,0 +1,324 @@
+import { ImagePlusIcon, LockIcon, PlusIcon } from "lucide-react";
+import { Link, redirect, useFetcher, useLoaderData, type ActionFunctionArgs, type LoaderFunctionArgs } from "react-router";
+
+import { api } from "@/api/client";
+import { DataList, DataListRow } from "@/design-system/components/data-list";
+import { PageHeader } from "@/design-system/components/page-header";
+import { Section } from "@/design-system/components/section";
+import { StatusBadge } from "@/design-system/components/status-badge";
+import { AspectRatio } from "@/design-system/ui/aspect-ratio";
+import { Alert, AlertDescription, AlertTitle } from "@/design-system/ui/alert";
+import { Button } from "@/design-system/ui/button";
+import { errorMessage } from "@/messages";
+import { FormDialog, type FieldSpec, type FormResult } from "@/routes/library-dialog";
+import { evidenceMessages, fileFailure, imageMessages, pickFile, uploadBody } from "@/routes/library-upload";
+
+type GateKey = "skin_texture" | "reference_angles" | "scene_test" | "voice_version" | "lip_sync";
+
+// Workflow V2 Steps 01 to 05. `hint` says what evidence to attach.
+const gate: { key: GateKey; step: string; title: string; hint: string }[] = [
+  { key: "skin_texture", step: "01", title: "Tekstur kulit realistis", hint: "Gambar close-up wajah yang menunjukkan tekstur kulit alami." },
+  { key: "reference_angles", step: "02", title: "Sudut referensi", hint: "Gambar atau video yang menunjukkan wajah tetap konsisten dari beberapa sudut." },
+  { key: "scene_test", step: "03", title: "Uji di dua Scene berbeda", hint: "Catat satu uji per Scene. Perlu sedikitnya dua Scene yang berbeda." },
+  { key: "voice_version", step: "04", title: "Voice Version tersimpan", hint: "Pilih Voice Version yang sudah disimpan untuk Character ini." },
+  { key: "lip_sync", step: "05", title: "Uji lip-sync", hint: "Video pendek yang menunjukkan gerak bibir mengikuti suara." },
+];
+
+export async function characterLoader({ params }: LoaderFunctionArgs) {
+  const path = { brandId: Number(params.brandId) };
+  const [chars, scenes, voices] = await Promise.all([
+    api.GET("/brands/{brandId}/characters", { params: { path } }),
+    api.GET("/brands/{brandId}/scenes", { params: { path } }),
+    api.GET("/brands/{brandId}/voices", { params: { path } }),
+  ]);
+  if (chars.response.status === 401) throw redirect("/login");
+  if (!chars.data) throw new Response(null, { status: chars.response.status });
+  const character = chars.data.characters.find((c) => c.id === Number(params.characterId));
+  if (!character) throw new Response(null, { status: 404 });
+  return { brand: chars.data.brand, canManage: chars.data.canManage, character, scenes: scenes.data?.scenes ?? [], voices: voices.data?.voices ?? [] };
+}
+
+export type GateResult = FormResult | { gate: { check: string; message: string }[] };
+
+const invalidScene = "Pilih Scene yang diuji.";
+const invalidVoice = "Pilih Voice Version yang sudah disimpan.";
+
+/** The form's `intent` says which request this is: add an image, record a gate check, or lock the version. */
+export async function characterAction({ params, request }: ActionFunctionArgs): Promise<GateResult> {
+  const form = await request.formData();
+  const intent = form.get("intent");
+  const path = { brandId: Number(params.brandId), characterId: Number(params.characterId), version: Number(form.get("version")) };
+  const versionLocked = { error: errorMessage("version_locked") };
+
+  if (intent === "lock") {
+    const { error, response } = await api.POST("/brands/{brandId}/characters/{characterId}/versions/{version}/lock", { params: { path } });
+    if (response.status === 401) throw redirect("/login");
+    if (!error) return { ok: true };
+    if (error.error === "gate_failed") return { gate: "missing" in error ? (error.missing ?? []) : [] };
+    return { error: errorMessage(error.error) };
+  }
+
+  if (intent === "check" && form.get("check") === "voice_version") {
+    const voiceVersionId = Number(form.get("voiceVersionId"));
+    if (!voiceVersionId) return { error: invalidVoice, field: "voiceVersionId" };
+    const { error, response } = await api.POST("/brands/{brandId}/characters/{characterId}/versions/{version}/checks/{check}", {
+      params: { path: { ...path, check: "voice_version" } },
+      body: { voiceVersionId },
+    });
+    if (response.status === 401) throw redirect("/login");
+    if (!error) return { ok: true };
+    return error.error === "version_locked" ? versionLocked : { error: errorMessage(error.error), field: "voiceVersionId" };
+  }
+
+  const file = pickFile(form, intent === "check" ? evidenceMessages : imageMessages);
+  if (!(file instanceof File)) return file;
+  if (intent === "image") {
+    const kind = form.get("kind") === "master" ? "master" : "angle";
+    const { error, response } = await api.POST("/brands/{brandId}/characters/{characterId}/versions/{version}/images", {
+      params: { path },
+      body: { kind, file: "" },
+      bodySerializer: () => uploadBody({ kind }, file),
+    });
+    if (response.status === 401) throw redirect("/login");
+    if (!error) return { ok: true };
+    return error.error === "version_locked" ? versionLocked : fileFailure(error.error, imageMessages);
+  }
+
+  const check = String(form.get("check")) as GateKey;
+  const text: Record<string, string> = {};
+  if (check === "scene_test") {
+    if (!form.get("sceneId")) return { error: invalidScene, field: "sceneId" };
+    text.sceneId = String(form.get("sceneId")); // the API reads it before the file
+  }
+  const { error, response } = await api.POST("/brands/{brandId}/characters/{characterId}/versions/{version}/checks/{check}", {
+    params: { path: { ...path, check } },
+    body: { file: "" },
+    bodySerializer: () => uploadBody(text, file),
+  });
+  if (response.status === 401) throw redirect("/login");
+  if (!error) return { ok: true };
+  if (error.error === "version_locked") return versionLocked;
+  return error.error === "not_found" && check === "scene_test" ? { error: invalidScene, field: "sceneId" } : fileFailure(error.error, evidenceMessages);
+}
+
+const dateTime = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short" });
+
+type Loaded = Awaited<ReturnType<typeof characterLoader>>;
+
+/** One Character: its draft or locked version, the five gate checks with their evidence, and the lock. */
+export function CharacterPage() {
+  const { brand, canManage, character, scenes, voices } = useLoaderData<typeof characterLoader>();
+  const v = character.versions[0]!;
+  const editable = canManage && !v.locked;
+  const base = `/api/v1/brands/${brand.id}/characters/${character.id}/versions/${v.version}`;
+  const image = (id: number) => `${base}/images/${id}/preview`;
+  const images = [...(v.master ? [v.master] : []), ...v.angles];
+  const hidden = { version: String(v.version) };
+  return (
+    <div className="flex w-full flex-col gap-8">
+      <PageHeader
+        back={{ to: `/brands/${brand.id}/characters`, label: "Character" }}
+        title={character.name}
+        description={character.persona || "Belum ada deskripsi persona."}
+        actions={
+          <StatusBadge tone={v.locked ? "pass" : "waiting"}>
+            {v.locked ? `Versi ${v.version} terkunci` : `Versi ${v.version}, draf`}
+          </StatusBadge>
+        }
+      />
+
+      <Section
+        title="Potret dan sudut referensi"
+        action={
+          editable ? (
+            <div className="flex flex-wrap gap-2">
+              <FormDialog
+                title="Ganti potret master"
+                description="Potret baru menggantikan potret master pada draf ini."
+                submitLabel="Simpan potret"
+                savedMessage="Potret master tersimpan."
+                hidden={{ ...hidden, intent: "image", kind: "master" }}
+                fields={[imageField("Potret master")]}
+                trigger={
+                  <Button variant="outline" size="sm" className="max-md:h-11">
+                    <ImagePlusIcon data-icon="inline-start" />
+                    Ganti potret master
+                  </Button>
+                }
+              />
+              <FormDialog
+                title="Tambah sudut referensi"
+                description="Gambar sudut baru ditambahkan ke draf ini."
+                submitLabel="Simpan sudut"
+                savedMessage="Sudut referensi tersimpan."
+                hidden={{ ...hidden, intent: "image", kind: "angle" }}
+                fields={[imageField("Sudut referensi")]}
+                trigger={
+                  <Button variant="outline" size="sm" className="max-md:h-11">
+                    <PlusIcon data-icon="inline-start" />
+                    Tambah sudut
+                  </Button>
+                }
+              />
+            </div>
+          ) : undefined
+        }
+      >
+        <ul className="grid grid-cols-[repeat(auto-fill,minmax(10rem,1fr))] gap-3">
+          {images.map((img) => (
+            <li key={img.id} className="flex flex-col gap-1.5">
+              <AspectRatio ratio={4 / 5} className="overflow-hidden rounded-lg bg-muted">
+                <img
+                  src={image(img.id)}
+                  alt={img.kind === "master" ? `Potret master ${character.name}` : `Sudut referensi ${character.name}: ${img.filename}`}
+                  className="absolute inset-0 size-full object-cover"
+                />
+              </AspectRatio>
+              <span className="text-meta text-muted-foreground break-words">{img.kind === "master" ? "Potret master" : img.filename}</span>
+            </li>
+          ))}
+        </ul>
+      </Section>
+
+      <Section title="Pemeriksaan sebelum dikunci">
+        <DataList>
+          {gate.map((g) => (
+            <GateRow key={g.key} g={g} v={v} brandId={brand.id} base={base} editable={editable} hidden={hidden} scenes={scenes} voices={voices} />
+          ))}
+        </DataList>
+      </Section>
+
+      <LockPanel v={v} editable={editable} />
+      {!canManage ? <p className="text-meta text-muted-foreground">Anda hanya bisa melihat Character milik {brand.name}.</p> : null}
+    </div>
+  );
+}
+
+function imageField(label: string): FieldSpec {
+  return { type: "file", name: "file", label, accept: "image/png,image/jpeg", hint: "Gambar PNG atau JPEG dengan sisi 256 sampai 8192 px. Ukuran paling besar 50 MB." };
+}
+
+type Version = Loaded["character"]["versions"][number];
+
+function GateRow({ g, v, brandId, base, editable, hidden, scenes, voices }: { g: (typeof gate)[number]; brandId: number; v: Version; base: string; editable: boolean; hidden: Record<string, string>; scenes: Loaded["scenes"]; voices: Loaded["voices"] }) {
+  const recorded = v.checks.filter((k) => k.check === g.key);
+  const satisfied = g.key === "scene_test" ? recorded.length >= 2 : recorded.length >= 1;
+  const evidence = (id: number, name: string) => (
+    <a href={`${base}/checks/${id}/evidence`} target="_blank" rel="noreferrer" className="underline underline-offset-2">
+      {name}
+    </a>
+  );
+  const voiceOptions = voices.flatMap((vo) => vo.versions.map((ver) => ({ value: String(ver.id), label: `${vo.name}, versi ${ver.version} (${ver.language})` })));
+  const sceneOptions = scenes.map((s) => ({ value: String(s.id), label: s.name }));
+  const choices = g.key === "voice_version" ? voiceOptions : g.key === "scene_test" ? sceneOptions : null;
+  const fields: FieldSpec[] =
+    g.key === "voice_version"
+      ? [{ type: "select", name: "voiceVersionId", label: "Voice Version", options: voiceOptions, hint: g.hint }]
+      : [
+          ...(g.key === "scene_test" ? [{ type: "select", name: "sceneId", label: "Scene yang diuji", options: sceneOptions } satisfies FieldSpec] : []),
+          { type: "file", name: "file", label: "Berkas bukti", accept: "image/png,image/jpeg,video/mp4", hint: `${g.hint} Gambar PNG atau JPEG, atau video MP4. Paling besar 50 MB.` },
+        ];
+  const missingPrerequisite = editable && choices !== null && choices.length === 0;
+  return (
+    <DataListRow
+      title={
+        <span className="flex flex-wrap items-center gap-2">
+          <span className="text-meta font-normal text-muted-foreground">Langkah {g.step}</span>
+          {g.title}
+        </span>
+      }
+      meta={
+        recorded.length === 0 ? (
+          g.hint
+        ) : (
+          <>
+            {recorded.map((k) => (
+              <span key={k.id} className="block break-words">
+                {k.sceneName ? `${k.sceneName}: ` : ""}
+                {k.filename ? evidence(k.id, k.filename) : `${k.voiceName}, versi ${k.voiceVersion}`}
+                {" · "}
+                dicatat oleh <span className="break-all">{k.recordedBy}</span> pada {dateTime.format(new Date(k.recordedAt))}
+              </span>
+            ))}
+          </>
+        )
+      }
+      trailing={
+        <>
+          <StatusBadge tone={satisfied ? "pass" : "waiting"}>
+            {g.key === "scene_test" ? `${Math.min(recorded.length, 2)} dari 2 Scene` : satisfied ? "Tercatat" : "Belum"}
+          </StatusBadge>
+          {missingPrerequisite ? (
+            <Button variant="outline" size="sm" className="max-md:h-11" render={<Link to={`/brands/${brandId}/${g.key === "voice_version" ? "voices" : "scenes"}`} />}>
+              {g.key === "voice_version" ? "Simpan Voice Version dulu" : "Tambah Scene dulu"}
+            </Button>
+          ) : editable ? (
+            <FormDialog
+              title={`${g.title}`}
+              description={recorded.length > 0 && g.key !== "scene_test" ? "Mencatat ulang menggantikan catatan sebelumnya." : g.hint}
+              submitLabel="Catat pemeriksaan"
+              savedMessage="Pemeriksaan tercatat."
+              hidden={{ ...hidden, intent: "check", check: g.key }}
+              fields={fields}
+              trigger={
+                <Button variant="outline" size="sm" aria-label={`${recorded.length > 0 ? "Catat ulang" : "Catat"} ${g.title}`} className="max-md:h-11">
+                  {recorded.length > 0 ? "Catat ulang" : "Catat"}
+                </Button>
+              }
+            />
+          ) : null}
+        </>
+      }
+    />
+  );
+}
+
+function LockPanel({ v, editable }: { v: Version; editable: boolean }) {
+  const fetcher = useFetcher<GateResult>();
+  const gaps = fetcher.data && "gate" in fetcher.data ? fetcher.data.gate : [];
+  const failure = fetcher.data && "error" in fetcher.data ? fetcher.data.error : undefined;
+  if (v.locked) {
+    return (
+      <Alert>
+        <LockIcon aria-hidden="true" />
+        <AlertTitle>Versi {v.version} terkunci</AlertTitle>
+        <AlertDescription>
+          Dikunci oleh <span className="break-all">{v.lockedBy}</span> pada {dateTime.format(new Date(v.lockedAt!))}. Versi yang terkunci tidak bisa diubah lagi.
+        </AlertDescription>
+      </Alert>
+    );
+  }
+  if (!editable) return null;
+  return (
+    <Section title="Kunci versi">
+      <p className="max-w-[70ch] text-muted-foreground">
+        Mengunci menetapkan potret dan sudut referensi ini sebagai Character Version {v.version}. Setelah terkunci, versi ini tidak bisa diubah lagi, dan hanya bisa dikunci jika kelima pemeriksaan sudah tercatat.
+      </p>
+      {gaps.length > 0 ? (
+        <Alert variant="destructive" role="alert">
+          <AlertTitle>Belum bisa dikunci</AlertTitle>
+          <AlertDescription>
+            <ul className="list-disc pl-5">
+              {gaps.map((g) => (
+                <li key={g.check}>{g.message}</li>
+              ))}
+            </ul>
+          </AlertDescription>
+        </Alert>
+      ) : null}
+      {failure ? (
+        <Alert variant="destructive" role="alert">
+          <AlertDescription>{failure}</AlertDescription>
+        </Alert>
+      ) : null}
+      <fetcher.Form method="post">
+        <input type="hidden" name="intent" value="lock" />
+        <input type="hidden" name="version" value={v.version} />
+        <Button type="submit" loading={fetcher.state !== "idle"} className="max-md:h-11">
+          <LockIcon data-icon="inline-start" />
+          Kunci Character Version
+        </Button>
+      </fetcher.Form>
+    </Section>
+  );
+}

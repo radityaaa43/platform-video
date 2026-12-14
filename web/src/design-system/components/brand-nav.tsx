@@ -1,4 +1,4 @@
-import { BoxesIcon, FileCheck2Icon, ImageIcon, ShieldCheckIcon, SlidersHorizontalIcon, type LucideIcon } from "lucide-react";
+import { AudioLinesIcon, BoxesIcon, FileCheck2Icon, ImageIcon, ShieldCheckIcon, SlidersHorizontalIcon, UserRoundIcon, type LucideIcon } from "lucide-react";
 import { NavLink, matchPath, useLocation } from "react-router";
 
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@/design-system/ui/sidebar";
@@ -15,6 +15,8 @@ const groups: { label: string; entries: Entry[] }[] = [
     entries: [
       { label: "Product", to: "products", icon: BoxesIcon, also: ["skus/*"] },
       { label: "Scene", to: "scenes", icon: ImageIcon },
+      { label: "Character", to: "characters", icon: UserRoundIcon, also: ["characters/*"] },
+      { label: "Voice", to: "voices", icon: AudioLinesIcon },
     ],
   },
   {

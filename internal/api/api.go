@@ -112,6 +112,21 @@ func New(cfg Config, ids *identity.Service) http.Handler {
 			r.Get("/brands/{brandID}/mandate", s.getMandate)
 			r.Put("/brands/{brandID}/mandate", s.changeMandate)
 			r.Get("/brands/{brandID}/mandate/versions", s.listMandateVersions)
+			r.Get("/brands/{brandID}/voices", s.listVoices)
+			r.Post("/brands/{brandID}/voices", s.createVoice)
+			r.Post("/brands/{brandID}/voices/{voiceID}/versions", s.lockVoiceVersion)
+			r.Get("/brands/{brandID}/voices/{voiceID}/versions/{version}/audio", s.previewVoiceVersion)
+			r.Get("/agency/voices", s.listVoices)
+			r.Post("/agency/voices", s.createVoice)
+			r.Get("/brands/{brandID}/characters", s.listCharacters)
+			r.Post("/brands/{brandID}/characters", s.createCharacter)
+			r.Post("/brands/{brandID}/characters/{characterID}/versions/{version}/images", s.addCharacterImage)
+			r.Get("/brands/{brandID}/characters/{characterID}/versions/{version}/images/{imageID}/preview", s.previewCharacterImage())
+			r.Post("/brands/{brandID}/characters/{characterID}/versions/{version}/checks/{check}", s.recordCharacterCheck)
+			r.Get("/brands/{brandID}/characters/{characterID}/versions/{version}/checks/{checkID}/evidence", s.previewCharacterEvidence())
+			r.Post("/brands/{brandID}/characters/{characterID}/versions/{version}/lock", s.lockCharacterVersion)
+			r.Get("/agency/characters", s.listCharacters)
+			r.Post("/agency/characters", s.createCharacter)
 		})
 	})
 	if cfg.WebDir != "" {
@@ -381,6 +396,7 @@ func decode(w http.ResponseWriter, r *http.Request, v any) bool {
 func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 	var throttled *identity.ThrottledError
 	var rejection catalog.Rejection
+	var gate *catalog.GateError
 	switch {
 	case errors.As(err, &throttled):
 		w.Header().Set("Retry-After", strconv.Itoa(int(math.Ceil(throttled.RetryAfter.Seconds()))))
@@ -401,6 +417,14 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 		writeError(w, http.StatusConflict, "name_taken")
 	case errors.Is(err, organization.ErrInvalidInput), errors.Is(err, catalog.ErrInvalidInput), errors.Is(err, rights.ErrInvalidInput):
 		writeError(w, http.StatusBadRequest, "invalid_input")
+	case errors.As(err, &gate):
+		missing := []map[string]string{}
+		for _, g := range gate.Missing {
+			missing = append(missing, map[string]string{"check": g.Check, "message": g.Message})
+		}
+		writeJSON(w, http.StatusConflict, map[string]any{"error": "gate_failed", "missing": missing})
+	case errors.Is(err, catalog.ErrVersionLocked):
+		writeError(w, http.StatusConflict, "version_locked")
 	case errors.As(err, &rejection):
 		writeError(w, http.StatusBadRequest, string(rejection))
 	case errors.Is(err, rights.ErrAlreadyRevoked):

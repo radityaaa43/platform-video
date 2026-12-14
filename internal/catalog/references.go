@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -67,7 +68,7 @@ func (s *Service) ImportReference(ctx context.Context, actor access.Actor, brand
 		return ReferenceFile{}, err
 	}
 
-	up, err := s.stageUpload(ctx, brandID, "references", file, "")
+	up, err := s.stageUpload(ctx, brandID, "references", file, "image", "video")
 	if err != nil {
 		return ReferenceFile{}, err
 	}
@@ -110,9 +111,10 @@ type stagedUpload struct {
 }
 
 // stageUpload stores file under a unique quarantine key until inspect passes, then moves it to its
-// content-addressed key under brands/<id>/<area>; the quarantine copy is deleted whatever the outcome, so a
-// rejected or failed upload never stays behind. A non-empty only is the one media kind accepted.
-func (s *Service) stageUpload(ctx context.Context, brandID int64, area string, file io.Reader, only string) (stagedUpload, error) {
+// content-addressed key under brands/<id>/<area> (agency/<area> when brandID is 0, an Agency-owned asset); the
+// quarantine copy is deleted whatever the outcome, so a rejected or failed upload never stays behind. Only the
+// media kinds listed in kinds are accepted.
+func (s *Service) stageUpload(ctx context.Context, brandID int64, area string, file io.Reader, kinds ...string) (stagedUpload, error) {
 	var id [16]byte
 	_, _ = rand.Read(id[:])
 	quarantine := "quarantine/" + hex.EncodeToString(id[:])
@@ -130,13 +132,16 @@ func (s *Service) stageUpload(ctx context.Context, brandID int64, area string, f
 	if err != nil {
 		return stagedUpload{}, err
 	}
-	if only != "" && m.kind != only {
+	if !slices.Contains(kinds, m.kind) {
 		return stagedUpload{}, UnsupportedType
 	}
 	checksum := hex.EncodeToString(digest.Sum(nil))
 	// Content-addressed within the Brand: identical bytes share one object, so Purge must count the versions that
 	// use an object_key before deleting it.
 	objectKey := fmt.Sprintf("brands/%d/%s/%s", brandID, area, checksum)
+	if brandID == 0 {
+		objectKey = fmt.Sprintf("agency/%s/%s", area, checksum)
+	}
 	// Promoted before the caller's transaction, so the copy does not hold its lock. shortcut: if the transaction then
 	// fails, the object stays as an unreferenced orphan; sweeping those belongs with Purge.
 	if err := s.promote(ctx, quarantine, objectKey); err != nil {

@@ -1,0 +1,481 @@
+package catalog
+
+import (
+	"context"
+	"errors"
+	"io"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/radityaaa43/platform-video/internal/access"
+	"github.com/radityaaa43/platform-video/internal/audit"
+	"github.com/radityaaa43/platform-video/internal/db"
+)
+
+const maxPersona = 2000
+
+// ErrVersionLocked means the Character Version is locked, so nothing about it may change (HTTP 409).
+var ErrVersionLocked = errors.New("character version is locked")
+
+// GateGap is one acceptance gate check that is not satisfied yet, with a line for the person who must fix it.
+type GateGap struct {
+	Check   string
+	Message string // Indonesian, shown as is
+}
+
+// GateError is the refusal to lock a Character Version while checks are missing (HTTP 409).
+type GateError struct{ Missing []GateGap }
+
+func (*GateError) Error() string { return "character version gate not passed" }
+
+type gateCheck struct {
+	check, message string
+	need           int64
+}
+
+// gate is the Character acceptance gate, Workflow V2 Steps 01 to 05, in order. need is how many recorded rows
+// satisfy a check: the Scene test needs two, one per distinct Scene.
+var gate = []gateCheck{
+	{"skin_texture", "Tekstur kulit realistis belum dicatat.", 1},
+	{"reference_angles", "Sudut referensi belum dicatat.", 1},
+	{"scene_test", "Uji di sedikitnya dua Scene berbeda belum dicatat.", 2},
+	{"voice_version", "Voice Version yang tersimpan belum dicatat.", 1},
+	{"lip_sync", "Uji lip-sync belum dicatat.", 1},
+}
+
+// missingChecks lists the gate checks that recorded (rows per check key) does not satisfy, in gate order.
+func missingChecks(recorded map[string]int64) []GateGap {
+	gaps := []GateGap{}
+	for _, g := range gate {
+		if recorded[g.check] < g.need {
+			gaps = append(gaps, GateGap{Check: g.check, Message: g.message})
+		}
+	}
+	return gaps
+}
+
+// CharacterImage is the master portrait or an angle reference of a Character Version.
+type CharacterImage struct {
+	ID          int64
+	Kind        string // "master" or "angle"
+	Filename    string
+	ContentType string
+	Size        int64
+	SHA256      string
+	Width       int32
+	Height      int32
+	CreatedBy   string
+	CreatedAt   time.Time
+}
+
+// CharacterCheck is one recorded gate check: who recorded it and its evidence, a file or a saved Voice Version.
+type CharacterCheck struct {
+	ID             int64
+	Check          string
+	SceneID        int64 // the Scene tested, for the Scene test
+	SceneName      string
+	VoiceVersionID int64 // the saved Voice Version, for the Voice Version check
+	VoiceName      string
+	VoiceVersion   int32
+	Filename       string // the evidence file; empty for the Voice Version check
+	ContentType    string
+	Size           int64
+	RecordedBy     string
+	RecordedAt     time.Time
+}
+
+// CharacterVersion is a draft until it is locked; a locked one never changes again.
+type CharacterVersion struct {
+	ID        int64
+	Version   int32
+	Locked    bool
+	LockedAt  time.Time
+	LockedBy  string
+	CreatedBy string
+	CreatedAt time.Time
+	Master    *CharacterImage
+	Angles    []CharacterImage
+	Checks    []CharacterCheck
+	Missing   []GateGap // empty once the gate passes and for a locked version
+}
+
+// Character is a synthetic presenter. Its persona is only this description.
+type Character struct {
+	ID        int64
+	Name      string
+	Persona   string
+	CreatedBy string
+	CreatedAt time.Time
+	Versions  []CharacterVersion // newest first
+}
+
+// CharacterLibrary is an owner's Characters, and whether the actor may change them. Brand is zero for the Agency.
+type CharacterLibrary struct {
+	Brand      db.GetBrandAccessRow
+	CanManage  bool
+	Characters []Character
+}
+
+// loadCharacters assembles every Character of the owner with its versions, images and checks.
+func loadCharacters(ctx context.Context, q *db.Queries, owner Owner) ([]Character, error) {
+	chars, err := q.ListOwnerCharacters(ctx, owner.column())
+	if err != nil {
+		return nil, err
+	}
+	versions, err := q.ListOwnerCharacterVersions(ctx, owner.column())
+	if err != nil {
+		return nil, err
+	}
+	images, err := q.ListOwnerCharacterImages(ctx, owner.column())
+	if err != nil {
+		return nil, err
+	}
+	checks, err := q.ListOwnerCharacterChecks(ctx, owner.column())
+	if err != nil {
+		return nil, err
+	}
+	byVersion := map[int64]*CharacterVersion{}
+	byCharacter := map[int64][]CharacterVersion{}
+	for _, v := range versions {
+		cv := CharacterVersion{ID: v.ID, Version: v.Version, Locked: v.LockedAt.Valid, LockedAt: v.LockedAt.Time, LockedBy: v.LockedBy.String,
+			CreatedBy: v.CreatedBy, CreatedAt: v.CreatedAt.Time, Angles: []CharacterImage{}, Checks: []CharacterCheck{}}
+		byCharacter[v.CharacterID] = append(byCharacter[v.CharacterID], cv)
+	}
+	for id := range byCharacter {
+		for i := range byCharacter[id] {
+			byVersion[byCharacter[id][i].ID] = &byCharacter[id][i]
+		}
+	}
+	for _, i := range images {
+		v := byVersion[i.CharacterVersionID]
+		img := CharacterImage{ID: i.ID, Kind: i.Kind, Filename: i.OriginalFilename, ContentType: i.ContentType, Size: i.SizeBytes, SHA256: i.Sha256,
+			Width: i.Width, Height: i.Height, CreatedBy: i.CreatedBy, CreatedAt: i.CreatedAt.Time}
+		if i.Kind == "master" {
+			v.Master = &img
+		} else {
+			v.Angles = append(v.Angles, img)
+		}
+	}
+	recorded := map[int64]map[string]int64{}
+	for _, k := range checks {
+		v := byVersion[k.CharacterVersionID]
+		v.Checks = append(v.Checks, CharacterCheck{ID: k.ID, Check: k.CheckKey, SceneID: k.SceneID.Int64, SceneName: k.SceneName.String,
+			VoiceVersionID: k.VoiceVersionID.Int64, VoiceName: k.VoiceName.String, VoiceVersion: k.VoiceVersion.Int32, Filename: k.OriginalFilename.String,
+			ContentType: k.ContentType.String, Size: k.SizeBytes.Int64, RecordedBy: k.RecordedBy, RecordedAt: k.RecordedAt.Time})
+		if recorded[v.ID] == nil {
+			recorded[v.ID] = map[string]int64{}
+		}
+		recorded[v.ID][k.CheckKey]++
+	}
+	out := []Character{}
+	for _, c := range chars {
+		vs := byCharacter[c.ID]
+		for i := range vs {
+			vs[i].Missing = []GateGap{}
+			if !vs[i].Locked {
+				vs[i].Missing = missingChecks(recorded[vs[i].ID])
+			}
+		}
+		out = append(out, Character{ID: c.ID, Name: c.Name, Persona: c.Persona, CreatedBy: c.CreatedBy, CreatedAt: c.CreatedAt.Time, Versions: vs})
+	}
+	return out, nil
+}
+
+// reloadVersion returns the Character Version as it stands now.
+func reloadVersion(ctx context.Context, q *db.Queries, owner Owner, characterID int64, version int32) (CharacterVersion, error) {
+	chars, err := loadCharacters(ctx, q, owner)
+	if err != nil {
+		return CharacterVersion{}, err
+	}
+	for _, c := range chars {
+		if c.ID != characterID {
+			continue
+		}
+		for _, v := range c.Versions {
+			if v.Version == version {
+				return v, nil
+			}
+		}
+	}
+	return CharacterVersion{}, access.ErrNotVisible
+}
+
+// ListCharacters returns the owner's Characters by name, each with its versions.
+func (s *Service) ListCharacters(ctx context.Context, actor access.Actor, owner Owner) (CharacterLibrary, error) {
+	q := db.New(s.Pool)
+	acc, err := authorizeOwner(ctx, q, actor, owner, access.ReadCatalog)
+	if err != nil {
+		return CharacterLibrary{}, err
+	}
+	chars, err := loadCharacters(ctx, q, owner)
+	return CharacterLibrary{Brand: acc.Brand, CanManage: acc.CanManage, Characters: chars}, err
+}
+
+// CreateCharacter creates a Character with its persona description and master portrait, which start its draft
+// Character Version 1.
+func (s *Service) CreateCharacter(ctx context.Context, actor access.Actor, owner Owner, name, persona, filename string, file io.Reader) (Character, error) {
+	if _, err := authorizeOwner(ctx, db.New(s.Pool), actor, owner, access.ManageCatalog); err != nil {
+		return Character{}, err // before a byte is read: an unauthorized upload is never stored
+	}
+	name, err := cleanName(name)
+	if err != nil {
+		return Character{}, err
+	}
+	if persona = strings.TrimSpace(persona); utf8.RuneCountInString(persona) > maxPersona {
+		return Character{}, ErrInvalidInput
+	}
+	up, err := s.stageUpload(ctx, owner.auditBrand(), "characters", file, "image") // only images are portraits
+	if err != nil {
+		return Character{}, err
+	}
+
+	var out Character
+	err = pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
+		q := db.New(tx)
+		if _, err := authorizeOwner(ctx, q, actor, owner, access.ManageCatalog); err != nil {
+			return err
+		}
+		c, err := q.CreateCharacter(ctx, db.CreateCharacterParams{BrandID: owner.column(), Name: name, Persona: persona, CreatedBy: actor.UserID})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrNameTaken
+		}
+		if err != nil {
+			return err
+		}
+		versionID, err := q.CreateCharacterDraft(ctx, db.CreateCharacterDraftParams{BrandID: owner.column(), CharacterID: c.ID, CreatedBy: actor.UserID})
+		if err != nil {
+			return err
+		}
+		if err := insertCharacterImage(ctx, q, actor, owner, versionID, "master", filename, up); err != nil {
+			return err
+		}
+		if err := audit.Record(ctx, q, audit.Event{Actor: actor.UserID, Action: "character.created", Brand: owner.auditBrand(), SubjectType: "character", SubjectID: c.ID,
+			Metadata: map[string]string{"name": name}}); err != nil {
+			return err
+		}
+		chars, err := loadCharacters(ctx, q, owner)
+		if err != nil {
+			return err
+		}
+		for _, ch := range chars {
+			if ch.ID == c.ID {
+				out = ch
+			}
+		}
+		return nil
+	})
+	return out, err
+}
+
+func insertCharacterImage(ctx context.Context, q *db.Queries, actor access.Actor, owner Owner, versionID int64, kind, filename string, up stagedUpload) error {
+	_, err := q.InsertCharacterImage(ctx, db.InsertCharacterImageParams{BrandID: owner.column(), CharacterVersionID: versionID, Kind: kind, ObjectKey: up.objectKey,
+		OriginalFilename: cleanFilename(filename), ContentType: up.contentType, SizeBytes: up.size, Sha256: up.sha256, Width: up.width, Height: up.height, CreatedBy: actor.UserID})
+	return err
+}
+
+// lockVersion takes the version's row lock, so a lock and a change never interleave, and refuses a locked one.
+// Another owner's Character is as missing as an unknown one.
+func lockVersion(ctx context.Context, q *db.Queries, owner Owner, characterID int64, version int32) (int64, error) {
+	row, err := q.LockCharacterVersion(ctx, db.LockCharacterVersionParams{CharacterID: characterID, Version: version, BrandID: owner.column()})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, access.ErrNotVisible
+	}
+	if err != nil {
+		return 0, err
+	}
+	if row.LockedAt.Valid {
+		return 0, ErrVersionLocked
+	}
+	return row.ID, nil
+}
+
+// changeDraft runs change on a draft Character Version in one transaction, after the file (if any) is staged, and
+// returns the version as it stands afterwards. The actor's role is checked again inside it, and so is the lock.
+func (s *Service) changeDraft(ctx context.Context, actor access.Actor, owner Owner, characterID int64, version int32, change func(q *db.Queries, versionID int64) (audit.Event, error)) (CharacterVersion, error) {
+	var out CharacterVersion
+	err := pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
+		q := db.New(tx)
+		if _, err := authorizeOwner(ctx, q, actor, owner, access.ManageCatalog); err != nil {
+			return err
+		}
+		versionID, err := lockVersion(ctx, q, owner, characterID, version)
+		if err != nil {
+			return err
+		}
+		ev, err := change(q, versionID)
+		if err != nil {
+			return err
+		}
+		ev.Actor, ev.Brand, ev.SubjectType, ev.SubjectID = actor.UserID, owner.auditBrand(), "character_version", versionID
+		if err := audit.Record(ctx, q, ev); err != nil {
+			return err
+		}
+		out, err = reloadVersion(ctx, q, owner, characterID, version)
+		return err
+	})
+	return out, err
+}
+
+// precheck refuses, before any upload is read, a request that would fail anyway: no role, no such draft, or a locked one.
+func (s *Service) precheck(ctx context.Context, actor access.Actor, owner Owner, characterID int64, version int32) error {
+	q := db.New(s.Pool)
+	if _, err := authorizeOwner(ctx, q, actor, owner, access.ManageCatalog); err != nil {
+		return err
+	}
+	row, err := q.LockCharacterVersion(ctx, db.LockCharacterVersionParams{CharacterID: characterID, Version: version, BrandID: owner.column()})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return access.ErrNotVisible
+	}
+	if err != nil {
+		return err
+	}
+	if row.LockedAt.Valid {
+		return ErrVersionLocked
+	}
+	return nil
+}
+
+// AddCharacterImage adds an angle reference to a draft Character Version, or replaces its master portrait.
+func (s *Service) AddCharacterImage(ctx context.Context, actor access.Actor, owner Owner, characterID int64, version int32, kind, filename string, file io.Reader) (CharacterVersion, error) {
+	if _, err := authorizeOwner(ctx, db.New(s.Pool), actor, owner, access.ManageCatalog); err != nil {
+		return CharacterVersion{}, err
+	}
+	if kind != "master" && kind != "angle" {
+		return CharacterVersion{}, ErrInvalidInput
+	}
+	if err := s.precheck(ctx, actor, owner, characterID, version); err != nil {
+		return CharacterVersion{}, err
+	}
+	up, err := s.stageUpload(ctx, owner.auditBrand(), "characters", file, "image")
+	if err != nil {
+		return CharacterVersion{}, err
+	}
+	return s.changeDraft(ctx, actor, owner, characterID, version, func(q *db.Queries, versionID int64) (audit.Event, error) {
+		err := insertCharacterImage(ctx, q, actor, owner, versionID, kind, filename, up)
+		return audit.Event{Action: "character.image_added", Metadata: map[string]string{"kind": kind, "filename": cleanFilename(filename)}}, err
+	})
+}
+
+// RecordFileCheck records a gate check whose evidence is an image or video file. sceneID is the Scene tested, for scene_test.
+func (s *Service) RecordFileCheck(ctx context.Context, actor access.Actor, owner Owner, characterID int64, version int32, check string, sceneID int64, filename string, file io.Reader) (CharacterVersion, error) {
+	if _, err := authorizeOwner(ctx, db.New(s.Pool), actor, owner, access.ManageCatalog); err != nil {
+		return CharacterVersion{}, err
+	}
+	if !slices.ContainsFunc(gate, func(g gateCheck) bool { return g.check == check }) {
+		return CharacterVersion{}, access.ErrNotVisible // not one of the five checks, so it names nothing
+	}
+	if check == "voice_version" || (check == "scene_test") != (sceneID != 0) {
+		return CharacterVersion{}, ErrInvalidInput // a Voice Version is cited, not uploaded; a Scene test names its Scene
+	}
+	if err := s.precheck(ctx, actor, owner, characterID, version); err != nil {
+		return CharacterVersion{}, err
+	}
+	if sceneID != 0 {
+		// shortcut: a Scene counts only when it belongs to the same Brand, so an Agency-owned Character cannot pass the
+		// Scene test yet; its routes and rule arrive with Usage Grants.
+		scene, err := db.New(s.Pool).GetSceneBrand(ctx, sceneID)
+		if errors.Is(err, pgx.ErrNoRows) || (err == nil && (owner.Agency || scene.BrandID != owner.BrandID)) {
+			return CharacterVersion{}, access.ErrNotVisible
+		} else if err != nil {
+			return CharacterVersion{}, err
+		}
+	}
+	up, err := s.stageUpload(ctx, owner.auditBrand(), "characters", file, "image", "video")
+	if err != nil {
+		return CharacterVersion{}, err
+	}
+	meta := map[string]string{"check": check, "filename": cleanFilename(filename)}
+	return s.changeDraft(ctx, actor, owner, characterID, version, func(q *db.Queries, versionID int64) (audit.Event, error) {
+		if sceneID != 0 {
+			meta["scene_id"] = strconv.FormatInt(sceneID, 10)
+			_, err := q.UpsertCharacterSceneCheck(ctx, db.UpsertCharacterSceneCheckParams{BrandID: owner.column(), CharacterVersionID: versionID,
+				SceneID: pgInt8(sceneID), ObjectKey: pgText(up.objectKey), OriginalFilename: pgText(cleanFilename(filename)), ContentType: pgText(up.contentType),
+				SizeBytes: pgInt8(up.size), Sha256: pgText(up.sha256), RecordedBy: actor.UserID})
+			return audit.Event{Action: "character.check_recorded", Metadata: meta}, err
+		}
+		_, err := q.UpsertCharacterCheck(ctx, db.UpsertCharacterCheckParams{BrandID: owner.column(), CharacterVersionID: versionID, CheckKey: check,
+			ObjectKey: pgText(up.objectKey), OriginalFilename: pgText(cleanFilename(filename)), ContentType: pgText(up.contentType),
+			SizeBytes: pgInt8(up.size), Sha256: pgText(up.sha256), RecordedBy: actor.UserID})
+		return audit.Event{Action: "character.check_recorded", Metadata: meta}, err
+	})
+}
+
+// RecordVoiceCheck records the Voice Version check: a saved Voice Version of the same owner is its own evidence.
+func (s *Service) RecordVoiceCheck(ctx context.Context, actor access.Actor, owner Owner, characterID int64, version int32, voiceVersionID int64) (CharacterVersion, error) {
+	if err := s.precheck(ctx, actor, owner, characterID, version); err != nil {
+		return CharacterVersion{}, err
+	}
+	vv, err := db.New(s.Pool).GetVoiceVersionOwner(ctx, voiceVersionID)
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && vv.BrandID != owner.column()) {
+		return CharacterVersion{}, access.ErrNotVisible
+	} else if err != nil {
+		return CharacterVersion{}, err
+	}
+	return s.changeDraft(ctx, actor, owner, characterID, version, func(q *db.Queries, versionID int64) (audit.Event, error) {
+		_, err := q.UpsertCharacterCheck(ctx, db.UpsertCharacterCheckParams{BrandID: owner.column(), CharacterVersionID: versionID, CheckKey: "voice_version",
+			VoiceVersionID: pgInt8(voiceVersionID), RecordedBy: actor.UserID})
+		return audit.Event{Action: "character.check_recorded", Metadata: map[string]string{"check": "voice_version", "voice_version_id": strconv.FormatInt(voiceVersionID, 10)}}, err
+	})
+}
+
+// LockCharacterVersion locks a draft once all five gate checks are recorded; otherwise it returns a *GateError
+// listing the missing ones. The check and the lock are one transaction on the locked row, so a check cannot be
+// added or changed between them.
+func (s *Service) LockCharacterVersion(ctx context.Context, actor access.Actor, owner Owner, characterID int64, version int32) (CharacterVersion, error) {
+	return s.changeDraft(ctx, actor, owner, characterID, version, func(q *db.Queries, versionID int64) (audit.Event, error) {
+		counts, err := q.CountCharacterChecks(ctx, versionID)
+		if err != nil {
+			return audit.Event{}, err
+		}
+		recorded := map[string]int64{}
+		for _, c := range counts {
+			recorded[c.CheckKey] = c.Recorded
+		}
+		if missing := missingChecks(recorded); len(missing) > 0 {
+			return audit.Event{}, &GateError{Missing: missing}
+		}
+		err = q.SetCharacterVersionLocked(ctx, db.SetCharacterVersionLockedParams{ID: versionID, LockedBy: pgInt8(actor.UserID)})
+		return audit.Event{Action: "character.version_locked", Metadata: map[string]string{"version": strconv.Itoa(int(version)), "character_id": strconv.FormatInt(characterID, 10)}}, err
+	})
+}
+
+// OpenCharacterImage runs the policy and opens a portrait or angle for streaming; the caller closes it.
+func (s *Service) OpenCharacterImage(ctx context.Context, actor access.Actor, owner Owner, characterID int64, version int32, imageID int64) (string, io.ReadSeekCloser, error) {
+	q := db.New(s.Pool)
+	if _, err := authorizeOwner(ctx, q, actor, owner, access.ReadCatalog); err != nil {
+		return "", nil, err
+	}
+	row, err := q.GetCharacterImage(ctx, db.GetCharacterImageParams{ID: imageID, CharacterID: characterID, Version: version, BrandID: owner.column()})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", nil, access.ErrNotVisible
+	}
+	if err != nil {
+		return "", nil, err
+	}
+	return row.ContentType, &objectReader{ctx: ctx, store: s.Storage, key: row.ObjectKey, size: row.SizeBytes}, nil
+}
+
+// OpenCharacterEvidence runs the policy and opens the evidence file of a recorded check for streaming.
+func (s *Service) OpenCharacterEvidence(ctx context.Context, actor access.Actor, owner Owner, characterID int64, version int32, checkID int64) (string, io.ReadSeekCloser, error) {
+	q := db.New(s.Pool)
+	if _, err := authorizeOwner(ctx, q, actor, owner, access.ReadCatalog); err != nil {
+		return "", nil, err
+	}
+	row, err := q.GetCharacterEvidence(ctx, db.GetCharacterEvidenceParams{ID: checkID, CharacterID: characterID, Version: version, BrandID: owner.column()})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", nil, access.ErrNotVisible
+	}
+	if err != nil {
+		return "", nil, err
+	}
+	return row.ContentType.String, &objectReader{ctx: ctx, store: s.Storage, key: row.ObjectKey.String, size: row.SizeBytes.Int64}, nil
+}
+
+func pgText(s string) pgtype.Text { return pgtype.Text{String: s, Valid: true} }
+func pgInt8(n int64) pgtype.Int8  { return pgtype.Int8{Int64: n, Valid: true} }

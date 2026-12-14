@@ -25,6 +25,7 @@ const messages: Record<string, string> = {
   invalid_image: "Gambar ditolak: berkas rusak, atau sisinya kurang dari 256 px atau lebih dari 8192 px. Perbaiki gambar, lalu impor lagi.",
   invalid_video:
     "Video ditolak: gunakan MP4 dengan codec H.264, durasi paling lama 60 detik, dan sisi 256 sampai 8192 px. Perbaiki video, lalu impor lagi.",
+  version_locked: "Versi ini sudah terkunci dan tidak bisa diubah lagi. Muat ulang halaman untuk melihat keadaan terbarunya.",
   bad_csrf_token: "Sesi halaman ini sudah tidak berlaku. Muat ulang halaman, lalu coba lagi.",
 };
 

@@ -238,9 +238,11 @@ var auditedActions = []string{
 	"brand.created", "brand_assignment.granted", "brand_assignment.revoked", "brand_assignment.self_assigned", "brand_mandate.changed",
 	"client.created", "client.renamed",
 	"invitation.accepted", "invitation.created", "invitation.issued", "invitation.revoked",
+	"character.check_recorded", "character.created", "character.image_added", "character.version_locked",
 	"claim.created", "claim.revoked", "claim.versioned",
 	"product.created", "reference.downloaded", "reference.imported", "scene.created", "scene.version_created", "sku.created",
 	"usage_grant.created", "usage_grant.revoked", "user.agency_role_granted", "user.disabled",
+	"voice.created", "voice.version_locked",
 }
 
 // driveEveryAuditedAction does, through the API, each thing in auditedActions and returns every secret it
@@ -329,7 +331,8 @@ func (e *env) driveEveryAuditedAction() (secrets []string) {
 	if _, st := manager.putMandate(brand.ID, defaultMandate(1)); st != http.StatusOK { // brand_mandate.changed
 		t.Fatalf("change mandate: status %d", st)
 	}
-	editor.catalog(999999) // access.denied
+	e.passGate(admin, brand.ID, scene.ID) // character.*, voice.*
+	editor.catalog(999999)                // access.denied
 
 	for _, b := range []*browser{admin, editor, viewer, manager} {
 		secrets = append(secrets, b.csrf)
@@ -383,4 +386,44 @@ func TestNoAuditEntryHoldsAPasswordSessionIdentifierOrInvitationToken(t *testing
 		t.Fatalf("only %d secrets collected", len(secrets))
 	}
 	e.noSecretIn(`SELECT a::text FROM audit_events a`, secrets)
+}
+
+// passGate creates a Character and a Voice in the Brand, records all five gate checks (one Scene test in sceneID,
+// one in a second Scene) and locks the Character Version.
+func (e *env) passGate(b *browser, brandID, sceneID int64) {
+	t := e.t
+	t.Helper()
+	frame := pngFile(t, 300, 300, 11)
+	char, st := b.createCharacter(brandID, "Nadia", "Presenter ramah.", "nadia.png", frame) // character.created
+	if st != http.StatusCreated {
+		t.Fatalf("character: status %d", st)
+	}
+	if _, st := b.addCharacterImage(brandID, char.ID, "angle", "side.png", pngFile(t, 300, 300, 12)); st != http.StatusCreated { // character.image_added
+		t.Fatalf("angle: status %d", st)
+	}
+	voice, _ := b.createVoice(brandID, "Nadia ID")                                    // voice.created
+	vv, st := b.lockVoiceVersion(brandID, voice.ID, "id-ID", "nadia.wav", wavFile(1)) // voice.version_locked
+	if st != http.StatusCreated {
+		t.Fatalf("voice version: status %d", st)
+	}
+	second, _ := b.createScene(brandID, "Kafe", "cafe.png", pngFile(t, 300, 300, 13))
+	for _, check := range []string{"skin_texture", "reference_angles"} {
+		if _, st := b.recordCheck(brandID, char.ID, check, nil, check+".png", frame); st != http.StatusCreated { // character.check_recorded
+			t.Fatalf("%s: status %d", check, st)
+		}
+	}
+	for _, id := range []int64{sceneID, second.ID} {
+		if _, st := b.recordCheck(brandID, char.ID, "scene_test", map[string]string{"sceneId": fmt.Sprint(id)}, "scene.png", frame); st != http.StatusCreated {
+			t.Fatalf("scene test: status %d", st)
+		}
+	}
+	if _, st := b.recordVoiceCheck(brandID, char.ID, vv.ID); st != http.StatusCreated {
+		t.Fatalf("voice check: status %d", st)
+	}
+	if _, st := b.recordCheck(brandID, char.ID, "lip_sync", nil, "lipsync.mp4", goodVideo(t)); st != http.StatusCreated {
+		t.Fatalf("lip-sync: status %d", st)
+	}
+	if _, _, st := b.lockCharacter(brandID, char.ID); st != http.StatusOK { // character.version_locked
+		t.Fatalf("lock: status %d", st)
+	}
 }

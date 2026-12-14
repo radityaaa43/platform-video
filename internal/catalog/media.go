@@ -68,6 +68,10 @@ func (s *Service) inspect(ctx context.Context, key string) (media, error) {
 		return s.inspectImage(ctx, key, contentType)
 	case "video/mp4":
 		return s.inspectVideo(ctx, key)
+	case "audio/wave", "audio/mpeg":
+		// shortcut: only the header is sniffed, the audio is not decoded; probe it like a video when production
+		// needs its duration.
+		return media{kind: "audio", contentType: contentType}, nil
 	}
 	return media{}, UnsupportedType
 }

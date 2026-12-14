@@ -839,6 +839,341 @@ paths:
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
+  /brands/{brandId}/characters:
+    parameters:
+      - { name: brandId, in: path, required: true, schema: { type: integer, format: int64 } }
+    get:
+      operationId: listCharacters
+      summary: |
+        The Brand's Character library: every Character by name with its Character Version, images, recorded gate
+        checks and the checks still missing. Every role assigned on the Brand may read. Agency-owned Characters
+        are not listed: a Brand sees one only through a Usage Grant.
+      responses:
+        "200":
+          description: The Brand's Characters.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CharacterLibrary" }
+        "401": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+    post:
+      operationId: createCharacter
+      summary: |
+        Create a Character with its persona description and its master portrait (PNG or JPEG, at most 50 MiB). It
+        starts with one draft Character Version holding the portrait. Editor and Account Manager (assigned on the
+        Brand) only. Send the text fields "name" and "persona" before the file part. A name already used in the
+        Brand, ignoring case, answers 409. Needs X-CSRF-Token.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [name, file]
+              properties:
+                name: { type: string, maxLength: 100 }
+                persona: { type: string, maxLength: 2000, description: The description of the presenter; the only place a persona lives. }
+                file: { type: string, format: binary }
+      responses:
+        "201":
+          description: Created.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Character" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /brands/{brandId}/characters/{characterId}/versions/{version}/images:
+    parameters:
+      - { name: brandId, in: path, required: true, schema: { type: integer, format: int64 } }
+      - { name: characterId, in: path, required: true, schema: { type: integer, format: int64 } }
+      - { name: version, in: path, required: true, schema: { type: integer, format: int32 } }
+    post:
+      operationId: addCharacterImage
+      summary: |
+        Add an angle reference to a draft Character Version, or replace its master portrait. PNG or JPEG, at most
+        50 MiB. Send the text field "kind" ("master" or "angle") before the file part. A locked version answers 409
+        version_locked. Editor and Account Manager only. Needs X-CSRF-Token.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [kind, file]
+              properties:
+                kind: { type: string, enum: [master, angle] }
+                file: { type: string, format: binary }
+      responses:
+        "201":
+          description: Added.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CharacterVersion" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /brands/{brandId}/characters/{characterId}/versions/{version}/images/{imageId}/preview:
+    parameters:
+      - { name: brandId, in: path, required: true, schema: { type: integer, format: int64 } }
+      - { name: characterId, in: path, required: true, schema: { type: integer, format: int64 } }
+      - { name: version, in: path, required: true, schema: { type: integer, format: int32 } }
+      - { name: imageId, in: path, required: true, schema: { type: integer, format: int64 } }
+    get:
+      operationId: previewCharacterImage
+      summary: |
+        A Character image for inline display, streamed through the API with the policy checked on every request.
+      responses:
+        "200": { $ref: "#/components/responses/ReferenceContent" }
+        "206": { $ref: "#/components/responses/ReferenceContent" }
+        "401": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "416": { $ref: "#/components/responses/RangeNotSatisfiable" }
+  /brands/{brandId}/characters/{characterId}/versions/{version}/checks/{check}:
+    parameters:
+      - { name: brandId, in: path, required: true, schema: { type: integer, format: int64 } }
+      - { name: characterId, in: path, required: true, schema: { type: integer, format: int64 } }
+      - { name: version, in: path, required: true, schema: { type: integer, format: int32 } }
+      - { name: check, in: path, required: true, schema: { $ref: "#/components/schemas/GateCheckKey" } }
+    post:
+      operationId: recordCharacterCheck
+      summary: |
+        Record one acceptance gate check on a draft Character Version, with its evidence and the person who
+        recorded it (taken from the session). Recording a check again replaces the earlier record. skin_texture,
+        reference_angles and lip_sync take a multipart form with the evidence as the "file" part (PNG, JPEG or MP4).
+        scene_test also takes the text field "sceneId" before the file and records one Scene; the gate needs two
+        distinct Scenes of the Brand. voice_version takes JSON {"voiceVersionId"}: a saved Voice Version of the
+        Brand is its own evidence. A locked version answers 409 version_locked. Editor and Account Manager only.
+        Needs X-CSRF-Token.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                sceneId: { type: integer, format: int64 }
+                file: { type: string, format: binary }
+          application/json:
+            schema:
+              type: object
+              required: [voiceVersionId]
+              properties:
+                voiceVersionId: { type: integer, format: int64 }
+      responses:
+        "201":
+          description: Recorded.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CharacterVersion" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /brands/{brandId}/characters/{characterId}/versions/{version}/checks/{checkId}/evidence:
+    parameters:
+      - { name: brandId, in: path, required: true, schema: { type: integer, format: int64 } }
+      - { name: characterId, in: path, required: true, schema: { type: integer, format: int64 } }
+      - { name: version, in: path, required: true, schema: { type: integer, format: int32 } }
+      - { name: checkId, in: path, required: true, schema: { type: integer, format: int64 } }
+    get:
+      operationId: previewCharacterEvidence
+      summary: The evidence file of a recorded check, streamed with the policy checked on every request.
+      responses:
+        "200": { $ref: "#/components/responses/ReferenceContent" }
+        "206": { $ref: "#/components/responses/ReferenceContent" }
+        "401": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "416": { $ref: "#/components/responses/RangeNotSatisfiable" }
+  /brands/{brandId}/characters/{characterId}/versions/{version}/lock:
+    parameters:
+      - { name: brandId, in: path, required: true, schema: { type: integer, format: int64 } }
+      - { name: characterId, in: path, required: true, schema: { type: integer, format: int64 } }
+      - { name: version, in: path, required: true, schema: { type: integer, format: int32 } }
+    post:
+      operationId: lockCharacterVersion
+      summary: |
+        Lock a Character Version. It succeeds only when all five gate checks are recorded (the Scene test in two
+        distinct Scenes); otherwise it answers 409 gate_failed listing each missing check in Indonesian. A locked
+        version never changes again; locking it twice answers 409 version_locked. Editor and Account Manager only.
+        Needs X-CSRF-Token.
+      responses:
+        "200":
+          description: Locked.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CharacterVersion" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409":
+          description: gate_failed (with the missing checks) or version_locked.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GateFailure" }
+  /brands/{brandId}/voices:
+    parameters:
+      - { name: brandId, in: path, required: true, schema: { type: integer, format: int64 } }
+    get:
+      operationId: listVoices
+      summary: |
+        The Brand's Voice library: every Voice by name with all its Voice Versions, newest first. Every role
+        assigned on the Brand may read. Agency-owned Voices are not listed: a Brand sees one only through a Usage Grant.
+      responses:
+        "200":
+          description: The Brand's Voices.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/VoiceLibrary" }
+        "401": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+    post:
+      operationId: createVoice
+      summary: |
+        Create a Voice with a name. Editor and Account Manager (assigned on the Brand) only. A name already used
+        in the Brand, ignoring case, answers 409. Needs X-CSRF-Token.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, maxLength: 100 }
+      responses:
+        "201":
+          description: Created.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Voice" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /brands/{brandId}/voices/{voiceId}/versions:
+    parameters:
+      - { name: brandId, in: path, required: true, schema: { type: integer, format: int64 } }
+      - { name: voiceId, in: path, required: true, schema: { type: integer, format: int64 } }
+    post:
+      operationId: lockVoiceVersion
+      summary: |
+        Save a Voice Version: the preview audio (WAV or MP3, at most 50 MiB) and its language, such as "id-ID",
+        sent as a text field before the file part. A saved Voice Version is locked and immutable from the start;
+        a change is a new version. Editor and Account Manager only. Needs X-CSRF-Token.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [language, file]
+              properties:
+                language: { type: string, example: id-ID }
+                file: { type: string, format: binary }
+      responses:
+        "201":
+          description: Saved and locked.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/VoiceVersion" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  /brands/{brandId}/voices/{voiceId}/versions/{version}/audio:
+    parameters:
+      - { name: brandId, in: path, required: true, schema: { type: integer, format: int64 } }
+      - { name: voiceId, in: path, required: true, schema: { type: integer, format: int64 } }
+      - { name: version, in: path, required: true, schema: { type: integer, format: int32 } }
+    get:
+      operationId: previewVoiceVersion
+      summary: The preview audio of a Voice Version, streamed with the policy checked on every request.
+      responses:
+        "200": { $ref: "#/components/responses/ReferenceContent" }
+        "206": { $ref: "#/components/responses/ReferenceContent" }
+        "401": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "416": { $ref: "#/components/responses/RangeNotSatisfiable" }
+  /agency/characters:
+    get:
+      operationId: listAgencyCharacters
+      summary: |
+        The Agency's own Characters, which a Brand may use only through a Usage Grant. Agency Admin and Account
+        Manager only.
+      responses:
+        "200":
+          description: The Agency's Characters.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AgencyCharacters" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+    post:
+      operationId: createAgencyCharacter
+      summary: Like createCharacter, for a Character the Agency owns. Agency Admin and Account Manager only.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [name, file]
+              properties:
+                name: { type: string, maxLength: 100 }
+                persona: { type: string, maxLength: 2000 }
+                file: { type: string, format: binary }
+      responses:
+        "201":
+          description: Created.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Character" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /agency/voices:
+    get:
+      operationId: listAgencyVoices
+      summary: The Agency's own Voices. Agency Admin and Account Manager only.
+      responses:
+        "200":
+          description: The Agency's Voices.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AgencyVoices" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+    post:
+      operationId: createAgencyVoice
+      summary: Like createVoice, for a Voice the Agency owns. Agency Admin and Account Manager only.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, maxLength: 100 }
+      responses:
+        "201":
+          description: Created.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Voice" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
   /brands/{brandId}/mandate:
     parameters:
       - { name: brandId, in: path, required: true, schema: { type: integer, format: int64 } }
@@ -907,7 +1242,8 @@ components:
         invitation_not_found, invitation_used, invitation_revoked, invitation_expired, invitation_wrong_email, assignment_not_allowed, email_taken,
         already_assigned, user_not_found, cannot_disable_self, mandate_changed,
         forbidden, not_found, name_taken, already_revoked, too_many_attempts, internal_error, and for a rejected reference
-        import: file_too_large, unsupported_type, invalid_image, invalid_video.
+        import: file_too_large, unsupported_type, invalid_image, invalid_video. Library locks: gate_failed,
+        version_locked.
       content:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
@@ -921,6 +1257,8 @@ components:
         image/png: { schema: { type: string, format: binary } }
         image/jpeg: { schema: { type: string, format: binary } }
         video/mp4: { schema: { type: string, format: binary } }
+        audio/wave: { schema: { type: string, format: binary } }
+        audio/mpeg: { schema: { type: string, format: binary } }
     RangeNotSatisfiable:
       description: The requested byte range lies outside the file.
       headers:
@@ -1272,6 +1610,151 @@ components:
           type: array
           description: By name.
           items: { $ref: "#/components/schemas/Scene" }
+    GateCheckKey:
+      type: string
+      enum: [skin_texture, reference_angles, scene_test, voice_version, lip_sync]
+      description: Workflow V2 Steps 01-05, in order.
+    GateGap:
+      type: object
+      required: [check, message]
+      properties:
+        check: { $ref: "#/components/schemas/GateCheckKey" }
+        message: { type: string, description: "What is still missing, in Indonesian." }
+    GateFailure:
+      type: object
+      required: [error]
+      properties:
+        error: { type: string, description: gate_failed or version_locked. }
+        missing:
+          type: array
+          description: With gate_failed, each unmet check in gate order.
+          items: { $ref: "#/components/schemas/GateGap" }
+    CharacterImage:
+      type: object
+      required: [id, kind, filename, contentType, size, sha256, width, height, createdBy, createdAt]
+      properties:
+        id: { type: integer, format: int64 }
+        kind: { type: string, enum: [master, angle] }
+        filename: { type: string }
+        contentType: { type: string, enum: [image/png, image/jpeg] }
+        size: { type: integer, format: int64 }
+        sha256: { type: string }
+        width: { type: integer, format: int32 }
+        height: { type: integer, format: int32 }
+        createdBy: { type: string, description: Email of the person who uploaded it. }
+        createdAt: { type: string, format: date-time }
+    CharacterCheck:
+      type: object
+      required: [id, check, recordedBy, recordedAt]
+      properties:
+        id: { type: integer, format: int64 }
+        check: { $ref: "#/components/schemas/GateCheckKey" }
+        sceneId: { type: integer, format: int64, description: The Scene tested; only for scene_test. }
+        sceneName: { type: string }
+        voiceVersionId: { type: integer, format: int64, description: The saved Voice Version; only for voice_version. }
+        voiceName: { type: string }
+        voiceVersion: { type: integer, format: int32 }
+        filename: { type: string, description: The evidence file; absent for voice_version. }
+        contentType: { type: string, enum: [image/png, image/jpeg, video/mp4] }
+        size: { type: integer, format: int64 }
+        recordedBy: { type: string, description: Email of the person who recorded it. }
+        recordedAt: { type: string, format: date-time }
+    CharacterVersion:
+      type: object
+      required: [id, version, locked, createdBy, createdAt, angles, checks, missing]
+      properties:
+        id: { type: integer, format: int64 }
+        version: { type: integer, format: int32 }
+        locked: { type: boolean, description: A locked version never changes again. }
+        lockedAt: { type: string, format: date-time }
+        lockedBy: { type: string }
+        createdBy: { type: string }
+        createdAt: { type: string, format: date-time }
+        master: { $ref: "#/components/schemas/CharacterImage" }
+        angles:
+          type: array
+          items: { $ref: "#/components/schemas/CharacterImage" }
+        checks:
+          type: array
+          description: Every recorded check, oldest first.
+          items: { $ref: "#/components/schemas/CharacterCheck" }
+        missing:
+          type: array
+          description: The gate checks not yet satisfied; empty once the version can be locked, and always empty when it is locked.
+          items: { $ref: "#/components/schemas/GateGap" }
+    Character:
+      type: object
+      required: [id, name, persona, createdBy, createdAt, versions]
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string }
+        persona: { type: string, description: The description of the presenter. }
+        createdBy: { type: string }
+        createdAt: { type: string, format: date-time }
+        versions:
+          type: array
+          description: Newest version first.
+          items: { $ref: "#/components/schemas/CharacterVersion" }
+    CharacterLibrary:
+      type: object
+      required: [brand, canManage, characters]
+      properties:
+        brand: { $ref: "#/components/schemas/Brand" }
+        canManage: { type: boolean, description: The user may create Characters and record checks in this Brand. }
+        characters:
+          type: array
+          description: By name.
+          items: { $ref: "#/components/schemas/Character" }
+    AgencyCharacters:
+      type: object
+      required: [characters]
+      properties:
+        characters:
+          type: array
+          description: By name.
+          items: { $ref: "#/components/schemas/Character" }
+    VoiceVersion:
+      type: object
+      required: [id, version, language, filename, contentType, size, sha256, createdBy, createdAt]
+      properties:
+        id: { type: integer, format: int64 }
+        version: { type: integer, format: int32, description: Starts at 1 for each Voice; never reused or changed. }
+        language: { type: string, example: id-ID }
+        filename: { type: string }
+        contentType: { type: string, enum: [audio/wave, audio/mpeg] }
+        size: { type: integer, format: int64 }
+        sha256: { type: string }
+        createdBy: { type: string }
+        createdAt: { type: string, format: date-time }
+    Voice:
+      type: object
+      required: [id, name, createdAt, versions]
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string }
+        createdAt: { type: string, format: date-time }
+        versions:
+          type: array
+          description: Newest version first.
+          items: { $ref: "#/components/schemas/VoiceVersion" }
+    VoiceLibrary:
+      type: object
+      required: [brand, canManage, voices]
+      properties:
+        brand: { $ref: "#/components/schemas/Brand" }
+        canManage: { type: boolean, description: The user may create Voices and Voice Versions in this Brand. }
+        voices:
+          type: array
+          description: By name.
+          items: { $ref: "#/components/schemas/Voice" }
+    AgencyVoices:
+      type: object
+      required: [voices]
+      properties:
+        voices:
+          type: array
+          description: By name.
+          items: { $ref: "#/components/schemas/Voice" }
     Product:
       type: object
       required: [id, name, skus]

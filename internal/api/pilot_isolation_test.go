@@ -92,6 +92,7 @@ type pilot struct {
 	brands   map[string]brandJSON
 	products map[string]int64
 	skus     map[string]int64
+	chars    map[string]characterJSON
 	target   int64 // an account that holds editor on A1 only and is the subject of assign and revoke
 	n        int   // makes emails and names unique
 }
@@ -112,7 +113,7 @@ func newPilot(t *testing.T) *pilot {
 	e := newEnv(t)
 	admin := e.bootstrapAdmin()
 	admin.signIn(adminEmail, adminPassword)
-	p := &pilot{e: e, admin: admin, clients: map[string]clientJSON{}, brands: map[string]brandJSON{}, products: map[string]int64{}, skus: map[string]int64{}}
+	p := &pilot{e: e, admin: admin, clients: map[string]clientJSON{}, brands: map[string]brandJSON{}, products: map[string]int64{}, skus: map[string]int64{}, chars: map[string]characterJSON{}}
 	p.clients["A"], p.clients["B"] = admin.createClient("Kopi Lereng"), admin.createClient("Glow Lab")
 	p.brands["A1"] = admin.createBrand(p.clients["A"].ID, "Kopi Pagi")
 	p.brands["A2"] = admin.createBrand(p.clients["A"].ID, "Kopi Senja")
@@ -121,6 +122,7 @@ func newPilot(t *testing.T) *pilot {
 	for _, b := range pilotBrands {
 		p.products[b], p.skus[b] = e.seedCatalog(p.id(b))
 		e.seedReference(p.id(b), p.skus[b], data)
+		p.chars[b], _ = e.joined(admin, p.id(b), "seed-"+b+"@mitra.test", "editor").createCharacter(p.id(b), "Seed", "", "seed.png", data)
 	}
 	e.joined(admin, p.id("A1"), "target@mitra.test", "editor")
 	p.target = e.userID("target@mitra.test")
@@ -181,6 +183,38 @@ func (p *pilot) actions(t *testing.T) []pilotAction {
 		}},
 		{"import a file that is not an image (400)", changes(http.StatusBadRequest), func(p *pilot, who *browser, b string) int {
 			_, st := who.importRef(p.id(b), p.skus[b], "notes.png", []byte("not an image"))
+			return st
+		}},
+		{"list Characters", readable, func(p *pilot, who *browser, b string) int {
+			_, st := who.characters(p.id(b))
+			return st
+		}},
+		{"list Voices", readable, func(p *pilot, who *browser, b string) int {
+			_, st := who.voices(p.id(b))
+			return st
+		}},
+		{"preview a portrait", readable, func(p *pilot, who *browser, b string) int {
+			return who.characterBytes(imagePath(p.id(b), p.chars[b].ID, p.chars[b].Versions[0].Master.ID), "")
+		}},
+		{"preview another Brand's portrait through this Brand", func(pilotCell) int { return http.StatusNotFound }, func(p *pilot, who *browser, b string) int {
+			c := p.chars[otherBrand(b)]
+			return who.characterBytes(imagePath(p.id(b), c.ID, c.Versions[0].Master.ID), "")
+		}},
+		{"create a Character", changes(http.StatusCreated), func(p *pilot, who *browser, b string) int {
+			_, st := who.createCharacter(p.id(b), fmt.Sprintf("Character %d", p.next()), "", "new.png", pngBytes)
+			return st
+		}},
+		{"create a Voice", changes(http.StatusCreated), func(p *pilot, who *browser, b string) int {
+			_, st := who.createVoice(p.id(b), fmt.Sprintf("Voice %d", p.next()))
+			return st
+		}},
+		// The seeded draft has no gate check, so a person who may lock is refused by the gate, not by the policy.
+		{"lock a Character Version without its gate (409)", changes(http.StatusConflict), func(p *pilot, who *browser, b string) int {
+			_, _, st := who.lockCharacter(p.id(b), p.chars[b].ID)
+			return st
+		}},
+		{"lock another Brand's Character Version through this Brand", changes(http.StatusNotFound), func(p *pilot, who *browser, b string) int {
+			_, _, st := who.lockCharacter(p.id(b), p.chars[otherBrand(b)].ID)
 			return st
 		}},
 		{"invite an Editor", staffs(http.StatusCreated, true), func(p *pilot, who *browser, b string) int {

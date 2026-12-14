@@ -10,6 +10,8 @@ import { AuditPage, auditLoader } from "@/routes/audit";
 import { BrandSettingsPage, brandSettingsAction, brandSettingsLoader } from "@/routes/brand-settings";
 import { BrandsPage, brandsLoader } from "@/routes/brands";
 import { ClaimsPage, claimsAction, claimsLoader } from "@/routes/claims";
+import { CharacterPage, characterAction, characterLoader } from "@/routes/character";
+import { CharactersPage, charactersAction, charactersLoader } from "@/routes/characters";
 import { ClientPage, clientAction, clientLoader } from "@/routes/client";
 import { ClientsPage, clientsAction, clientsLoader } from "@/routes/clients";
 import { DashboardPage } from "@/routes/dashboard";
@@ -23,9 +25,16 @@ import { SearchPage, searchLoader } from "@/routes/search";
 import { SkuPage, skuAction, skuLoader } from "@/routes/sku";
 import { UsageGrantsPage, grantsAction, grantsLoader } from "@/routes/usage-grants";
 import { UsersPage, usersAction, usersLoader } from "@/routes/users";
+import { VoicesPage, voicesAction, voicesLoader } from "@/routes/voices";
 import { Spinner } from "@/design-system/ui/spinner";
 import { followSystemTheme } from "@/lib/theme";
 import "./index.css";
+
+/** The Brand's own page, as the parent crumb of a library page; the loader data names the Brand. */
+const brandParent: NonNullable<CrumbHandle["parents"]> = (params, data) => {
+  const brand = (data as { brand: { name: string } } | undefined)?.brand;
+  return brand ? [{ to: `/brands/${params.brandId}/products`, label: brand.name }] : [];
+};
 
 const router = createBrowserRouter([
   { path: "/login", Component: LoginPage, action: loginAction, ErrorBoundary: RouteError },
@@ -88,6 +97,39 @@ const router = createBrowserRouter([
                 return brand ? [{ to: `/brands/${params.brandId}/products`, label: brand.name }] : [];
               },
             } satisfies CrumbHandle,
+            ErrorBoundary: PageError,
+          },
+          {
+            id: "characters",
+            path: ":brandId/characters",
+            Component: CharactersPage,
+            loader: charactersLoader,
+            action: charactersAction,
+            handle: { crumb: () => "Character", parents: brandParent } satisfies CrumbHandle,
+            ErrorBoundary: PageError,
+          },
+          {
+            id: "character",
+            path: ":brandId/characters/:characterId",
+            Component: CharacterPage,
+            loader: characterLoader,
+            action: characterAction,
+            handle: {
+              crumb: (data) => (data as { character: { name: string } } | undefined)?.character.name,
+              parents: (params, data) => [
+                ...brandParent(params, data),
+                { to: `/brands/${params.brandId}/characters`, label: "Character" },
+              ],
+            } satisfies CrumbHandle,
+            ErrorBoundary: PageError,
+          },
+          {
+            id: "voices",
+            path: ":brandId/voices",
+            Component: VoicesPage,
+            loader: voicesLoader,
+            action: voicesAction,
+            handle: { crumb: () => "Voice", parents: brandParent } satisfies CrumbHandle,
             ErrorBoundary: PageError,
           },
           {

@@ -784,6 +784,270 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/brands/{brandId}/characters": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+            };
+            cookie?: never;
+        };
+        /**
+         * The Brand's Character library: every Character by name with its Character Version, images, recorded gate
+         *     checks and the checks still missing. Every role assigned on the Brand may read. Agency-owned Characters
+         *     are not listed: a Brand sees one only through a Usage Grant.
+         */
+        get: operations["listCharacters"];
+        put?: never;
+        /**
+         * Create a Character with its persona description and its master portrait (PNG or JPEG, at most 50 MiB). It
+         *     starts with one draft Character Version holding the portrait. Editor and Account Manager (assigned on the
+         *     Brand) only. Send the text fields "name" and "persona" before the file part. A name already used in the
+         *     Brand, ignoring case, answers 409. Needs X-CSRF-Token.
+         */
+        post: operations["createCharacter"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/brands/{brandId}/characters/{characterId}/versions/{version}/images": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                characterId: number;
+                version: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add an angle reference to a draft Character Version, or replace its master portrait. PNG or JPEG, at most
+         *     50 MiB. Send the text field "kind" ("master" or "angle") before the file part. A locked version answers 409
+         *     version_locked. Editor and Account Manager only. Needs X-CSRF-Token.
+         */
+        post: operations["addCharacterImage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/brands/{brandId}/characters/{characterId}/versions/{version}/images/{imageId}/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                characterId: number;
+                version: number;
+                imageId: number;
+            };
+            cookie?: never;
+        };
+        /** A Character image for inline display, streamed through the API with the policy checked on every request. */
+        get: operations["previewCharacterImage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/brands/{brandId}/characters/{characterId}/versions/{version}/checks/{check}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                characterId: number;
+                version: number;
+                check: components["schemas"]["GateCheckKey"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record one acceptance gate check on a draft Character Version, with its evidence and the person who
+         *     recorded it (taken from the session). Recording a check again replaces the earlier record. skin_texture,
+         *     reference_angles and lip_sync take a multipart form with the evidence as the "file" part (PNG, JPEG or MP4).
+         *     scene_test also takes the text field "sceneId" before the file and records one Scene; the gate needs two
+         *     distinct Scenes of the Brand. voice_version takes JSON {"voiceVersionId"}: a saved Voice Version of the
+         *     Brand is its own evidence. A locked version answers 409 version_locked. Editor and Account Manager only.
+         *     Needs X-CSRF-Token.
+         */
+        post: operations["recordCharacterCheck"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/brands/{brandId}/characters/{characterId}/versions/{version}/checks/{checkId}/evidence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                characterId: number;
+                version: number;
+                checkId: number;
+            };
+            cookie?: never;
+        };
+        /** The evidence file of a recorded check, streamed with the policy checked on every request. */
+        get: operations["previewCharacterEvidence"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/brands/{brandId}/characters/{characterId}/versions/{version}/lock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                characterId: number;
+                version: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Lock a Character Version. It succeeds only when all five gate checks are recorded (the Scene test in two
+         *     distinct Scenes); otherwise it answers 409 gate_failed listing each missing check in Indonesian. A locked
+         *     version never changes again; locking it twice answers 409 version_locked. Editor and Account Manager only.
+         *     Needs X-CSRF-Token.
+         */
+        post: operations["lockCharacterVersion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/brands/{brandId}/voices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+            };
+            cookie?: never;
+        };
+        /**
+         * The Brand's Voice library: every Voice by name with all its Voice Versions, newest first. Every role
+         *     assigned on the Brand may read. Agency-owned Voices are not listed: a Brand sees one only through a Usage Grant.
+         */
+        get: operations["listVoices"];
+        put?: never;
+        /**
+         * Create a Voice with a name. Editor and Account Manager (assigned on the Brand) only. A name already used
+         *     in the Brand, ignoring case, answers 409. Needs X-CSRF-Token.
+         */
+        post: operations["createVoice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/brands/{brandId}/voices/{voiceId}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                voiceId: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Save a Voice Version: the preview audio (WAV or MP3, at most 50 MiB) and its language, such as "id-ID",
+         *     sent as a text field before the file part. A saved Voice Version is locked and immutable from the start;
+         *     a change is a new version. Editor and Account Manager only. Needs X-CSRF-Token.
+         */
+        post: operations["lockVoiceVersion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/brands/{brandId}/voices/{voiceId}/versions/{version}/audio": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                voiceId: number;
+                version: number;
+            };
+            cookie?: never;
+        };
+        /** The preview audio of a Voice Version, streamed with the policy checked on every request. */
+        get: operations["previewVoiceVersion"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agency/characters": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The Agency's own Characters, which a Brand may use only through a Usage Grant. Agency Admin and Account
+         *     Manager only.
+         */
+        get: operations["listAgencyCharacters"];
+        put?: never;
+        /** Like createCharacter, for a Character the Agency owns. Agency Admin and Account Manager only. */
+        post: operations["createAgencyCharacter"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agency/voices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The Agency's own Voices. Agency Admin and Account Manager only. */
+        get: operations["listAgencyVoices"];
+        put?: never;
+        /** Like createVoice, for a Voice the Agency owns. Agency Admin and Account Manager only. */
+        post: operations["createAgencyVoice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/brands/{brandId}/mandate": {
         parameters: {
             query?: never;
@@ -1180,6 +1444,154 @@ export interface components {
             /** @description By name. */
             scenes: components["schemas"]["Scene"][];
         };
+        /**
+         * @description Workflow V2 Steps 01-05, in order.
+         * @enum {string}
+         */
+        GateCheckKey: "skin_texture" | "reference_angles" | "scene_test" | "voice_version" | "lip_sync";
+        GateGap: {
+            check: components["schemas"]["GateCheckKey"];
+            /** @description What is still missing, in Indonesian. */
+            message: string;
+        };
+        GateFailure: {
+            /** @description gate_failed or version_locked. */
+            error: string;
+            /** @description With gate_failed, each unmet check in gate order. */
+            missing?: components["schemas"]["GateGap"][];
+        };
+        CharacterImage: {
+            /** Format: int64 */
+            id: number;
+            /** @enum {string} */
+            kind: "master" | "angle";
+            filename: string;
+            /** @enum {string} */
+            contentType: "image/png" | "image/jpeg";
+            /** Format: int64 */
+            size: number;
+            sha256: string;
+            /** Format: int32 */
+            width: number;
+            /** Format: int32 */
+            height: number;
+            /** @description Email of the person who uploaded it. */
+            createdBy: string;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        CharacterCheck: {
+            /** Format: int64 */
+            id: number;
+            check: components["schemas"]["GateCheckKey"];
+            /**
+             * Format: int64
+             * @description The Scene tested; only for scene_test.
+             */
+            sceneId?: number;
+            sceneName?: string;
+            /**
+             * Format: int64
+             * @description The saved Voice Version; only for voice_version.
+             */
+            voiceVersionId?: number;
+            voiceName?: string;
+            /** Format: int32 */
+            voiceVersion?: number;
+            /** @description The evidence file; absent for voice_version. */
+            filename?: string;
+            /** @enum {string} */
+            contentType?: "image/png" | "image/jpeg" | "video/mp4";
+            /** Format: int64 */
+            size?: number;
+            /** @description Email of the person who recorded it. */
+            recordedBy: string;
+            /** Format: date-time */
+            recordedAt: string;
+        };
+        CharacterVersion: {
+            /** Format: int64 */
+            id: number;
+            /** Format: int32 */
+            version: number;
+            /** @description A locked version never changes again. */
+            locked: boolean;
+            /** Format: date-time */
+            lockedAt?: string;
+            lockedBy?: string;
+            createdBy: string;
+            /** Format: date-time */
+            createdAt: string;
+            master?: components["schemas"]["CharacterImage"];
+            angles: components["schemas"]["CharacterImage"][];
+            /** @description Every recorded check, oldest first. */
+            checks: components["schemas"]["CharacterCheck"][];
+            /** @description The gate checks not yet satisfied; empty once the version can be locked, and always empty when it is locked. */
+            missing: components["schemas"]["GateGap"][];
+        };
+        Character: {
+            /** Format: int64 */
+            id: number;
+            name: string;
+            /** @description The description of the presenter. */
+            persona: string;
+            createdBy: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** @description Newest version first. */
+            versions: components["schemas"]["CharacterVersion"][];
+        };
+        CharacterLibrary: {
+            brand: components["schemas"]["Brand"];
+            /** @description The user may create Characters and record checks in this Brand. */
+            canManage: boolean;
+            /** @description By name. */
+            characters: components["schemas"]["Character"][];
+        };
+        AgencyCharacters: {
+            /** @description By name. */
+            characters: components["schemas"]["Character"][];
+        };
+        VoiceVersion: {
+            /** Format: int64 */
+            id: number;
+            /**
+             * Format: int32
+             * @description Starts at 1 for each Voice; never reused or changed.
+             */
+            version: number;
+            /** @example id-ID */
+            language: string;
+            filename: string;
+            /** @enum {string} */
+            contentType: "audio/wave" | "audio/mpeg";
+            /** Format: int64 */
+            size: number;
+            sha256: string;
+            createdBy: string;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        Voice: {
+            /** Format: int64 */
+            id: number;
+            name: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** @description Newest version first. */
+            versions: components["schemas"]["VoiceVersion"][];
+        };
+        VoiceLibrary: {
+            brand: components["schemas"]["Brand"];
+            /** @description The user may create Voices and Voice Versions in this Brand. */
+            canManage: boolean;
+            /** @description By name. */
+            voices: components["schemas"]["Voice"][];
+        };
+        AgencyVoices: {
+            /** @description By name. */
+            voices: components["schemas"]["Voice"][];
+        };
         Product: {
             /** Format: int64 */
             id: number;
@@ -1316,7 +1728,8 @@ export interface components {
          *     invitation_not_found, invitation_used, invitation_revoked, invitation_expired, invitation_wrong_email, assignment_not_allowed, email_taken,
          *     already_assigned, user_not_found, cannot_disable_self, mandate_changed,
          *     forbidden, not_found, name_taken, already_revoked, too_many_attempts, internal_error, and for a rejected reference
-         *     import: file_too_large, unsupported_type, invalid_image, invalid_video.
+         *     import: file_too_large, unsupported_type, invalid_image, invalid_video. Library locks: gate_failed,
+         *     version_locked.
          */
         Error: {
             headers: {
@@ -1338,6 +1751,8 @@ export interface components {
                 "image/png": string;
                 "image/jpeg": string;
                 "video/mp4": string;
+                "audio/wave": string;
+                "audio/mpeg": string;
             };
         };
         /** @description The requested byte range lies outside the file. */
@@ -2545,6 +2960,446 @@ export interface operations {
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    listCharacters: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The Brand's Characters. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CharacterLibrary"];
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    createCharacter: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    name: string;
+                    /** @description The description of the presenter; the only place a persona lives. */
+                    persona?: string;
+                    /** Format: binary */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Character"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    addCharacterImage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                characterId: number;
+                version: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** @enum {string} */
+                    kind: "master" | "angle";
+                    /** Format: binary */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Added. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CharacterVersion"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    previewCharacterImage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                characterId: number;
+                version: number;
+                imageId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["ReferenceContent"];
+            206: components["responses"]["ReferenceContent"];
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            416: components["responses"]["RangeNotSatisfiable"];
+        };
+    };
+    recordCharacterCheck: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                characterId: number;
+                version: number;
+                check: components["schemas"]["GateCheckKey"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: int64 */
+                    sceneId?: number;
+                    /** Format: binary */
+                    file: string;
+                };
+                "application/json": {
+                    /** Format: int64 */
+                    voiceVersionId: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Recorded. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CharacterVersion"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    previewCharacterEvidence: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                characterId: number;
+                version: number;
+                checkId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["ReferenceContent"];
+            206: components["responses"]["ReferenceContent"];
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            416: components["responses"]["RangeNotSatisfiable"];
+        };
+    };
+    lockCharacterVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                characterId: number;
+                version: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Locked. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CharacterVersion"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            /** @description gate_failed (with the missing checks) or version_locked. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GateFailure"];
+                };
+            };
+        };
+    };
+    listVoices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The Brand's Voices. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VoiceLibrary"];
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    createVoice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Voice"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    lockVoiceVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                voiceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** @example id-ID */
+                    language: string;
+                    /** Format: binary */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Saved and locked. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VoiceVersion"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    previewVoiceVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                voiceId: number;
+                version: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["ReferenceContent"];
+            206: components["responses"]["ReferenceContent"];
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            416: components["responses"]["RangeNotSatisfiable"];
+        };
+    };
+    listAgencyCharacters: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The Agency's Characters. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgencyCharacters"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    createAgencyCharacter: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    name: string;
+                    persona?: string;
+                    /** Format: binary */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Character"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    listAgencyVoices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The Agency's Voices. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgencyVoices"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    createAgencyVoice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Voice"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
             409: components["responses"]["Error"];
         };
     };
