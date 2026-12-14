@@ -81,6 +81,40 @@ func (s *server) listCampaigns(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+type runningVariantJSON struct {
+	ID                  int64  `json:"id"`
+	Position            int32  `json:"position"`
+	AdID                int64  `json:"adId"`
+	CampaignID          int64  `json:"campaignId"`
+	CampaignName        string `json:"campaignName"`
+	CoreMessage         string `json:"coreMessage"`
+	StoryboardVersionID int64  `json:"storyboardVersionId"`
+	Locked              bool   `json:"locked"`
+}
+
+func (s *server) brandOverview(w http.ResponseWriter, r *http.Request) {
+	o, err := s.camp.Overview(r.Context(), actor(r), brandID(r))
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	variants := make([]runningVariantJSON, len(o.Variants))
+	for i, v := range o.Variants {
+		variants[i] = runningVariantJSON(v)
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"brand":                brandJSON{ID: o.Brand.ID, ClientID: o.Brand.ClientID, Name: o.Brand.Name},
+		"canManageCatalog":     o.CanManageCatalog,
+		"canManageCampaigns":   o.CanManageCampaigns,
+		"campaigns":            o.Campaigns,
+		"skus":                 o.SKUs,
+		"hasLockedCharacter":   o.HasLockedCharacter,
+		"variantsInProduction": o.VariantsInProduction,
+		"takesWaitingForQc":    o.TakesWaitingForQC,
+		"variants":             variants,
+	})
+}
+
 func (s *server) getCampaign(w http.ResponseWriter, r *http.Request) {
 	v, err := s.camp.Get(r.Context(), actor(r), brandID(r), pathID(r, "campaignID"))
 	if err != nil {
