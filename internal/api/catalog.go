@@ -57,6 +57,53 @@ func (s *server) listMyBrands(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"brands": brands})
 }
 
+type searchHitJSON struct {
+	Type       string `json:"type"`
+	ID         int64  `json:"id"`
+	Name       string `json:"name"`
+	Context    string `json:"context,omitempty"`
+	BrandID    int64  `json:"brandId"`
+	BrandName  string `json:"brandName"`
+	ClientName string `json:"clientName"`
+	ProductID  int64  `json:"productId"`
+	SKUID      *int64 `json:"skuId,omitempty"`
+	Version    *int32 `json:"version,omitempty"`
+}
+
+// queryInt reads an integer query parameter; absent gives def, unparsable gives -1 (invalid for every caller here).
+func queryInt(r *http.Request, name string, def int) int {
+	raw := r.URL.Query().Get(name)
+	if raw == "" {
+		return def
+	}
+	n, err := strconv.Atoi(raw)
+	if err != nil {
+		return -1
+	}
+	return n
+}
+
+func (s *server) search(w http.ResponseWriter, r *http.Request) {
+	limit, offset := queryInt(r, "limit", 20), queryInt(r, "offset", 0)
+	res, err := s.cat.Search(r.Context(), actor(r), r.URL.Query().Get("q"), limit, offset)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	hits := make([]searchHitJSON, 0, len(res.Hits))
+	for _, h := range res.Hits {
+		hit := searchHitJSON{Type: h.Kind, ID: h.ID, Name: h.Name, Context: h.Context, BrandID: h.BrandID, BrandName: h.BrandName, ClientName: h.ClientName, ProductID: h.ProductID}
+		if h.SkuID.Valid {
+			hit.SKUID = &h.SkuID.Int64
+		}
+		if h.Version.Valid {
+			hit.Version = &h.Version.Int32
+		}
+		hits = append(hits, hit)
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"total": res.Total, "limit": limit, "offset": offset, "results": hits})
+}
+
 func (s *server) listProducts(w http.ResponseWriter, r *http.Request) {
 	c, err := s.cat.List(r.Context(), actor(r), brandID(r))
 	if err != nil {

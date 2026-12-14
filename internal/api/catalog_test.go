@@ -2,6 +2,7 @@ package api_test
 
 import (
 	"fmt"
+	"maps"
 	"net/http"
 	"strings"
 	"testing"
@@ -235,6 +236,22 @@ func TestCatalogRoleByBrandMatrix(t *testing.T) {
 				_, st = who.createSKU(id, otherID, "Smuggled")
 				check("create a SKU under "+other+"'s Product", st, map[string]int{"r": http.StatusForbidden, "rw": http.StatusNotFound}[access])
 			}
+		}
+
+		// Search finds the Product and SKU seed of exactly the Brands where the person holds a role, and counts only those.
+		wantHits := map[string]int{}
+		for j, brand := range []string{"A1", "A2", "B1"} {
+			if p.access[j] != "-" {
+				wantHits[map[string]string{"A1": "Kopi Pagi", "A2": "Kopi Senja", "B1": "Glow Skin"}[brand]] = 2
+			}
+		}
+		found, st := who.search("seed")
+		gotHits := map[string]int{}
+		for _, h := range found.Results {
+			gotHits[h.BrandName]++
+		}
+		if st != http.StatusOK || found.Total != 2*len(wantHits) || !maps.Equal(gotHits, wantHits) {
+			t.Errorf("%s, search: status %d, total %d, hits per Brand %v, want %v", p.name, st, found.Total, gotHits, wantHits)
 		}
 	}
 

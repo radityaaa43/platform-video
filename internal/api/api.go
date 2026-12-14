@@ -76,6 +76,7 @@ func New(cfg Config, ids *identity.Service) http.Handler {
 			r.Post("/brands/{brandID}/invitations", s.createInvitation)
 			r.Delete("/brands/{brandID}/invitations/{invitationID}", s.revokeInvitation)
 			r.Get("/brands", s.listMyBrands)
+			r.Get("/search", s.search)
 			r.Get("/brands/{brandID}/products", s.listProducts)
 			r.Post("/brands/{brandID}/products", s.createProduct)
 			r.Get("/brands/{brandID}/products/{productID}", s.getProduct)

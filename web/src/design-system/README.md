@@ -209,7 +209,7 @@ Every component uses semantic tokens only, works in both themes, and is covered 
 | **Breadcrumb** | The trail to the current page (via the Breadcrumbs composite). | `Breadcrumb`, `BreadcrumbList`, `BreadcrumbItem`, `BreadcrumbLink` (`render` for a router link), `BreadcrumbPage`, `BreadcrumbSeparator`. | Don't render a link to the current page. |
 | **Popover** | Small extra content or a mini form anchored to a control. | `Popover`, `PopoverTrigger`, `PopoverContent`, `PopoverHeader`, `PopoverTitle`, `PopoverDescription`. | Don't use for confirmations; use a Dialog. |
 | **Progress** | A known fraction of a task. | `value` (0 to 100), plus an accessible name. | Never show an invented percentage; for an unknown wait use Spinner. |
-| **Pagination** | Paging through a long list (default text is Indonesian: "Sebelumnya", "Berikutnya"). | `Pagination`, `PaginationContent`, `PaginationItem`, `PaginationLink` (`isActive`), `PaginationPrevious`, `PaginationNext`. | Do prefer search and filters on long lists. |
+| **Pagination** | Paging through a long list (default text is Indonesian: "Sebelumnya", "Berikutnya"). | `Pagination`, `PaginationContent`, `PaginationItem`, `PaginationLink` (`isActive`, `render` for a router `Link`), `PaginationPrevious`, `PaginationNext`. | Do prefer search and filters on long lists. |
 | **Sonner** (Toaster) | Mounted once by AppShell; call `toast("...")` from `@/design-system/ui/sonner` for a one-line confirmation after a save. | Bottom centre, inverted colours, 4 s, announced politely. | Don't use for errors; they stay inline. |
 | **Sidebar** | Only inside AppShell. | Shadcn sidebar parts. | Don't build a second navigation frame. |
 

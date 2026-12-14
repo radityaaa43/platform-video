@@ -16,6 +16,7 @@ import { InvitationPage, invitationAction, invitationLoader } from "@/routes/inv
 import { LoginPage, loginAction } from "@/routes/login";
 import { ProductsPage, productsAction, productsLoader } from "@/routes/products";
 import { PageError, RouteError } from "@/routes/route-error";
+import { SearchPage, searchLoader } from "@/routes/search";
 import { SkuPage, skuAction, skuLoader } from "@/routes/sku";
 import { UsersPage, usersAction, usersLoader } from "@/routes/users";
 import { Spinner } from "@/design-system/ui/spinner";
@@ -68,6 +69,7 @@ const router = createBrowserRouter([
           },
         ],
       },
+      { path: "search", Component: SearchPage, loader: searchLoader, handle: { crumb: () => "Cari" } satisfies CrumbHandle, ErrorBoundary: PageError },
       { path: "audit", Component: AuditPage, loader: auditLoader, handle: { crumb: () => "Jejak audit" } satisfies CrumbHandle, ErrorBoundary: PageError },
       { path: "users", Component: UsersPage, loader: usersLoader, action: usersAction, handle: { crumb: () => "Pengguna" } satisfies CrumbHandle, ErrorBoundary: PageError },
       {

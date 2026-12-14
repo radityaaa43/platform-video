@@ -134,6 +134,11 @@ func AuthorizeBrand(held []string, action BrandAction) error {
 	return ErrForbidden
 }
 
+// RolesFor returns the Brand roles AuthorizeBrand lets perform action, for queries that scope many Brands at once.
+func RolesFor(action BrandAction) []string {
+	return slices.DeleteFunc(slices.Clone(BrandRoles), func(r string) bool { return AuthorizeBrand([]string{r}, action) != nil })
+}
+
 // AgencyRoleFor returns the Agency-level role an Invitation for a Brand role also grants, or "" for none.
 // An account_manager assignment is valid only for an Account Manager (ADR 0008).
 func AgencyRoleFor(role string) string {
