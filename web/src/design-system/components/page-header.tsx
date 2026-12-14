@@ -30,7 +30,7 @@ export function PageHeader({ title, description, leading, actions, back, classNa
           {leading}
           <div className="flex min-w-0 flex-col gap-1.5">
             <h1 className="text-title break-words">{title}</h1>
-            {description ? <p className="max-w-[70ch] text-muted-foreground">{description}</p> : null}
+            {description ? <p className="max-w-[70ch] text-pretty text-muted-foreground">{description}</p> : null}
           </div>
         </div>
         {actions ? <div className="flex flex-wrap gap-2">{actions}</div> : null}
