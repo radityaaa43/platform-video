@@ -146,7 +146,7 @@ test("a QC Reviewer works the queue with the keyboard: j and k, arrows, Enter, p
   await p.getByRole("button", { name: "Simpan keputusan" }).click();
   await expect(p.getByText("Keputusan QC tersimpan")).toBeVisible();
   await expect(options).toHaveCount(queued - 1);
-  await expect(options.first()).toBeFocused(); // the next Take is one key away
+  await expect(p.locator('[role="option"][tabindex="0"]')).toBeFocused(); // the list has the focus again, the next Take is one key away
 
   // One FAIL is enough, and it holds the Shot.
   await p.keyboard.press("Home");
