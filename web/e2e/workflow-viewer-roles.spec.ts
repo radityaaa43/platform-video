@@ -84,7 +84,7 @@ async function accept(browser: Browser, link: string) {
 async function katalogId(page: Page) {
   await page.goto("/brands");
   await page.getByRole("link", { name: /Brand Katalog/ }).click();
-  await expect(page).toHaveURL(/\/brands\/\d+\/products$/);
+  await expect(page).toHaveURL(/\/brands\/\d+$/);
   return Number(page.url().match(/\/brands\/(\d+)/)![1]);
 }
 
