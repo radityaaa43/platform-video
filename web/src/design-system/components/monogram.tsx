@@ -26,7 +26,7 @@ export function monogramTiles(items: { id: number; name: string }[]): Map<number
     const used = taken.get(initials) ?? new Set<number>();
     let tile = id % tiles;
     for (let step = 0; step < tiles && used.has(tile); step++) tile = (tile + 1) % tiles;
-    if (used.size < tiles) used.add(tile);
+    if (used.size < tiles) used.add(tile); // with all six taken, the id's own tile stays
     taken.set(initials, used);
     out.set(id, tile);
   }

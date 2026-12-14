@@ -117,7 +117,7 @@ The Studio web app for the Agency production team. The names in examples are fic
 
 A colourist's room is dim, neutral and quiet so that the footage is the only colour that matters. Studio borrows that: the chrome recedes to graphite, one cyan accent borrowed from video scopes marks what is current and what can be pressed, and every other hue means a workflow state, never decoration. The video is the work; the interface is the room around it.
 
-The primary user is the Agency production team in long desktop sessions, so the density is calm rather than airy. Client-side reviewers use the same system on a phone, so every layout collapses to one column without losing context.
+The primary user is the Agency production team in long desktop sessions, so the density is calm rather than airy. Client-side reviewers use the same system on a phone, so every layout collapses to one column without losing context (the one exception is StatGrid, which keeps two short columns so a few figures stay compact).
 
 The theme follows the system preference and defaults to dark when the system says nothing. A toggle in the sidebar ("Mode terang" / "Mode gelap") saves an explicit choice per browser. Dark is the studio theme; light is a complete theme of its own, not an inversion.
 

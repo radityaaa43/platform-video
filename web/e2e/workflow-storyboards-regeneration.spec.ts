@@ -53,7 +53,7 @@ async function openStoryboard(page: Page) {
 
 const production = (page: Page) => page.getByRole("region", { name: "Produksi" });
 const group = (page: Page, name: string) => production(page).locator("[id^=shot-]").filter({ has: page.getByRole("heading", { name, level: 3 }) });
-const open = (page: Page, name: string) => group(page, name).getByRole("button", { name, exact: true }).click(); // a Shot's jobs are folded until it is opened
+const openShot = (page: Page, name: string) => group(page, name).getByRole("button", { name, exact: true }).click(); // a Shot's jobs are folded until it is opened
 
 test("an Editor regenerates one Shot into a new Take, and a Shot at its Generation Limit stops and notifies them", async ({ browser }) => {
   test.setTimeout(120_000);
@@ -70,9 +70,9 @@ test("an Editor regenerates one Shot into a new Take, and a Shot at its Generati
   await demo.getByRole("button", { name: `Buat ulang ${shotName}` }).click();
   await expect(production(e).getByText("20 dari 20 Render Job selesai")).toBeVisible({ timeout: 60_000 });
   await expect(demo.getByText("Percobaan 2 dari 2")).toBeVisible();
-  await open(e, shotName);
+  await openShot(e, shotName);
   await expect(demo.getByRole("listitem")).toHaveCount(4); // 2 stills and 2 videos
-  await open(e, "Shot 2, Product reveal");
+  await openShot(e, "Shot 2, Product reveal");
   await expect(group(e, "Shot 2, Product reveal").getByRole("listitem")).toHaveCount(3);
 
   // The limit is reached: nothing is queued, the Shot waits, and the Editor is told.

@@ -10,7 +10,7 @@ import { DurationTimeline } from "@/design-system/components/duration-timeline";
 import { EmptyState } from "@/design-system/components/empty-state";
 import { CostLabel } from "@/design-system/components/cost-label";
 import { EntityCard, EntityGrid } from "@/design-system/components/entity-card";
-import { Monogram } from "@/design-system/components/monogram";
+import { Monogram, monogramTiles } from "@/design-system/components/monogram";
 import { PageHeader } from "@/design-system/components/page-header";
 import { GateChecklist } from "@/design-system/components/gate-checklist";
 import { NotificationBell } from "@/design-system/components/notification-bell";
@@ -282,6 +282,10 @@ function ThemePanel({ theme, label }: { theme: "light" | "dark"; label: string }
           </Avatar>
           {[1, 2, 3, 4, 5, 6].map((id) => (
             <Monogram key={id} id={id} name={`Brand ${id}`} />
+          ))}
+          {/* Same initials, colliding ids (1 and 7): monogramTiles moves the second one to another tile. */}
+          {[1, 7].map((id) => (
+            <Monogram key={`same-${id}`} id={id} name={id === 1 ? "Brand Katalog" : "Brand Kosong"} tile={monogramTiles([{ id: 1, name: "Brand Katalog" }, { id: 7, name: "Brand Kosong" }]).get(id)} />
           ))}
         </div>
         <Separator />

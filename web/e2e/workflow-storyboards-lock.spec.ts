@@ -193,7 +193,7 @@ test("locking starts production by itself and the Variant page shows each Render
   await expect(group("Shot 1, Hook")).toContainText("5 dari 5 job selesai");
   await expect(production.getByText(/^\d+ (gagal|berjalan)$/)).toHaveCount(0); // a badge shows only for an exception
   await expect(production.getByText("Selesai", { exact: true })).toHaveCount(0);
-  for (const name of ["Shot 1, Hook", "Shot 3, Demonstration"]) await group(name).getByRole("button", { name }).click();
+  for (const name of ["Shot 1, Hook", "Shot 3, Demonstration"]) await group(name).getByRole("button", { name, exact: true }).click();
   const keyframe = group("Shot 1, Hook").getByRole("listitem").filter({ hasText: "Keyframe 1" });
   await expect(keyframe).toContainText("Selesai");
   await expect(keyframe).toContainText("Provider fake");
