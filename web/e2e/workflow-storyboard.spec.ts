@@ -87,6 +87,8 @@ test("an Editor creates a storyboard, edits, reorders and duplicates Shots, and 
   await expect(crumbs.getByRole("link", { name: "Campaign", exact: true })).toBeVisible();
   await expect(crumbs.getByRole("link", { name: "Peluncuran Serum Rose" })).toBeVisible();
   await expect(crumbs.getByText("Storyboard")).toBeVisible();
+  // The storyboard is a Brand page: the sidebar keeps the Brand menu open on it.
+  await expect(e.getByRole("navigation", { name: "Produksi" }).getByRole("link", { name: "Campaign", exact: true })).toBeVisible();
   await expect(e.getByRole("navigation", { name: "Variant" }).getByRole("link")).toHaveCount(3);
   expect(await order(e)).toEqual(["Hook", "Product reveal", "Demonstration", "Result detail", "CTA"]);
   await expect(e.getByText("Total 20 dari target 30 detik")).toBeVisible();
