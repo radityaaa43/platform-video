@@ -25,6 +25,7 @@ import (
 
 	"github.com/radityaaa43/platform-video/internal/api"
 	"github.com/radityaaa43/platform-video/internal/identity"
+	"github.com/radityaaa43/platform-video/internal/provider"
 	"github.com/radityaaa43/platform-video/internal/storage"
 	"github.com/radityaaa43/platform-video/internal/testdb"
 )
@@ -45,6 +46,8 @@ type env struct {
 	clock time.Time
 	files string // the directory behind the filesystem Storage
 
+	planner *provider.Fake // the script planner behind "Draf dengan AI", unless a test replaces it
+
 	routerOnce sync.Once // checkContract loads api/openapi.yaml once per server, not once per request
 	router     routers.Router
 	routerErr  error
@@ -55,7 +58,7 @@ type env struct {
 func newEnv(t *testing.T, opts ...func(*api.Config)) *env {
 	t.Helper()
 	pool := testdb.Pool(t, "platform_test_api", "clients, audit_events, sessions, invitations, users, sign_in_attempts")
-	e := &env{t: t, pool: pool, clock: time.Date(2026, 12, 14, 9, 0, 0, 0, time.UTC)}
+	e := &env{t: t, pool: pool, clock: time.Date(2026, 12, 14, 9, 0, 0, 0, time.UTC), planner: &provider.Fake{}}
 	e.srv = httptest.NewUnstartedServer(nil)
 	publicURL := "https://" + e.srv.Listener.Addr().String()
 	e.ids = &identity.Service{Pool: pool, PublicURL: publicURL, Now: func() time.Time { return e.clock }}
@@ -65,7 +68,7 @@ func newEnv(t *testing.T, opts ...func(*api.Config)) *env {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { store.Close() }) // before TempDir's removal: Windows cannot delete an open directory
-	cfg := api.Config{PublicURL: publicURL, Storage: store}
+	cfg := api.Config{PublicURL: publicURL, Storage: store, Planner: e.planner}
 	for _, opt := range opts {
 		opt(&cfg)
 	}

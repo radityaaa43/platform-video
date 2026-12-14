@@ -26,7 +26,11 @@ export const emptyMessage = "Tulis pesan inti untuk Ad ini.";
 const longMessage = "Pesan inti paling banyak 500 karakter.";
 const variantsMessage = "Isi jumlah Variant antara 1 dan 10.";
 
-export type CreateResult = { errors: { coreMessage?: string; variants?: string; form?: string } };
+export type CreateResult = { errors: { coreMessage?: string; variants?: string; form?: string }; retry?: boolean };
+
+// A failed AI draft left nothing behind, so the Editor may press "Coba lagi"; the server never retries a paid call itself.
+// Not draft_outcome_unknown: the Provider may have charged, so the Editor checks first and then submits on purpose.
+const retryable = ["claim_not_approved", "draft_provider_failed", "draft_invalid_plan"];
 
 /** Creates the Ad and its Variants, then opens the storyboard. Answers with the form's errors otherwise. */
 export async function createStoryboard(brandId: number, campaignId: number, form: FormData): Promise<CreateResult> {
@@ -39,7 +43,7 @@ export async function createStoryboard(brandId: number, campaignId: number, form
   if (errors.coreMessage || errors.variants) return { errors };
   const { data, error, response } = await api.POST("/brands/{brandId}/campaigns/{campaignId}/ads", {
     params: { path: { brandId, campaignId } },
-    body: { coreMessage, mode: "manual", variants },
+    body: { coreMessage, mode: form.get("mode") === "ai" ? "ai" : "manual", variants },
   });
   if (response.status === 401) throw redirect("/login");
   if (data) throw redirect(`/brands/${brandId}/campaigns/${campaignId}/storyboards/${data.ad.id}`);
@@ -47,7 +51,12 @@ export async function createStoryboard(brandId: number, campaignId: number, form
   if (fields.includes("coreMessage")) errors.coreMessage = longMessage;
   if (fields.includes("variants")) errors.variants = variantsMessage;
   if (!errors.coreMessage && !errors.variants) errors.form = errorMessage(error?.error);
-  return { errors };
+  return { errors, retry: retryable.includes(error?.error ?? "") };
+}
+
+/** What an AI draft cost, for the roles that may see cost: the actual price and the estimate, information only. */
+export function draftCostText(d: { estimatedMicros: number; actualMicros: number }) {
+  return `${usd.format(d.actualMicros / 1_000_000)} (perkiraan ${usd.format(d.estimatedMicros / 1_000_000)})`;
 }
 
 export type ShotField = "durationSeconds" | "action" | "dialogue" | "skuId" | "skuAssetId" | "sourceAssetIds" | "sceneVersionId";

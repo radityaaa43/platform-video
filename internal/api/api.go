@@ -44,6 +44,8 @@ type Config struct {
 	Storage storage.Storage
 	// Estimator prices the information-only cost estimate of a storyboard; nil means the Fake Provider's rates.
 	Estimator storyboard.Estimator
+	// Planner drafts storyboards for "Draf dengan AI"; nil means that choice answers 503. Only tests and development use the Fake.
+	Planner storyboard.ScriptPlanner
 }
 
 // The __Host- prefix makes browsers refuse the cookie unless it is Secure, Path=/ and has no Domain.
@@ -64,7 +66,7 @@ type server struct {
 
 // New returns the HTTP handler for /api/v1.
 func New(cfg Config, ids *identity.Service) http.Handler {
-	s := &server{cfg: cfg, origin: strings.TrimRight(cfg.PublicURL, "/"), ids: ids, org: &organization.Service{Pool: ids.Pool}, cat: &catalog.Service{Pool: ids.Pool, Storage: cfg.Storage}, rights: &rights.Service{Pool: ids.Pool, Now: ids.Now}, aud: &audit.Service{Pool: ids.Pool}, man: &mandate.Service{Pool: ids.Pool}, camp: &campaign.Service{Pool: ids.Pool, Now: ids.Now}, sb: &storyboard.Service{Pool: ids.Pool, Estimator: cfg.Estimator, Now: ids.Now}}
+	s := &server{cfg: cfg, origin: strings.TrimRight(cfg.PublicURL, "/"), ids: ids, org: &organization.Service{Pool: ids.Pool}, cat: &catalog.Service{Pool: ids.Pool, Storage: cfg.Storage}, rights: &rights.Service{Pool: ids.Pool, Now: ids.Now}, aud: &audit.Service{Pool: ids.Pool}, man: &mandate.Service{Pool: ids.Pool}, camp: &campaign.Service{Pool: ids.Pool, Now: ids.Now}, sb: &storyboard.Service{Pool: ids.Pool, Estimator: cfg.Estimator, Planner: cfg.Planner, Now: ids.Now}}
 	r := chi.NewRouter()
 	r.Use(securityHeaders, s.sameOrigin)
 	r.Route("/api/v1", func(r chi.Router) {
@@ -417,6 +419,7 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 	var gate *catalog.GateError
 	var invalid *campaign.InvalidError
 	var invalidShot *storyboard.InvalidError
+	var draftErr *storyboard.DraftError
 	switch {
 	case errors.As(err, &throttled):
 		w.Header().Set("Retry-After", strconv.Itoa(int(math.Ceil(throttled.RetryAfter.Seconds()))))
@@ -433,6 +436,12 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid_input", "fields": invalid.Fields})
 	case errors.As(err, &invalidShot):
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid_input", "fields": invalidShot.Fields})
+	case errors.As(err, &draftErr) && draftErr.Code == "claims":
+		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"error": "claim_not_approved", "claimIds": draftErr.ClaimIDs})
+	case errors.As(err, &draftErr):
+		writeError(w, http.StatusBadGateway, "draft_"+draftErr.Code)
+	case errors.Is(err, storyboard.ErrPlannerUnavailable):
+		writeError(w, http.StatusServiceUnavailable, "planner_unavailable")
 	case errors.Is(err, storyboard.ErrTooManyShots):
 		writeError(w, http.StatusConflict, "shot_limit")
 	case errors.Is(err, campaign.ErrVersionNotLocked):

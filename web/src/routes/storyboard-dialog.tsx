@@ -46,6 +46,11 @@ function StoryboardForm({ brandId, campaignId, estimate }: Omit<Props, "trigger"
       {errors.form ? (
         <Alert variant="destructive" role="alert">
           <AlertDescription>{errors.form}</AlertDescription>
+          {fetcher.data?.retry ? (
+            <Button type="submit" variant="outline" size="sm" className="mt-2 w-fit max-md:h-11">
+              Coba lagi
+            </Button>
+          ) : null}
         </Alert>
       ) : null}
       <FieldGroup>
@@ -64,14 +69,17 @@ function StoryboardForm({ brandId, campaignId, estimate }: Omit<Props, "trigger"
                 Tulis sendiri
               </FieldLabel>
             </Field>
-            <Field orientation="horizontal" data-disabled>
-              <RadioGroupItem id="storyboard-mode-ai" value="ai" disabled />
+            <Field orientation="horizontal">
+              <RadioGroupItem id="storyboard-mode-ai" value="ai" />
               <FieldLabel htmlFor="storyboard-mode-ai" className="font-normal">
-                Draf dengan AI (belum tersedia)
+                Draf dengan AI
               </FieldLabel>
             </Field>
           </RadioGroup>
-          <FieldDescription>Tulis sendiri membuat Shot kosong dengan urutan Workflow V2: hook, product reveal, demonstration, result detail, CTA.</FieldDescription>
+          <FieldDescription>
+            Tulis sendiri membuat Shot kosong dengan urutan Workflow V2: hook, product reveal, demonstration, result detail, CTA. Draf dengan AI menulis Shot dari brief, Character, SKU, Scene, dan Approved Claim
+            yang berlaku. Hasilnya selalu draf: Anda memeriksanya dan mengunci versinya sebelum produksi, dan setiap draf memanggil penyedia AI satu kali.
+          </FieldDescription>
         </FieldSet>
         <Field data-invalid={errors.variants ? true : undefined}>
           <FieldLabel htmlFor="storyboard-variants">Jumlah Variant (X)</FieldLabel>

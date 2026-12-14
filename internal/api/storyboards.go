@@ -170,7 +170,10 @@ func versionJSON(v storyboard.VersionView) map[string]any {
 		"brand": brandJSON{ID: v.Brand.ID, ClientID: v.Brand.ClientID, Name: v.Brand.Name}, "canManage": v.CanManage,
 		"id": v.ID, "version": v.Version, "variantId": v.VariantID, "variantPosition": v.VariantPosition, "adId": v.AdID,
 		"coreMessage": v.CoreMessage, "campaignId": v.CampaignID, "campaignName": v.CampaignName,
-		"targetSeconds": v.TargetSeconds, "totalSeconds": v.TotalSeconds, "shots": shots,
+		"targetSeconds": v.TargetSeconds, "totalSeconds": v.TotalSeconds, "shots": shots, "draftedByAi": v.DraftedByAI,
+	}
+	if d := v.Draft; d != nil {
+		out["draft"] = map[string]any{"provider": d.Provider, "model": d.Model, "currency": "USD", "estimatedMicros": d.EstimatedMicros, "actualMicros": d.ActualMicros}
 	}
 	if o := v.Options; o != nil {
 		skus := make([]map[string]any, len(o.SKUs))

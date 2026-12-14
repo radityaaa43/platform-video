@@ -11,6 +11,30 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const completeStoryboardDraft = `-- name: CompleteStoryboardDraft :exec
+UPDATE storyboard_drafts SET model = $1, actual_cost_micros = $2, cost_source = $3 WHERE id = $4 AND brand_id = $5
+`
+
+type CompleteStoryboardDraftParams struct {
+	Model            string
+	ActualCostMicros pgtype.Int8
+	CostSource       pgtype.Text
+	ID               int64
+	BrandID          int64
+}
+
+// The Provider answered and charged: keep the actual cost whatever happens to the draft next.
+func (q *Queries) CompleteStoryboardDraft(ctx context.Context, arg CompleteStoryboardDraftParams) error {
+	_, err := q.db.Exec(ctx, completeStoryboardDraft,
+		arg.Model,
+		arg.ActualCostMicros,
+		arg.CostSource,
+		arg.ID,
+		arg.BrandID,
+	)
+	return err
+}
+
 const copyShotSourceAssets = `-- name: CopyShotSourceAssets :exec
 INSERT INTO shot_source_assets (shot_id, brand_id, reference_file_id)
 SELECT $1::bigint, a.brand_id, a.reference_file_id FROM shot_source_assets a WHERE a.shot_id = $2 AND a.brand_id = $3
@@ -115,6 +139,21 @@ func (q *Queries) DuplicateShot(ctx context.Context, arg DuplicateShotParams) (i
 	return id, err
 }
 
+const failStoryboardDraft = `-- name: FailStoryboardDraft :exec
+UPDATE storyboard_drafts SET status = 'failed', failure_code = $1 WHERE id = $2 AND brand_id = $3 AND status = 'pending'
+`
+
+type FailStoryboardDraftParams struct {
+	FailureCode pgtype.Text
+	ID          int64
+	BrandID     int64
+}
+
+func (q *Queries) FailStoryboardDraft(ctx context.Context, arg FailStoryboardDraftParams) error {
+	_, err := q.db.Exec(ctx, failStoryboardDraft, arg.FailureCode, arg.ID, arg.BrandID)
+	return err
+}
+
 const getAd = `-- name: GetAd :one
 SELECT a.id, a.campaign_id, a.core_message, a.character_version_id, a.created_at,
        c.name AS campaign_name, c.target_duration_seconds,
@@ -188,6 +227,77 @@ func (q *Queries) GetAdDefaultSKU(ctx context.Context, arg GetAdDefaultSKUParams
 	row := q.db.QueryRow(ctx, getAdDefaultSKU, arg.AdID, arg.BrandID)
 	var i GetAdDefaultSKURow
 	err := row.Scan(&i.SkuID, &i.AssetID)
+	return i, err
+}
+
+const getAdDraft = `-- name: GetAdDraft :one
+SELECT provider, model, estimated_cost_micros, actual_cost_micros, cost_source FROM storyboard_drafts WHERE ad_id = $1 AND brand_id = $2
+`
+
+type GetAdDraftParams struct {
+	AdID    pgtype.Int8
+	BrandID int64
+}
+
+type GetAdDraftRow struct {
+	Provider            string
+	Model               string
+	EstimatedCostMicros int64
+	ActualCostMicros    pgtype.Int8
+	CostSource          pgtype.Text
+}
+
+func (q *Queries) GetAdDraft(ctx context.Context, arg GetAdDraftParams) (GetAdDraftRow, error) {
+	row := q.db.QueryRow(ctx, getAdDraft, arg.AdID, arg.BrandID)
+	var i GetAdDraftRow
+	err := row.Scan(
+		&i.Provider,
+		&i.Model,
+		&i.EstimatedCostMicros,
+		&i.ActualCostMicros,
+		&i.CostSource,
+	)
+	return i, err
+}
+
+const getCampaignDraftBrief = `-- name: GetCampaignDraftBrief :one
+SELECT c.goal, c.audience, c.target_duration_seconds, c.language, c.tone, c.cta, ch.name AS character_name, ch.persona
+FROM campaigns c
+JOIN character_versions v ON v.id = c.default_character_version_id
+JOIN characters ch ON ch.id = v.character_id
+WHERE c.id = $1 AND c.brand_id = $2
+`
+
+type GetCampaignDraftBriefParams struct {
+	ID      int64
+	BrandID int64
+}
+
+type GetCampaignDraftBriefRow struct {
+	Goal                  string
+	Audience              string
+	TargetDurationSeconds int32
+	Language              string
+	Tone                  string
+	Cta                   string
+	CharacterName         string
+	Persona               string
+}
+
+// What the script planner drafts from besides the SKUs, Scenes and Claims: the brief and the pinned Character's persona.
+func (q *Queries) GetCampaignDraftBrief(ctx context.Context, arg GetCampaignDraftBriefParams) (GetCampaignDraftBriefRow, error) {
+	row := q.db.QueryRow(ctx, getCampaignDraftBrief, arg.ID, arg.BrandID)
+	var i GetCampaignDraftBriefRow
+	err := row.Scan(
+		&i.Goal,
+		&i.Audience,
+		&i.TargetDurationSeconds,
+		&i.Language,
+		&i.Tone,
+		&i.Cta,
+		&i.CharacterName,
+		&i.Persona,
+	)
 	return i, err
 }
 
@@ -266,7 +376,7 @@ func (q *Queries) GetStoryboardShotPosition(ctx context.Context, arg GetStoryboa
 }
 
 const getStoryboardVersion = `-- name: GetStoryboardVersion :one
-SELECT sv.id, sv.version, sv.variant_id, v.position AS variant_position, v.ad_id,
+SELECT sv.id, sv.version, sv.drafted_by_ai, sv.variant_id, v.position AS variant_position, v.ad_id,
        a.core_message, a.campaign_id, c.name AS campaign_name, c.target_duration_seconds
 FROM storyboard_versions sv
 JOIN variants v ON v.id = sv.variant_id
@@ -283,6 +393,7 @@ type GetStoryboardVersionParams struct {
 type GetStoryboardVersionRow struct {
 	ID                    int64
 	Version               int32
+	DraftedByAi           bool
 	VariantID             int64
 	VariantPosition       int32
 	AdID                  int64
@@ -298,6 +409,7 @@ func (q *Queries) GetStoryboardVersion(ctx context.Context, arg GetStoryboardVer
 	err := row.Scan(
 		&i.ID,
 		&i.Version,
+		&i.DraftedByAi,
 		&i.VariantID,
 		&i.VariantPosition,
 		&i.AdID,
@@ -353,8 +465,8 @@ func (q *Queries) InsertAdSKUsFromCampaign(ctx context.Context, arg InsertAdSKUs
 }
 
 const insertShot = `-- name: InsertShot :one
-INSERT INTO shots (brand_id, ad_id, variant_id, role, duration_seconds, audio_mode, production_route, sku_id, sku_asset_id)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+INSERT INTO shots (brand_id, ad_id, variant_id, role, duration_seconds, framing, action, dialogue, audio_mode, production_route, sku_id, sku_asset_id, scene_version_id)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
 RETURNING id
 `
 
@@ -364,10 +476,14 @@ type InsertShotParams struct {
 	VariantID       pgtype.Int8
 	Role            string
 	DurationSeconds int32
+	Framing         string
+	Action          string
+	Dialogue        string
 	AudioMode       string
 	ProductionRoute string
 	SkuID           pgtype.Int8
 	SkuAssetID      pgtype.Int8
+	SceneVersionID  pgtype.Int8
 }
 
 func (q *Queries) InsertShot(ctx context.Context, arg InsertShotParams) (int64, error) {
@@ -377,14 +493,33 @@ func (q *Queries) InsertShot(ctx context.Context, arg InsertShotParams) (int64, 
 		arg.VariantID,
 		arg.Role,
 		arg.DurationSeconds,
+		arg.Framing,
+		arg.Action,
+		arg.Dialogue,
 		arg.AudioMode,
 		arg.ProductionRoute,
 		arg.SkuID,
 		arg.SkuAssetID,
+		arg.SceneVersionID,
 	)
 	var id int64
 	err := row.Scan(&id)
 	return id, err
+}
+
+const insertShotClaims = `-- name: InsertShotClaims :exec
+INSERT INTO shot_claims (shot_id, brand_id, claim_id) SELECT $1::bigint, $2::bigint, c FROM unnest($3::bigint[]) AS c
+`
+
+type InsertShotClaimsParams struct {
+	ShotID   int64
+	BrandID  int64
+	ClaimIds []int64
+}
+
+func (q *Queries) InsertShotClaims(ctx context.Context, arg InsertShotClaimsParams) error {
+	_, err := q.db.Exec(ctx, insertShotClaims, arg.ShotID, arg.BrandID, arg.ClaimIds)
+	return err
 }
 
 const insertShotSourceAssets = `-- name: InsertShotSourceAssets :exec
@@ -401,6 +536,34 @@ type InsertShotSourceAssetsParams struct {
 func (q *Queries) InsertShotSourceAssets(ctx context.Context, arg InsertShotSourceAssetsParams) error {
 	_, err := q.db.Exec(ctx, insertShotSourceAssets, arg.ShotID, arg.BrandID, arg.ReferenceFileIds)
 	return err
+}
+
+const insertStoryboardDraft = `-- name: InsertStoryboardDraft :one
+INSERT INTO storyboard_drafts (brand_id, campaign_id, status, provider, estimated_cost_micros, created_by)
+VALUES ($1, $2, 'pending', $3, $4, $5)
+RETURNING id
+`
+
+type InsertStoryboardDraftParams struct {
+	BrandID             int64
+	CampaignID          int64
+	Provider            string
+	EstimatedCostMicros int64
+	CreatedBy           int64
+}
+
+// Committed before the planner is called, so a paid call always has its row.
+func (q *Queries) InsertStoryboardDraft(ctx context.Context, arg InsertStoryboardDraftParams) (int64, error) {
+	row := q.db.QueryRow(ctx, insertStoryboardDraft,
+		arg.BrandID,
+		arg.CampaignID,
+		arg.Provider,
+		arg.EstimatedCostMicros,
+		arg.CreatedBy,
+	)
+	var id int64
+	err := row.Scan(&id)
+	return id, err
 }
 
 const insertStoryboardShot = `-- name: InsertStoryboardShot :exec
@@ -425,17 +588,23 @@ func (q *Queries) InsertStoryboardShot(ctx context.Context, arg InsertStoryboard
 }
 
 const insertStoryboardVersion = `-- name: InsertStoryboardVersion :one
-INSERT INTO storyboard_versions (brand_id, variant_id, version, created_by) VALUES ($1, $2, 1, $3) RETURNING id
+INSERT INTO storyboard_versions (brand_id, variant_id, version, created_by, drafted_by_ai) VALUES ($1, $2, 1, $3, $4) RETURNING id
 `
 
 type InsertStoryboardVersionParams struct {
-	BrandID   int64
-	VariantID int64
-	CreatedBy int64
+	BrandID     int64
+	VariantID   int64
+	CreatedBy   int64
+	DraftedByAi bool
 }
 
 func (q *Queries) InsertStoryboardVersion(ctx context.Context, arg InsertStoryboardVersionParams) (int64, error) {
-	row := q.db.QueryRow(ctx, insertStoryboardVersion, arg.BrandID, arg.VariantID, arg.CreatedBy)
+	row := q.db.QueryRow(ctx, insertStoryboardVersion,
+		arg.BrandID,
+		arg.VariantID,
+		arg.CreatedBy,
+		arg.DraftedByAi,
+	)
 	var id int64
 	err := row.Scan(&id)
 	return id, err
@@ -456,6 +625,21 @@ func (q *Queries) InsertVariant(ctx context.Context, arg InsertVariantParams) (i
 	var id int64
 	err := row.Scan(&id)
 	return id, err
+}
+
+const linkStoryboardDraft = `-- name: LinkStoryboardDraft :exec
+UPDATE storyboard_drafts SET status = 'succeeded', ad_id = $1 WHERE id = $2 AND brand_id = $3 AND status = 'pending'
+`
+
+type LinkStoryboardDraftParams struct {
+	AdID    pgtype.Int8
+	ID      int64
+	BrandID int64
+}
+
+func (q *Queries) LinkStoryboardDraft(ctx context.Context, arg LinkStoryboardDraftParams) error {
+	_, err := q.db.Exec(ctx, linkStoryboardDraft, arg.AdID, arg.ID, arg.BrandID)
+	return err
 }
 
 const listAdSKUs = `-- name: ListAdSKUs :many
@@ -584,6 +768,45 @@ func (q *Queries) ListCampaignAds(ctx context.Context, arg ListCampaignAdsParams
 	for rows.Next() {
 		var i ListCampaignAdsRow
 		if err := rows.Scan(&i.ID, &i.CoreMessage, &i.CreatedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listCampaignSKUNames = `-- name: ListCampaignSKUNames :many
+SELECT k.id, k.name, p.name AS product_name
+FROM campaign_skus cs JOIN skus k ON k.id = cs.sku_id JOIN products p ON p.id = k.product_id
+WHERE cs.campaign_id = $1 AND cs.brand_id = $2
+ORDER BY lower(k.name), k.id
+`
+
+type ListCampaignSKUNamesParams struct {
+	CampaignID int64
+	BrandID    int64
+}
+
+type ListCampaignSKUNamesRow struct {
+	ID          int64
+	Name        string
+	ProductName string
+}
+
+// Same order as GetAdDefaultSKU, so the first row is the SKU new Shots start on.
+func (q *Queries) ListCampaignSKUNames(ctx context.Context, arg ListCampaignSKUNamesParams) ([]ListCampaignSKUNamesRow, error) {
+	rows, err := q.db.Query(ctx, listCampaignSKUNames, arg.CampaignID, arg.BrandID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListCampaignSKUNamesRow
+	for rows.Next() {
+		var i ListCampaignSKUNamesRow
+		if err := rows.Scan(&i.ID, &i.Name, &i.ProductName); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

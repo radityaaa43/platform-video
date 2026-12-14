@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { createStoryboard, emptyMessage, estimateText, readShot } from "@/routes/storyboard-form";
+import { createStoryboard, draftCostText, emptyMessage, estimateText, readShot } from "@/routes/storyboard-form";
 
 const form = (fields: Record<string, string | string[]>) => {
   const f = new FormData();
@@ -35,5 +35,11 @@ describe("createStoryboard", () => {
     expect(empty.errors.coreMessage).toBe(emptyMessage);
     const long = await createStoryboard(1, 2, form({ coreMessage: "a".repeat(501), variants: "2" }));
     expect(long.errors.coreMessage).toBe("Pesan inti paling banyak 500 karakter.");
+  });
+});
+
+describe("draftCostText", () => {
+  it("shows the actual price first and the estimate beside it, in US dollars", () => {
+    expect(draftCostText({ estimatedMicros: 40_000, actualMicros: 45_000 })).toMatch(/^US\$\s?0,05 \(perkiraan US\$\s?0,04\)$/);
   });
 });

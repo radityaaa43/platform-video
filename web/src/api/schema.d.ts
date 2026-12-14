@@ -1191,9 +1191,17 @@ export interface paths {
         /**
          * "Buat storyboard": creates one Ad with the core message and `variants` Variants (1 to 10), each with a draft
          *     Storyboard Version, in one transaction. The Ad pins the Campaign's default Character Version and SKUs. It owns the
-         *     shared Shots (product reveal, demonstration, result detail); each Variant owns its hook and CTA Shots. Only
-         *     mode `manual` ("Tulis sendiri") exists: the Shots start in the Workflow V2 order with a default duration, audio
-         *     mode and suggested Production Route. Editor and Account Manager only (others 403). 400 invalid_input lists the
+         *     shared Shots (product reveal, demonstration, result detail); each Variant owns its hook and CTA Shots. Mode
+         *     `manual` ("Tulis sendiri"): the Shots start in the Workflow V2 order with a default duration, audio mode and
+         *     suggested Production Route. Mode `ai` ("Draf dengan AI"): the script planner Provider drafts every Shot from the
+         *     brief, Character, SKUs, Scenes and the Approved Claims valid for the SKUs, with a distinct hook and CTA per
+         *     Variant, and each Storyboard Version is marked `draftedByAi`; the Editor reviews it and locks it before
+         *     production. One paid planner call is made per request and is never retried by the server. The draft is saved
+         *     only when it passes every check: otherwise nothing is created. 422 claim_not_approved lists the cited Claims that
+         *     are not approved and valid for the SKUs; 502 draft_provider_failed (the Provider refused), draft_outcome_unknown
+         *     (it may have run) or draft_invalid_plan (the draft broke a Shot rule); 503 planner_unavailable. Each operation
+         *     and its estimated and actual cost are recorded (storyboard_drafts), and a failed one records
+         *     storyboard.draft_failed. Editor and Account Manager only (others 403). 400 invalid_input lists the
          *     invalid fields (an empty core message is `coreMessage`). Records storyboard.created. Needs X-CSRF-Token.
          */
         post: operations["createAd"];
@@ -2022,10 +2030,10 @@ export interface components {
             /** @description The one message of the Ad. Trimmed by the server. */
             coreMessage: string;
             /**
-             * @description "Tulis sendiri": the Shots start empty. AI drafting comes later.
+             * @description "Tulis sendiri" (manual): the Shots start empty. "Draf dengan AI" (ai): the script planner drafts them.
              * @enum {string}
              */
-            mode: "manual";
+            mode: "manual" | "ai";
             /** @description The number of Variants, X. */
             variants: number;
         };
@@ -2201,6 +2209,18 @@ export interface components {
             totalSeconds: number;
             shots: components["schemas"]["Shot"][];
             options?: components["schemas"]["StoryboardOptions"];
+            /** @description The script planner drafted this version. An Editor must review and lock it before production. */
+            draftedByAi: boolean;
+            /** @description What the AI draft cost, information only (ADR 0013). Present only for roles that may see cost, never for a Brand Approver or Client Viewer. */
+            draft?: {
+                provider: string;
+                model: string;
+                currency: string;
+                /** Format: int64 */
+                estimatedMicros: number;
+                /** Format: int64 */
+                actualMicros: number;
+            };
         };
     };
     responses: {
@@ -2216,13 +2236,25 @@ export interface components {
                 };
             };
         };
+        /** @description claim_not_approved. The AI draft cites these Claim IDs, which are not approved and valid for the SKUs. Nothing was saved. */
+        ClaimNotApproved: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": {
+                    error: string;
+                    claimIds: number[];
+                };
+            };
+        };
         /**
          * @description Error code: unauthenticated, bad_credentials, bad_origin, bad_csrf_token, invalid_input,
          *     invitation_not_found, invitation_used, invitation_revoked, invitation_expired, invitation_wrong_email, assignment_not_allowed, email_taken,
          *     already_assigned, user_not_found, cannot_disable_self, mandate_changed,
          *     forbidden, not_found, name_taken, already_revoked, too_many_attempts, internal_error, and for a rejected reference
          *     import: file_too_large, unsupported_type, invalid_image, invalid_video. Library locks: gate_failed,
-         *     version_locked, character_version_not_locked. Storyboards: shot_limit.
+         *     version_locked, character_version_not_locked. Storyboards: shot_limit, draft_provider_failed, draft_outcome_unknown, draft_invalid_plan, planner_unavailable.
          */
         Error: {
             headers: {
@@ -4173,6 +4205,9 @@ export interface operations {
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
+            422: components["responses"]["ClaimNotApproved"];
+            502: components["responses"]["Error"];
+            503: components["responses"]["Error"];
         };
     };
     getAd: {

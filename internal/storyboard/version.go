@@ -71,6 +71,9 @@ type VersionView struct {
 	TargetSeconds, TotalSeconds     int32
 	Shots                           []Shot
 	Options                         *Options
+	// DraftedByAI marks a version the script planner drafted: an Editor must review and lock it before production.
+	DraftedByAI bool
+	Draft       *Draft // what the draft cost; nil for roles that may not see cost (ADR 0013)
 }
 
 // Version returns a Storyboard Version; another Brand's is as missing as an unknown one.
@@ -95,7 +98,14 @@ func versionView(ctx context.Context, q *db.Queries, brand db.GetBrandAccessRow,
 	out := VersionView{
 		Brand: brand, CanManage: canDo(brand, access.ManageStoryboards), ID: v.ID, VariantID: v.VariantID, AdID: v.AdID, CampaignID: v.CampaignID,
 		Version: v.Version, VariantPosition: v.VariantPosition, CoreMessage: v.CoreMessage, CampaignName: v.CampaignName,
-		TargetSeconds: v.TargetDurationSeconds, Shots: shots,
+		TargetSeconds: v.TargetDurationSeconds, Shots: shots, DraftedByAI: v.DraftedByAi,
+	}
+	if v.DraftedByAi && canDo(brand, access.ReadCost) {
+		d, err := q.GetAdDraft(ctx, db.GetAdDraftParams{AdID: pgtype.Int8{Int64: v.AdID, Valid: true}, BrandID: brand.ID})
+		if err != nil {
+			return VersionView{}, err
+		}
+		out.Draft = &Draft{Provider: d.Provider, Model: d.Model, EstimatedMicros: d.EstimatedCostMicros, ActualMicros: d.ActualCostMicros.Int64}
 	}
 	for _, sh := range shots {
 		out.TotalSeconds += sh.DurationSeconds

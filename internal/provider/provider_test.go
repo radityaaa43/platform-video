@@ -153,3 +153,24 @@ func TestHeyGenStatus(t *testing.T) {
 		t.Fatalf("wait %+v", st)
 	}
 }
+
+func TestFakePlanScriptDraftsDistinctHooksAndCTAsAndSharedShots(t *testing.T) {
+	f := &Fake{}
+	req := ScriptRequest{CoreMessage: "Serum lembap", Variants: 3, CTA: "Beli sekarang", Claims: []ScriptClaim{{ID: 7, Text: "Lembap 24 jam"}}}
+	sc, err := f.PlanScript(context.Background(), req)
+	if err != nil || len(sc.Variants) != 3 || len(sc.Shared) != 3 || sc.Shared[2].ClaimIDs[0] != 7 {
+		t.Fatalf("%+v %v", sc, err)
+	}
+	if sc.Variants[0].Hook.Dialogue == sc.Variants[1].Hook.Dialogue || sc.Variants[0].CTA.Dialogue == sc.Variants[2].CTA.Dialogue {
+		t.Error("hooks or CTAs repeat across Variants")
+	}
+	if sc.CostMicros != f.EstimateScriptMicros(req) || f.Calls() != 1 {
+		t.Errorf("cost %d, calls %d", sc.CostMicros, f.Calls())
+	}
+	if _, err := (&Fake{Mode: FakeReject}).PlanScript(context.Background(), req); !errors.Is(err, ErrRejected) {
+		t.Errorf("reject mode: %v", err)
+	}
+	if _, err := (&Fake{Mode: FakeAmbiguous}).PlanScript(context.Background(), req); !errors.Is(err, ErrAmbiguous) {
+		t.Errorf("ambiguous mode: %v", err)
+	}
+}

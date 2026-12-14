@@ -41,6 +41,61 @@ type TalkingVideo struct {
 	IdempotencyKey  string
 }
 
+// ScriptRequest is what a script planner drafts a storyboard from: the Campaign brief, the Character persona, the
+// SKUs, the Scenes and the Approved Claims valid for the SKUs. Variants is X, how many hook and CTA pairs to write.
+type ScriptRequest struct {
+	CoreMessage string
+	Variants    int
+	Goal        string
+	Audience    string
+	Language    string // "id" or "en"
+	Tone        string
+	CTA         string
+	Target      int // target duration in seconds
+	Character   string
+	Persona     string
+	SKUs        []string // "Product - SKU"
+	Scenes      []ScriptScene
+	Claims      []ScriptClaim
+}
+
+// ScriptScene is a Scene version a drafted Shot may be set in.
+type ScriptScene struct {
+	VersionID int64
+	Name      string
+}
+
+// ScriptClaim is an Approved Claim a drafted Shot may cite by ID.
+type ScriptClaim struct {
+	ID   int64
+	Text string
+}
+
+// ScriptShot is one drafted Shot. Seconds is a target; ClaimIDs lists the Approved Claims its dialogue cites.
+type ScriptShot struct {
+	Role           string
+	Seconds        int
+	Framing        string
+	Action         string
+	Dialogue       string
+	AudioMode      string
+	SceneVersionID int64 // 0 means none
+	ClaimIDs       []int64
+}
+
+// ScriptVariant is the hook and CTA that make one Variant differ from the others.
+type ScriptVariant struct{ Hook, CTA ScriptShot }
+
+// Script is a drafted storyboard: the Shots every Variant shares (product reveal, demonstration, result detail, in
+// that order) and one hook and CTA per Variant.
+type Script struct {
+	Shared     []ScriptShot
+	Variants   []ScriptVariant
+	Model      string
+	CostMicros int64
+	CostSource string // "provider" when the Provider reported usage, else "estimate"
+}
+
 type VideoState string
 
 const (

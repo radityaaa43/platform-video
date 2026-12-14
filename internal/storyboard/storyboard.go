@@ -69,7 +69,8 @@ type Estimator interface {
 
 type Service struct {
 	Pool      *pgxpool.Pool
-	Estimator Estimator // nil means the Fake Provider's rates
+	Estimator Estimator     // nil means the Fake Provider's rates
+	Planner   ScriptPlanner // nil means "Draf dengan AI" is unavailable
 	Now       func() time.Time
 }
 
@@ -271,17 +272,57 @@ func adView(ctx context.Context, q *db.Queries, brand db.GetBrandAccessRow, camp
 	return v, nil
 }
 
-// CreateInput is "Buat storyboard": the core message and how many Variants X to make. Only the manual mode
-// ("Tulis sendiri") exists: the Shots start empty, in the Workflow V2 order.
+// CreateInput is "Buat storyboard": the core message, how to start and how many Variants X to make. In "manual" mode
+// ("Tulis sendiri") the Shots start empty, in the Workflow V2 order; in "ai" mode ("Draf dengan AI") the script
+// planner drafts them and the Storyboard Versions are marked as drafted by AI.
 type CreateInput struct {
 	CoreMessage string
-	Mode        string // "manual"
+	Mode        string // "manual" or "ai"
 	Variants    int
+}
+
+// clean trims the input and lists the fields that failed validation.
+func clean(in CreateInput) (CreateInput, error) {
+	in.CoreMessage = strings.TrimSpace(in.CoreMessage)
+	var bad []string
+	if in.CoreMessage == "" || utf8.RuneCountInString(in.CoreMessage) > 500 {
+		bad = append(bad, "coreMessage")
+	}
+	if in.Mode != "manual" && in.Mode != "ai" {
+		bad = append(bad, "mode")
+	}
+	if in.Variants < 1 || in.Variants > MaxVariants {
+		bad = append(bad, "variants")
+	}
+	if len(bad) > 0 {
+		return in, &InvalidError{Fields: bad}
+	}
+	return in, nil
+}
+
+// shotSpec is what a new Shot starts with: blank in manual mode, drafted by the planner in AI mode.
+type shotSpec struct {
+	seconds                   int
+	framing, action, dialogue string
+	audio                     string
+	sceneVersionID            int64
+	claimIDs                  []int64
+}
+
+func specOf(s provider.ScriptShot) shotSpec {
+	return shotSpec{s.Seconds, s.Framing, s.Action, s.Dialogue, s.AudioMode, s.SceneVersionID, s.ClaimIDs}
 }
 
 // Create makes one Ad and X Variants, each with a draft Storyboard Version, in one transaction. The Ad pins the
 // Campaign's default Character Version and SKUs; it owns the shared Shots, each Variant its hook and CTA.
 func (s *Service) Create(ctx context.Context, actor access.Actor, brandID, campaignID int64, in CreateInput) (AdView, error) {
+	var d *drafted
+	if in.Mode == "ai" {
+		var err error
+		if d, err = s.draft(ctx, actor, brandID, campaignID, in); err != nil {
+			return AdView{}, err
+		}
+	}
 	var out AdView
 	err := pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
 		q := db.New(tx)
@@ -293,19 +334,8 @@ func (s *Service) Create(ctx context.Context, actor access.Actor, brandID, campa
 		if err != nil {
 			return notFound(err)
 		}
-		in.CoreMessage = strings.TrimSpace(in.CoreMessage)
-		var bad []string
-		if in.CoreMessage == "" || utf8.RuneCountInString(in.CoreMessage) > 500 {
-			bad = append(bad, "coreMessage")
-		}
-		if in.Mode != "manual" {
-			bad = append(bad, "mode")
-		}
-		if in.Variants < 1 || in.Variants > MaxVariants {
-			bad = append(bad, "variants")
-		}
-		if len(bad) > 0 {
-			return &InvalidError{Fields: bad}
+		if in, err = clean(in); err != nil {
+			return err
 		}
 
 		adID, err := q.InsertAd(ctx, db.InsertAdParams{BrandID: brandID, CampaignID: campaignID, CoreMessage: in.CoreMessage, CharacterVersionID: campaign.DefaultCharacterVersionID, CreatedBy: actor.UserID})
@@ -320,17 +350,28 @@ func (s *Service) Create(ctx context.Context, actor access.Actor, brandID, campa
 		if err != nil {
 			return err
 		}
-		newShot := func(sl slot, variantID int64) (int64, error) {
-			return q.InsertShot(ctx, db.InsertShotParams{
+		newShot := func(sl slot, variantID int64, sp shotSpec) (int64, error) {
+			id, err := q.InsertShot(ctx, db.InsertShotParams{
 				BrandID: brandID, AdID: adID, VariantID: pgtype.Int8{Int64: variantID, Valid: variantID != 0}, Role: sl.role,
-				DurationSeconds: int32(sl.seconds), AudioMode: sl.audio, ProductionRoute: SuggestRoute(""),
-				SkuID: pgtype.Int8{Int64: sku.SkuID, Valid: true}, SkuAssetID: pgtype.Int8{Int64: sku.AssetID, Valid: sku.AssetID != 0},
+				DurationSeconds: int32(sp.seconds), Framing: sp.framing, Action: sp.action, Dialogue: sp.dialogue, AudioMode: sp.audio,
+				ProductionRoute: SuggestRoute(sp.action),
+				SkuID:           pgtype.Int8{Int64: sku.SkuID, Valid: true}, SkuAssetID: pgtype.Int8{Int64: sku.AssetID, Valid: sku.AssetID != 0},
+				SceneVersionID: pgtype.Int8{Int64: sp.sceneVersionID, Valid: sp.sceneVersionID != 0},
 			})
+			if err != nil || len(sp.claimIDs) == 0 {
+				return id, err
+			}
+			return id, q.InsertShotClaims(ctx, db.InsertShotClaimsParams{ShotID: id, BrandID: brandID, ClaimIds: sp.claimIDs})
 		}
+		blank := func(sl slot) shotSpec { return shotSpec{seconds: sl.seconds, audio: sl.audio} }
 		shared := map[string]int64{}
-		for _, sl := range template {
+		for i, sl := range template {
 			if sl.shared {
-				if shared[sl.role], err = newShot(sl, 0); err != nil {
+				sp := blank(sl)
+				if d != nil {
+					sp = specOf(d.script.Shared[i-1]) // the shared slots follow the hook in the template
+				}
+				if shared[sl.role], err = newShot(sl, 0, sp); err != nil {
 					return err
 				}
 			}
@@ -340,14 +381,21 @@ func (s *Service) Create(ctx context.Context, actor access.Actor, brandID, campa
 			if err != nil {
 				return err
 			}
-			versionID, err := q.InsertStoryboardVersion(ctx, db.InsertStoryboardVersionParams{BrandID: brandID, VariantID: variantID, CreatedBy: actor.UserID})
+			versionID, err := q.InsertStoryboardVersion(ctx, db.InsertStoryboardVersionParams{BrandID: brandID, VariantID: variantID, CreatedBy: actor.UserID, DraftedByAi: d != nil})
 			if err != nil {
 				return err
 			}
 			for pos, sl := range template {
 				shotID := shared[sl.role]
 				if !sl.shared {
-					if shotID, err = newShot(sl, variantID); err != nil {
+					sp := blank(sl)
+					if d != nil {
+						sp = specOf(d.script.Variants[i-1].Hook)
+						if sl.role == "cta" {
+							sp = specOf(d.script.Variants[i-1].CTA)
+						}
+					}
+					if shotID, err = newShot(sl, variantID, sp); err != nil {
 						return err
 					}
 				}
@@ -356,11 +404,19 @@ func (s *Service) Create(ctx context.Context, actor access.Actor, brandID, campa
 				}
 			}
 		}
-		if err := audit.Record(ctx, q, audit.Event{Actor: actor.UserID, Action: "storyboard.created", Brand: brandID, SubjectType: "ad", SubjectID: adID, Metadata: map[string]string{"variants": strconv.Itoa(in.Variants), "mode": "manual"}}); err != nil {
+		if err := audit.Record(ctx, q, audit.Event{Actor: actor.UserID, Action: "storyboard.created", Brand: brandID, SubjectType: "ad", SubjectID: adID, Metadata: map[string]string{"variants": strconv.Itoa(in.Variants), "mode": in.Mode}}); err != nil {
 			return err
+		}
+		if d != nil { // the operation row was committed before the paid call; this only links it to the Ad
+			if err := q.LinkStoryboardDraft(ctx, db.LinkStoryboardDraftParams{ID: d.id, BrandID: brandID, AdID: pgtype.Int8{Int64: adID, Valid: true}}); err != nil {
+				return err
+			}
 		}
 		out, err = adView(ctx, q, brand, campaignID, adID)
 		return err
 	})
+	if err != nil && d != nil { // the paid call stays on record: its row keeps the actual cost and says the save failed
+		_ = s.failDraft(ctx, actor, brandID, campaignID, d, &DraftError{Code: "save_failed", Err: err})
+	}
 	return out, err
 }

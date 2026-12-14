@@ -32,6 +32,7 @@ commands:
   voice    --op ID --voice-id V --text "..." [--model eleven_v3] [--lang id]
   talking  --op ID --audio-take N --image path [--wait 20m]
   poll     --op ID [--wait 20m]
+  plan     --message "..." [--variants 2]   (script planner: drafts a storyboard, saves nothing)
   qc       --take N --aspect pronunciation|identity|lip_sync|artifacts --result PASS|FAIL --reviewer NAME [--notes "..."]
   resolve  --op ID (--external-id X | --failed [--cost-usd N]) --notes "what the vendor shows"
   report
@@ -62,6 +63,8 @@ func run(ctx context.Context, cmd string, args []string) error {
 	model := fs.String("model", "eleven_v3", "voice model")
 	lang := fs.String("lang", "id", "language code")
 	text := fs.String("text", "", "script line")
+	fs.StringVar(text, "message", "", "core message of the Ad, for plan")
+	variants := fs.Int("variants", 2, "number of Variants, for plan")
 	audioTake := fs.Int64("audio-take", 0, "audio Take ID with pronunciation QC PASS")
 	image := fs.String("image", "", "Character still (png/jpeg)")
 	wait := fs.Duration("wait", 20*time.Minute, "how long to poll a talking video")
@@ -84,6 +87,9 @@ func run(ctx context.Context, cmd string, args []string) error {
 	}
 	maxMicros := usdToMicros(capUSD)
 
+	if cmd == "plan" { // writes nothing, so it needs no database
+		return plan(ctx, *live, maxMicros, *text, *variants)
+	}
 	url := os.Getenv("DATABASE_URL")
 	if url == "" {
 		return errors.New("DATABASE_URL is not set (copy .env.example to .env)")
@@ -168,6 +174,34 @@ func run(ctx context.Context, cmd string, args []string) error {
 		fs.Usage()
 		return fmt.Errorf("unknown command %q", cmd)
 	}
+}
+
+// plan asks the script planner to draft a storyboard for the core message and prints it. Only the Fake exists: a
+// live planner is added here, behind --live and the --max-cost check, and nowhere else.
+func plan(ctx context.Context, live bool, maxMicros int64, message string, variants int) error {
+	if live {
+		return errors.New("--live has no script planner adapter yet; the Fake Provider is the only one")
+	}
+	p := &provider.Fake{}
+	req := provider.ScriptRequest{CoreMessage: message, Variants: variants, Language: "id", CTA: "Beli sekarang"}
+	if est := p.EstimateScriptMicros(req); est > maxMicros {
+		return fmt.Errorf("estimate $%.4f exceeds --max-cost $%.4f; nothing was submitted", usd(est), usd(maxMicros))
+	}
+	sc, err := p.PlanScript(ctx, req)
+	if err != nil {
+		return err
+	}
+	show := func(s provider.ScriptShot) { fmt.Printf("  %-14s %2ds %s\n", s.Role, s.Seconds, s.Dialogue) }
+	for _, s := range sc.Shared {
+		show(s)
+	}
+	for i, v := range sc.Variants {
+		fmt.Printf("variant %d\n", i+1)
+		show(v.Hook)
+		show(v.CTA)
+	}
+	fmt.Printf("model=%s cost=$%.4f (%s)\n", sc.Model, usd(sc.CostMicros), sc.CostSource)
+	return nil
 }
 
 func providers(live bool) (production.VoiceProvider, production.TalkingVideoProvider, error) {
