@@ -2,6 +2,7 @@ import { useId } from "react";
 import { MoreHorizontalIcon, PlusIcon } from "lucide-react";
 import { toast } from "sonner";
 
+import { BrandNav } from "@/design-system/components/brand-nav";
 import { Breadcrumbs } from "@/design-system/components/breadcrumbs";
 import { DataList, DataListRow } from "@/design-system/components/data-list";
 import { EmptyState } from "@/design-system/components/empty-state";
@@ -20,6 +21,7 @@ import { Badge } from "@/design-system/ui/badge";
 import { Breadcrumb, BreadcrumbEllipsis, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from "@/design-system/ui/breadcrumb";
 import { Button } from "@/design-system/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/design-system/ui/card";
+import { Checkbox } from "@/design-system/ui/checkbox";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/design-system/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/design-system/ui/dropdown-menu";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/design-system/ui/empty";
@@ -36,6 +38,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTr
 import { Skeleton } from "@/design-system/ui/skeleton";
 import { Spinner } from "@/design-system/ui/spinner";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/design-system/ui/table";
+import { Textarea } from "@/design-system/ui/textarea";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/design-system/ui/tabs";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/design-system/ui/tooltip";
 
@@ -117,6 +120,14 @@ function ThemePanel({ theme, label }: { theme: "light" | "dark"; label: string }
           <Field>
             <FieldLabel htmlFor={`${uid}-off`}>Nonaktif</FieldLabel>
             <Input id={`${uid}-off`} disabled defaultValue="Tidak bisa diubah" />
+          </Field>
+          <Field>
+            <FieldLabel htmlFor={`${uid}-note`}>Catatan</FieldLabel>
+            <Textarea id={`${uid}-note`} defaultValue="Satu sumber per baris." />
+          </Field>
+          <Field orientation="horizontal">
+            <Checkbox id={`${uid}-check`} defaultChecked />
+            <FieldLabel htmlFor={`${uid}-check`}>Pilihan dalam daftar</FieldLabel>
           </Field>
         </FieldGroup>
       </Section>
@@ -357,6 +368,12 @@ function ThemePanel({ theme, label }: { theme: "light" | "dark"; label: string }
           <EntityCard to="/design-system" name="Kopi Pagi" mark={<Monogram id={1} name="Kopi Pagi" />} />
           <EntityCard to="/design-system" name="Teh Sore" mark={<Monogram id={2} name="Teh Sore" />} />
         </EntityGrid>
+      </Section>
+
+      <Section title="BrandNav">
+        <div className="w-64 rounded-lg bg-sidebar p-2 text-sidebar-foreground">
+          <BrandNav brandId={1} />
+        </div>
       </Section>
 
       <Section title="DataList">

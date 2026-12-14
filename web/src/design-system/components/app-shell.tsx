@@ -1,7 +1,8 @@
 import { useEffect } from "react";
-import { BoxesIcon, ImageIcon, LayoutDashboardIcon, LogOutIcon, PackageIcon, ScrollTextIcon, SearchIcon, UserCogIcon, UsersIcon } from "lucide-react";
+import { LayoutDashboardIcon, LogOutIcon, PackageIcon, ScrollTextIcon, SearchIcon, UserCogIcon, UsersIcon } from "lucide-react";
 import { Form, Link, NavLink, useLocation, useMatch } from "react-router";
 
+import { BrandNav } from "@/design-system/components/brand-nav";
 import { Breadcrumbs } from "@/design-system/components/breadcrumbs";
 import { Monogram } from "@/design-system/components/monogram";
 import { StudioMark } from "@/design-system/components/studio-mark";
@@ -49,9 +50,6 @@ export function AppShell({ user, brand, crumbs, children }: Props) {
   const onSearch = useMatch("/search") !== null;
   const onUsers = useMatch("/users") !== null;
   const onAudit = useMatch("/audit") !== null;
-  const onProducts = useMatch("/brands/:brandId/products") !== null;
-  const onSku = useMatch("/brands/:brandId/skus/*") !== null;
-  const onScenes = useMatch("/brands/:brandId/scenes") !== null;
   return (
     <SidebarProvider className="h-svh overflow-hidden">
       <a
@@ -118,43 +116,25 @@ export function AppShell({ user, brand, crumbs, children }: Props) {
               </nav>
             </SidebarGroupContent>
           </SidebarGroup>
-          {/* Brand switcher: shows the open Brand and its Library menu. */}
+          {/* Brand switcher: shows the open Brand and its menu (BrandNav). */}
           <section aria-labelledby="brand-scope" className="mx-2 mt-2 flex flex-col gap-1.5 border-t pt-3">
             <p id="brand-scope" className="px-1 text-xs text-muted-foreground">
               {brand ? "Brand" : "Brand terakhir dibuka"}
             </p>
             {brand ? (
-              <div className="flex items-center gap-2.5 rounded-lg border bg-card p-1.5">
-                <Monogram id={brand.id} name={brand.name} className="size-8 rounded-md text-xs" />
-                <span className="flex min-w-0 flex-col">
-                  <span className="truncate text-[0.8125rem] font-semibold">{brand.name}</span>
-                  <span className="truncate text-xs text-muted-foreground">{brand.clientName}</span>
-                </span>
-              </div>
+              <>
+                <div className="flex items-center gap-2.5 rounded-lg border bg-card p-1.5">
+                  <Monogram id={brand.id} name={brand.name} className="size-8 rounded-md text-xs" />
+                  <span className="flex min-w-0 flex-col">
+                    <span className="truncate text-[0.8125rem] font-semibold">{brand.name}</span>
+                    <span className="truncate text-xs text-muted-foreground">{brand.clientName}</span>
+                  </span>
+                </div>
+                <BrandNav brandId={brand.id} />
+              </>
             ) : (
               <p className="px-1 text-meta text-muted-foreground">Brand yang dibuka tampil di sini.</p>
             )}
-            {brand ? (
-              <nav aria-labelledby="brand-library" className="flex flex-col gap-1 pt-2">
-                <p id="brand-library" className="px-1 text-xs text-muted-foreground">
-                  Library
-                </p>
-                <SidebarMenu>
-                  <SidebarMenuItem>
-                    <SidebarMenuButton isActive={onProducts || onSku} render={<NavLink to={`/brands/${brand.id}/products`} />}>
-                      <BoxesIcon />
-                      Product
-                    </SidebarMenuButton>
-                  </SidebarMenuItem>
-                  <SidebarMenuItem>
-                    <SidebarMenuButton isActive={onScenes} render={<NavLink to={`/brands/${brand.id}/scenes`} />}>
-                      <ImageIcon />
-                      Scene
-                    </SidebarMenuButton>
-                  </SidebarMenuItem>
-                </SidebarMenu>
-              </nav>
-            ) : null}
           </section>
         </SidebarContent>
         <SidebarFooter className="gap-2">
