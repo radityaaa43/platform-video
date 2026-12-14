@@ -1,4 +1,4 @@
-import { AudioLinesIcon, BoxesIcon, ClapperboardIcon, FileCheck2Icon, ImageIcon, ShieldCheckIcon, SlidersHorizontalIcon, UserRoundIcon, type LucideIcon } from "lucide-react";
+import { AudioLinesIcon, BoxesIcon, ClapperboardIcon, FileCheck2Icon, HouseIcon, ImageIcon, ShieldCheckIcon, SlidersHorizontalIcon, UserRoundIcon, type LucideIcon } from "lucide-react";
 import { NavLink, matchPath, useLocation } from "react-router";
 
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@/design-system/ui/sidebar";
@@ -7,12 +7,15 @@ type Entry = { label: string; to: string; icon: LucideIcon; also?: string[] };
 
 /**
  * The open Brand's navigation, in the AppShell sidebar under the Brand card: one list of groups. Add an entry or a
- * group here and nowhere else. `to` is the page under `/brands/:brandId/`; `also` names other pages that keep it active.
+ * group here and nowhere else. `to` is the page under `/brands/:brandId/` ("" is the Brand overview itself); `also` names other pages that keep it active.
  */
 const groups: { label: string; entries: Entry[] }[] = [
   {
     label: "Produksi",
-    entries: [{ label: "Campaign", to: "campaigns", icon: ClapperboardIcon, also: ["campaigns/*"] }],
+    entries: [
+      { label: "Ringkasan", to: "", icon: HouseIcon },
+      { label: "Campaign", to: "campaigns", icon: ClapperboardIcon, also: ["campaigns/*"] },
+    ],
   },
   {
     label: "Library",
@@ -36,12 +39,9 @@ const groups: { label: string; entries: Entry[] }[] = [
   },
 ];
 
-/** The first page of the menu, where a link to the Brand as a whole lands. */
-export const brandFirstPage = groups[0]!.entries[0]!.to;
-
 export function BrandNav({ brandId }: { brandId: number }) {
   const { pathname } = useLocation();
-  const active = (e: Entry) => [e.to, ...(e.also ?? [])].some((p) => matchPath(`/brands/${brandId}/${p}`, pathname));
+  const active = (e: Entry) => [e.to, ...(e.also ?? [])].some((p) => matchPath(`/brands/${brandId}${p && `/${p}`}`, pathname));
   return (
     <>
       {groups.map((g) => {
@@ -54,7 +54,7 @@ export function BrandNav({ brandId }: { brandId: number }) {
             <SidebarMenu>
               {g.entries.map((e) => (
                 <SidebarMenuItem key={e.to}>
-                  <SidebarMenuButton isActive={active(e)} render={<NavLink to={`/brands/${brandId}/${e.to}`} />}>
+                  <SidebarMenuButton isActive={active(e)} render={<NavLink to={`/brands/${brandId}${e.to && `/${e.to}`}`} />}>
                     <e.icon />
                     {e.label}
                   </SidebarMenuButton>

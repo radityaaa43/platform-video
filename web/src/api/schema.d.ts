@@ -1365,6 +1365,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/brands/{brandId}/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+            };
+            cookie?: never;
+        };
+        /**
+         * The Brand's home: the Campaign, SKU and Character setup it still lacks, the Variants in progress and the Takes
+         *     waiting for QC. Every role assigned on the Brand reads it (an Agency Admin needs an assignment too); another
+         *     Brand, or a missing one, is 404. No cost is part of it.
+         */
+        get: operations["getBrandOverview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/brands/{brandId}/campaigns": {
         parameters: {
             query?: never;
@@ -2442,6 +2465,43 @@ export interface components {
             id: number;
             name: string;
             productName: string;
+        };
+        /** @description A Variant whose latest Storyboard Version has no Video Version yet. */
+        RunningVariant: {
+            /** Format: int64 */
+            id: number;
+            /** @description Counted from 1 within the Ad. */
+            position: number;
+            /** Format: int64 */
+            adId: number;
+            /** Format: int64 */
+            campaignId: number;
+            campaignName: string;
+            coreMessage: string;
+            /**
+             * Format: int64
+             * @description The latest Storyboard Version.
+             */
+            storyboardVersionId: number;
+            /** @description False for a draft; true once locked, when production runs. */
+            locked: boolean;
+        };
+        BrandOverview: {
+            brand: components["schemas"]["Brand"];
+            /** @description The user may create Products, SKUs and Characters in this Brand. */
+            canManageCatalog: boolean;
+            /** @description The user may create Campaigns in this Brand. */
+            canManageCampaigns: boolean;
+            campaigns: number;
+            skus: number;
+            /** @description A locked Character Version a Campaign may pin: the Brand's own, or an Agency one under a valid Usage Grant. */
+            hasLockedCharacter: boolean;
+            /** @description Variants whose latest Storyboard Version is locked and has no Video Version yet. */
+            variantsInProduction: number;
+            /** @description Video Takes of the Brand with no review. */
+            takesWaitingForQc: number;
+            /** @description Variants in progress (a draft, or in production), newest first, at most 20. */
+            variants: components["schemas"]["RunningVariant"][];
         };
         Campaign: {
             /** Format: int64 */
@@ -5238,6 +5298,30 @@ export interface operations {
                     "application/json": {
                         versions: components["schemas"]["MandateVersion"][];
                     };
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    getBrandOverview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The overview. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrandOverview"];
                 };
             };
             401: components["responses"]["Error"];

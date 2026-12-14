@@ -29,7 +29,7 @@ export function BrandsPage() {
           {brands.map((b) => (
             <DataListRow
               key={b.id}
-              to={`/brands/${b.id}/products`}
+              to={`/brands/${b.id}`}
               leading={<Monogram id={b.id} name={b.name} />}
               title={b.name}
               meta={hasCost(b.cost) ? <>{b.clientName} · <CostLabel totals={b.cost} /></> : b.clientName}

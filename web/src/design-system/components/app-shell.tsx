@@ -2,7 +2,7 @@ import { useEffect } from "react";
 import { ClipboardCheckIcon, LayoutDashboardIcon, LogOutIcon, PackageIcon, PaletteIcon, ScrollTextIcon, SearchIcon, UserCogIcon, UsersIcon } from "lucide-react";
 import { Form, Link, NavLink, useLocation, useMatch } from "react-router";
 
-import { BrandNav, brandFirstPage } from "@/design-system/components/brand-nav";
+import { BrandNav } from "@/design-system/components/brand-nav";
 import { Breadcrumbs } from "@/design-system/components/breadcrumbs";
 import { Monogram } from "@/design-system/components/monogram";
 import { NavigationProgress } from "@/design-system/components/navigation-progress";
@@ -173,7 +173,7 @@ export function AppShell({ user, brand, lastBrand, crumbs, notifications, childr
                 </>
               ) : lastBrand ? (
                 <Link
-                  to={`/brands/${lastBrand.id}/${brandFirstPage}`}
+                  to={`/brands/${lastBrand.id}`}
                   className="rounded-lg outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   <BrandCard brand={lastBrand} />

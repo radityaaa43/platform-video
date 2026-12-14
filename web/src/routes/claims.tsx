@@ -72,7 +72,7 @@ export function ClaimsPage() {
   return (
     <div className="flex w-full flex-col gap-6">
       <PageHeader
-        back={{ to: `/brands/${brand.id}/products`, label: brand.name }}
+        back={{ to: `/brands/${brand.id}`, label: brand.name }}
         title="Approved Claim"
         description={
           canManage

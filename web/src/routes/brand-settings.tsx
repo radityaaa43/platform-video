@@ -88,9 +88,14 @@ export function BrandSettingsPage() {
   return (
     <div className="flex w-full max-w-3xl flex-col gap-6">
       <PageHeader
-        back={{ to: `/brands/${brand.id}/products`, label: brand.name }}
+        back={{ to: `/brands/${brand.id}`, label: brand.name }}
         title="Pengaturan Brand"
         description={`Aturan persetujuan, QC, dan publikasi untuk ${brand.name}.`}
+        actions={
+          <Button variant="outline" className="max-md:h-11" render={<Link to={`/clients/${brand.clientId}/brands/${brand.id}`} />}>
+            Akses Brand
+          </Button>
+        }
       />
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-meta text-muted-foreground">
         <Badge variant="secondary">Versi {version.version}</Badge>

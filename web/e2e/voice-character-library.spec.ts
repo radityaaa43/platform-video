@@ -46,7 +46,7 @@ async function newPerson(browser: Browser, email: string, viewport = { width: 14
 async function openLibrary(page: Page, entry: "Scene" | "Character" | "Voice") {
   await page.goto("/brands");
   await page.getByRole("link", { name: /Brand Katalog/ }).click();
-  await expect(page).toHaveURL(/\/brands\/\d+\/products$/);
+  await expect(page).toHaveURL(/\/brands\/\d+$/);
   await page.getByRole("navigation", { name: "Library" }).getByRole("link", { name: entry, exact: true }).click();
   await expect(page.getByRole("heading", { name: entry, level: 1 })).toBeVisible();
 }
@@ -273,16 +273,16 @@ test("the Character and Voice pages fit a phone and stay accessible in the dark 
   await p.emulateMedia({ colorScheme: "dark" });
   await p.goto("/brands");
   await p.getByRole("link", { name: /Brand Katalog/ }).click();
-  await expect(p).toHaveURL(/\/products$/);
-  const products = p.url();
+  await expect(p).toHaveURL(/\/brands\/\d+$/);
+  const brandHome = p.url();
   for (const [path, heading] of [["characters", "Character"], ["voices", "Voice"]] as const) {
-    await p.goto(products.replace(/products$/, path));
+    await p.goto(`${brandHome}/${path}`);
     await expect(p.getByRole("heading", { name: heading, level: 1 })).toBeVisible();
     await expectNoHorizontalOverflow(p);
     await expectNoAxeViolations(p);
     await shot(p, `${path}-phone`);
   }
-  await p.goto(products.replace(/products$/, "characters"));
+  await p.goto(`${brandHome}/characters`);
   await p.getByRole("link", { name: "Buka Nadia" }).click();
   await expect(p.getByRole("heading", { name: "Nadia", level: 1 })).toBeVisible();
   await expectNoHorizontalOverflow(p);

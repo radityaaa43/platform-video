@@ -223,6 +223,8 @@ for (const theme of themes) {
           const { context, page: editor } = await personPage(browser, theme, screen);
           await check(editor, shot("brands"));
           await editor.getByRole("link", { name: /Brand Katalog/ }).click();
+          await expect(editor).toHaveURL(/\/brands\/\d+$/);
+          await editor.goto(`${editor.url()}/products`);
           await expect(editor.getByRole("heading", { name: "Rose Lipstick", level: 2 })).toBeVisible();
           await check(editor, shot("products"));
           await editor.getByRole("link", { name: "Rose 02" }).click();

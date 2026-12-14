@@ -60,7 +60,7 @@ export function VoicesPage() {
   return (
     <div className="flex w-full flex-col gap-8">
       <PageHeader
-        back={{ to: `/brands/${brand.id}/products`, label: brand.name }}
+        back={{ to: `/brands/${brand.id}`, label: brand.name }}
         title="Voice"
         description={
           canManage

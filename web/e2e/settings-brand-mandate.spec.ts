@@ -53,8 +53,8 @@ async function openSettings(page: Page, viaMenu = true) {
   await page.getByRole("link", { name: /Brand Mandat/ }).click();
   if (viaMenu) await page.getByRole("link", { name: "Pengaturan Brand" }).click();
   else {
-    await page.waitForURL(/\/products$/);
-    await page.goto(page.url().replace(/\/products$/, "/settings")); // the sidebar is a sheet on a phone
+    await page.waitForURL(/\/brands\/\d+$/);
+    await page.goto(`${page.url()}/settings`); // the sidebar is a sheet on a phone
   }
   await expect(page.getByRole("heading", { name: "Pengaturan Brand", level: 1 })).toBeVisible();
 }

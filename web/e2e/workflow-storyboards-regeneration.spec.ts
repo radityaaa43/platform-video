@@ -42,7 +42,7 @@ async function newEditor(browser: Browser, viewport: { width: number; height: nu
 async function openStoryboard(page: Page) {
   await page.goto("/brands");
   await page.getByRole("link", { name: /Brand Katalog/ }).click();
-  await expect(page).toHaveURL(/\/brands\/\d+\/products$/);
+  await expect(page).toHaveURL(/\/brands\/\d+$/);
   if ((page.viewportSize()?.width ?? 1440) < 768) await page.getByRole("button", { name: "Buka atau tutup navigasi" }).click();
   await page.getByRole("navigation", { name: "Produksi" }).getByRole("link", { name: "Campaign", exact: true }).click();
   await page.getByRole("link", { name: /Peluncuran Serum Rose/ }).click();

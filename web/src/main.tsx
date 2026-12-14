@@ -7,6 +7,7 @@ import type { CrumbHandle } from "@/lib/crumbs";
 import { AppLayout, agencyStaffLoader, appLoader, signOutAction } from "@/routes/app-layout";
 import { BrandPage, brandAction, brandLoader } from "@/routes/brand";
 import { AuditPage, auditLoader } from "@/routes/audit";
+import { OverviewPage, overviewLoader } from "@/routes/overview";
 import { BrandSettingsPage, brandSettingsAction, brandSettingsLoader } from "@/routes/brand-settings";
 import { BrandsPage, brandsLoader } from "@/routes/brands";
 import { ClaimsPage, claimsAction, claimsLoader } from "@/routes/claims";
@@ -40,7 +41,7 @@ import "./index.css";
 /** The Brand's own page, as the parent crumb of a library page; the loader data names the Brand. */
 const brandParent: NonNullable<CrumbHandle["parents"]> = (params, data) => {
   const brand = (data as { brand: { name: string } } | undefined)?.brand;
-  return brand ? [{ to: `/brands/${params.brandId}/products`, label: brand.name }] : [];
+  return brand ? [{ to: `/brands/${params.brandId}`, label: brand.name }] : [];
 };
 
 const router = createBrowserRouter([
@@ -64,12 +65,20 @@ const router = createBrowserRouter([
         children: [
           { index: true, Component: BrandsPage, loader: brandsLoader, ErrorBoundary: PageError },
           {
+            id: "overview",
+            path: ":brandId",
+            Component: OverviewPage,
+            loader: overviewLoader,
+            handle: { crumb: (data) => (data as { brand: { name: string } } | undefined)?.brand.name } satisfies CrumbHandle,
+            ErrorBoundary: PageError,
+          },
+          {
             id: "products",
             path: ":brandId/products",
             Component: ProductsPage,
             loader: productsLoader,
             action: productsAction,
-            handle: { crumb: (data) => (data as { brand: { name: string } } | undefined)?.brand.name } satisfies CrumbHandle,
+            handle: { crumb: () => "Product", parents: brandParent } satisfies CrumbHandle,
             ErrorBoundary: PageError,
           },
           {
@@ -82,7 +91,7 @@ const router = createBrowserRouter([
               crumb: () => "Scene",
               parents: (params, data) => {
                 const brand = (data as { brand: { name: string } } | undefined)?.brand;
-                return brand ? [{ to: `/brands/${params.brandId}/products`, label: brand.name }] : [];
+                return brand ? [{ to: `/brands/${params.brandId}`, label: brand.name }] : [];
               },
             } satisfies CrumbHandle,
             ErrorBoundary: PageError,
@@ -97,7 +106,7 @@ const router = createBrowserRouter([
               crumb: () => "Pengaturan Brand",
               parents: (params, data) => {
                 const brand = (data as { brand: { name: string } } | undefined)?.brand;
-                return brand ? [{ to: `/brands/${params.brandId}/products`, label: brand.name }] : [];
+                return brand ? [{ to: `/brands/${params.brandId}`, label: brand.name }] : [];
               },
             } satisfies CrumbHandle,
             ErrorBoundary: PageError,
@@ -138,7 +147,7 @@ const router = createBrowserRouter([
                 const d = data as { brand: { name: string }; campaign: { name: string } } | undefined;
                 return d
                   ? [
-                      { to: `/brands/${params.brandId}/products`, label: d.brand.name },
+                      { to: `/brands/${params.brandId}`, label: d.brand.name },
                       { to: `/brands/${params.brandId}/campaigns`, label: "Campaign" },
                       { to: `/brands/${params.brandId}/campaigns/${params.campaignId}`, label: d.campaign.name },
                     ]
@@ -206,13 +215,14 @@ const router = createBrowserRouter([
             ErrorBoundary: PageError,
           },
           {
+            id: "sku",
             path: ":brandId/skus/:skuId",
             Component: SkuPage,
             loader: skuLoader,
             action: skuAction,
             handle: {
               crumb: (data) => (data as { sku: { name: string } } | undefined)?.sku.name,
-              parents: (params) => [{ to: `/brands/${params.brandId}/products`, label: "Product dan SKU" }],
+              parents: (params, data) => [...brandParent(params, data), { to: `/brands/${params.brandId}/products`, label: "Product" }],
             } satisfies CrumbHandle,
             ErrorBoundary: PageError,
           },
@@ -226,7 +236,7 @@ const router = createBrowserRouter([
               crumb: () => "Approved Claim",
               parents: (params, data) => {
                 const brand = (data as { brand: { name: string } } | undefined)?.brand;
-                return brand ? [{ to: `/brands/${params.brandId}/products`, label: brand.name }] : [];
+                return brand ? [{ to: `/brands/${params.brandId}`, label: brand.name }] : [];
               },
             } satisfies CrumbHandle,
             ErrorBoundary: PageError,
@@ -241,7 +251,7 @@ const router = createBrowserRouter([
               crumb: () => "Usage Grant",
               parents: (params, data) => {
                 const brand = (data as { brand: { name: string } } | undefined)?.brand;
-                return brand ? [{ to: `/brands/${params.brandId}/products`, label: brand.name }] : [];
+                return brand ? [{ to: `/brands/${params.brandId}`, label: brand.name }] : [];
               },
             } satisfies CrumbHandle,
             ErrorBoundary: PageError,
