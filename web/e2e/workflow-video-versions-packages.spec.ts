@@ -152,8 +152,8 @@ test("a submitted package cannot be edited; a change is the next version, a draf
 
   // The other account's package is untouched.
   await expect(tiktok(p).getByText("Draf, versi 1")).toBeVisible();
-  await p.goto("/brands");
-  await openPublication(p);
+  await p.goto(p.url().replace(/\/campaigns\/.*$/, "/publication"));
+  await expect(p.getByRole("heading", { name: "Publikasi", level: 1 })).toBeVisible();
   await expect(p.getByRole("region", { name: "Package Instagram" }).getByRole("listitem")).toContainText("Draf, versi 2");
 });
 
