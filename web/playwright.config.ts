@@ -18,19 +18,39 @@ export const serverEnv = {
   STORAGE_DIR: join(tmpdir(), `platform-e2e-storage${process.env.TEST_DB_SUFFIX ?? ""}`),
 };
 
+// The pilot acceptance flow starts from the bootstrap command, so it gets its own database and server.
+export const acceptancePort = port + 100;
+const acceptanceSuffix = (process.env.TEST_DB_SUFFIX ?? "") + "_pilot";
+const acceptanceURL = new URL(base);
+acceptanceURL.pathname = "/platform_e2e" + acceptanceSuffix;
+export const acceptanceEnv = {
+  ...serverEnv,
+  DATABASE_URL: acceptanceURL.toString(),
+  TEST_DB_SUFFIX: acceptanceSuffix,
+  PUBLIC_URL: `http://localhost:${acceptancePort}`,
+  ADDR: `127.0.0.1:${acceptancePort}`,
+  STORAGE_DIR: join(tmpdir(), `platform-e2e-storage${acceptanceSuffix}`),
+};
+
 export default defineConfig({
   testDir: "e2e",
   forbidOnly: !!process.env.CI,
   workers: 1, // one database, and the flow bootstraps the only Agency Admin
   reporter: process.env.CI ? [["list"], ["html", { open: "never" }]] : "list",
   use: { baseURL: serverEnv.PUBLIC_URL, trace: "retain-on-failure", locale: "id-ID" },
-  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
-  webServer: {
+  projects: [
+    { name: "chromium", testIgnore: /pilot-acceptance/, use: { ...devices["Desktop Chrome"] } },
+    { name: "pilot-acceptance", testMatch: /pilot-acceptance/, use: { ...devices["Desktop Chrome"], baseURL: acceptanceEnv.PUBLIC_URL } },
+  ],
+  webServer: [
+    { env: serverEnv, port },
+    { env: acceptanceEnv, port: acceptancePort },
+  ].map(({ env, port }) => ({
     command: "go run ./internal/testdb/e2edb && go run ./cmd/api serve",
     cwd: "..",
-    env: serverEnv,
+    env,
     url: `http://127.0.0.1:${port}/`,
     reuseExistingServer: false,
     timeout: 120_000,
-  },
+  })),
 });
