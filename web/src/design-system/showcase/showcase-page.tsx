@@ -19,6 +19,8 @@ import { AspectList } from "@/design-system/components/aspect-list";
 import { SelectableList } from "@/design-system/components/selectable-list";
 import { Section } from "@/design-system/components/section";
 import { StatGrid, StatTile } from "@/design-system/components/stat-tile";
+import { NavigationProgress } from "@/design-system/components/navigation-progress";
+import { AppShellSkeleton } from "@/design-system/components/app-shell-skeleton";
 import { StatusBadge } from "@/design-system/components/status-badge";
 import { StudioMark } from "@/design-system/components/studio-mark";
 import { ThemeToggle } from "@/design-system/components/theme-toggle";
@@ -276,6 +278,10 @@ function ThemePanel({ theme, label }: { theme: "light" | "dark"; label: string }
           <Skeleton className="h-4 w-2/3" />
           <Skeleton className="h-4 w-1/2" />
         </div>
+        <div className="relative h-8 overflow-hidden rounded-lg border" data-testid="navigation-progress-demo">
+          <NavigationProgress pending delay={0} className="absolute" />
+        </div>
+        <AppShellSkeleton className="h-72 rounded-lg" />
         <AspectRatio ratio={16 / 9} className="flex items-center justify-center rounded-lg bg-muted text-sm text-muted-foreground">
           16:9
         </AspectRatio>

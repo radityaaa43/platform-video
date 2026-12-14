@@ -147,17 +147,23 @@ test("bootstrap to revocation: the Client Viewer sees one Brand, other Brands do
   });
 
   await test.step("pilot shape: Client A with Brands A1 and A2, Client B with Brand B1", async () => {
+    // A saved Client or Brand opens on its own page; going back returns to the list it was added from.
     await submitName(a, "Tambah Client", "Nama Client", "Kopi Lereng");
+    await a.goBack();
     await submitName(a, "Tambah Client", "Nama Client", "Glow Lab");
+    await a.goto("/clients");
     await a.getByRole("link", { name: /^Kopi Lereng/ }).click();
     await submitName(a, "Tambah Brand", "Nama Brand", "Kopi Pagi");
+    await a.goBack();
     await submitName(a, "Tambah Brand", "Nama Brand", "Kopi Senja");
+    await a.goBack();
     pilot.a2 = (await openBrand(a, "Kopi Senja")).id;
     await a.goBack();
     ({ id: pilot.a1, path: pilot.a1Page } = await openBrand(a, "Kopi Pagi"));
     await a.goto("/clients");
     await a.getByRole("link", { name: /^Glow Lab/ }).click();
     await submitName(a, "Tambah Brand", "Nama Brand", "Glow Skin");
+    await a.goBack();
     ({ id: pilot.b1, path: pilot.b1Page } = await openBrand(a, "Glow Skin"));
     await a.goto("/clients");
     await expect(a.getByRole("link", { name: /^Kopi Lereng\s*2 Brand/ })).toBeVisible();

@@ -81,13 +81,13 @@ test("the sidebar remembers each person's last opened Brand and drops it once ac
     await page.getByRole("button", { name: "Tambah Client" }).click();
     await page.getByRole("dialog").getByLabel("Nama Client").fill("Mitra Shell");
     await page.getByRole("dialog").getByRole("button", { name: "Simpan Client" }).click();
-    await expect(page.getByRole("dialog")).toBeHidden();
-    await page.getByRole("link", { name: /^Mitra Shell/ }).click();
+    await expect(page).toHaveURL(/\/clients\/\d+$/); // a saved Client opens on its own page
     for (const name of ["Brand Shell", "Brand Kosong", "Brand Sepi"]) {
       await page.getByRole("button", { name: "Tambah Brand" }).click();
       await page.getByRole("dialog").getByLabel("Nama Brand").fill(name);
       await page.getByRole("dialog").getByRole("button", { name: "Simpan Brand" }).click();
-      await expect(page.getByRole("dialog")).toBeHidden();
+      await expect(page).toHaveURL(/\/brands\/\d+$/); // a saved Brand opens on its access page
+      await page.goBack();
     }
     await page.getByRole("link", { name: /Brand Shell/ }).click();
     viewerLink = await invite(page, viewerEmail, "Client Viewer");

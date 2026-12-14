@@ -72,6 +72,8 @@ export function BrandPage() {
   const { brand, invitableRoles, members, invitations, cost } = useLoaderData<typeof brandLoader>();
   const clientName = useRouteLoaderData<typeof clientLoader>("client")?.name ?? "Client";
   const me = useRouteLoaderData<typeof appLoader>("app")?.user;
+  // With no member yet the empty state carries this button, so the page never shows two.
+  const invite = <InviteDialog roles={invitableRoles} brandName={brand.name} />;
   return (
     <div className="flex w-full flex-col gap-6">
       <PageHeader
@@ -85,7 +87,7 @@ export function BrandPage() {
               <AssignmentDialog roles={invitableRoles.filter((r) => r !== "account_manager")} brandName={brand.name} self={{ email: me.email }} />
             ) : null}
             <AssignmentDialog roles={invitableRoles} brandName={brand.name} />
-            <InviteDialog roles={invitableRoles} brandName={brand.name} />
+            {members.length > 0 ? invite : null}
           </>
         }
       />
@@ -98,7 +100,7 @@ export function BrandPage() {
 
       <Section title="Anggota">
         {members.length === 0 ? (
-          <EmptyState title="Belum ada anggota" description="Orang yang menerima undangan ke Brand ini akan tampil di sini beserta perannya." />
+          <EmptyState title="Belum ada anggota" description="Orang yang menerima undangan ke Brand ini akan tampil di sini beserta perannya." action={invite} />
         ) : (
           <DataList>
             {members.map((m) => (

@@ -9,6 +9,7 @@ import { Monogram } from "@/design-system/components/monogram";
 import { PageHeader } from "@/design-system/components/page-header";
 import { Section } from "@/design-system/components/section";
 import { Button } from "@/design-system/ui/button";
+import { toast } from "@/design-system/ui/sonner";
 import type { appLoader } from "@/routes/app-layout";
 import { invalidNameResult, nameFailure, NameDialog, readName, type NameResult } from "@/routes/name-dialog";
 
@@ -19,23 +20,43 @@ export async function clientLoader({ params }: LoaderFunctionArgs) {
   return data;
 }
 
-/** The form's `intent` says which request this is: rename the Client or add a Brand to it. */
-export async function clientAction({ params, request }: ActionFunctionArgs): Promise<NameResult> {
+/** The form's `intent` says which request this is: rename the Client or add a Brand to it. A saved Brand opens on its access page. */
+export async function clientAction({ params, request }: ActionFunctionArgs): Promise<NameResult | Response> {
   const form = await request.formData();
   const name = readName(form);
   if (!name) return invalidNameResult;
   const path = { clientId: Number(params.clientId) };
-  const { error, response } =
-    form.get("intent") === "rename"
-      ? await api.PATCH("/clients/{clientId}", { params: { path }, body: { name } })
-      : await api.POST("/clients/{clientId}/brands", { params: { path }, body: { name } });
+  if (form.get("intent") === "rename") {
+    const { error, response } = await api.PATCH("/clients/{clientId}", { params: { path }, body: { name } });
+    if (response.status === 401) throw redirect("/login");
+    return error ? nameFailure(error.error) : { ok: true };
+  }
+  const { data, error, response } = await api.POST("/clients/{clientId}/brands", { params: { path }, body: { name } });
   if (response.status === 401) throw redirect("/login");
-  return error ? nameFailure(error.error) : { ok: true };
+  if (!data) return nameFailure(error?.error);
+  toast("Brand tersimpan.");
+  return redirect(`/clients/${path.clientId}/brands/${data.id}`);
 }
 
 export function ClientPage() {
   const client = useRouteLoaderData<typeof clientLoader>("client")!; // the parent route loads it for this page
   const isAdmin = useRouteLoaderData<typeof appLoader>("app")?.user.agencyRole === "agency_admin";
+  // With no Brand yet the empty state carries this button, so the page never shows two.
+  const addBrand = (
+    <NameDialog
+      title="Tambah Brand"
+      description={`Brand baru dibuat di bawah ${client.name}.`}
+      label="Nama Brand"
+      submitLabel="Simpan Brand"
+      hidden={{ intent: "brand" }}
+      trigger={
+        <Button className="max-md:h-11">
+          <PlusIcon data-icon="inline-start" />
+          Tambah Brand
+        </Button>
+      }
+    />
+  );
   return (
     <div className="flex w-full flex-col gap-6">
       <PageHeader
@@ -70,20 +91,7 @@ export function ClientPage() {
                 </Button>
               }
             />
-            <NameDialog
-              title="Tambah Brand"
-              description={`Brand baru dibuat di bawah ${client.name}.`}
-              label="Nama Brand"
-              submitLabel="Simpan Brand"
-              savedMessage="Brand tersimpan."
-              hidden={{ intent: "brand" }}
-              trigger={
-                <Button className="max-md:h-11">
-                  <PlusIcon data-icon="inline-start" />
-                  Tambah Brand
-                </Button>
-              }
-            />
+            {client.brands.length > 0 ? addBrand : null}
           </>
         }
       />
@@ -91,6 +99,7 @@ export function ClientPage() {
         {client.brands.length === 0 ? (
           <EmptyState
             title="Belum ada Brand"
+            action={addBrand}
             description={
               isAdmin
                 ? "Brand yang ditambahkan ke Client ini akan tampil di sini."

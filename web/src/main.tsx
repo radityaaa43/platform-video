@@ -17,6 +17,7 @@ import { CharactersPage, charactersAction, charactersLoader } from "@/routes/cha
 import { ClientPage, clientAction, clientLoader } from "@/routes/client";
 import { ClientsPage, clientsAction, clientsLoader } from "@/routes/clients";
 import { DashboardPage, dashboardLoader } from "@/routes/dashboard";
+import { AppShellSkeleton } from "@/design-system/components/app-shell-skeleton";
 import { DesignSystemPage } from "@/design-system/showcase/showcase-page";
 import { InvitationPage, invitationAction, invitationLoader } from "@/routes/invitation";
 import { LoginPage, loginAction } from "@/routes/login";
@@ -33,7 +34,6 @@ import { retryAssemblyAction } from "@/routes/video-version";
 import { UsageGrantsPage, grantsAction, grantsLoader } from "@/routes/usage-grants";
 import { UsersPage, usersAction, usersLoader } from "@/routes/users";
 import { VoicesPage, voicesAction, voicesLoader } from "@/routes/voices";
-import { Spinner } from "@/design-system/ui/spinner";
 import { followSystemTheme } from "@/lib/theme";
 import "./index.css";
 
@@ -53,11 +53,7 @@ const router = createBrowserRouter([
     Component: AppLayout,
     loader: appLoader,
     ErrorBoundary: RouteError,
-    HydrateFallback: () => (
-      <div className="flex min-h-svh items-center justify-center">
-        <Spinner />
-      </div>
-    ),
+    HydrateFallback: AppShellSkeleton,
     children: [
       { index: true, loader: () => redirect("/clients") },
       { path: "dashboard", Component: DashboardPage, loader: dashboardLoader, handle: { crumb: () => "Dashboard" } satisfies CrumbHandle, ErrorBoundary: PageError },

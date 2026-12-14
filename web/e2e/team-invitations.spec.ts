@@ -67,13 +67,11 @@ test("an Agency Admin invites an Editor and a Client Viewer, and both accept", a
     await page.getByRole("button", { name: "Tambah Client" }).click();
     await page.getByRole("dialog").getByLabel("Nama Client").fill("Mitra Undangan");
     await page.getByRole("dialog").getByRole("button", { name: "Simpan Client" }).click();
-    await expect(page.getByRole("dialog")).toBeHidden();
-    await page.getByRole("link", { name: /^Mitra Undangan/ }).click();
+    await expect(page).toHaveURL(/\/clients\/\d+$/); // a saved Client opens on its own page
     await page.getByRole("button", { name: "Tambah Brand" }).click();
     await page.getByRole("dialog").getByLabel("Nama Brand").fill("Brand Undangan");
     await page.getByRole("dialog").getByRole("button", { name: "Simpan Brand" }).click();
-    await expect(page.getByRole("dialog")).toBeHidden();
-    await page.getByRole("link", { name: /Brand Undangan/ }).click();
+    await expect(page).toHaveURL(/\/brands\/\d+$/); // a saved Brand opens on its access page
     await expect(page.getByRole("heading", { name: "Brand Undangan", level: 1 })).toBeVisible();
     await expect(page.getByText("Belum ada anggota")).toBeVisible();
     await expect(page.getByText("Belum ada undangan")).toBeVisible();

@@ -132,7 +132,7 @@ Dark is tonal: panel `#151515`, surface `#1C1C1C`, raised `#262626`, each edge d
 - **Empty states.** Surface tint with no border, 12 px radius, section title plus one sentence that says what will appear.
 - **Identity tiles.** Initials of the first two words on an identity colour; 40 px in lists, 64 px in headers, 72 px on Brand cards.
 - **Badges.** 24 px pills, 12 px, 600. Soft tint of the status hue with its text colour: accent (information, current), warning (waiting), success (PASS, approved), danger (FAIL, error), neutral raised (everything else). A badge states a status; plain attributes are text.
-- **Toast.** One short confirmation after a save, bottom centre, inverted colours (foreground on background), 4 seconds, in a `role="status"` region so it is announced politely. Errors stay inline.
+- **Toast.** One short confirmation after a save, top centre over the top bar (never over the page; keep it to one line on a phone), one at a time, inverted colours (foreground on background), 4 seconds, in a `role="status"` region so it is announced politely. Errors stay inline.
 - **Breadcrumb.** 13.5 px, parents muted and linked, current page 600 and `aria-current="page"`.
 - **Skip link.** Hidden above the viewport until focused, then a cyan pill at the top left.
 
@@ -212,9 +212,9 @@ Every component uses semantic tokens only, works in both themes, and is covered 
 | **Tooltip** | A short name for an icon-only control. | Wrap an area in `TooltipProvider`; `Tooltip`, `TooltipTrigger`, `TooltipContent`. | Don't put essential information or links in it; touch users never see it. |
 | **Breadcrumb** | The trail to the current page (via the Breadcrumbs composite). | `Breadcrumb`, `BreadcrumbList`, `BreadcrumbItem`, `BreadcrumbLink` (`render` for a router link), `BreadcrumbPage`, `BreadcrumbSeparator`. | Don't render a link to the current page. |
 | **Popover** | Small extra content or a mini form anchored to a control. | `Popover`, `PopoverTrigger`, `PopoverContent`, `PopoverHeader`, `PopoverTitle`, `PopoverDescription`. | Don't use for confirmations; use a Dialog. |
-| **Progress** | A known fraction of a task. | `value` (0 to 100), plus an accessible name. | Never show an invented percentage; for an unknown wait use Spinner. |
+| **Progress** | A known fraction of a task. | `value` (0 to 100), plus an accessible name. | Never show an invented percentage; for an unknown wait inside a page use Spinner, and between pages NavigationProgress. |
 | **Pagination** | Paging through a long list (default text is Indonesian: "Sebelumnya", "Berikutnya"). | `Pagination`, `PaginationContent`, `PaginationItem`, `PaginationLink` (`isActive`, `render` for a router `Link`), `PaginationPrevious`, `PaginationNext`. | Do prefer search and filters on long lists. |
-| **Sonner** (Toaster) | Mounted once by AppShell; call `toast("...")` from `@/design-system/ui/sonner` for a one-line confirmation after a save. | Bottom centre, inverted colours, 4 s, announced politely. | Don't use for errors; they stay inline. |
+| **Sonner** (Toaster) | Mounted once by AppShell; call `toast("...")` from `@/design-system/ui/sonner` for a one-line confirmation after a save. | Top centre, inside the top bar so it never covers the page, inverted colours, 4 s, one visible at a time, announced politely. | Don't use for errors; they stay inline. |
 | **Sidebar** | Only inside AppShell. | Shadcn sidebar parts. | Don't build a second navigation frame. |
 
 ### Composites (`components/`)
@@ -222,6 +222,8 @@ Every component uses semantic tokens only, works in both themes, and is covered 
 | Component | Use it when | Props | Do / Don't |
 |---|---|---|---|
 | **AppShell** | Wrapping every signed-in page (once, in the layout route). | `user` (`email`, `roleLabel`, `agencyRole`), `brand` (open Brand with `clientName`; `selfAssign` swaps the menu for the self-assignment control), `lastBrand` (shown outside a Brand), `crumbs`, `children`. Includes skip link, sidebar, theme toggle, breadcrumb, toaster. | Don't render it twice. |
+| **NavigationProgress** | A thin bar across the top of the window while a page navigation loads. AppShell mounts it once; pages never do. | `delay` (default 150 ms: a faster navigation never shows it). `pending` and `className` are for this page's demo only. | A `role="progressbar"` named "Memuat halaman" with `aria-busy`. With reduced motion it is a still bar. Form saves in dialogs keep their own Button `loading`; the bar is for navigations. |
+| **AppShellSkeleton** | The signed-in frame as grey blocks on a cold load, until the session answers. Used as the `HydrateFallback` of the layout route, so the first paint is the shell, not a lone spinner. | `className`. | Don't use inside a page; a page that loads uses Skeleton blocks of its own. |
 | **AuthShell** | Signed-out pages: sign-in, Invitation, errors outside the shell. | `title`, `description`, `children`. | Keep to one task per page. |
 | **PageHeader** | The top of every page. | `title` (the page's only `h1`), `description`, `leading`, `actions`, `back` (`to`, `label`; phones only). | Do put the primary action first in `actions`. Don't add a second `h1`. |
 | **Breadcrumbs** | Built on the shadcn Breadcrumb; shown by AppShell from route `handle.crumb`. | `crumbs` from `buildCrumbs(useMatches())` in `lib/crumbs.ts`. | Add a `crumb` to the route handle rather than rendering it by hand. |
@@ -248,7 +250,7 @@ Every component uses semantic tokens only, works in both themes, and is covered 
 ### Where each component comes from
 
 - **From shadcn/ui** (added with `npx shadcn@4.24.1 add <name>`, base-nova on Base UI, then restyled to the tokens and reviewed): everything in `ui/` (Alert, AspectRatio, Avatar, Badge, Breadcrumb, Button, Card, Checkbox, Dialog, DropdownMenu, Empty, Field, Input, Label, Pagination, Popover, Progress, RadioGroup, Select, Separator, Sheet, Sidebar, Skeleton, Sonner, Spinner, Switch, Table, Tabs, Textarea, ToggleGroup and its Toggle, Tooltip). Local changes: no `dark:` overrides, token colours, shadows `shadow-overlay`, Button gains `loading`, Breadcrumb's current page is plain text, Sonner reads our theme store instead of `next-themes`.
-- **Composites** (hand-written in `components/`, built only from the primitives above): AppShell (on the shadcn Sidebar), AuthShell, PageHeader, Breadcrumbs (on Breadcrumb), BrandNav (on Sidebar), Section, DetailList, DataList, EntityCard, CostLabel, Monogram, StatusBadge (on Badge), StatTile, DurationTimeline, VideoPlayer (on AspectRatio), ReorderRow, SelectableList, AspectList (on ToggleGroup), EmptyState (on Empty), NotificationBell (on Popover), ThemeToggle, StudioMark. None of these exists in shadcn; they carry Studio vocabulary such as the workflow tones.
+- **Composites** (hand-written in `components/`, built only from the primitives above): AppShell (on the shadcn Sidebar), AppShellSkeleton, NavigationProgress, AuthShell, PageHeader, Breadcrumbs (on Breadcrumb), BrandNav (on Sidebar), Section, DetailList, DataList, EntityCard, CostLabel, Monogram, StatusBadge (on Badge), StatTile, DurationTimeline, VideoPlayer (on AspectRatio), ReorderRow, SelectableList, AspectList (on ToggleGroup), EmptyState (on Empty), NotificationBell (on Popover), ThemeToggle, StudioMark. None of these exists in shadcn; they carry Studio vocabulary such as the workflow tones.
 - **Not added yet:** Command and Chart (Recharts). Nothing searches or plots data before M4; add them with the CLI when a ticket needs them, restyle, then list them here.
 
 ### Logic that has tests
