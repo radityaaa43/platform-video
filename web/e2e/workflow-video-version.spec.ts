@@ -64,6 +64,8 @@ async function apiOf(page: Page) {
   return { send, get: async <T,>(url: string) => (await (await page.request.get(url)).json()) as T };
 }
 
+const openTab = (page: Page, name: string) => page.getByRole("tab", { name, exact: true }).click();
+
 const section = (page: Page) => page.getByRole("region", { name: "Video Version" });
 const takeSection = (page: Page) => page.getByRole("region", { name: "Selected Take" });
 const shotGroup = (page: Page, position: number) =>
@@ -120,13 +122,16 @@ test("the last Selected Take starts the assembly by itself; the Video Version pl
   test.setTimeout(180_000);
   const e = await newPerson(browser, editorEmail);
   await openStoryboard(e);
+  await openTab(e, "Video");
   await expect(section(e).getByText("Belum ada Video Version.")).toBeVisible();
   await expectNoAxeViolations(e);
 
   const { shots } = await (await apiOf(e)).get<Version>(versionPath);
+  await openTab(e, "Take");
   const lastGroup = shotGroup(e, shots.at(-1)!.position);
   await lastGroup.getByRole("button", { name: /^Pilih Take/ }).first().click();
   await expect(lastGroup.getByText("Selected Take")).toBeVisible();
+  await openTab(e, "Video");
 
   // No other action: the page shows the assembly under way, then the finished video.
   const player = section(e).locator("video");
@@ -155,9 +160,11 @@ test("choosing another Selected Take makes version 2 and keeps version 1 playabl
   const e = await newPerson(browser, editorEmail);
   await openStoryboard(e);
   await expect(section(e).locator("video")).toBeVisible();
+  await openTab(e, "Take");
   const other = takeSection(e).getByRole("button", { name: /^Pilih Take/ }).first(); // a PASS Take that is not selected
   await expect(other).toBeVisible();
   await other.click();
+  await openTab(e, "Video");
 
   const versions = section(e).getByRole("group", { name: "Versi video" });
   await expect(versions.getByRole("button", { name: "Versi 2" })).toBeVisible({ timeout: 120_000 });
@@ -184,6 +191,7 @@ test("a failed assembly says why and an Editor asks for it again with Rakit ulan
     await route.fulfill({ status: 202 });
   });
   await openStoryboard(e);
+  await openTab(e, "Video");
   const alert = section(e).getByRole("alert");
   await expect(alert).toContainText("Perakitan video gagal. FFmpeg gagal menyusun video. Anda bisa mencoba lagi.");
   await expect(section(e).getByText("Merakit video")).toHaveCount(0);

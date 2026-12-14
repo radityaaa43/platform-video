@@ -124,6 +124,7 @@ test("an Editor locks a Variant only when the Step 06 gate holds, reads it as lo
   await expect(e.getByRole("alert").filter({ hasText: "Versi 1 terkunci" })).toContainText(`Dikunci oleh ${editorEmail}`);
   await expect(e.getByText("Versi 1 terkunci").first()).toBeVisible();
   await expect(e.getByRole("button", { name: /^(Ubah|Duplikat|Naikkan|Turunkan|Kunci)/ })).toHaveCount(0);
+  await e.getByRole("tab", { name: "Produksi", exact: true }).click(); // locked and producing: the default view moves to Produksi
   await expect(e.getByRole("region", { name: "Produksi" })).toBeVisible(); // production started with the lock; the plan list is only for the confirmation
   await expectNoAxeViolations(e);
 
@@ -140,6 +141,7 @@ test("an Editor locks a Variant only when the Step 06 gate holds, reads it as lo
   await fillShot(e, "Shot 5, CTA", { seconds: 6, action: "Presenter menunjuk tautan", dialogue: "Pesan hari ini." });
   await lock(e);
   await expect(e.getByText("Versi 1 terkunci").first()).toBeVisible(); // each Variant counts its own versions
+  await e.getByRole("tab", { name: "Produksi", exact: true }).click();
   await expect(e.getByRole("region", { name: "Produksi" }).getByRole("heading", { name: /^Shot \d/, level: 3 })).toHaveCount(5); // the three shared Shots show the jobs made for Variant 1
 
   // Variant 3 is still a draft and its Product reveal is used by the locked versions: a change forks it.
@@ -155,6 +157,7 @@ test("an Editor locks a Variant only when the Step 06 gate holds, reads it as lo
   await expect(e.getByText("Fork", { exact: true })).toBeVisible();
   await expect(e.getByText("Produk muncul di tangan presenter")).toBeVisible();
   await openVariant(e, 1);
+  await e.getByRole("tab", { name: "Shot", exact: true }).click(); // a locked Variant opens on Produksi
   await expect(e.getByText("Produk muncul di meja")).toBeVisible();
   await expect(e.getByText("Fork", { exact: true })).toHaveCount(0);
 });
