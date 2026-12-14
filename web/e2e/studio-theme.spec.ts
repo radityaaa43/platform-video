@@ -211,6 +211,10 @@ for (const theme of themes) {
           await expect(page.getByRole("heading", { name: "Pengguna", level: 1 })).toBeVisible();
           await check(page, shot("users"));
 
+          await page.goto("/audit");
+          await expect(page.getByRole("heading", { name: "Jejak audit", level: 1 })).toBeVisible();
+          await check(page, shot("audit"));
+
           await page.goto("/brands");
           await expect(page.getByRole("heading", { name: "Brand saya", level: 1 })).toBeVisible();
           await check(page, shot("brands-empty"));

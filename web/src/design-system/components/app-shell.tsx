@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { LayoutDashboardIcon, LogOutIcon, PackageIcon, UserCogIcon, UsersIcon } from "lucide-react";
+import { LayoutDashboardIcon, LogOutIcon, PackageIcon, ScrollTextIcon, UserCogIcon, UsersIcon } from "lucide-react";
 import { Form, Link, NavLink, useLocation, useMatch } from "react-router";
 
 import { Breadcrumbs } from "@/design-system/components/breadcrumbs";
@@ -47,6 +47,7 @@ export function AppShell({ user, brand, crumbs, children }: Props) {
   const onClients = useMatch("/clients/*") !== null;
   const onBrands = useMatch("/brands/*") !== null;
   const onUsers = useMatch("/users") !== null;
+  const onAudit = useMatch("/audit") !== null;
   return (
     <SidebarProvider className="h-svh overflow-hidden">
       <a
@@ -92,6 +93,14 @@ export function AppShell({ user, brand, crumbs, children }: Props) {
                       <SidebarMenuButton isActive={onUsers} render={<NavLink to="/users" />}>
                         <UserCogIcon />
                         Pengguna
+                      </SidebarMenuButton>
+                    </SidebarMenuItem>
+                  ) : null}
+                  {user.agencyRole === "agency_admin" ? (
+                    <SidebarMenuItem>
+                      <SidebarMenuButton isActive={onAudit} render={<NavLink to="/audit" />}>
+                        <ScrollTextIcon />
+                        Jejak audit
                       </SidebarMenuButton>
                     </SidebarMenuItem>
                   ) : null}

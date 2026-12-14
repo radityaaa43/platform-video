@@ -6,6 +6,7 @@ import { RouterProvider } from "react-router/dom";
 import type { CrumbHandle } from "@/lib/crumbs";
 import { AppLayout, appLoader, signOutAction } from "@/routes/app-layout";
 import { BrandPage, brandAction, brandLoader } from "@/routes/brand";
+import { AuditPage, auditLoader } from "@/routes/audit";
 import { BrandsPage, brandsLoader } from "@/routes/brands";
 import { ClientPage, clientAction, clientLoader } from "@/routes/client";
 import { ClientsPage, clientsAction, clientsLoader } from "@/routes/clients";
@@ -67,6 +68,7 @@ const router = createBrowserRouter([
           },
         ],
       },
+      { path: "audit", Component: AuditPage, loader: auditLoader, handle: { crumb: () => "Jejak audit" } satisfies CrumbHandle, ErrorBoundary: PageError },
       { path: "users", Component: UsersPage, loader: usersLoader, action: usersAction, handle: { crumb: () => "Pengguna" } satisfies CrumbHandle, ErrorBoundary: PageError },
       {
         path: "clients",
