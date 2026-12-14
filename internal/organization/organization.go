@@ -133,6 +133,9 @@ func (s *Service) CreateBrand(ctx context.Context, actor access.Actor, clientID 
 		} else if err != nil {
 			return err
 		}
+		if err := q.InsertDefaultMandate(ctx, b.ID); err != nil { // the Brand Mandate starts at version 1
+			return err
+		}
 		if err := audit.Record(ctx, q, audit.Event{Actor: actor.UserID, Action: "brand.created", Brand: b.ID, SubjectType: "brand", SubjectID: b.ID, Metadata: map[string]string{"name": b.Name}}); err != nil {
 			return err
 		}

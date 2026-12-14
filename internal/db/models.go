@@ -64,6 +64,28 @@ type BrandAssignment struct {
 	CreatedAt pgtype.Timestamptz
 }
 
+type BrandMandateAuthorized struct {
+	MandateID int64
+	UserID    int64
+	Role      string
+}
+
+type BrandMandateVersion struct {
+	ID                          int64
+	BrandID                     int64
+	Version                     int32
+	ApprovalAndQcRequired       bool
+	ApprovalPolicy              string
+	SegregationOfDuties         bool
+	AutoPublication             bool
+	StillsMin                   int16
+	StillsMax                   int16
+	TalkingTakesLimit           int16
+	ActionCorrectionRoundsLimit int16
+	CreatedBy                   pgtype.Int8
+	CreatedAt                   pgtype.Timestamptz
+}
+
 type Client struct {
 	ID        int64
 	Name      string

@@ -24,6 +24,7 @@ import (
 	"github.com/radityaaa43/platform-video/internal/audit"
 	"github.com/radityaaa43/platform-video/internal/catalog"
 	"github.com/radityaaa43/platform-video/internal/identity"
+	"github.com/radityaaa43/platform-video/internal/mandate"
 	"github.com/radityaaa43/platform-video/internal/organization"
 	"github.com/radityaaa43/platform-video/internal/rights"
 	"github.com/radityaaa43/platform-video/internal/storage"
@@ -52,11 +53,12 @@ type server struct {
 	cat    *catalog.Service
 	aud    *audit.Service
 	rights *rights.Service
+	man    *mandate.Service
 }
 
 // New returns the HTTP handler for /api/v1.
 func New(cfg Config, ids *identity.Service) http.Handler {
-	s := &server{cfg: cfg, origin: strings.TrimRight(cfg.PublicURL, "/"), ids: ids, org: &organization.Service{Pool: ids.Pool}, cat: &catalog.Service{Pool: ids.Pool, Storage: cfg.Storage}, rights: &rights.Service{Pool: ids.Pool, Now: ids.Now}, aud: &audit.Service{Pool: ids.Pool}}
+	s := &server{cfg: cfg, origin: strings.TrimRight(cfg.PublicURL, "/"), ids: ids, org: &organization.Service{Pool: ids.Pool}, cat: &catalog.Service{Pool: ids.Pool, Storage: cfg.Storage}, rights: &rights.Service{Pool: ids.Pool, Now: ids.Now}, aud: &audit.Service{Pool: ids.Pool}, man: &mandate.Service{Pool: ids.Pool}}
 	r := chi.NewRouter()
 	r.Use(securityHeaders, s.sameOrigin)
 	r.Route("/api/v1", func(r chi.Router) {
@@ -107,6 +109,9 @@ func New(cfg Config, ids *identity.Service) http.Handler {
 			r.Post("/brands/{brandID}/usage-grants", s.createGrant)
 			r.Get("/brands/{brandID}/usage-grants/{grantID}", s.getGrant)
 			r.Post("/brands/{brandID}/usage-grants/{grantID}/revoke", s.revokeGrant)
+			r.Get("/brands/{brandID}/mandate", s.getMandate)
+			r.Put("/brands/{brandID}/mandate", s.changeMandate)
+			r.Get("/brands/{brandID}/mandate/versions", s.listMandateVersions)
 		})
 	})
 	if cfg.WebDir != "" {
@@ -388,6 +393,10 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 		writeError(w, http.StatusForbidden, "forbidden")
 	case errors.Is(err, organization.ErrNotFound):
 		writeError(w, http.StatusNotFound, "not_found")
+	case errors.Is(err, mandate.ErrChanged):
+		writeError(w, http.StatusConflict, "mandate_changed")
+	case errors.Is(err, mandate.ErrInvalidInput):
+		writeError(w, http.StatusBadRequest, "invalid_input")
 	case errors.Is(err, organization.ErrNameTaken), errors.Is(err, catalog.ErrNameTaken):
 		writeError(w, http.StatusConflict, "name_taken")
 	case errors.Is(err, organization.ErrInvalidInput), errors.Is(err, catalog.ErrInvalidInput), errors.Is(err, rights.ErrInvalidInput):
