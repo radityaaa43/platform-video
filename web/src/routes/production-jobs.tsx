@@ -1,0 +1,114 @@
+import { useEffect } from "react";
+import { useRevalidator } from "react-router";
+
+import type { components } from "@/api/schema";
+import { DataList } from "@/design-system/components/data-list";
+import { Section } from "@/design-system/components/section";
+import { StatusBadge, type Tone } from "@/design-system/components/status-badge";
+import { Progress } from "@/design-system/ui/progress";
+import { roleLabels, routeLabels, type Shot } from "@/routes/storyboard-form";
+
+type Production = components["schemas"]["StoryboardProduction"];
+type RenderJob = components["schemas"]["ProductionRenderJob"];
+
+const usd = new Intl.NumberFormat("id-ID", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 4 });
+const money = (micros: number) => usd.format(micros / 1_000_000);
+
+const stepLabels: Record<RenderJob["step"], string> = { keyframe: "Keyframe", image_to_video: "Image-to-video", motion_transfer: "Motion Transfer" };
+const statusLabels: Record<RenderJob["status"], { label: string; tone: Tone }> = {
+  queued: { label: "Dalam antrean", tone: "info" },
+  submitting: { label: "Mengirim", tone: "info" },
+  pending_provider: { label: "Menunggu Provider", tone: "info" },
+  processing: { label: "Diproses", tone: "info" },
+  needs_reconciliation: { label: "Memeriksa status Provider", tone: "waiting" },
+  succeeded: { label: "Selesai", tone: "pass" },
+  failed: { label: "Gagal", tone: "fail" },
+  cancelled: { label: "Dibatalkan", tone: "neutral" },
+};
+const POLL_MS = 2000;
+
+/** One row of a Shot's group: what it is on the left, and on the right its Provider, estimate / actual cost and status. On a phone the status stays on the first line and the rest is one muted line under it. */
+function Row({ name, detail, status }: { name: React.ReactNode; detail?: React.ReactNode; status: React.ReactNode }) {
+  return (
+    <li className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-0.5 py-2.5 md:grid-cols-[minmax(0,1fr)_auto_11rem]">
+      <span className="font-medium">{name}</span>
+      <span className="justify-self-end md:col-start-3 md:row-start-1">{status}</span>
+      {detail ? <span className="col-span-2 flex flex-wrap items-center gap-x-3 text-meta text-muted-foreground tabular-nums md:col-span-1 md:col-start-2 md:row-start-1">{detail}</span> : null}
+    </li>
+  );
+}
+
+/** Production starts at the lock, so this only reads it: each Render Job's status, Provider, estimate and actual cost, grouped by Shot. Agency staff only (the API leaves it out for other roles). */
+export function ProductionSection({ production, shots }: { production: Production; shots: Shot[] }) {
+  const { revalidate, state } = useRevalidator();
+  useEffect(() => {
+    if (!production.pending) return;
+    const timer = setInterval(() => {
+      if (state === "idle") void revalidate();
+    }, POLL_MS);
+    return () => clearInterval(timer);
+  }, [production.pending, revalidate, state]);
+
+  const total = production.renderJobs.length;
+  const done = production.renderJobs.filter((j) => j.status === "succeeded").length;
+  const estimate = production.renderJobs.reduce((sum, j) => sum + j.estimatedMicros, 0);
+  const actual = production.renderJobs.reduce((sum, j) => sum + (j.actualMicros ?? 0), 0);
+  return (
+    <Section
+      title="Produksi"
+      action={
+        <span role="status" className="text-meta text-muted-foreground tabular-nums">
+          {total === 0 ? "Belum ada Render Job" : `${done} dari ${total} Render Job selesai`}
+        </span>
+      }
+    >
+      {total > 0 ? <Progress value={Math.round((done / total) * 100)} aria-label="Kemajuan produksi" /> : null}
+      <p className="text-meta text-muted-foreground">
+        {total > 0 ? `Perkiraan biaya ${money(estimate)}, aktual sejauh ini ${money(actual)}. ` : ""}Produksi berjalan otomatis sejak versi dikunci. Biaya hanya informasi dan tidak pernah menghentikan pekerjaan. Di setiap baris: Provider, lalu perkiraan / aktual.
+      </p>
+      <div className="flex flex-col gap-5">
+        {shots.map((shot) => {
+          const jobs = production.renderJobs.filter((j) => j.shotId === shot.id);
+          const real = shot.productionRoute === "real_footage";
+          if (!real && jobs.length === 0) return null;
+          const takes = production.takes.filter((t) => t.shotId === shot.id).length;
+          const stills = jobs.filter((x) => x.step === "keyframe");
+          return (
+            <div key={shot.id} className="flex flex-col gap-1">
+              <h3 className="font-semibold">{`Shot ${shot.position}, ${roleLabels[shot.role]}`}</h3>
+              <DataList>
+                {real ? (
+                  <Row
+                    name={routeLabels.real_footage}
+                    detail="Tanpa Render Job. Klip berlisensi yang diimpor menjadi Take."
+                    status={<StatusBadge tone={takes > 0 ? "pass" : "waiting"}>{takes > 0 ? `${takes} Take` : "Menunggu klip"}</StatusBadge>}
+                  />
+                ) : (
+                  jobs.map((j) => {
+                    const status = statusLabels[j.status];
+                    const est = money(j.estimatedMicros);
+                    const act = j.actualMicros != null ? money(j.actualMicros) : null;
+                    return (
+                      <Row
+                        key={j.id}
+                        name={j.step === "keyframe" ? `${stepLabels.keyframe} ${stills.indexOf(j) + 1}` : stepLabels[j.step]}
+                        detail={
+                          <>
+                            <span>Provider {j.provider}</span>
+                            <span aria-hidden="true">{`${est} / ${act ?? "—"}`}</span>
+                            <span className="sr-only">{act ? `Perkiraan ${est}, aktual ${act}` : `Perkiraan ${est}, aktual belum ada`}</span>
+                          </>
+                        }
+                        status={<StatusBadge tone={status.tone}>{status.label}</StatusBadge>}
+                      />
+                    );
+                  })
+                )}
+              </DataList>
+            </div>
+          );
+        })}
+      </div>
+    </Section>
+  );
+}

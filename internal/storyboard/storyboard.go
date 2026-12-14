@@ -20,6 +20,7 @@ import (
 	"github.com/radityaaa43/platform-video/internal/access"
 	"github.com/radityaaa43/platform-video/internal/audit"
 	"github.com/radityaaa43/platform-video/internal/db"
+	"github.com/radityaaa43/platform-video/internal/production"
 	"github.com/radityaaa43/platform-video/internal/provider"
 )
 
@@ -63,15 +64,22 @@ var template = []slot{
 
 // Estimator prices work from the Provider rates. It makes no call: both methods are arithmetic on a unit rate.
 type Estimator interface {
+	production.Estimator
 	EstimateVoiceMicros(provider.Speech) int64
 	EstimateVideoMicros(provider.TalkingVideo) int64
 }
 
+// Starter hands a locked Storyboard Version to production inside the lock's transaction.
+type Starter interface {
+	StartVersion(ctx context.Context, tx pgx.Tx, brandID, versionID int64) error
+}
+
 type Service struct {
-	Pool      *pgxpool.Pool
-	Estimator Estimator     // nil means the Fake Provider's rates
-	Planner   ScriptPlanner // nil means "Draf dengan AI" is unavailable
-	Now       func() time.Time
+	Pool       *pgxpool.Pool
+	Estimator  Estimator     // nil means the Fake Provider's rates
+	Planner    ScriptPlanner // nil means "Draf dengan AI" is unavailable
+	Production Starter       // nil means a lock queues no Render Job; cmd/api always sets it
+	Now        func() time.Time
 }
 
 func (s *Service) now() time.Time {

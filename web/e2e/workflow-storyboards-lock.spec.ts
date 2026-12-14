@@ -24,8 +24,8 @@ async function expectNoHorizontalOverflow(page: Page) {
 }
 
 /** When SHOTS_DIR is set, saves a screenshot named t20-<name>.png there. */
-async function shot(page: Page, name: string) {
-  if (process.env.SHOTS_DIR) await page.screenshot({ path: join(process.env.SHOTS_DIR, `t20-${name}.png`), fullPage: true });
+async function shot(page: Page, name: string, ticket = "t20") {
+  if (process.env.SHOTS_DIR) await page.screenshot({ path: join(process.env.SHOTS_DIR, `${ticket}-${name}.png`), fullPage: true });
 }
 
 async function newPerson(browser: Browser, email: string, viewport: { width: number; height: number } = screens[0], colorScheme: "light" | "dark" = "light") {
@@ -104,7 +104,7 @@ test("an Editor locks a Variant only when the Step 06 gate holds, reads it as lo
   // The confirmation shows what the lock implies; a raw draft is then refused with every unmet condition.
   await e.getByRole("button", { name: "Kunci Storyboard Version" }).click();
   const confirm = e.getByRole("dialog");
-  await expect(confirm.getByText("10 Render Job baru untuk Storyboard Version ini.")).toBeVisible();
+  await expect(confirm.getByText("13 Render Job baru untuk Storyboard Version ini.")).toBeVisible();
   await expect(confirm.getByText(/Perkiraan biaya US\$/)).toBeVisible(); // information only, for staff
   await expectNoAxeViolations(e);
   await confirm.getByRole("button", { name: "Kunci versi" }).click();
@@ -124,7 +124,7 @@ test("an Editor locks a Variant only when the Step 06 gate holds, reads it as lo
   await expect(e.getByRole("alert").filter({ hasText: "Versi 1 terkunci" })).toContainText(`Dikunci oleh ${editorEmail}`);
   await expect(e.getByText("Versi 1 terkunci").first()).toBeVisible();
   await expect(e.getByRole("button", { name: /^(Ubah|Duplikat|Naikkan|Turunkan|Kunci)/ })).toHaveCount(0);
-  await expect(e.getByText("10 Render Job baru untuk Storyboard Version ini.")).toBeVisible();
+  await expect(e.getByRole("region", { name: "Produksi" })).toBeVisible(); // production started with the lock; the plan list is only for the confirmation
   await expectNoAxeViolations(e);
 
   // Variant 2 has the same three shared Shots, already produced for Variant 1: only its hook and CTA are new.
@@ -140,8 +140,7 @@ test("an Editor locks a Variant only when the Step 06 gate holds, reads it as lo
   await fillShot(e, "Shot 5, CTA", { seconds: 6, action: "Presenter menunjuk tautan", dialogue: "Pesan hari ini." });
   await lock(e);
   await expect(e.getByText("Versi 1 terkunci").first()).toBeVisible(); // each Variant counts its own versions
-  await expect(e.getByText("4 Render Job baru untuk Storyboard Version ini.")).toBeVisible();
-  await expect(e.getByText("Sudah diproduksi untuk Variant lain, tidak dikenakan biaya lagi")).toHaveCount(3);
+  await expect(e.getByRole("region", { name: "Produksi" }).getByRole("heading", { name: /^Shot \d/, level: 3 })).toHaveCount(5); // the three shared Shots show the jobs made for Variant 1
 
   // Variant 3 is still a draft and its Product reveal is used by the locked versions: a change forks it.
   await openVariant(e, 3);
@@ -158,6 +157,29 @@ test("an Editor locks a Variant only when the Step 06 gate holds, reads it as lo
   await openVariant(e, 1);
   await expect(e.getByText("Produk muncul di meja")).toBeVisible();
   await expect(e.getByText("Fork", { exact: true })).toHaveCount(0);
+});
+
+test("locking starts production by itself and the Variant page shows each Render Job to an Editor", async ({ browser }) => {
+  const e = await newPerson(browser, editorEmail);
+  await openStoryboard(e);
+  // Variant 1 was locked above: its fake keyframes and action videos finish with no further action.
+  const production = e.getByRole("region", { name: "Produksi" });
+  await expect(production.getByText("13 dari 13 Render Job selesai")).toBeVisible({ timeout: 60_000 });
+  await expect(production.getByRole("progressbar", { name: "Kemajuan produksi" })).toHaveAttribute("aria-valuenow", "100");
+  // The per-Shot plan list is gone once jobs exist; each Shot is one heading with one compact row per job.
+  await expect(e.getByText("Rencana produksi")).toHaveCount(0);
+  const group = (name: string) => production.locator("div").filter({ has: e.getByRole("heading", { name, level: 3 }) }).last();
+  const keyframe = group("Shot 1, Hook").getByRole("listitem").filter({ hasText: "Keyframe 1" });
+  await expect(keyframe).toContainText("Selesai");
+  await expect(keyframe).toContainText("Provider fake");
+  await expect(keyframe).toContainText("US$0,04 / US$0,04");
+  await expect(group("Shot 1, Hook").getByRole("listitem")).toHaveCount(2); // the talking Shot stops at its two keyframes
+  await expect(group("Shot 3, Demonstration").getByRole("listitem").filter({ hasText: "Image-to-video" })).toContainText("US$0,30 / US$0,30");
+  await expectNoAxeViolations(e);
+
+  // Variant 2 shows the shared Shots' jobs, made once for Variant 1, with its own hook and CTA.
+  await openVariant(e, 2);
+  await expect(production.getByText("13 dari 13 Render Job selesai")).toBeVisible({ timeout: 60_000 });
 });
 
 test("a Client Viewer reads a locked Storyboard Version with no control and no cost", async ({ browser }) => {
@@ -177,6 +199,8 @@ for (const theme of themes) {
       await expectNoHorizontalOverflow(page);
       await expectNoAxeViolations(page);
       await shot(page, `locked-${theme}-${screen.width}`);
+      await expect(page.getByRole("region", { name: "Produksi" }).getByText("13 dari 13 Render Job selesai")).toBeVisible({ timeout: 60_000 });
+      await shot(page, `production-${theme}-${screen.width}`, "t22");
 
       await openVariant(page, 3);
       await page.getByRole("button", { name: "Kunci Storyboard Version" }).click();

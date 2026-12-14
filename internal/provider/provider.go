@@ -41,6 +41,28 @@ type TalkingVideo struct {
 	IdempotencyKey  string
 }
 
+// Keyframe is a still request for one candidate of a Shot, composed from the pinned Character Version, Scene version and
+// SKU reference file (Workflow V2 Step 08). A zero ID means the Shot has none.
+type Keyframe struct {
+	Prompt             string
+	CharacterVersionID int64
+	SceneVersionID     int64
+	SKUAssetID         int64
+	Candidate          int
+	IdempotencyKey     string
+}
+
+// ActionVideo is an action Shot request: Route is "image_to_video" or "motion_transfer", animating the chosen keyframe.
+// SourceAssetIDs are the reference files a Motion Transfer takes its movement from.
+type ActionVideo struct {
+	Route           string
+	Prompt          string
+	KeyframeURI     string
+	SourceAssetIDs  []int64
+	DurationSeconds int
+	IdempotencyKey  string
+}
+
 // ScriptRequest is what a script planner drafts a storyboard from: the Campaign brief, the Character persona, the
 // SKUs, the Scenes and the Approved Claims valid for the SKUs. Variants is X, how many hook and CTA pairs to write.
 type ScriptRequest struct {

@@ -244,7 +244,7 @@ var auditedActions = []string{
 	"character.check_recorded", "character.created", "character.image_added", "character.version_locked",
 	"claim.created", "claim.revoked", "claim.versioned",
 	"product.created", "reference.downloaded", "reference.imported", "scene.created", "scene.version_created", "shot.duplicated", "shot.forked", "shot.updated", "sku.created",
-	"storyboard.created", "storyboard.draft_failed", "storyboard.locked", "storyboard.reordered",
+	"storyboard.created", "storyboard.draft_failed", "storyboard.locked", "storyboard.reordered", "take.imported",
 	"usage_grant.created", "usage_grant.revoked", "user.agency_role_granted", "user.disabled",
 	"voice.created", "voice.version_locked",
 }
@@ -368,8 +368,16 @@ func (e *env) driveEveryAuditedAction() (secrets []string) {
 	}
 	second, _ := manager.storyboard(brand.ID, ad.Ad.Variants[1].StoryboardVersionID)
 	readyShots(t, manager, brand.ID, sku.ID, second, "Varian 2")
+	footage := shotBody(sku.ID, second.Options.SKUs[0].Assets[0].ID) // the hook becomes a Real Footage Shot
+	footage["durationSeconds"], footage["productionRoute"], footage["dialogue"] = 6, "real_footage", "Varian 2 hook"
+	if _, st := manager.editShot(brand.ID, second.ID, second.Shots[0].ID, footage); st != http.StatusOK {
+		t.Fatalf("Real Footage Shot: status %d, %s", st, manager.body)
+	}
 	if _, st := manager.lockStoryboard(brand.ID, second.ID); st != http.StatusOK { // storyboard.locked
 		t.Fatalf("lock: status %d, %s", st, manager.body)
+	}
+	if st := manager.importFootage(brand.ID, second.Shots[0].ID, "Lisensi stok #42", "clip.mp4", goodVideo(t), nil); st != http.StatusCreated { // take.imported
+		t.Fatalf("import: status %d, %s", st, manager.body)
 	}
 	if _, st := manager.editShot(brand.ID, version.ID, version.Shots[1].ID, shotBody(sku.ID, 0)); st != http.StatusCreated { // shot.forked
 		t.Fatalf("fork: status %d, %s", st, manager.body)

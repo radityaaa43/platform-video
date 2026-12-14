@@ -11,6 +11,7 @@ import { StatusBadge } from "@/design-system/components/status-badge";
 import { Alert, AlertDescription, AlertTitle } from "@/design-system/ui/alert";
 import { Button, buttonVariants } from "@/design-system/ui/button";
 import { cn } from "@/lib/utils";
+import { ProductionSection } from "@/routes/production-jobs";
 import { ShotDialog } from "@/routes/shot-dialog";
 import { LockPanel } from "@/routes/storyboard-lock";
 import { audioLabels, createStoryboard, draftCostText, duplicateShot, lockStoryboard, reorderShots, roleLabels, routeLabels, saveShot, type CreateResult, type LockResult, type MoveResult, type Shot, type ShotResult } from "@/routes/storyboard-form";
@@ -108,6 +109,8 @@ export function StoryboardPage() {
         </Alert>
       ) : null}
       {locked ? <LockPanel versionId={version.id} version={version.version} locked lockedAt={version.lockedAt} lockedBy={version.lockedBy} editable={canManage} plan={version.plan} shots={shots} /> : null}
+
+      {version.production ? <ProductionSection production={version.production} shots={shots} /> : null}
 
       <Section title="Linimasa">
         <DurationTimeline segments={shots.map((s) => ({ id: s.id, label: `${roleLabels[s.role]}`, seconds: s.durationSeconds }))} targetSeconds={campaign.targetDurationSeconds} />

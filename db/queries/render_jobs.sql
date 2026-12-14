@@ -48,15 +48,15 @@ INSERT INTO render_job_attempts (render_job_id, action, outcome, error, started_
 VALUES ($1, $2, $3, $4, $5, $6);
 
 -- name: InsertTake :one
-INSERT INTO takes (render_job_id, kind, uri, checksum, duration_ms)
-VALUES ($1, $2, $3, $4, $5)
+INSERT INTO takes (render_job_id, kind, uri, checksum, duration_ms, brand_id, shot_id)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
 RETURNING *;
 
 -- name: GetTake :one
 SELECT * FROM takes WHERE id = $1;
 
 -- name: GetTakeByRenderJob :one
-SELECT * FROM takes WHERE render_job_id = $1;
+SELECT * FROM takes WHERE render_job_id = @render_job_id::bigint;
 
 -- name: InsertTakeQCCheck :one
 INSERT INTO take_qc_checks (take_id, aspect, result, reviewer, notes)

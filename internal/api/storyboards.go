@@ -1,6 +1,7 @@
 package api
 
 import (
+	"io"
 	"net/http"
 	"time"
 
@@ -172,6 +173,14 @@ func (s *server) getStoryboardVersion(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, versionJSON(v))
 }
 
+// importFootage stores an uploaded licensed clip as a Take of a Real Footage Shot; the form carries the license note.
+func (s *server) importFootage(w http.ResponseWriter, r *http.Request) {
+	s.receiveUpload(w, r, func(fields map[string]string, filename string, file io.Reader) (any, error) {
+		t, err := s.prod.ImportFootage(r.Context(), actor(r), brandID(r), pathID(r, "shotID"), filename, fields["license"], file)
+		return map[string]any{"id": t.ID, "shotId": t.ShotID.Int64, "kind": t.Kind, "source": t.Source, "createdAt": t.CreatedAt.Time}, err
+	})
+}
+
 func versionJSON(v storyboard.VersionView) map[string]any {
 	shots := make([]shotJSON, len(v.Shots))
 	for i, sh := range v.Shots {
@@ -185,6 +194,9 @@ func versionJSON(v storyboard.VersionView) map[string]any {
 	}
 	if v.LockedAt != nil {
 		out["lockedBy"] = v.LockedBy
+	}
+	if p := v.Production; p != nil {
+		out["production"] = productionJSON(p)
 	}
 	if d := v.Draft; d != nil {
 		out["draft"] = map[string]any{"provider": d.Provider, "model": d.Model, "currency": "USD", "estimatedMicros": d.EstimatedMicros, "actualMicros": d.ActualMicros}
@@ -213,6 +225,28 @@ func versionJSON(v storyboard.VersionView) map[string]any {
 		out["options"] = map[string]any{"skus": skus, "scenes": scenes, "claims": claims}
 	}
 	return out
+}
+
+func productionJSON(p *storyboard.Production) map[string]any {
+	jobs := make([]map[string]any, len(p.RenderJobs))
+	for i, j := range p.RenderJobs {
+		jobs[i] = map[string]any{"id": j.ID, "shotId": j.ShotID, "variantId": j.VariantID, "step": j.Step, "status": j.Status, "provider": j.Provider,
+			"currency": "USD", "estimatedMicros": j.EstimatedMicros}
+		if j.ActualMicros != nil {
+			jobs[i]["actualMicros"] = *j.ActualMicros
+		}
+		if j.TakeID != 0 {
+			jobs[i]["takeId"] = j.TakeID
+		}
+	}
+	takes := make([]map[string]any, len(p.Takes))
+	for i, t := range p.Takes {
+		takes[i] = map[string]any{"id": t.ID, "shotId": t.ShotID, "kind": t.Kind, "source": t.Source, "createdAt": t.CreatedAt}
+		if t.RenderJobID != 0 {
+			takes[i]["renderJobId"] = t.RenderJobID
+		}
+	}
+	return map[string]any{"renderJobs": jobs, "takes": takes, "pending": p.Pending}
 }
 
 func planJSON(p storyboard.Plan) map[string]any {

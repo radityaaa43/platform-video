@@ -1299,7 +1299,8 @@ export interface paths {
          *     Shot cites is valid for the Shot's SKU now; the hook and CTA differ from the other Variants' of the Ad. Otherwise
          *     409 gate_failed lists every unmet condition in Indonesian. Locking records who and when, and nothing in the gate
          *     needs an actual duration. A locked version is immutable: locking it again, or editing it, answers 409
-         *     version_locked. Starts no production and calls no Provider. Editor and Account Manager only. Records
+         *     version_locked. Starts production in the same transaction: the keyframe Render Jobs are queued in River, and no
+         *     further action is needed. Editor and Account Manager only. Records
          *     storyboard.locked. Needs X-CSRF-Token.
          */
         post: operations["lockStoryboardVersion"];
@@ -1359,6 +1360,32 @@ export interface paths {
          *     Records shot.duplicated. Needs X-CSRF-Token.
          */
         post: operations["duplicateShot"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/brands/{brandId}/shots/{shotId}/takes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                shotId: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Imports a licensed clip as a new Take of a Real Footage Shot of a locked Storyboard Version, in place of a Render
+         *     Job. The form has the text field "license" (what licenses the clip, at most 500 characters; required) before the
+         *     "file" part: an MP4 checked like every upload (50 MiB, H.264, at most 60 s). Each import is a new immutable Take.
+         *     409 not_footage_shot when the Shot is not a Real Footage Shot of a locked version. Editor and Account Manager only.
+         *     Records take.imported. Needs X-CSRF-Token.
+         */
+        post: operations["importFootage"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2242,8 +2269,8 @@ export interface components {
             }[];
         };
         /**
-         * @description What locking this version asks production to do. Nothing is created or sent to a Provider by it. A Shot another
-         *     locked version already produces is not charged again. Cost fields are absent for roles that may not see cost.
+         * @description What locking this version asks production to do: the keyframe candidates of each Shot and its action job by Production
+         *     Route (none for Real Footage, which takes an imported clip). A Shot another locked version already produces is not charged again. Cost fields are absent for roles that may not see cost.
          */
         StoryboardPlan: {
             /** @description The new Render Jobs. */
@@ -2264,6 +2291,59 @@ export interface components {
                 /** Format: int64 */
                 estimatedMicros?: number;
             }[];
+        };
+        /** @description A result of a Shot, never changed after it is created. */
+        ProductionTake: {
+            /** Format: int64 */
+            id: number;
+            /** Format: int64 */
+            shotId: number;
+            /** @enum {string} */
+            kind: "image" | "video" | "audio";
+            /** @enum {string} */
+            source: "generated" | "imported";
+            /**
+             * Format: int64
+             * @description The Render Job that generated it; absent for an imported clip.
+             */
+            renderJobId?: number;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        /**
+         * @description One paid unit of work, in the order of its Shot. variantId is the Variant whose lock created the job: a Shot shared
+         *     by several Variants is produced and charged once. actualMicros is absent until the job ends.
+         */
+        ProductionRenderJob: {
+            /** Format: int64 */
+            id: number;
+            /** Format: int64 */
+            shotId: number;
+            /** Format: int64 */
+            variantId: number;
+            /** @enum {string} */
+            step: "keyframe" | "image_to_video" | "motion_transfer";
+            /** @enum {string} */
+            status: "queued" | "submitting" | "pending_provider" | "processing" | "needs_reconciliation" | "succeeded" | "failed" | "cancelled";
+            provider: string;
+            currency: string;
+            /** Format: int64 */
+            estimatedMicros: number;
+            /** Format: int64 */
+            actualMicros?: number;
+            /** Format: int64 */
+            takeId?: number;
+        };
+        /**
+         * @description The Render Jobs and Takes of a locked version's Shots. Present only for a locked version and only for roles that
+         *     may see cost (Agency staff), never for a Brand Approver or Client Viewer (ADR 0013). Production starts when the version
+         *     is locked; the page polls this until every job has ended.
+         */
+        StoryboardProduction: {
+            renderJobs: components["schemas"]["ProductionRenderJob"][];
+            takes: components["schemas"]["ProductionTake"][];
+            /** @description True while a job has not ended or a Shot still awaits its next job. Poll while it is true. */
+            pending: boolean;
         };
         StoryboardGateGap: {
             /** @enum {string} */
@@ -2291,6 +2371,7 @@ export interface components {
             /** @description The email of the person who locked it. */
             lockedBy: string | null;
             plan: components["schemas"]["StoryboardPlan"];
+            production?: components["schemas"]["StoryboardProduction"];
             brand: components["schemas"]["Brand"];
             canManage: boolean;
             /** Format: int64 */
@@ -4496,6 +4577,42 @@ export interface operations {
                     "application/json": components["schemas"]["Shot"];
                 };
             };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    importFootage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                shotId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    license: string;
+                    /** Format: binary */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The imported Take. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductionTake"];
+                };
+            };
+            400: components["responses"]["Error"];
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];

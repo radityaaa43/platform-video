@@ -1,0 +1,296 @@
+package production
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/riverqueue/river"
+	"github.com/riverqueue/river/riverdriver/riverpgxv5"
+
+	"github.com/radityaaa43/platform-video/internal/access"
+	"github.com/radityaaa43/platform-video/internal/db"
+	"github.com/radityaaa43/platform-video/internal/provider"
+)
+
+// Runner drives the Render Jobs of automatic production through River: a lock creates them (StartVersion) and a worker
+// takes each one from submit to a Take. Only fakes implement the Provider interfaces today; a live adapter must not be
+// wired in without the CLI's --live --max-cost. The API holds an insert-only Runner (NewInserter) and cmd/worker the
+// working one (NewRunner); both share this code.
+type Runner struct {
+	*Service
+	Keyframes KeyframeProvider
+	Actions   ActionProvider
+	Client    *river.Client[pgx.Tx]
+	// Poll is how long a job waits before its Provider is asked again.
+	Poll time.Duration
+	// FetchPoll is how often River looks for new jobs (it is woken at once by an insert on the same database).
+	FetchPoll time.Duration
+}
+
+// NewInserter builds the Runner the API holds: a River client with no workers, which only inserts the jobs a lock
+// creates, in the lock's transaction, whatever the environment. kf and act supply the rate card and Provider name
+// recorded on each job; they are never called to generate anything. The jobs wait in PostgreSQL until a worker runs.
+func NewInserter(svc *Service, kf KeyframeProvider, act ActionProvider) (*Runner, error) {
+	r := &Runner{Service: svc, Keyframes: kf, Actions: act}
+	c, err := river.NewClient(riverpgxv5.New(svc.Pool), &river.Config{})
+	r.Client = c
+	return r, err
+}
+
+// NewRunner builds the working Runner of cmd/worker (and of tests): its River client takes the jobs. It does not start
+// it: call Start.
+func NewRunner(svc *Service, kf KeyframeProvider, act ActionProvider, poll time.Duration) (*Runner, error) {
+	r := &Runner{Service: svc, Keyframes: kf, Actions: act, Poll: poll}
+	workers := river.NewWorkers()
+	river.AddWorker(workers, &renderWorker{r: r})
+	c, err := river.NewClient(riverpgxv5.New(svc.Pool), &river.Config{
+		Queues:            map[string]river.QueueConfig{river.QueueDefault: {MaxWorkers: 10}},
+		Workers:           workers,
+		FetchPollInterval: max(poll, 100*time.Millisecond),
+	})
+	r.Client = c
+	return r, err
+}
+
+func (r *Runner) Start(ctx context.Context) error { return r.Client.Start(ctx) }
+func (r *Runner) Stop(ctx context.Context) error  { return r.Client.Stop(ctx) }
+
+type renderWorker struct {
+	river.WorkerDefaults[RenderArgs]
+	r *Runner
+}
+
+func (w *renderWorker) Work(ctx context.Context, job *river.Job[RenderArgs]) error {
+	again, err := w.r.advance(ctx, job.Args.RenderJobID)
+	if err != nil {
+		return err
+	}
+	if again {
+		return river.JobSnooze(w.r.Poll)
+	}
+	return nil
+}
+
+// errPrepare marks a failure before the Provider was called (our own input or database), which leaves no doubt about
+// the Provider and so is retried, not recorded against the job.
+var errPrepare = errors.New("preparing the submit")
+
+// remote is the Provider side of one Render Job step.
+type remote struct {
+	kind, ext string
+	submit    func(context.Context, db.RenderJob) (string, error)
+	find      func(context.Context, string) (string, bool, error)
+	status    func(context.Context, string) (provider.VideoStatus, error)
+	download  func(context.Context, string) ([]byte, error)
+}
+
+func (r *Runner) remoteFor(job db.RenderJob) remote {
+	if job.Step == StepKeyframe {
+		k := r.Keyframes
+		return remote{kind: "image", ext: ".png", find: k.Find, status: k.Status, download: k.Download,
+			submit: func(ctx context.Context, j db.RenderJob) (string, error) {
+				var in KeyframeInput
+				if err := json.Unmarshal(j.Input, &in); err != nil {
+					return "", fmt.Errorf("%w: %v", errPrepare, err)
+				}
+				return k.SubmitKeyframe(ctx, provider.Keyframe{Prompt: in.Prompt, CharacterVersionID: in.CharacterVersionID,
+					SceneVersionID: in.SceneVersionID, SKUAssetID: in.SKUAssetID, Candidate: in.Candidate, IdempotencyKey: j.OperationID})
+			}}
+	}
+	a := r.Actions
+	return remote{kind: "video", ext: ".mp4", find: a.Find, status: a.Status, download: a.Download,
+		submit: func(ctx context.Context, j db.RenderJob) (string, error) {
+			var in ActionInput
+			if err := json.Unmarshal(j.Input, &in); err != nil {
+				return "", fmt.Errorf("%w: %v", errPrepare, err)
+			}
+			take, err := r.q().GetTake(ctx, in.KeyframeTakeID)
+			if err != nil {
+				return "", fmt.Errorf("%w: %v", errPrepare, err)
+			}
+			return a.SubmitAction(ctx, provider.ActionVideo{Route: j.Step, Prompt: in.Prompt, KeyframeURI: take.Uri,
+				SourceAssetIDs: in.SourceAssetIDs, DurationSeconds: in.DurationSeconds, IdempotencyKey: j.OperationID})
+		}}
+}
+
+// advance moves a Render Job one step and reports whether to look at it again later. It is safe to repeat: every step
+// checks the job's status first. A submit whose outcome is unknown is never repeated: the job waits in
+// needs_reconciliation until the Provider says whether it holds the work (Find), and only a Provider that never
+// received it lets the job be submitted again.
+func (r *Runner) advance(ctx context.Context, jobID int64) (bool, error) {
+	q := r.q()
+	job, err := q.GetRenderJob(ctx, jobID)
+	if err != nil {
+		return false, err
+	}
+	rm := r.remoteFor(job)
+	switch job.Status {
+	case "queued":
+		return r.submit(ctx, job, rm)
+	case "submitting": // a worker stopped between the claim and the answer: the Provider may hold the work
+		_, err := q.TransitionRenderJob(ctx, db.TransitionRenderJobParams{ID: job.ID, ToStatus: "needs_reconciliation", FromStatuses: []string{"submitting"}})
+		return true, err
+	case "needs_reconciliation":
+		return r.reconcile(ctx, job, rm)
+	case "pending_provider", "processing":
+		return r.poll(ctx, job, rm)
+	case "succeeded", "failed": // a retry after the still ended but before the Shot's action job was queued
+		if job.Step == StepKeyframe {
+			return false, r.afterKeyframe(ctx, job)
+		}
+	}
+	return false, nil
+}
+
+// stillAssigned re-reads the assignment behind a job before anything is sent to a Provider (ENGINEERING.md §2): the
+// Campaign must still be in the Brand, and whoever locked the version must still be enabled and hold a role that
+// manages storyboards on it. A job without a Brand (an M1 job) has no assignment to check.
+func (r *Runner) stillAssigned(ctx context.Context, job db.RenderJob) (bool, error) {
+	if !job.BrandID.Valid {
+		return true, nil
+	}
+	return r.q().RenderJobAssignmentValid(ctx, db.RenderJobAssignmentValidParams{RequestedBy: job.RequestedBy.Int64,
+		CampaignID: job.CampaignID.Int64, BrandID: job.BrandID.Int64, Roles: access.RolesFor(access.ManageStoryboards)})
+}
+
+// cancel ends a queued job whose assignment is gone: it never reached a Provider, so it cost nothing.
+func (r *Runner) cancel(ctx context.Context, job db.RenderJob) error {
+	err := pgx.BeginFunc(ctx, r.Pool, func(tx pgx.Tx) error {
+		qt := r.q().WithTx(tx)
+		n, err := qt.CancelRenderJob(ctx, db.CancelRenderJobParams{ID: job.ID, FailureCode: text("assignment_revoked"),
+			FailureMessage: text("the Brand Assignment that asked for this work no longer holds")})
+		if err != nil || n == 0 {
+			return err
+		}
+		return qt.SetCostEntryActual(ctx, db.SetCostEntryActualParams{RenderJobID: job.ID, ActualMicros: pgtype.Int8{Valid: true}, CostSource: text("provider")})
+	})
+	if err == nil && job.Step == StepKeyframe {
+		err = r.afterKeyframe(ctx, job)
+	}
+	return err
+}
+
+func (r *Runner) submit(ctx context.Context, job db.RenderJob, rm remote) (bool, error) {
+	q := r.q()
+	if ok, err := r.stillAssigned(ctx, job); err != nil {
+		return false, err
+	} else if !ok {
+		return false, r.cancel(ctx, job)
+	}
+	claimed, err := q.ClaimRenderJob(ctx, job.ID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return true, nil // another worker holds it
+	} else if err != nil {
+		return false, err
+	}
+	start := time.Now()
+	id, err := rm.submit(ctx, claimed)
+	switch {
+	case errors.Is(err, errPrepare):
+		_, terr := q.TransitionRenderJob(ctx, db.TransitionRenderJobParams{ID: job.ID, ToStatus: "queued", FromStatuses: []string{"submitting"}})
+		return false, errors.Join(err, terr) // River retries the job
+	case errors.Is(err, provider.ErrRejected):
+		return false, r.reject(ctx, claimed, start, err)
+	case err != nil:
+		// Anything but a refusal (a timeout, a cancelled call on shutdown) may have reached the Provider: reconcile.
+		_, err = r.submitFailed(ctx, claimed, start, fmt.Errorf("%w: %v", provider.ErrAmbiguous, err))
+		return err == nil, err
+	}
+	ctx = context.WithoutCancel(ctx)
+	if err := r.attempt(ctx, job.ID, "submit", "ok", "", start); err != nil {
+		return false, err
+	}
+	_, err = q.MarkRenderJobSubmitted(ctx, db.MarkRenderJobSubmittedParams{ID: job.ID, ExternalJobID: text(id)})
+	return true, err
+}
+
+// reject ends a job the Provider refused: nothing was charged, so its actual cost is 0, set in the same transaction.
+func (r *Runner) reject(ctx context.Context, job db.RenderJob, start time.Time, cause error) error {
+	ctx = context.WithoutCancel(ctx)
+	err := pgx.BeginFunc(ctx, r.Pool, func(tx pgx.Tx) error {
+		qt := r.q().WithTx(tx)
+		if _, err := qt.FailRenderJob(ctx, db.FailRenderJobParams{ID: job.ID, FailureCode: text("rejected"), FailureMessage: text(cause.Error()),
+			ActualCostMicros: pgtype.Int8{Valid: true}, CostSource: text("provider")}); err != nil {
+			return err
+		}
+		return qt.SetCostEntryActual(ctx, db.SetCostEntryActualParams{RenderJobID: job.ID, ActualMicros: pgtype.Int8{Valid: true}, CostSource: text("provider")})
+	})
+	if err != nil {
+		return err
+	}
+	if err := r.attempt(ctx, job.ID, "submit", "rejected", cause.Error(), start); err != nil {
+		return err
+	}
+	if job.Step == StepKeyframe {
+		return r.afterKeyframe(ctx, job)
+	}
+	return nil
+}
+
+// reconcile asks the Provider whether it holds the work of an operation ID. If it does, polling resumes with no second
+// generation or charge; if it never received it, the job goes back to the queue.
+func (r *Runner) reconcile(ctx context.Context, job db.RenderJob, rm remote) (bool, error) {
+	q := r.q()
+	start := time.Now()
+	id, found, err := rm.find(ctx, job.OperationID)
+	if err != nil {
+		return true, r.attempt(ctx, job.ID, "reconcile", "error", err.Error(), start) // ask again later
+	}
+	if found {
+		if _, err := q.MarkRenderJobSubmitted(ctx, db.MarkRenderJobSubmittedParams{ID: job.ID, ExternalJobID: text(id)}); err != nil {
+			return false, err
+		}
+		return true, r.attempt(ctx, job.ID, "reconcile", "ok", "provider holds the work: external id "+id, start)
+	}
+	if _, err := q.TransitionRenderJob(ctx, db.TransitionRenderJobParams{ID: job.ID, ToStatus: "queued", FromStatuses: []string{"needs_reconciliation"}}); err != nil {
+		return false, err
+	}
+	return true, r.attempt(ctx, job.ID, "reconcile", "ok", "provider never received the work", start)
+}
+
+func (r *Runner) poll(ctx context.Context, job db.RenderJob, rm remote) (bool, error) {
+	q := r.q()
+	start := time.Now()
+	st, err := rm.status(ctx, job.ExternalJobID.String)
+	if err != nil {
+		return true, r.attempt(ctx, job.ID, "poll", "error", err.Error(), start) // ask again later
+	}
+	if err := r.attempt(ctx, job.ID, "poll", "ok", "", start); err != nil {
+		return false, err
+	}
+	switch st.State {
+	case provider.VideoCompleted:
+		data, err := rm.download(ctx, st.VideoURL)
+		if err != nil {
+			return false, err // status unchanged; River retries with a fresh URL
+		}
+		done, err := r.Complete(context.WithoutCancel(ctx), job.ID, rm.kind, rm.ext, data, st.DurationMs, st.CostMicros, st.CostSource)
+		if err == nil && done.Step == StepKeyframe && done.Status == "succeeded" {
+			err = r.afterKeyframe(ctx, done)
+		}
+		return false, err
+	case provider.VideoFailed:
+		ctx = context.WithoutCancel(ctx)
+		err := pgx.BeginFunc(ctx, r.Pool, func(tx pgx.Tx) error {
+			qt := q.WithTx(tx)
+			cost := pgtype.Int8{Int64: st.CostMicros, Valid: true}
+			n, err := qt.FailRenderJob(ctx, db.FailRenderJobParams{ID: job.ID, FailureCode: text(st.FailureCode), FailureMessage: text(st.FailureMessage),
+				ActualCostMicros: cost, CostSource: text(st.CostSource)})
+			if err != nil || n == 0 {
+				return err
+			}
+			return qt.SetCostEntryActual(ctx, db.SetCostEntryActualParams{RenderJobID: job.ID, ActualMicros: cost, CostSource: text(st.CostSource)})
+		})
+		if err == nil {
+			err = r.afterKeyframe(ctx, job) // a failed still may have been the last one a Shot was waiting for
+		}
+		return false, err
+	}
+	_, err = q.TransitionRenderJob(ctx, db.TransitionRenderJobParams{ID: job.ID, ToStatus: "processing", FromStatuses: []string{"pending_provider"}})
+	return true, err
+}

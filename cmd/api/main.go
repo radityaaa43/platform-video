@@ -24,6 +24,7 @@ import (
 	"github.com/radityaaa43/platform-video/db/migrations"
 	"github.com/radityaaa43/platform-video/internal/api"
 	"github.com/radityaaa43/platform-video/internal/identity"
+	"github.com/radityaaa43/platform-video/internal/production"
 	"github.com/radityaaa43/platform-video/internal/provider"
 	"github.com/radityaaa43/platform-video/internal/storage"
 )
@@ -133,9 +134,18 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdout 
 
 func serve(ctx context.Context, cfg config, ids *identity.Service, store storage.Storage) error {
 	apiCfg := api.Config{PublicURL: cfg.PublicURL, WebDir: cfg.WebDir, ClientIPHeader: cfg.ClientIPHeader, Storage: store}
-	if cfg.Env == "development" { // no live script planner exists yet: production answers 503 instead of faking a draft
+	if cfg.Env == "development" { // no live script planner or media Provider exists yet: production answers 503 instead of faking a draft
 		apiCfg.Planner = &provider.Fake{}
 	}
+	// A lock always queues its production in River, in its own transaction, in every environment. This server only
+	// inserts; cmd/worker works the jobs and picks the Provider. The fakes here are the rate card for the estimate and
+	// Provider name stored on each job; they generate nothing. A live Provider needs its own adapter behind the CLI's
+	// --live --max-cost.
+	inserter, err := production.NewInserter(&production.Service{Pool: ids.Pool, Storage: store}, provider.NewFakeKeyframes(), provider.NewFakeActions())
+	if err != nil {
+		return err
+	}
+	apiCfg.Production = inserter
 	srv := &http.Server{
 		Addr:              cfg.Addr,
 		Handler:           api.New(apiCfg, ids),

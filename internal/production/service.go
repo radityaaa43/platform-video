@@ -3,6 +3,7 @@
 package production
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -18,8 +19,10 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/radityaaa43/platform-video/internal/catalog"
 	"github.com/radityaaa43/platform-video/internal/db"
 	"github.com/radityaaa43/platform-video/internal/provider"
+	"github.com/radityaaa43/platform-video/internal/storage"
 )
 
 // VoiceProvider produces locked speech.
@@ -49,7 +52,9 @@ var operationID = regexp.MustCompile(`^[A-Za-z0-9_:.-]{1,255}$`)
 
 type Service struct {
 	Pool     *pgxpool.Pool
-	MediaDir string
+	MediaDir string           // where M1 jobs keep their Takes
+	Storage  storage.Storage  // where a Brand's Takes live; nil keeps them in MediaDir
+	Catalog  *catalog.Service // checks and stores an imported clip; needed only by ImportFootage
 }
 
 func (s *Service) q() *db.Queries { return db.New(s.Pool) }
@@ -88,7 +93,7 @@ func (s *Service) approvedAudio(ctx context.Context, takeID int64) (db.Take, err
 	} else if err != nil {
 		return take, err
 	}
-	job, err := q.GetRenderJob(ctx, take.RenderJobID)
+	job, err := q.GetRenderJob(ctx, take.RenderJobID.Int64)
 	if err != nil {
 		return take, err
 	}
@@ -233,12 +238,8 @@ func (s *Service) Complete(ctx context.Context, jobID int64, kind, ext string, d
 		return job, err
 	}
 	sum := checksum(data)
-	// Content-addressed name: a duplicate never overwrites the file a Take points to.
-	path := filepath.Join(s.MediaDir, job.OperationID+"-"+sum[:12]+ext)
-	if err := os.MkdirAll(s.MediaDir, 0o750); err != nil {
-		return job, err
-	}
-	if err := os.WriteFile(path, data, 0o640); err != nil {
+	uri, err := s.save(ctx, job, sum, ext, data)
+	if err != nil {
 		return job, err
 	}
 	err = pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
@@ -248,14 +249,33 @@ func (s *Service) Complete(ctx context.Context, jobID int64, kind, ext string, d
 		if err != nil || n == 0 {
 			return err
 		}
-		_, err = qt.InsertTake(ctx, db.InsertTakeParams{RenderJobID: jobID, Kind: kind, Uri: path,
-			Checksum: sum, DurationMs: durationMs})
+		if err := qt.SetCostEntryActual(ctx, db.SetCostEntryActualParams{RenderJobID: jobID, ActualMicros: pgtype.Int8{Int64: costMicros, Valid: true},
+			CostSource: text(costSource)}); err != nil {
+			return err
+		}
+		_, err = qt.InsertTake(ctx, db.InsertTakeParams{RenderJobID: pgtype.Int8{Int64: jobID, Valid: true}, Kind: kind, Uri: uri,
+			Checksum: sum, DurationMs: durationMs, BrandID: job.BrandID, ShotID: job.ShotID})
 		return err
 	})
 	if err != nil {
 		return job, err
 	}
 	return q.GetRenderJob(ctx, jobID)
+}
+
+// save keeps a Take's bytes under a content-addressed name, so a duplicate never overwrites what a Take points to: in
+// the Brand's Storage for a job that names its Brand, else in MediaDir.
+func (s *Service) save(ctx context.Context, job db.RenderJob, sum, ext string, data []byte) (string, error) {
+	if s.Storage != nil && job.BrandID.Valid {
+		key := fmt.Sprintf("brands/%d/takes/%s%s", job.BrandID.Int64, sum, ext)
+		_, err := s.Storage.Put(ctx, key, bytes.NewReader(data))
+		return key, err
+	}
+	path := filepath.Join(s.MediaDir, job.OperationID+"-"+sum[:12]+ext)
+	if err := os.MkdirAll(s.MediaDir, 0o750); err != nil {
+		return "", err
+	}
+	return path, os.WriteFile(path, data, 0o640)
 }
 
 // AttachExternalID is manual reconciliation: an operator found the vendor job
