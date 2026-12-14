@@ -53,9 +53,12 @@ WHERE a.brand_id = @brand_id AND a.ad_id = ANY(@ad_ids::bigint[])
 ORDER BY a.ad_id, lower(k.name), k.id;
 
 -- name: ListAdVariants :many
--- Each Variant of the given Ads with its latest Storyboard Version and the timeline total of that version.
+-- Each Variant of the given Ads with its latest Storyboard Version, the timeline total of that version, whether it is
+-- locked and whether a Video Version was assembled from it.
 SELECT v.id, v.ad_id, v.position, sv.id AS storyboard_version_id, sv.version,
-       COALESCE(sum(s.duration_seconds), 0)::int AS total_seconds, count(s.id)::int AS shot_count
+       COALESCE(sum(s.duration_seconds), 0)::int AS total_seconds, count(s.id)::int AS shot_count,
+       (sv.locked_at IS NOT NULL)::boolean AS locked,
+       EXISTS (SELECT 1 FROM video_versions vv WHERE vv.storyboard_version_id = sv.id) AS has_video
 FROM variants v
 JOIN storyboard_versions sv ON sv.variant_id = v.id AND sv.brand_id = v.brand_id
              AND sv.version = (SELECT max(x.version) FROM storyboard_versions x WHERE x.variant_id = v.id)

@@ -2478,6 +2478,11 @@ export interface components {
             /** @description The timeline total of the version, in seconds. */
             totalSeconds: number;
             shots: number;
+            /**
+             * @description How far the latest Storyboard Version has come. video_ready needs a Video Version and a role that may see video; others read locked.
+             * @enum {string}
+             */
+            state: "draft" | "locked" | "video_ready";
             /** @description The cost of the Shots this Variant owns, never the shared ones. Omitted for a role that may not see cost. */
             cost?: components["schemas"]["CostTotals"];
         };
@@ -3068,6 +3073,8 @@ export interface components {
             /** @description The email of the person who locked it. */
             lockedBy: string | null;
             plan: components["schemas"]["StoryboardPlan"];
+            /** @description The Step 06 conditions a draft does not meet yet, the same list a refused lock returns (gate_failed). Empty when the draft can be locked. Absent for a locked version and for roles that may not lock. The lock still checks again. */
+            lockGaps?: components["schemas"]["StoryboardGateGap"][];
             production?: components["schemas"]["StoryboardProduction"];
             video?: components["schemas"]["StoryboardVideo"];
             brand: components["schemas"]["Brand"];

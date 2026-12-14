@@ -346,3 +346,72 @@ func TestEditingAShotNoLockedVersionListsChangesItInPlaceForEveryDraft(t *testin
 		t.Errorf("the other draft does not show the shared change: %+v", other.Shots[1])
 	}
 }
+
+func TestADraftNamesItsUnmetLockConditionsBeforeAnyLockAttempt(t *testing.T) {
+	f := newStoryboardFixture(t)
+	ad := f.ad(f.other, "Pesan", 2)
+	v := f.versions(f.other, ad)[0]
+
+	// The same conditions a refused lock lists, in the same order, without asking for the lock.
+	_, st := f.other.lockStoryboard(f.brandID, v.ID)
+	refused := f.other.refusal()
+	got, _ := f.other.storyboard(f.brandID, v.ID)
+	if st != http.StatusConflict || got.LockGaps == nil || len(*got.LockGaps) != len(refused.Missing) {
+		t.Fatalf("lock gaps %+v, refusal %+v", got.LockGaps, refused)
+	}
+	for i, g := range *got.LockGaps {
+		if g != refused.Missing[i] {
+			t.Errorf("gap %d: %+v, the refusal says %+v", i, g, refused.Missing[i])
+		}
+	}
+
+	// Complete, the list is empty (present, so a page can tell "none" from "not shown"); only an Editor sees it.
+	f.ready(f.other, v, "Varian 1")
+	ready, _ := f.other.storyboard(f.brandID, v.ID)
+	if ready.LockGaps == nil || len(*ready.LockGaps) != 0 {
+		t.Errorf("a complete draft: %+v", ready.LockGaps)
+	}
+	if viewed, _ := f.viewer.storyboard(f.brandID, v.ID); viewed.LockGaps != nil {
+		t.Errorf("a Client Viewer sees lock gaps: %+v", viewed.LockGaps)
+	}
+	if _, st := f.other.lockStoryboard(f.brandID, v.ID); st != http.StatusOK {
+		t.Fatalf("lock: status %d, %s", st, f.other.body)
+	}
+	if locked, _ := f.other.storyboard(f.brandID, v.ID); locked.LockGaps != nil {
+		t.Errorf("a locked version lists gaps: %+v", locked.LockGaps)
+	}
+}
+
+func TestTheAdListSaysHowFarEachVariantIs(t *testing.T) {
+	f := newStoryboardFixture(t)
+	ad := f.ad(f.other, "Pesan", 3)
+	vs := f.lockable(ad)
+	for _, v := range vs[:2] {
+		if _, st := f.other.lockStoryboard(f.brandID, v.ID); st != http.StatusOK {
+			t.Fatalf("lock: status %d, %s", st, f.other.body)
+		}
+	}
+	if _, err := f.e.pool.Exec(t.Context(), `INSERT INTO video_versions (brand_id, storyboard_version_id, version, selection_key, uri, subtitles_uri, checksum, size_bytes, duration_ms, manifest)
+		VALUES ($1, $2, 1, 'k', 'u', 's', 'c', 1, 1, '{}')`, f.brandID, vs[0].ID); err != nil {
+		t.Fatal(err)
+	}
+
+	states := func(who *browser) []string {
+		var list struct{ Ads []adJSON }
+		if st := who.do("GET", adsPath(f.brandID, f.campaignID), nil, &list); st != http.StatusOK || len(list.Ads) != 1 {
+			t.Fatalf("list: status %d, %s", st, who.body)
+		}
+		var out []string
+		for _, v := range list.Ads[0].Variants {
+			out = append(out, v.State)
+		}
+		return out
+	}
+	if got := states(f.other); !slices.Equal(got, []string{"video_ready", "locked", "draft"}) {
+		t.Errorf("Editor sees %v", got)
+	}
+	// A role that may not see video learns only that the version is locked.
+	if got := states(f.viewer); !slices.Equal(got, []string{"locked", "locked", "draft"}) {
+		t.Errorf("Client Viewer sees %v", got)
+	}
+}

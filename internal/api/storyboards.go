@@ -17,6 +17,7 @@ type variantJSON struct {
 	TotalSeconds        int32        `json:"totalSeconds"`
 	Shots               int32        `json:"shots"`
 	Cost                *cost.Totals `json:"cost,omitempty"`
+	State               string       `json:"state"`
 }
 
 type adJSON struct {
@@ -30,7 +31,7 @@ type adJSON struct {
 func toAdJSON(a storyboard.AdSummary) adJSON {
 	out := adJSON{ID: a.ID, CoreMessage: a.CoreMessage, CreatedAt: a.CreatedAt, Variants: make([]variantJSON, len(a.Variants)), Cost: a.Cost}
 	for i, v := range a.Variants {
-		out.Variants[i] = variantJSON{ID: v.ID, Position: v.Position, StoryboardVersionID: v.StoryboardVersionID, Version: v.Version, TotalSeconds: v.TotalSeconds, Shots: v.Shots, Cost: v.Cost}
+		out.Variants[i] = variantJSON{ID: v.ID, Position: v.Position, StoryboardVersionID: v.StoryboardVersionID, Version: v.Version, TotalSeconds: v.TotalSeconds, Shots: v.Shots, Cost: v.Cost, State: v.State}
 	}
 	return out
 }
@@ -189,6 +190,19 @@ func (s *server) importFootage(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// lockGapsJSON lists unmet Step 06 conditions; the 409 of a refused lock and a draft's lockGaps share it.
+func lockGapsJSON(gaps []storyboard.GateGap) []map[string]any {
+	out := []map[string]any{}
+	for _, g := range gaps {
+		gap := map[string]any{"check": g.Check, "message": g.Message}
+		if g.ShotID != 0 {
+			gap["shotId"] = g.ShotID
+		}
+		out = append(out, gap)
+	}
+	return out
+}
+
 func versionJSON(v storyboard.VersionView) map[string]any {
 	shots := make([]shotJSON, len(v.Shots))
 	for i, sh := range v.Shots {
@@ -202,6 +216,9 @@ func versionJSON(v storyboard.VersionView) map[string]any {
 	}
 	if v.LockedAt != nil {
 		out["lockedBy"] = v.LockedBy
+	}
+	if v.LockGaps != nil {
+		out["lockGaps"] = lockGapsJSON(v.LockGaps)
 	}
 	if p := v.Production; p != nil {
 		out["production"] = productionJSON(p)

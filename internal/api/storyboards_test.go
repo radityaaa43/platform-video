@@ -40,11 +40,12 @@ type shotJSON struct {
 }
 
 type variantJSON struct {
-	ID                  int64 `json:"id"`
-	Position            int   `json:"position"`
-	StoryboardVersionID int64 `json:"storyboardVersionId"`
-	TotalSeconds        int   `json:"totalSeconds"`
-	Shots               int   `json:"shots"`
+	ID                  int64  `json:"id"`
+	Position            int    `json:"position"`
+	StoryboardVersionID int64  `json:"storyboardVersionId"`
+	TotalSeconds        int    `json:"totalSeconds"`
+	Shots               int    `json:"shots"`
+	State               string `json:"state"`
 }
 
 type adJSON struct {
@@ -97,6 +98,7 @@ type versionJSON struct {
 	LockedAt *time.Time `json:"lockedAt"`
 	LockedBy *string    `json:"lockedBy"`
 	Plan     planJSON   `json:"plan"`
+	LockGaps *[]gapJSON `json:"lockGaps"` // nil when absent: a locked version, or a role that may not lock
 }
 
 func (v versionJSON) roles() []string {

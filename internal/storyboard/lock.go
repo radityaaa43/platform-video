@@ -101,7 +101,7 @@ var claimReasons = map[string]string{
 // duration, audio mode and Production Route cannot be missing (the database requires them), so the gate checks what
 // can be: that the Shot says something, and that it names a SKU reference file.
 func (s *Service) gaps(ctx context.Context, q *db.Queries, actor access.Actor, v VersionView, variantID int64) ([]GateGap, error) {
-	var gaps []GateGap
+	gaps := []GateGap{} // empty, never nil: a nil list means "not computed" to VersionView.LockGaps
 	if v.TotalSeconds != v.TargetSeconds {
 		gaps = append(gaps, GateGap{Check: "timeline", Message: fmt.Sprintf("Total durasi %d detik belum sama dengan target %d detik.", v.TotalSeconds, v.TargetSeconds)})
 	}
