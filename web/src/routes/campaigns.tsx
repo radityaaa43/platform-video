@@ -2,6 +2,7 @@ import { PlusIcon } from "lucide-react";
 import { redirect, useLoaderData, type ActionFunctionArgs, type LoaderFunctionArgs } from "react-router";
 
 import { api } from "@/api/client";
+import { CostLabel } from "@/design-system/components/cost-label";
 import { DataList, DataListRow } from "@/design-system/components/data-list";
 import { EmptyState } from "@/design-system/components/empty-state";
 import { PageHeader } from "@/design-system/components/page-header";
@@ -71,6 +72,11 @@ export function CampaignsPage() {
                   <span className="block">
                     Tenggat {formatDeadline(c.deadline)}, {channelsText(c.channels)}, {c.targetDurationSeconds} detik
                   </span>
+                  {c.cost ? (
+                    <span className="block">
+                      <CostLabel totals={c.cost} />
+                    </span>
+                  ) : null}
                 </>
               }
               trailing={`${c.deliverablesDelivered} dari ${c.deliverableTarget} Deliverable`}

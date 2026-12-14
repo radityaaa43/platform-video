@@ -8,6 +8,7 @@ import { DataList, DataListRow } from "@/design-system/components/data-list";
 import { DetailList } from "@/design-system/components/detail-list";
 import { DurationTimeline } from "@/design-system/components/duration-timeline";
 import { EmptyState } from "@/design-system/components/empty-state";
+import { CostLabel } from "@/design-system/components/cost-label";
 import { EntityCard, EntityGrid } from "@/design-system/components/entity-card";
 import { Monogram } from "@/design-system/components/monogram";
 import { PageHeader } from "@/design-system/components/page-header";
@@ -407,9 +408,15 @@ function ThemePanel({ theme, label }: { theme: "light" | "dark"; label: string }
         </StatGrid>
       </Section>
 
+      <Section title="CostLabel">
+        <p className="text-meta text-muted-foreground">
+          <CostLabel totals={{ estimatedMicros: 1_500_000, actualMicros: 1_320_000 }} />. <CostLabel totals={{ estimatedMicros: 0, actualMicros: 0 }} label="Shot bersama" />.
+        </p>
+      </Section>
+
       <Section title="EntityCard">
         <EntityGrid>
-          <EntityCard to="/design-system" name="Kopi Pagi" mark={<Monogram id={1} name="Kopi Pagi" />} />
+          <EntityCard to="/design-system" name="Kopi Pagi" mark={<Monogram id={1} name="Kopi Pagi" />} meta={<CostLabel totals={{ estimatedMicros: 1_500_000, actualMicros: 1_320_000 }} />} />
           <EntityCard to="/design-system" name="Teh Sore" mark={<Monogram id={2} name="Teh Sore" />} />
         </EntityGrid>
       </Section>

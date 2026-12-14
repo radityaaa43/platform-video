@@ -6,11 +6,13 @@ import { DataList, DataListRow } from "@/design-system/components/data-list";
 import { EmptyState } from "@/design-system/components/empty-state";
 import { PageHeader } from "@/design-system/components/page-header";
 import { Section } from "@/design-system/components/section";
+import { StatTile, StatGrid } from "@/design-system/components/stat-tile";
 import { StatusBadge, type Tone } from "@/design-system/components/status-badge";
 import { Alert, AlertDescription } from "@/design-system/ui/alert";
 import { Badge } from "@/design-system/ui/badge";
 import { Button } from "@/design-system/ui/button";
 import { toast } from "@/design-system/ui/sonner";
+import { money } from "@/lib/money";
 import { brandRoleLabel, errorMessage, invitationStatusLabel } from "@/messages";
 import type { appLoader } from "@/routes/app-layout";
 import { AssignmentDialog, RoleChip, type AssignResult } from "@/routes/assignment-dialog";
@@ -67,7 +69,7 @@ const invitationTone: Record<string, Tone> = { pending: "waiting", accepted: "pa
 const dateTime = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short" });
 
 export function BrandPage() {
-  const { brand, invitableRoles, members, invitations } = useLoaderData<typeof brandLoader>();
+  const { brand, invitableRoles, members, invitations, cost } = useLoaderData<typeof brandLoader>();
   const clientName = useRouteLoaderData<typeof clientLoader>("client")?.name ?? "Client";
   const me = useRouteLoaderData<typeof appLoader>("app")?.user;
   return (
@@ -87,6 +89,12 @@ export function BrandPage() {
           </>
         }
       />
+
+      {cost ? (
+        <StatGrid>
+          <StatTile label="Biaya Brand" value={money(cost.actualMicros)} hint={`Perkiraan ${money(cost.estimatedMicros)}. Hanya informasi, tidak menghentikan produksi.`} />
+        </StatGrid>
+      ) : null}
 
       <Section title="Anggota">
         {members.length === 0 ? (

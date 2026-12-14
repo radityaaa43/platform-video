@@ -2,6 +2,7 @@ import { PencilIcon, PlusIcon } from "lucide-react";
 import { redirect, useRouteLoaderData, type ActionFunctionArgs, type LoaderFunctionArgs } from "react-router";
 
 import { api } from "@/api/client";
+import { CostLabel } from "@/design-system/components/cost-label";
 import { EmptyState } from "@/design-system/components/empty-state";
 import { EntityCard, EntityGrid } from "@/design-system/components/entity-card";
 import { Monogram } from "@/design-system/components/monogram";
@@ -41,7 +42,11 @@ export function ClientPage() {
         back={{ to: "/clients", label: "Client" }}
         leading={<Monogram id={client.id} name={client.name} className="size-16 rounded-[0.875rem] text-[1.375rem]" />}
         title={client.name}
-        description={isAdmin ? "Semua Brand milik Client ini." : "Brand milik Client ini yang ditugaskan kepada Anda."}
+        description={
+          <>
+            {isAdmin ? "Semua Brand milik Client ini." : "Brand milik Client ini yang ditugaskan kepada Anda."} <CostLabel totals={client.cost} label="Total biaya" />.
+          </>
+        }
         actions={
           <>
             <NameDialog
@@ -94,6 +99,7 @@ export function ClientPage() {
                 to={`/clients/${client.id}/brands/${b.id}`}
                 name={b.name}
                 mark={<Monogram id={b.id} name={b.name} className="size-16 rounded-[1rem] text-xl" />}
+                meta={<CostLabel totals={b.cost} />}
               />
             ))}
           </EntityGrid>
