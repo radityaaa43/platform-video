@@ -100,11 +100,11 @@ test("the Agency Admin invites a QC Reviewer to Brand Katalog", async ({ browser
   await expect(page).toHaveURL(/\/login\?accepted=1$/);
 });
 
-test("the Dashboard is a work queue per role, with the QC count on Antrean QC", async ({ browser }) => {
-  const queue = (page: Page) => page.getByRole("region", { name: "Perlu tindakan Anda" });
-  const qcItem = (page: Page) => page.getByRole("navigation", { name: "Navigasi utama" }).getByRole("listitem").filter({ has: page.getByRole("link", { name: "Antrean QC" }) });
-  for (const colorScheme of themes) {
-    for (const screen of screens) {
+const queue = (page: Page) => page.getByRole("region", { name: "Perlu tindakan Anda" });
+const qcItem = (page: Page) => page.getByRole("navigation", { name: "Navigasi utama" }).getByRole("listitem").filter({ has: page.getByRole("link", { name: "Antrean QC" }) });
+for (const colorScheme of themes) {
+  for (const screen of screens) {
+    test(`the Dashboard is a work queue per role, with the QC count on Antrean QC, ${colorScheme} theme, ${screen.width} px`, async ({ browser }) => {
       // The QC Reviewer works the Takes waiting in Brand Katalog, and sees no cost.
       const r = await newPerson(browser, reviewerEmail, screen, colorScheme);
       await r.goto("/dashboard"); // a person with no Agency role lands on Brand saya
@@ -152,9 +152,9 @@ test("the Dashboard is a work queue per role, with the QC count on Antrean QC", 
       await expect(a.getByRole("region", { name: "Biaya" })).toBeVisible();
       await expect(a.getByText("Belum ada aktivitas")).toHaveCount(0);
       await a.context().close();
-    }
+    });
   }
-});
+}
 
 test("a QC Reviewer works the queue with the keyboard: j and k, arrows, Enter, per-aspect PASS and FAIL", async ({ browser }) => {
   const p = await newPerson(browser, reviewerEmail);
