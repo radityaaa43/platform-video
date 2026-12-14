@@ -5,16 +5,18 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/radityaaa43/platform-video/internal/cost"
 	"github.com/radityaaa43/platform-video/internal/storyboard"
 )
 
 type variantJSON struct {
-	ID                  int64 `json:"id"`
-	Position            int32 `json:"position"`
-	StoryboardVersionID int64 `json:"storyboardVersionId"`
-	Version             int32 `json:"version"`
-	TotalSeconds        int32 `json:"totalSeconds"`
-	Shots               int32 `json:"shots"`
+	ID                  int64        `json:"id"`
+	Position            int32        `json:"position"`
+	StoryboardVersionID int64        `json:"storyboardVersionId"`
+	Version             int32        `json:"version"`
+	TotalSeconds        int32        `json:"totalSeconds"`
+	Shots               int32        `json:"shots"`
+	Cost                *cost.Totals `json:"cost,omitempty"`
 }
 
 type adJSON struct {
@@ -22,12 +24,13 @@ type adJSON struct {
 	CoreMessage string        `json:"coreMessage"`
 	CreatedAt   time.Time     `json:"createdAt"`
 	Variants    []variantJSON `json:"variants"`
+	Cost        *cost.Shared  `json:"cost,omitempty"`
 }
 
 func toAdJSON(a storyboard.AdSummary) adJSON {
-	out := adJSON{ID: a.ID, CoreMessage: a.CoreMessage, CreatedAt: a.CreatedAt, Variants: make([]variantJSON, len(a.Variants))}
+	out := adJSON{ID: a.ID, CoreMessage: a.CoreMessage, CreatedAt: a.CreatedAt, Variants: make([]variantJSON, len(a.Variants)), Cost: a.Cost}
 	for i, v := range a.Variants {
-		out.Variants[i] = variantJSON{ID: v.ID, Position: v.Position, StoryboardVersionID: v.StoryboardVersionID, Version: v.Version, TotalSeconds: v.TotalSeconds, Shots: v.Shots}
+		out.Variants[i] = variantJSON{ID: v.ID, Position: v.Position, StoryboardVersionID: v.StoryboardVersionID, Version: v.Version, TotalSeconds: v.TotalSeconds, Shots: v.Shots, Cost: v.Cost}
 	}
 	return out
 }

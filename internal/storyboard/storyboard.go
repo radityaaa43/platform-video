@@ -1,7 +1,7 @@
 // Package storyboard owns the Ad of a Campaign, its Variants and their draft Storyboard Versions: the Shots an Ad
 // shares between its Variants, the hook and CTA Shots each Variant owns, and the order a Variant shows them in. The
 // Access module decides who may read or change them (ADR 0008). Cost appears only as an information-only estimate
-// for roles that may see cost (ADR 0013); nothing here calls a Provider or stops work on cost.
+// and totals for roles that may see cost (ADR 0013); nothing here calls a Provider or stops work on cost.
 package storyboard
 
 import (
@@ -19,6 +19,7 @@ import (
 
 	"github.com/radityaaa43/platform-video/internal/access"
 	"github.com/radityaaa43/platform-video/internal/audit"
+	"github.com/radityaaa43/platform-video/internal/cost"
 	"github.com/radityaaa43/platform-video/internal/db"
 	"github.com/radityaaa43/platform-video/internal/production"
 	"github.com/radityaaa43/platform-video/internal/provider"
@@ -136,6 +137,7 @@ type Character struct {
 type VariantSummary struct {
 	ID, StoryboardVersionID                int64
 	Position, Version, TotalSeconds, Shots int32
+	Cost                                   *cost.Totals // its own Shots only; nil for roles that may not see cost
 }
 
 type AdSummary struct {
@@ -143,6 +145,7 @@ type AdSummary struct {
 	CoreMessage string
 	CreatedAt   time.Time
 	Variants    []VariantSummary
+	Cost        *cost.Shared // the whole Ad with its shared Shots counted once; nil for roles that may not see cost
 }
 
 // AdList is a Campaign's Ads. Estimate is nil for roles that may not see cost.
@@ -199,6 +202,9 @@ func (s *Service) List(ctx context.Context, actor access.Actor, brandID, campaig
 		return AdList{}, notFound(err)
 	}
 	ads, err := summaries(ctx, q, brandID, campaignID, 0)
+	if err == nil && canDo(brand, access.ReadCost) {
+		err = addCosts(ctx, q, brandID, campaignID, ads)
+	}
 	if err != nil {
 		return AdList{}, err
 	}
@@ -242,6 +248,27 @@ func summaries(ctx context.Context, q *db.Queries, brandID, campaignID, adID int
 	return out, nil
 }
 
+// addCosts sets the totals of the Ads and their Variants. A Variant's total is its own Shots only.
+func addCosts(ctx context.Context, q *db.Queries, brandID, campaignID int64, ads []AdSummary) error {
+	adCosts, err := cost.Ads(ctx, q, brandID, campaignID)
+	if err != nil {
+		return err
+	}
+	variantCosts, err := cost.Variants(ctx, q, brandID, campaignID)
+	if err != nil {
+		return err
+	}
+	for i := range ads {
+		t := adCosts[ads[i].ID]
+		ads[i].Cost = &t
+		for j := range ads[i].Variants {
+			v := variantCosts[ads[i].Variants[j].ID]
+			ads[i].Variants[j].Cost = &v
+		}
+	}
+	return nil
+}
+
 // Get returns one Ad of a Campaign; another Brand's Ad is as missing as an unknown one.
 func (s *Service) Get(ctx context.Context, actor access.Actor, brandID, campaignID, adID int64) (AdView, error) {
 	q := db.New(s.Pool)
@@ -258,6 +285,9 @@ func adView(ctx context.Context, q *db.Queries, brand db.GetBrandAccessRow, camp
 		return AdView{}, notFound(err)
 	}
 	ads, err := summaries(ctx, q, brand.ID, campaignID, adID)
+	if err == nil && canDo(brand, access.ReadCost) {
+		err = addCosts(ctx, q, brand.ID, campaignID, ads)
+	}
 	if err != nil {
 		return AdView{}, err
 	}

@@ -7,13 +7,13 @@ import { Section } from "@/design-system/components/section";
 import { StatusBadge, type Tone } from "@/design-system/components/status-badge";
 import { Progress } from "@/design-system/ui/progress";
 import { ShotLimit } from "@/routes/generation-limit";
+import { money } from "@/lib/money";
 import { roleLabels, routeLabels, type Shot } from "@/routes/storyboard-form";
 
 type Production = components["schemas"]["StoryboardProduction"];
 type RenderJob = components["schemas"]["ProductionRenderJob"];
+type CostTotals = components["schemas"]["CostTotals"];
 
-const usd = new Intl.NumberFormat("id-ID", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 4 });
-const money = (micros: number) => usd.format(micros / 1_000_000);
 
 const stepLabels: Record<RenderJob["step"], string> = {
   keyframe: "Keyframe",
@@ -46,7 +46,7 @@ function Row({ name, detail, status }: { name: React.ReactNode; detail?: React.R
 }
 
 /** Production starts at the lock, so this only reads it: each Render Job's status, Provider, estimate and actual cost, grouped by Shot. Agency staff only (the API leaves it out for other roles). */
-export function ProductionSection({ production, shots, versionId, canManage }: { production: Production; shots: Shot[]; versionId: number; canManage: boolean }) {
+export function ProductionSection({ production, shots, versionId, canManage, cost, sharedCost }: { production: Production; shots: Shot[]; versionId: number; canManage: boolean; cost?: CostTotals; sharedCost?: CostTotals }) {
   const { revalidate, state } = useRevalidator();
   useEffect(() => {
     if (!production.pending) return;
@@ -64,8 +64,6 @@ export function ProductionSection({ production, shots, versionId, canManage }: {
 
   const total = production.renderJobs.length;
   const done = production.renderJobs.filter((j) => j.status === "succeeded").length;
-  const estimate = production.renderJobs.reduce((sum, j) => sum + j.estimatedMicros, 0);
-  const actual = production.renderJobs.reduce((sum, j) => sum + (j.actualMicros ?? 0), 0);
   return (
     <Section
       title="Produksi"
@@ -77,7 +75,7 @@ export function ProductionSection({ production, shots, versionId, canManage }: {
     >
       {total > 0 ? <Progress value={Math.round((done / total) * 100)} aria-label="Kemajuan produksi" /> : null}
       <p className="text-meta text-muted-foreground">
-        {total > 0 ? `Perkiraan biaya ${money(estimate)}, aktual sejauh ini ${money(actual)}. ` : ""}Produksi berjalan otomatis sejak versi dikunci. Biaya hanya informasi dan tidak pernah menghentikan pekerjaan. Di setiap baris: Provider, lalu perkiraan / aktual.
+        {cost && sharedCost ? `Biaya Shot milik Variant ini: aktual ${money(cost.actualMicros)}, perkiraan ${money(cost.estimatedMicros)}. Shot bersama ${money(sharedCost.actualMicros)}, dicatat sekali di Ad dan tidak dihitung ke Variant mana pun. ` : ""}Produksi berjalan otomatis sejak versi dikunci. Biaya hanya informasi dan tidak pernah menghentikan pekerjaan. Di setiap baris: Provider, lalu perkiraan / aktual.
       </p>
       <div className="flex flex-col gap-5">
         {shots.map((shot) => {

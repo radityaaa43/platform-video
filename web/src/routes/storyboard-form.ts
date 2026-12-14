@@ -4,6 +4,7 @@ import { redirect } from "react-router";
 
 import { api } from "@/api/client";
 import type { components } from "@/api/schema";
+import { money } from "@/lib/money";
 import { errorMessage } from "@/messages";
 
 export type Shot = components["schemas"]["Shot"];
@@ -58,7 +59,7 @@ export async function createStoryboard(brandId: number, campaignId: number, form
 
 /** What an AI draft cost, for the roles that may see cost: the actual price and the estimate, information only. */
 export function draftCostText(d: { estimatedMicros: number; actualMicros: number }) {
-  return `${usd.format(d.actualMicros / 1_000_000)} (perkiraan ${usd.format(d.estimatedMicros / 1_000_000)})`;
+  return `${money(d.actualMicros)} (perkiraan ${money(d.estimatedMicros)})`;
 }
 
 export type ShotField = "durationSeconds" | "action" | "dialogue" | "skuId" | "skuAssetId" | "sourceAssetIds" | "sceneVersionId" | "claimIds";
@@ -146,9 +147,8 @@ export async function reorderShots(brandId: number, versionId: number, shotIds: 
   return error ? { error: errorMessage(error.error) } : {};
 }
 
-const usd = new Intl.NumberFormat("id-ID", { style: "currency", currency: "USD" });
 
 /** The information-only estimate for `variants` Variants: the shared Shots once, plus each Variant's own. */
 export function estimateText(e: StoryboardEstimate, variants: number) {
-  return usd.format((e.sharedMicros + variants * e.perVariantMicros) / 1_000_000);
+  return money(e.sharedMicros + variants * e.perVariantMicros);
 }

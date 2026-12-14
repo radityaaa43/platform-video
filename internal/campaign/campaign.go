@@ -1,6 +1,6 @@
 // Package campaign owns a Brand's Campaigns: the Workflow V2 brief (Step 06), the default Character Version and the
 // SKUs a Campaign pins, and the promised Deliverables. The Access module decides who may read or change them
-// (ADR 0008). Cost is not part of a Campaign here, so no role can read it through this package.
+// (ADR 0008). Cost totals are part of a Campaign only for the roles that may read cost (ADR 0013).
 package campaign
 
 import (
@@ -18,6 +18,7 @@ import (
 
 	"github.com/radityaaa43/platform-video/internal/access"
 	"github.com/radityaaa43/platform-video/internal/audit"
+	"github.com/radityaaa43/platform-video/internal/cost"
 	"github.com/radityaaa43/platform-video/internal/db"
 )
 
@@ -83,6 +84,7 @@ type Campaign struct {
 	DefaultCharacter      Character
 	SKUs                  []SKU
 	CreatedAt, UpdatedAt  time.Time
+	Cost                  *cost.Shared // nil for roles that may not see cost
 }
 
 // View is Campaigns with the Brand and whether the actor may change them.
@@ -130,6 +132,15 @@ func (s *Service) view(ctx context.Context, actor access.Actor, brandID int64, c
 		return View{}, err
 	}
 	cs, err := load(ctx, q, brandID, campaignID)
+	if err == nil && access.AuthorizeBrand(brand.HeldRoles, access.ReadCost) == nil {
+		var totals map[int64]cost.Shared
+		if totals, err = cost.Campaigns(ctx, q, brandID); err == nil {
+			for i := range cs {
+				t := totals[cs[i].ID]
+				cs[i].Cost = &t
+			}
+		}
+	}
 	return View{Brand: brand, CanManage: access.AuthorizeBrand(brand.HeldRoles, access.ManageCampaigns) == nil, Campaigns: cs}, err
 }
 

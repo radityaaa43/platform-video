@@ -2,6 +2,7 @@ import { PlusIcon } from "lucide-react";
 import { redirect, useLoaderData, type ActionFunctionArgs } from "react-router";
 
 import { api } from "@/api/client";
+import { CostLabel } from "@/design-system/components/cost-label";
 import { DataList, DataListRow } from "@/design-system/components/data-list";
 import { EmptyState } from "@/design-system/components/empty-state";
 import { Monogram } from "@/design-system/components/monogram";
@@ -14,7 +15,7 @@ export async function clientsLoader() {
   if (response.status === 401) throw redirect("/login");
   if (response.status === 403) throw redirect("/brands"); // no Agency-level role: Brands are the way in
   if (!data) throw new Response(null, { status: response.status });
-  return data.clients;
+  return data;
 }
 
 export async function clientsAction({ request }: ActionFunctionArgs): Promise<NameResult> {
@@ -26,7 +27,7 @@ export async function clientsAction({ request }: ActionFunctionArgs): Promise<Na
 }
 
 export function ClientsPage() {
-  const clients = useLoaderData<typeof clientsLoader>();
+  const { clients } = useLoaderData<typeof clientsLoader>();
   return (
     <div className="flex w-full flex-col gap-6">
       <PageHeader
@@ -53,7 +54,7 @@ export function ClientsPage() {
       ) : (
         <DataList>
           {clients.map((c) => (
-            <DataListRow key={c.id} to={`/clients/${c.id}`} leading={<Monogram id={c.id} name={c.name} />} title={c.name} trailing={`${c.brandCount} Brand`} />
+            <DataListRow key={c.id} to={`/clients/${c.id}`} leading={<Monogram id={c.id} name={c.name} />} title={c.name} trailing={<><span>{`${c.brandCount} Brand`}</span><CostLabel totals={c.cost} /></>} />
           ))}
         </DataList>
       )}

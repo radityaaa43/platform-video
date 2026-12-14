@@ -116,7 +116,7 @@ export function StoryboardPage() {
       ) : null}
       {locked ? <LockPanel versionId={version.id} version={version.version} locked lockedAt={version.lockedAt} lockedBy={version.lockedBy} editable={canManage} plan={version.plan} shots={shots} /> : null}
 
-      {version.production ? <ProductionSection production={version.production} shots={shots} versionId={version.id} canManage={canManage} /> : null}
+      {version.production ? <ProductionSection production={version.production} shots={shots} versionId={version.id} canManage={canManage} cost={variant.cost} sharedCost={ad.cost?.sharedShots} /> : null}
       {version.production ? <TakeSelection brandId={brand.id} production={version.production} shots={shots} canManage={canManage} /> : null}
 
       <Section title="Linimasa">

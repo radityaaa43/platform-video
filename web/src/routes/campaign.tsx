@@ -2,6 +2,7 @@ import { PencilIcon, PlusIcon } from "lucide-react";
 import { redirect, useLoaderData, type ActionFunctionArgs, type LoaderFunctionArgs } from "react-router";
 
 import { api } from "@/api/client";
+import { CostLabel, hasCost } from "@/design-system/components/cost-label";
 import { DataList, DataListRow } from "@/design-system/components/data-list";
 import { DetailList } from "@/design-system/components/detail-list";
 import { EmptyState } from "@/design-system/components/empty-state";
@@ -10,6 +11,7 @@ import { Section } from "@/design-system/components/section";
 import { StatGrid, StatTile } from "@/design-system/components/stat-tile";
 import { StatusBadge } from "@/design-system/components/status-badge";
 import { Button } from "@/design-system/ui/button";
+import { money } from "@/lib/money";
 import { CampaignDialog } from "@/routes/campaign-dialog";
 import { StoryboardDialog } from "@/routes/storyboard-dialog";
 import { channelsText, characterLabel, formatDeadline, languageLabels, loadCampaignOptions, saveCampaign, type CampaignResult } from "@/routes/campaign-form";
@@ -63,6 +65,12 @@ export function CampaignPage() {
         <StatTile label="Deliverable" value={`${c.deliverablesDelivered} dari ${c.deliverableTarget}`} hint="Terkirim dari yang dijanjikan" />
         <StatTile label="Tenggat" value={formatDeadline(c.deadline)} />
         <StatTile label="Durasi target" value={`${c.targetDurationSeconds} detik`} />
+        {c.cost ? (
+          <>
+            <StatTile label="Biaya Campaign" value={money(c.cost.actualMicros)} hint={`Perkiraan ${money(c.cost.estimatedMicros)}. Hanya informasi.`} />
+            <StatTile label="Shot bersama" value={money(c.cost.sharedShots.actualMicros)} hint="Dicatat sekali, sudah termasuk dalam biaya Campaign" />
+          </>
+        ) : null}
       </StatGrid>
 
       <Section title="Brief">
@@ -108,7 +116,18 @@ export function CampaignPage() {
                 key={a.id}
                 to={`/brands/${brand.id}/campaigns/${c.id}/storyboards/${a.id}`}
                 title={a.coreMessage}
-                meta={`${a.variants.length} Variant, target ${c.targetDurationSeconds} detik`}
+                meta={
+                  <>
+                    {`${a.variants.length} Variant, target ${c.targetDurationSeconds} detik`}
+                    {hasCost(a.cost) ? (
+                      <>
+                        {" · "}
+                        <CostLabel totals={a.cost} />
+                        {a.cost.sharedShots.actualMicros > 0 ? ` (Shot bersama ${money(a.cost.sharedShots.actualMicros)})` : null}
+                      </>
+                    ) : null}
+                  </>
+                }
               />
             ))}
           </DataList>

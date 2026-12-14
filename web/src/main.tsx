@@ -16,7 +16,7 @@ import { CharacterPage, characterAction, characterLoader } from "@/routes/charac
 import { CharactersPage, charactersAction, charactersLoader } from "@/routes/characters";
 import { ClientPage, clientAction, clientLoader } from "@/routes/client";
 import { ClientsPage, clientsAction, clientsLoader } from "@/routes/clients";
-import { DashboardPage } from "@/routes/dashboard";
+import { DashboardPage, dashboardLoader } from "@/routes/dashboard";
 import { DesignSystemPage } from "@/design-system/showcase/showcase-page";
 import { InvitationPage, invitationAction, invitationLoader } from "@/routes/invitation";
 import { LoginPage, loginAction } from "@/routes/login";
@@ -58,7 +58,7 @@ const router = createBrowserRouter([
     ),
     children: [
       { index: true, loader: () => redirect("/clients") },
-      { path: "dashboard", Component: DashboardPage, handle: { crumb: () => "Dashboard" } satisfies CrumbHandle, ErrorBoundary: PageError },
+      { path: "dashboard", Component: DashboardPage, loader: dashboardLoader, handle: { crumb: () => "Dashboard" } satisfies CrumbHandle, ErrorBoundary: PageError },
       { path: "design-system", Component: DesignSystemPage, loader: agencyStaffLoader, handle: { crumb: () => "Design system" } satisfies CrumbHandle, ErrorBoundary: PageError },
       {
         path: "brands",

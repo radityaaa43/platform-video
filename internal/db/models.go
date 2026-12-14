@@ -199,6 +199,16 @@ type CostEntry struct {
 	CreatedAt       pgtype.Timestamptz
 }
 
+type CostLedger struct {
+	BrandID         int64
+	CampaignID      int64
+	AdID            int64
+	VariantID       pgtype.Int8
+	Shared          interface{}
+	EstimatedMicros int64
+	ActualMicros    pgtype.Int8
+}
+
 type Invitation struct {
 	ID         int64
 	Email      string

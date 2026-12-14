@@ -1670,6 +1670,8 @@ export interface components {
         };
         BrandMembers: {
             brand: components["schemas"]["Brand"];
+            /** @description The Brand's cost, information only (ADR 0013). Omitted for a role that may not see cost. */
+            cost?: components["schemas"]["CostTotals"];
             /** @description The roles the user may invite on this Brand. */
             invitableRoles: components["schemas"]["BrandRole"][];
             members: components["schemas"]["BrandMember"][];
@@ -1747,12 +1749,34 @@ export interface components {
             id: number;
             name: string;
         };
+        /**
+         * @description Cost in millionths of US$, summed from Cost Entries. Information only; it never blocks production (ADR 0013).
+         *     Only Agency staff roles receive it: for a Brand Approver or Client Viewer the field is left out, never zero.
+         *     Agency Overhead (costs that belong to no single Brand) is never part of a Brand or Client total.
+         */
+        CostTotals: {
+            /** Format: int64 */
+            estimatedMicros: number;
+            /**
+             * Format: int64
+             * @description Only the Cost Entries whose actual cost is known.
+             */
+            actualMicros: number;
+        };
+        /**
+         * @description The total of every Cost Entry once, with the part that is shared Shots. A shared Shot is charged once, to the Ad; it is
+         *     never summed into a Variant, whose total is its own Shots only.
+         */
+        SharedCostTotals: components["schemas"]["CostTotals"] & {
+            sharedShots: components["schemas"]["CostTotals"];
+        };
         ClientSummary: {
             /** Format: int64 */
             id: number;
             name: string;
             /** @description Only Brands the user may see. */
             brandCount: number;
+            cost: components["schemas"]["CostTotals"];
         };
         Brand: {
             /** Format: int64 */
@@ -1769,6 +1793,8 @@ export interface components {
             clientName: string;
             name: string;
             roles: components["schemas"]["BrandRole"][];
+            /** @description The Brand's cost. Omitted for a role that may not see cost. */
+            cost?: components["schemas"]["CostTotals"];
         };
         SearchHit: {
             /** @enum {string} */
@@ -2069,7 +2095,12 @@ export interface components {
             /** Format: int64 */
             id: number;
             name: string;
-            brands: components["schemas"]["Brand"][];
+            /** @description The total of the Brands the user may see cost for. */
+            cost: components["schemas"]["CostTotals"];
+            brands: (components["schemas"]["Brand"] & {
+                /** @description The Brand's cost. Omitted for a Brand on which the user holds no role that may see cost. */
+                cost?: components["schemas"]["CostTotals"];
+            })[];
         };
         /**
          * @description brand covers every SKU of the Brand; products covers the SKUs of the listed Products; skus covers only
@@ -2239,6 +2270,8 @@ export interface components {
             createdAt: string;
             /** Format: date-time */
             updatedAt: string;
+            /** @description The Campaign's cost, with its shared Shots. Omitted for a role that may not see cost. */
+            cost?: components["schemas"]["SharedCostTotals"];
         };
         BrandCampaigns: {
             brand: components["schemas"]["Brand"];
@@ -2275,6 +2308,8 @@ export interface components {
             /** @description The timeline total of the version, in seconds. */
             totalSeconds: number;
             shots: number;
+            /** @description The cost of the Shots this Variant owns, never the shared ones. Omitted for a role that may not see cost. */
+            cost?: components["schemas"]["CostTotals"];
         };
         Ad: {
             /** Format: int64 */
@@ -2283,6 +2318,8 @@ export interface components {
             /** Format: date-time */
             createdAt: string;
             variants: components["schemas"]["Variant"][];
+            /** @description The Ad's cost, with its shared Shots charged once. Omitted for a role that may not see cost. */
+            cost?: components["schemas"]["SharedCostTotals"];
         };
         /**
          * @description Information only (ADR 0013); it never blocks anything. The default Shots priced at the Provider rates: the shared
@@ -2957,6 +2994,10 @@ export interface operations {
                 content: {
                     "application/json": {
                         clients: components["schemas"]["ClientSummary"][];
+                        /** @description The cost of every Brand the user may see cost for, Agency Overhead excluded. */
+                        total: components["schemas"]["CostTotals"];
+                        /** @description Agency Overhead, which belongs to no Brand or Client. Only for an Agency Admin; omitted for everyone else. */
+                        agencyOverhead?: components["schemas"]["CostTotals"];
                     };
                 };
             };
