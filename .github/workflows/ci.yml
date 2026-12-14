@@ -15,7 +15,7 @@ concurrency:
 jobs:
   go:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30 # the full gate (go test -race + two Playwright projects) passed 15 min at #54
+    timeout-minutes: 45 # the full gate took about 23 min on main at #87; a slow apt mirror once added 16 min
     services:
       postgres:
         image: postgres:18
