@@ -22,6 +22,8 @@ import { AppShellSkeleton } from "@/design-system/components/app-shell-skeleton"
 import { DesignSystemPage } from "@/design-system/showcase/showcase-page";
 import { InvitationPage, invitationAction, invitationLoader } from "@/routes/invitation";
 import { LoginPage, loginAction } from "@/routes/login";
+import { PublicationPage, publicationAction, publicationLoader } from "@/routes/publication";
+import { packageAction } from "@/routes/package-panel";
 import { ProductsPage, productsAction, productsLoader } from "@/routes/products";
 import { QCPage, qcAction, qcLoader } from "@/routes/qc";
 import { StoryboardPage, createStoryboardAction, storyboardAction, storyboardLoader } from "@/routes/storyboard";
@@ -179,6 +181,21 @@ const router = createBrowserRouter([
             path: ":brandId/campaigns/:campaignId/storyboards",
             loader: ({ params }) => redirect(`/brands/${params.brandId}/campaigns/${params.campaignId}`),
             action: createStoryboardAction,
+            ErrorBoundary: PageError,
+          },
+          {
+            id: "publication",
+            path: ":brandId/publication",
+            Component: PublicationPage,
+            loader: publicationLoader,
+            action: publicationAction,
+            handle: { crumb: () => "Publikasi", parents: brandParent } satisfies CrumbHandle,
+            ErrorBoundary: PageError,
+          },
+          {
+            // No page of its own: "Simpan", "Ajukan" and "Draf caption dengan AI" on a Publication Package put the request here.
+            path: ":brandId/publication-packages/:packageId",
+            action: packageAction,
             ErrorBoundary: PageError,
           },
           {

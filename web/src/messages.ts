@@ -39,6 +39,16 @@ const messages: Record<string, string> = {
   attempt_in_flight: "Shot ini masih punya percobaan yang berjalan. Tunggu sampai selesai, lalu buat ulang.",
   not_regenerable: "Shot ini tidak dibuat lewat generasi. Impor klip berlisensi sebagai Take baru.",
   not_awaiting_limit_extension: "Shot ini tidak sedang menunggu perpanjangan batas. Muat ulang halaman untuk melihat keadaan terbarunya.",
+  account_exists: "Akun ini sudah tercatat di Brand ini untuk channel yang sama. Cek daftar akun.",
+  package_not_draft: "Package ini sudah diajukan dan tidak bisa diubah lagi. Muat ulang halaman, lalu buat versi baru.",
+  caption_not_draft: "Package ini sudah diajukan sebelum draf caption selesai, jadi draf tidak disimpan. Muat ulang halaman, lalu buat versi baru.",
+  caption_required: "Isi caption dulu sebelum mengajukan Package.",
+  captioner_unavailable: "Draf caption dengan AI belum tersedia. Tulis caption sendiri.",
+  caption_claim_not_approved: "Caption menyebut klaim yang bukan Approved Claim berlaku untuk semua SKU di video ini. Pilih klaim dari daftar, atau tulis ulang caption.",
+  caption_provider_failed: "Penyedia AI menolak permintaan caption, dan caption Anda tidak berubah. Coba lagi, atau tulis caption sendiri.",
+  caption_outcome_unknown:
+    "Hasil draf caption belum pasti: penyedia mungkin sudah memprosesnya, tetapi caption tidak berubah. Cek biaya di penyedia sebelum mencoba lagi, karena setiap percobaan bisa dikenai biaya.",
+  caption_invalid_caption: "Draf caption AI melanggar aturan caption, jadi tidak disimpan. Coba lagi, atau tulis caption sendiri.",
 };
 
 export function errorMessage(code: string | undefined): string {
