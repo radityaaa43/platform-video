@@ -99,7 +99,9 @@ func TestBrandOverviewListsVariantsInProgressAndCountsTakesWaitingForQC(t *testi
 	}
 
 	// A reviewed Take leaves the count; a Variant with a Video Version leaves the list.
-	f.qc.reviewTake(f.brandID, f.videos[0].ID, passAll())
+	if _, st := f.qc.reviewTake(f.brandID, f.plain[0].ID, passAll()); st != http.StatusCreated {
+		t.Fatalf("review: status %d, %s", st, f.qc.body)
+	}
 	if _, err := f.e.pool.Exec(t.Context(), `INSERT INTO video_versions (brand_id, storyboard_version_id, version, selection_key, uri, subtitles_uri, checksum, size_bytes, duration_ms, manifest)
 		VALUES ($1, $2, 1, 'k', 'u', 'u', 'c', 1, 1, '{}')`, f.brandID, f.vs[0].ID); err != nil {
 		t.Fatal(err)

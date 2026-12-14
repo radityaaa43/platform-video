@@ -63,8 +63,13 @@ export function OverviewPage() {
             {steps.map((s) => (
               <DataListRow
                 key={s.key}
-                leading={s.done ? <CircleCheckIcon className="size-5 text-success" aria-label="Selesai" /> : <CircleIcon className="size-5 text-muted-foreground" aria-label="Belum" />}
-                title={s.title}
+                leading={s.done ? <CircleCheckIcon className="size-5 text-success" aria-hidden="true" /> : <CircleIcon className="size-5 text-muted-foreground" aria-hidden="true" />}
+                title={
+                  <>
+                    <span className="sr-only">{s.done ? "Selesai: " : "Belum: "}</span>
+                    {s.title}
+                  </>
+                }
                 meta={s.description}
                 trailing={
                   s.done ? null : (
