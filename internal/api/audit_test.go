@@ -10,7 +10,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/radityaaa43/platform-video/internal/api"
+	"github.com/radityaaa43/platform-video/internal/production"
 	"github.com/radityaaa43/platform-video/internal/provider"
+	"github.com/radityaaa43/platform-video/internal/storage"
 )
 
 type auditEventJSON struct {
@@ -243,7 +246,7 @@ var auditedActions = []string{
 	"invitation.accepted", "invitation.created", "invitation.issued", "invitation.revoked",
 	"character.check_recorded", "character.created", "character.image_added", "character.version_locked",
 	"claim.created", "claim.revoked", "claim.versioned",
-	"product.created", "reference.downloaded", "reference.imported", "scene.created", "scene.version_created", "shot.duplicated", "shot.forked", "shot.updated", "sku.created",
+	"product.created", "reference.downloaded", "reference.imported", "scene.created", "scene.version_created", "shot.duplicated", "shot.forked", "shot.limit_extended", "shot.updated", "sku.created",
 	"storyboard.created", "storyboard.draft_failed", "storyboard.locked", "storyboard.reordered", "take.imported",
 	"usage_grant.created", "usage_grant.revoked", "user.agency_role_granted", "user.disabled",
 	"voice.created", "voice.version_locked",
@@ -379,6 +382,14 @@ func (e *env) driveEveryAuditedAction() (secrets []string) {
 	if st := manager.importFootage(brand.ID, second.Shots[0].ID, "Lisensi stok #42", "clip.mp4", goodVideo(t), nil); st != http.StatusCreated { // take.imported
 		t.Fatalf("import: status %d, %s", st, manager.body)
 	}
+	// shot.limit_extended: a Shot stopped at its limit (the stop itself is driven by a regeneration in generation_limit_test.go).
+	stopped := second.Shots[1].ID
+	if _, err := e.pool.Exec(t.Context(), `INSERT INTO shot_limits (shot_id, brand_id, step, awaiting_extension, version_id) VALUES ($1, $2, 'keyframe', true, $3)`, stopped, brand.ID, second.ID); err != nil {
+		t.Fatal(err)
+	}
+	if st := editor.extendLimit(brand.ID, stopped, "keyframe", 1, nil); st != http.StatusOK {
+		t.Fatalf("extend limit: status %d, %s", st, editor.body)
+	}
 	if _, st := manager.editShot(brand.ID, version.ID, version.Shots[1].ID, shotBody(sku.ID, 0)); st != http.StatusCreated { // shot.forked
 		t.Fatalf("fork: status %d, %s", st, manager.body)
 	}
@@ -399,8 +410,21 @@ func (e *env) driveEveryAuditedAction() (secrets []string) {
 	return secrets
 }
 
+// newAuditEnv is an env whose lock queues production, which an extension of the Generation Limit needs.
+func newAuditEnv(t *testing.T) *env {
+	lazy := &lazyStarter{}
+	var store storage.Storage
+	e := newEnv(t, func(c *api.Config) { c.Production, store = lazy, c.Storage })
+	in, err := production.NewInserter(&production.Service{Pool: e.pool, Storage: store}, provider.NewFakeKeyframes(), provider.NewFakeActions())
+	if err != nil {
+		t.Fatal(err)
+	}
+	lazy.r = in
+	return e
+}
+
 func TestEveryAuditedActionLeavesAnEntry(t *testing.T) {
-	e := newEnv(t)
+	e := newAuditEnv(t)
 	e.driveEveryAuditedAction()
 	for _, action := range auditedActions {
 		if n := e.count(`SELECT count(*) FROM audit_events WHERE action = $1`, action); n == 0 {
@@ -430,7 +454,7 @@ func TestEveryAuditedActionLeavesAnEntry(t *testing.T) {
 }
 
 func TestNoAuditEntryHoldsAPasswordSessionIdentifierOrInvitationToken(t *testing.T) {
-	e := newEnv(t)
+	e := newAuditEnv(t)
 	secrets := e.driveEveryAuditedAction()
 	if len(secrets) < 10 {
 		t.Fatalf("only %d secrets collected", len(secrets))
