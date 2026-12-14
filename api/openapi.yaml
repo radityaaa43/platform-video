@@ -563,6 +563,94 @@ paths:
         "400": { $ref: "#/components/responses/Error" }
         "401": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
+  /brands/{brandId}/scenes:
+    parameters:
+      - { name: brandId, in: path, required: true, schema: { type: integer, format: int64 } }
+    get:
+      operationId: listScenes
+      summary: |
+        The Brand's Scene library: every Scene by name, each with all its versions, newest first. Every role
+        assigned on the Brand may read.
+      responses:
+        "200":
+          description: The Brand's Scenes.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SceneLibrary" }
+        "401": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+    post:
+      operationId: createScene
+      summary: |
+        Create a Scene whose version 1 is a PNG or JPEG image (at most 50 MiB), checked like a reference image.
+        Editor and Account Manager (assigned on the Brand) only. Send the text field "name" before the file part.
+        A name already used in the Brand, ignoring case, answers 409. Needs X-CSRF-Token.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [name, file]
+              properties:
+                name: { type: string, maxLength: 100 }
+                file: { type: string, format: binary }
+      responses:
+        "201":
+          description: Created.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Scene" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /brands/{brandId}/scenes/{sceneId}/versions:
+    parameters:
+      - { name: brandId, in: path, required: true, schema: { type: integer, format: int64 } }
+      - { name: sceneId, in: path, required: true, schema: { type: integer, format: int64 } }
+    post:
+      operationId: addSceneVersion
+      summary: |
+        Replace the Scene's image: store a PNG or JPEG as its next version. Earlier versions stay readable and
+        unchanged. Same rules as creating a Scene. A Scene of another Brand answers 404, like a missing one.
+        Needs X-CSRF-Token.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+      responses:
+        "201":
+          description: Stored as a new version.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SceneVersion" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  /brands/{brandId}/scenes/{sceneId}/versions/{version}/preview:
+    parameters:
+      - { name: brandId, in: path, required: true, schema: { type: integer, format: int64 } }
+      - { name: sceneId, in: path, required: true, schema: { type: integer, format: int64 } }
+      - { name: version, in: path, required: true, schema: { type: integer, format: int32 } }
+    get:
+      operationId: previewSceneVersion
+      summary: |
+        The Scene image for inline display, streamed through the API with the policy checked on every request.
+        There are no signed URLs: a revoked assignment is refused on the next request.
+      responses:
+        "200": { $ref: "#/components/responses/ReferenceContent" }
+        "206": { $ref: "#/components/responses/ReferenceContent" }
+        "401": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "416": { $ref: "#/components/responses/RangeNotSatisfiable" }
 components:
   responses:
     Error:
@@ -833,6 +921,41 @@ components:
           type: array
           description: Newest version first.
           items: { $ref: "#/components/schemas/ReferenceFile" }
+    SceneVersion:
+      type: object
+      required: [version, filename, contentType, size, sha256, width, height, usageCount, createdBy, createdAt]
+      properties:
+        version: { type: integer, format: int32, description: Starts at 1 for each Scene; never reused or changed. }
+        filename: { type: string, description: The name the image was uploaded with. }
+        contentType: { type: string, enum: [image/png, image/jpeg] }
+        size: { type: integer, format: int64, description: Bytes. }
+        sha256: { type: string, description: Lowercase hex SHA-256 of the image. }
+        width: { type: integer, format: int32 }
+        height: { type: integer, format: int32 }
+        usageCount: { type: integer, format: int32, description: How many Shots use this version; 0 until Shots exist. }
+        createdBy: { type: string, description: Email of the person who uploaded it. }
+        createdAt: { type: string, format: date-time }
+    Scene:
+      type: object
+      required: [id, name, createdAt, versions]
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string }
+        createdAt: { type: string, format: date-time }
+        versions:
+          type: array
+          description: Newest version first.
+          items: { $ref: "#/components/schemas/SceneVersion" }
+    SceneLibrary:
+      type: object
+      required: [brand, canManage, scenes]
+      properties:
+        brand: { $ref: "#/components/schemas/Brand" }
+        canManage: { type: boolean, description: The user may create Scenes and add versions in this Brand. }
+        scenes:
+          type: array
+          description: By name.
+          items: { $ref: "#/components/schemas/Scene" }
     Product:
       type: object
       required: [id, name, skus]

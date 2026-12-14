@@ -113,6 +113,29 @@ type RenderJobAttempt struct {
 	FinishedAt  pgtype.Timestamptz
 }
 
+type Scene struct {
+	ID        int64
+	BrandID   int64
+	Name      string
+	CreatedAt pgtype.Timestamptz
+}
+
+type SceneVersion struct {
+	ID               int64
+	BrandID          int64
+	SceneID          int64
+	Version          int32
+	ObjectKey        string
+	OriginalFilename string
+	ContentType      string
+	SizeBytes        int64
+	Sha256           string
+	Width            int32
+	Height           int32
+	CreatedBy        int64
+	CreatedAt        pgtype.Timestamptz
+}
+
 type Session struct {
 	ID         int64
 	TokenHash  []byte

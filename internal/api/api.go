@@ -91,6 +91,10 @@ func New(cfg Config, ids *identity.Service) http.Handler {
 			r.Get("/brands/{brandID}/skus/{skuID}/references/{version}/preview", s.serveReference(false))
 			r.Get("/brands/{brandID}/skus/{skuID}/references/{version}/download", s.serveReference(true))
 			r.Get("/audit-events", s.listAuditEvents)
+			r.Get("/brands/{brandID}/scenes", s.listScenes)
+			r.Post("/brands/{brandID}/scenes", s.createScene)
+			r.Post("/brands/{brandID}/scenes/{sceneID}/versions", s.addSceneVersion)
+			r.Get("/brands/{brandID}/scenes/{sceneID}/versions/{version}/preview", s.previewScene)
 		})
 	})
 	if cfg.WebDir != "" {

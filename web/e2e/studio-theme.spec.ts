@@ -242,6 +242,9 @@ for (const theme of themes) {
 
     test("the skip link and every control show a focus indicator", async ({ page }) => {
       await signIn(page);
+      // The client-side sign-in leaves focus on the removed submit button; start from the document like a fresh load.
+      await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+      await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
       await page.keyboard.press("Tab");
       const skip = page.getByRole("link", { name: "Langsung ke konten" });
       await expect(skip).toBeFocused();

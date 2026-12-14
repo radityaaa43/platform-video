@@ -16,6 +16,9 @@ import (
 // uploadSlack covers the multipart framing and any extra form fields around the file.
 const uploadSlack = 1 << 20
 
+// maxFieldSize bounds a text field of an upload form; the only one in use is a name of at most 100 characters.
+const maxFieldSize = 4 << 10
+
 // uploadTime is how long one import may take to arrive; the server's ReadTimeout is for small JSON requests.
 const uploadTime = 5 * time.Minute
 
@@ -57,6 +60,15 @@ func (s *server) listReferences(w http.ResponseWriter, r *http.Request) {
 
 // importReference streams the multipart field "file" into the Catalog, which checks it before it becomes a version.
 func (s *server) importReference(w http.ResponseWriter, r *http.Request) {
+	s.receiveUpload(w, r, func(_ map[string]string, filename string, file io.Reader) (any, error) {
+		f, err := s.cat.ImportReference(r.Context(), actor(r), brandID(r), pathID(r, "skuID"), filename, file)
+		return toReferenceJSON(f), err
+	})
+}
+
+// receiveUpload reads a multipart form: small text fields, then the part "file", which it streams to handle together
+// with the fields that came before it. A form without a file part is invalid input. handle's result is sent as 201.
+func (s *server) receiveUpload(w http.ResponseWriter, r *http.Request, handle func(fields map[string]string, filename string, file io.Reader) (any, error)) {
 	_ = http.NewResponseController(w).SetReadDeadline(time.Now().Add(uploadTime))
 	r.Body = http.MaxBytesReader(w, r.Body, catalog.MaxFileSize+uploadSlack)
 	// Read what the client still sends before answering, so a rejection reaches it instead of a reset connection.
@@ -67,6 +79,7 @@ func (s *server) importReference(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid_input")
 		return
 	}
+	fields := map[string]string{}
 	for {
 		part, err := mr.NextPart()
 		if err != nil { // io.EOF: the form has no "file" part
@@ -74,14 +87,16 @@ func (s *server) importReference(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if part.FormName() != "file" {
+			text, _ := io.ReadAll(io.LimitReader(part, maxFieldSize))
+			fields[part.FormName()] = string(text)
 			continue
 		}
-		f, err := s.cat.ImportReference(r.Context(), actor(r), brandID(r), pathID(r, "skuID"), part.FileName(), part)
+		out, err := handle(fields, part.FileName(), part)
 		if err != nil {
 			s.fail(w, r, err)
 			return
 		}
-		writeJSON(w, http.StatusCreated, toReferenceJSON(f))
+		writeJSON(w, http.StatusCreated, out)
 		return
 	}
 }

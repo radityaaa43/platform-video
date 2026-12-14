@@ -57,9 +57,7 @@ func (s *Service) ListReferences(ctx context.Context, actor access.Actor, brandI
 	return access.AuthorizeBrand(brand.HeldRoles, access.ManageCatalog) == nil, refs, nil
 }
 
-// ImportReference stores file as the SKU's next reference version. The upload waits under a unique quarantine
-// key until inspect passes, then moves to its content-addressed key; the quarantine copy is deleted whatever
-// the outcome, so a rejected or failed upload never stays behind.
+// ImportReference stores file as the SKU's next reference version, after stageUpload has checked it.
 func (s *Service) ImportReference(ctx context.Context, actor access.Actor, brandID, skuID int64, filename string, file io.Reader) (ReferenceFile, error) {
 	q := db.New(s.Pool)
 	if _, err := authorize(ctx, q, actor, brandID, access.ManageCatalog); err != nil {
@@ -69,32 +67,11 @@ func (s *Service) ImportReference(ctx context.Context, actor access.Actor, brand
 		return ReferenceFile{}, err
 	}
 
-	var id [16]byte
-	_, _ = rand.Read(id[:])
-	quarantine := "quarantine/" + hex.EncodeToString(id[:])
-	defer func() { _ = s.Storage.Delete(context.WithoutCancel(ctx), quarantine) }()
-
-	digest := sha256.New()
-	n, err := s.Storage.Put(ctx, quarantine, io.TeeReader(io.LimitReader(file, MaxFileSize+1), digest))
+	up, err := s.stageUpload(ctx, brandID, "references", file, "")
 	if err != nil {
 		return ReferenceFile{}, err
 	}
-	if n > MaxFileSize {
-		return ReferenceFile{}, FileTooLarge
-	}
-	m, err := s.inspect(ctx, quarantine)
-	if err != nil {
-		return ReferenceFile{}, err
-	}
-	checksum := hex.EncodeToString(digest.Sum(nil))
-	// Content-addressed within the Brand: identical bytes share one object, so Purge must count the versions that
-	// use an object_key before deleting it.
-	objectKey := fmt.Sprintf("brands/%d/references/%s", brandID, checksum)
-	// Promoted before the transaction, so the copy does not hold the SKU lock. shortcut: if the transaction then
-	// fails, the object stays as an unreferenced orphan; sweeping those belongs with Purge.
-	if err := s.promote(ctx, quarantine, objectKey); err != nil {
-		return ReferenceFile{}, err
-	}
+	m, n, checksum, objectKey := up.media, up.size, up.sha256, up.objectKey
 
 	var out ReferenceFile
 	err = pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
@@ -122,6 +99,50 @@ func (s *Service) ImportReference(ctx context.Context, actor access.Actor, brand
 			Metadata: map[string]string{"sku_id": strconv.FormatInt(skuID, 10), "version": strconv.Itoa(int(ins.Version)), "filename": out.OriginalFilename}})
 	})
 	return out, err
+}
+
+// stagedUpload is an upload that passed inspection and sits at its final object key.
+type stagedUpload struct {
+	media
+	size      int64
+	sha256    string
+	objectKey string
+}
+
+// stageUpload stores file under a unique quarantine key until inspect passes, then moves it to its
+// content-addressed key under brands/<id>/<area>; the quarantine copy is deleted whatever the outcome, so a
+// rejected or failed upload never stays behind. A non-empty only is the one media kind accepted.
+func (s *Service) stageUpload(ctx context.Context, brandID int64, area string, file io.Reader, only string) (stagedUpload, error) {
+	var id [16]byte
+	_, _ = rand.Read(id[:])
+	quarantine := "quarantine/" + hex.EncodeToString(id[:])
+	defer func() { _ = s.Storage.Delete(context.WithoutCancel(ctx), quarantine) }()
+
+	digest := sha256.New()
+	n, err := s.Storage.Put(ctx, quarantine, io.TeeReader(io.LimitReader(file, MaxFileSize+1), digest))
+	if err != nil {
+		return stagedUpload{}, err
+	}
+	if n > MaxFileSize {
+		return stagedUpload{}, FileTooLarge
+	}
+	m, err := s.inspect(ctx, quarantine)
+	if err != nil {
+		return stagedUpload{}, err
+	}
+	if only != "" && m.kind != only {
+		return stagedUpload{}, UnsupportedType
+	}
+	checksum := hex.EncodeToString(digest.Sum(nil))
+	// Content-addressed within the Brand: identical bytes share one object, so Purge must count the versions that
+	// use an object_key before deleting it.
+	objectKey := fmt.Sprintf("brands/%d/%s/%s", brandID, area, checksum)
+	// Promoted before the caller's transaction, so the copy does not hold its lock. shortcut: if the transaction then
+	// fails, the object stays as an unreferenced orphan; sweeping those belongs with Purge.
+	if err := s.promote(ctx, quarantine, objectKey); err != nil {
+		return stagedUpload{}, err
+	}
+	return stagedUpload{media: m, size: n, sha256: checksum, objectKey: objectKey}, nil
 }
 
 func (s *Service) promote(ctx context.Context, from, to string) error {

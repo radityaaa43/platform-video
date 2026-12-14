@@ -524,6 +524,81 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/brands/{brandId}/scenes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+            };
+            cookie?: never;
+        };
+        /**
+         * The Brand's Scene library: every Scene by name, each with all its versions, newest first. Every role
+         *     assigned on the Brand may read.
+         */
+        get: operations["listScenes"];
+        put?: never;
+        /**
+         * Create a Scene whose version 1 is a PNG or JPEG image (at most 50 MiB), checked like a reference image.
+         *     Editor and Account Manager (assigned on the Brand) only. Send the text field "name" before the file part.
+         *     A name already used in the Brand, ignoring case, answers 409. Needs X-CSRF-Token.
+         */
+        post: operations["createScene"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/brands/{brandId}/scenes/{sceneId}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                sceneId: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Replace the Scene's image: store a PNG or JPEG as its next version. Earlier versions stay readable and
+         *     unchanged. Same rules as creating a Scene. A Scene of another Brand answers 404, like a missing one.
+         *     Needs X-CSRF-Token.
+         */
+        post: operations["addSceneVersion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/brands/{brandId}/scenes/{sceneId}/versions/{version}/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                sceneId: number;
+                version: number;
+            };
+            cookie?: never;
+        };
+        /**
+         * The Scene image for inline display, streamed through the API with the policy checked on every request.
+         *     There are no signed URLs: a revoked assignment is refused on the next request.
+         */
+        get: operations["previewSceneVersion"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -766,6 +841,53 @@ export interface components {
             canManage: boolean;
             /** @description Newest version first. */
             references: components["schemas"]["ReferenceFile"][];
+        };
+        SceneVersion: {
+            /**
+             * Format: int32
+             * @description Starts at 1 for each Scene; never reused or changed.
+             */
+            version: number;
+            /** @description The name the image was uploaded with. */
+            filename: string;
+            /** @enum {string} */
+            contentType: "image/png" | "image/jpeg";
+            /**
+             * Format: int64
+             * @description Bytes.
+             */
+            size: number;
+            /** @description Lowercase hex SHA-256 of the image. */
+            sha256: string;
+            /** Format: int32 */
+            width: number;
+            /** Format: int32 */
+            height: number;
+            /**
+             * Format: int32
+             * @description How many Shots use this version; 0 until Shots exist.
+             */
+            usageCount: number;
+            /** @description Email of the person who uploaded it. */
+            createdBy: string;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        Scene: {
+            /** Format: int64 */
+            id: number;
+            name: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** @description Newest version first. */
+            versions: components["schemas"]["SceneVersion"][];
+        };
+        SceneLibrary: {
+            brand: components["schemas"]["Brand"];
+            /** @description The user may create Scenes and add versions in this Brand. */
+            canManage: boolean;
+            /** @description By name. */
+            scenes: components["schemas"]["Scene"][];
         };
         Product: {
             /** Format: int64 */
@@ -1636,6 +1758,119 @@ export interface operations {
             400: components["responses"]["Error"];
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
+        };
+    };
+    listScenes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The Brand's Scenes. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SceneLibrary"];
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    createScene: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    name: string;
+                    /** Format: binary */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Scene"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    addSceneVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                sceneId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Stored as a new version. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SceneVersion"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    previewSceneVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                sceneId: number;
+                version: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["ReferenceContent"];
+            206: components["responses"]["ReferenceContent"];
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            416: components["responses"]["RangeNotSatisfiable"];
         };
     };
 }
