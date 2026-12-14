@@ -264,6 +264,7 @@ type RenderJob struct {
 	CampaignID          pgtype.Int8
 	VariantID           pgtype.Int8
 	ShotID              pgtype.Int8
+	RequestedBy         pgtype.Int8
 }
 
 type RenderJobAttempt struct {

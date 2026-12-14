@@ -42,15 +42,27 @@ export default defineConfig({
     { name: "chromium", testIgnore: /pilot-acceptance/, use: { ...devices["Desktop Chrome"] } },
     { name: "pilot-acceptance", testMatch: /pilot-acceptance/, use: { ...devices["Desktop Chrome"], baseURL: acceptanceEnv.PUBLIC_URL } },
   ],
+  // Playwright starts these one after another, so each worker starts once its API has created and migrated the database.
+  // The API only queues Render Jobs when a Storyboard Version is locked; the worker is the separate process that works them.
   webServer: [
     { env: serverEnv, port },
     { env: acceptanceEnv, port: acceptancePort },
-  ].map(({ env, port }) => ({
-    command: "go run ./internal/testdb/e2edb && go run ./cmd/api serve",
-    cwd: "..",
-    env,
-    url: `http://127.0.0.1:${port}/`,
-    reuseExistingServer: false,
-    timeout: 120_000,
-  })),
+  ].flatMap(({ env, port }) => [
+    {
+      command: "go run ./internal/testdb/e2edb && go run ./cmd/api serve",
+      cwd: "..",
+      env,
+      url: `http://127.0.0.1:${port}/`,
+      reuseExistingServer: false,
+      timeout: 120_000,
+    },
+    {
+      command: "go run ./cmd/worker",
+      cwd: "..",
+      env,
+      wait: { stderr: /worker started/ },
+      reuseExistingServer: false,
+      timeout: 120_000,
+    },
+  ]),
 });

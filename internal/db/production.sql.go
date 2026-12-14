@@ -11,13 +11,35 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const cancelRenderJob = `-- name: CancelRenderJob :execrows
+UPDATE render_jobs
+SET status = 'cancelled', failure_code = $1, failure_message = $2,
+    actual_cost_micros = 0, cost_source = 'provider', completed_at = now(), updated_at = now()
+WHERE id = $3 AND status = 'queued'
+`
+
+type CancelRenderJobParams struct {
+	FailureCode    pgtype.Text
+	FailureMessage pgtype.Text
+	ID             int64
+}
+
+// Ends a job that never reached the Provider: nothing was charged.
+func (q *Queries) CancelRenderJob(ctx context.Context, arg CancelRenderJobParams) (int64, error) {
+	result, err := q.db.Exec(ctx, cancelRenderJob, arg.FailureCode, arg.FailureMessage, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const createShotRenderJob = `-- name: CreateShotRenderJob :one
 INSERT INTO render_jobs (operation_id, step, provider, status, input, input_checksum, live, estimated_cost_micros,
-                         max_cost_micros, brand_id, campaign_id, variant_id, shot_id)
+                         max_cost_micros, brand_id, campaign_id, variant_id, shot_id, requested_by)
 VALUES ($1, $2, $3, 'queued', $4, $5, false, $6, $6,
-        $7, $8, $9, $10)
+        $7, $8, $9, $10, $11)
 ON CONFLICT (operation_id) DO NOTHING
-RETURNING id, operation_id, step, provider, model, status, input, input_checksum, live, currency, estimated_cost_micros, max_cost_micros, actual_cost_micros, cost_source, external_job_id, failure_code, failure_message, created_at, submitted_at, completed_at, updated_at, brand_id, campaign_id, variant_id, shot_id
+RETURNING id, operation_id, step, provider, model, status, input, input_checksum, live, currency, estimated_cost_micros, max_cost_micros, actual_cost_micros, cost_source, external_job_id, failure_code, failure_message, created_at, submitted_at, completed_at, updated_at, brand_id, campaign_id, variant_id, shot_id, requested_by
 `
 
 type CreateShotRenderJobParams struct {
@@ -31,6 +53,7 @@ type CreateShotRenderJobParams struct {
 	CampaignID      pgtype.Int8
 	VariantID       pgtype.Int8
 	ShotID          pgtype.Int8
+	RequestedBy     pgtype.Int8
 }
 
 // A Render Job of automatic production. Returns pgx.ErrNoRows when the operation ID exists: a shared Shot is produced
@@ -47,6 +70,7 @@ func (q *Queries) CreateShotRenderJob(ctx context.Context, arg CreateShotRenderJ
 		arg.CampaignID,
 		arg.VariantID,
 		arg.ShotID,
+		arg.RequestedBy,
 	)
 	var i RenderJob
 	err := row.Scan(
@@ -75,6 +99,7 @@ func (q *Queries) CreateShotRenderJob(ctx context.Context, arg CreateShotRenderJ
 		&i.CampaignID,
 		&i.VariantID,
 		&i.ShotID,
+		&i.RequestedBy,
 	)
 	return i, err
 }
@@ -126,7 +151,7 @@ func (q *Queries) GetShotForProduction(ctx context.Context, arg GetShotForProduc
 }
 
 const getVersionAttribution = `-- name: GetVersionAttribution :one
-SELECT v.variant_id, a.campaign_id FROM storyboard_versions v
+SELECT v.variant_id, a.campaign_id, v.locked_by FROM storyboard_versions v
 JOIN variants va ON va.id = v.variant_id AND va.brand_id = v.brand_id
 JOIN ads a ON a.id = va.ad_id
 WHERE v.id = $1 AND v.brand_id = $2 AND v.locked_at IS NOT NULL
@@ -140,12 +165,13 @@ type GetVersionAttributionParams struct {
 type GetVersionAttributionRow struct {
 	VariantID  int64
 	CampaignID int64
+	LockedBy   pgtype.Int8
 }
 
 func (q *Queries) GetVersionAttribution(ctx context.Context, arg GetVersionAttributionParams) (GetVersionAttributionRow, error) {
 	row := q.db.QueryRow(ctx, getVersionAttribution, arg.ID, arg.BrandID)
 	var i GetVersionAttributionRow
-	err := row.Scan(&i.VariantID, &i.CampaignID)
+	err := row.Scan(&i.VariantID, &i.CampaignID, &i.LockedBy)
 	return i, err
 }
 
@@ -419,6 +445,36 @@ func (q *Queries) ListVersionTakes(ctx context.Context, arg ListVersionTakesPara
 		return nil, err
 	}
 	return items, nil
+}
+
+const renderJobAssignmentValid = `-- name: RenderJobAssignmentValid :one
+SELECT EXISTS (
+    SELECT 1 FROM campaigns c
+    JOIN users u ON u.id = $1 AND u.disabled_at IS NULL
+    JOIN brand_assignments ba ON ba.user_id = u.id AND ba.brand_id = c.brand_id AND ba.role = ANY($2::text[])
+    WHERE c.id = $3 AND c.brand_id = $4
+) AS valid
+`
+
+type RenderJobAssignmentValidParams struct {
+	RequestedBy int64
+	Roles       []string
+	CampaignID  int64
+	BrandID     int64
+}
+
+// Whether the work a Render Job was queued for is still wanted: the Campaign still sits in the Brand, and whoever locked
+// the Storyboard Version is still enabled and still holds one of the roles that may manage storyboards on it.
+func (q *Queries) RenderJobAssignmentValid(ctx context.Context, arg RenderJobAssignmentValidParams) (bool, error) {
+	row := q.db.QueryRow(ctx, renderJobAssignmentValid,
+		arg.RequestedBy,
+		arg.Roles,
+		arg.CampaignID,
+		arg.BrandID,
+	)
+	var valid bool
+	err := row.Scan(&valid)
+	return valid, err
 }
 
 const setCostEntryActual = `-- name: SetCostEntryActual :exec

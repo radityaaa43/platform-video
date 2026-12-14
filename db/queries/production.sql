@@ -2,9 +2,9 @@
 -- A Render Job of automatic production. Returns pgx.ErrNoRows when the operation ID exists: a shared Shot is produced
 -- once, and cost never caps a job, so its ceiling is its own estimate.
 INSERT INTO render_jobs (operation_id, step, provider, status, input, input_checksum, live, estimated_cost_micros,
-                         max_cost_micros, brand_id, campaign_id, variant_id, shot_id)
+                         max_cost_micros, brand_id, campaign_id, variant_id, shot_id, requested_by)
 VALUES (@operation_id, @step, @provider, 'queued', @input, @input_checksum, false, @estimated_micros, @estimated_micros,
-        @brand_id, @campaign_id, @variant_id, @shot_id)
+        @brand_id, @campaign_id, @variant_id, @shot_id, @requested_by)
 ON CONFLICT (operation_id) DO NOTHING
 RETURNING *;
 
@@ -18,7 +18,7 @@ UPDATE cost_entries SET actual_micros = @actual_micros, cost_source = @cost_sour
 WHERE render_job_id = @render_job_id AND actual_micros IS NULL;
 
 -- name: GetVersionAttribution :one
-SELECT v.variant_id, a.campaign_id FROM storyboard_versions v
+SELECT v.variant_id, a.campaign_id, v.locked_by FROM storyboard_versions v
 JOIN variants va ON va.id = v.variant_id AND va.brand_id = v.brand_id
 JOIN ads a ON a.id = va.ad_id
 WHERE v.id = @id AND v.brand_id = @brand_id AND v.locked_at IS NOT NULL;
@@ -72,3 +72,20 @@ RETURNING *;
 SELECT EXISTS (
     SELECT 1 FROM storyboard_shots ss JOIN storyboard_versions v ON v.id = ss.storyboard_version_id
     WHERE ss.shot_id = @shot_id AND ss.brand_id = @brand_id AND v.locked_at IS NOT NULL);
+
+-- name: RenderJobAssignmentValid :one
+-- Whether the work a Render Job was queued for is still wanted: the Campaign still sits in the Brand, and whoever locked
+-- the Storyboard Version is still enabled and still holds one of the roles that may manage storyboards on it.
+SELECT EXISTS (
+    SELECT 1 FROM campaigns c
+    JOIN users u ON u.id = @requested_by AND u.disabled_at IS NULL
+    JOIN brand_assignments ba ON ba.user_id = u.id AND ba.brand_id = c.brand_id AND ba.role = ANY(@roles::text[])
+    WHERE c.id = @campaign_id AND c.brand_id = @brand_id
+) AS valid;
+
+-- name: CancelRenderJob :execrows
+-- Ends a job that never reached the Provider: nothing was charged.
+UPDATE render_jobs
+SET status = 'cancelled', failure_code = @failure_code, failure_message = @failure_message,
+    actual_cost_micros = 0, cost_source = 'provider', completed_at = now(), updated_at = now()
+WHERE id = @id AND status = 'queued';

@@ -78,7 +78,7 @@ type Service struct {
 	Pool       *pgxpool.Pool
 	Estimator  Estimator     // nil means the Fake Provider's rates
 	Planner    ScriptPlanner // nil means "Draf dengan AI" is unavailable
-	Production Starter       // nil means a lock queues no Render Job
+	Production Starter       // nil means a lock queues no Render Job; cmd/api always sets it
 	Now        func() time.Time
 }
 

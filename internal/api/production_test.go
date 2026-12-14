@@ -21,15 +21,17 @@ import (
 	"github.com/radityaaa43/platform-video/internal/storage"
 )
 
-// lazyStarter lets the API be built before the Runner: the Runner needs the env's pool and Storage, which exist only
-// once the env is.
+// lazyStarter lets the API be built before its insert-only Runner: that needs the env's pool and Storage, which exist
+// only once the env is.
 type lazyStarter struct{ r *production.Runner }
 
 func (l *lazyStarter) StartVersion(ctx context.Context, tx pgx.Tx, brandID, versionID int64) error {
 	return l.r.StartVersion(ctx, tx, brandID, versionID)
 }
 
-// productionFixture is a Storyboard fixture whose lock queues production, worked in process by River with fake Providers.
+// productionFixture is a Storyboard fixture whose lock queues production through the API's insert-only Runner, as the
+// API does everywhere. A second Runner, which is what cmd/worker runs, works the jobs with fake Providers; start it
+// with work, or leave the jobs queued.
 type productionFixture struct {
 	*storyboardFixture
 	kf     *provider.FakeKeyframes
@@ -39,6 +41,14 @@ type productionFixture struct {
 
 func newProductionFixture(t *testing.T, wrap func(*provider.FakeKeyframes) production.KeyframeProvider) *productionFixture {
 	t.Helper()
+	f := newIdleProductionFixture(t, wrap)
+	f.work()
+	return f
+}
+
+// newIdleProductionFixture queues production but runs no worker until work is called.
+func newIdleProductionFixture(t *testing.T, wrap func(*provider.FakeKeyframes) production.KeyframeProvider) *productionFixture {
+	t.Helper()
 	lazy := &lazyStarter{}
 	var store storage.Storage
 	f := &productionFixture{kf: provider.NewFakeKeyframes(), act: provider.NewFakeActions()}
@@ -47,20 +57,30 @@ func newProductionFixture(t *testing.T, wrap func(*provider.FakeKeyframes) produ
 	if wrap != nil {
 		kf = wrap(f.kf)
 	}
-	r, err := production.NewRunner(&production.Service{Pool: f.e.pool, Storage: store}, kf, f.act, 10*time.Millisecond)
+	svc := &production.Service{Pool: f.e.pool, Storage: store}
+	in, err := production.NewInserter(svc, f.kf, f.act)
 	if err != nil {
 		t.Fatal(err)
 	}
-	lazy.r, f.runner = r, r
-	if err := r.Start(context.Background()); err != nil {
+	lazy.r = in
+	f.runner, err = production.NewRunner(svc, kf, f.act, 10*time.Millisecond)
+	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() {
+	return f
+}
+
+// work starts the worker Runner: it takes every job already queued and the ones a lock queues later.
+func (f *productionFixture) work() {
+	f.e.t.Helper()
+	if err := f.runner.Start(context.Background()); err != nil {
+		f.e.t.Fatal(err)
+	}
+	f.e.t.Cleanup(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
-		_ = r.Stop(ctx)
+		_ = f.runner.Stop(ctx)
 	})
-	return f
 }
 
 type productionView struct {
@@ -397,5 +417,34 @@ func TestRealFootageShotsTakeALicensedClipAsATakeInsteadOfARenderJob(t *testing.
 		if st := c.who.importFootage(f.brandID, c.shot, c.license, "clip.mp4", c.file, nil); st != c.want {
 			t.Errorf("%s: status %d, want %d, %s", name, st, c.want, c.who.body)
 		}
+	}
+}
+
+func TestAJobIsCancelledBeforeAnySubmitWhenTheAssignmentThatAskedForItIsGone(t *testing.T) {
+	f := newIdleProductionFixture(t, nil)
+	v := f.shotsForProduction(f.ad(f.other, "Pesan", 1), nil)[0]
+	f.lock(v) // the jobs are queued in the lock's transaction; no worker is running yet
+
+	editor := int64(f.e.count(`SELECT user_id FROM brand_assignments WHERE brand_id = $1 AND role = 'editor'`, f.brandID))
+	if st := f.admin.unassign(f.brandID, editor, "editor"); st != http.StatusNoContent {
+		t.Fatalf("unassign: status %d", st)
+	}
+	f.work()
+
+	deadline := time.Now().Add(20 * time.Second)
+	for f.e.count(`SELECT count(*) FROM render_jobs WHERE brand_id = $1 AND status = 'queued'`, f.brandID) > 0 {
+		if time.Now().After(deadline) {
+			t.Fatal("queued jobs were never taken")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if n := f.e.count(`SELECT count(*) FROM render_jobs WHERE brand_id = $1 AND status = 'cancelled' AND failure_code = 'assignment_revoked' AND actual_cost_micros = 0`, f.brandID); n != 10 {
+		t.Errorf("%d cancelled jobs, want the 10 keyframes", n)
+	}
+	if n := f.e.count(`SELECT count(*) FROM cost_entries WHERE actual_micros = 0`); n != 10 {
+		t.Errorf("%d Cost Entries closed at 0", n)
+	}
+	if g := f.kf.Generations() + f.act.Generations(); g != 0 {
+		t.Errorf("%d generations were paid for after the assignment was revoked", g)
 	}
 }

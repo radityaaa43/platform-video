@@ -47,8 +47,8 @@ type Config struct {
 	Estimator storyboard.Estimator
 	// Planner drafts storyboards for "Draf dengan AI"; nil means that choice answers 503. Only tests and development use the Fake.
 	Planner storyboard.ScriptPlanner
-	// Production queues a locked Storyboard Version's Render Jobs in the lock's transaction; nil means a lock queues none.
-	// The caller starts the River workers behind it (production.Runner), with fake Providers unless the CLI says --live.
+	// Production queues a locked Storyboard Version's Render Jobs in the lock's transaction. cmd/api always sets it
+	// (an insert-only production.Runner); the jobs are worked by cmd/worker, which picks the Provider. Only tests leave it nil.
 	Production storyboard.Starter
 }
 

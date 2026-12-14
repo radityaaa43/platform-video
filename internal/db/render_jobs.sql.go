@@ -15,7 +15,7 @@ const claimRenderJob = `-- name: ClaimRenderJob :one
 UPDATE render_jobs
 SET status = 'submitting', submitted_at = now(), updated_at = now()
 WHERE id = $1 AND status = 'queued'
-RETURNING id, operation_id, step, provider, model, status, input, input_checksum, live, currency, estimated_cost_micros, max_cost_micros, actual_cost_micros, cost_source, external_job_id, failure_code, failure_message, created_at, submitted_at, completed_at, updated_at, brand_id, campaign_id, variant_id, shot_id
+RETURNING id, operation_id, step, provider, model, status, input, input_checksum, live, currency, estimated_cost_micros, max_cost_micros, actual_cost_micros, cost_source, external_job_id, failure_code, failure_message, created_at, submitted_at, completed_at, updated_at, brand_id, campaign_id, variant_id, shot_id, requested_by
 `
 
 // Only one caller can move a queued job to submitting.
@@ -48,6 +48,7 @@ func (q *Queries) ClaimRenderJob(ctx context.Context, id int64) (RenderJob, erro
 		&i.CampaignID,
 		&i.VariantID,
 		&i.ShotID,
+		&i.RequestedBy,
 	)
 	return i, err
 }
@@ -79,7 +80,7 @@ INSERT INTO render_jobs (operation_id, step, provider, model, status, input, inp
                          live, estimated_cost_micros, max_cost_micros)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 ON CONFLICT (operation_id) DO NOTHING
-RETURNING id, operation_id, step, provider, model, status, input, input_checksum, live, currency, estimated_cost_micros, max_cost_micros, actual_cost_micros, cost_source, external_job_id, failure_code, failure_message, created_at, submitted_at, completed_at, updated_at, brand_id, campaign_id, variant_id, shot_id
+RETURNING id, operation_id, step, provider, model, status, input, input_checksum, live, currency, estimated_cost_micros, max_cost_micros, actual_cost_micros, cost_source, external_job_id, failure_code, failure_message, created_at, submitted_at, completed_at, updated_at, brand_id, campaign_id, variant_id, shot_id, requested_by
 `
 
 type CreateRenderJobParams struct {
@@ -136,6 +137,7 @@ func (q *Queries) CreateRenderJob(ctx context.Context, arg CreateRenderJobParams
 		&i.CampaignID,
 		&i.VariantID,
 		&i.ShotID,
+		&i.RequestedBy,
 	)
 	return i, err
 }
@@ -171,7 +173,7 @@ func (q *Queries) FailRenderJob(ctx context.Context, arg FailRenderJobParams) (i
 }
 
 const getRenderJob = `-- name: GetRenderJob :one
-SELECT id, operation_id, step, provider, model, status, input, input_checksum, live, currency, estimated_cost_micros, max_cost_micros, actual_cost_micros, cost_source, external_job_id, failure_code, failure_message, created_at, submitted_at, completed_at, updated_at, brand_id, campaign_id, variant_id, shot_id FROM render_jobs WHERE id = $1
+SELECT id, operation_id, step, provider, model, status, input, input_checksum, live, currency, estimated_cost_micros, max_cost_micros, actual_cost_micros, cost_source, external_job_id, failure_code, failure_message, created_at, submitted_at, completed_at, updated_at, brand_id, campaign_id, variant_id, shot_id, requested_by FROM render_jobs WHERE id = $1
 `
 
 func (q *Queries) GetRenderJob(ctx context.Context, id int64) (RenderJob, error) {
@@ -203,12 +205,13 @@ func (q *Queries) GetRenderJob(ctx context.Context, id int64) (RenderJob, error)
 		&i.CampaignID,
 		&i.VariantID,
 		&i.ShotID,
+		&i.RequestedBy,
 	)
 	return i, err
 }
 
 const getRenderJobByOperation = `-- name: GetRenderJobByOperation :one
-SELECT id, operation_id, step, provider, model, status, input, input_checksum, live, currency, estimated_cost_micros, max_cost_micros, actual_cost_micros, cost_source, external_job_id, failure_code, failure_message, created_at, submitted_at, completed_at, updated_at, brand_id, campaign_id, variant_id, shot_id FROM render_jobs WHERE operation_id = $1
+SELECT id, operation_id, step, provider, model, status, input, input_checksum, live, currency, estimated_cost_micros, max_cost_micros, actual_cost_micros, cost_source, external_job_id, failure_code, failure_message, created_at, submitted_at, completed_at, updated_at, brand_id, campaign_id, variant_id, shot_id, requested_by FROM render_jobs WHERE operation_id = $1
 `
 
 func (q *Queries) GetRenderJobByOperation(ctx context.Context, operationID string) (RenderJob, error) {
@@ -240,6 +243,7 @@ func (q *Queries) GetRenderJobByOperation(ctx context.Context, operationID strin
 		&i.CampaignID,
 		&i.VariantID,
 		&i.ShotID,
+		&i.RequestedBy,
 	)
 	return i, err
 }

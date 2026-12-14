@@ -12,13 +12,15 @@ import (
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/riverdriver/riverpgxv5"
 
+	"github.com/radityaaa43/platform-video/internal/access"
 	"github.com/radityaaa43/platform-video/internal/db"
 	"github.com/radityaaa43/platform-video/internal/provider"
 )
 
 // Runner drives the Render Jobs of automatic production through River: a lock creates them (StartVersion) and a worker
 // takes each one from submit to a Take. Only fakes implement the Provider interfaces today; a live adapter must not be
-// wired in without the CLI's --live --max-cost.
+// wired in without the CLI's --live --max-cost. The API holds an insert-only Runner (NewInserter) and cmd/worker the
+// working one (NewRunner); both share this code.
 type Runner struct {
 	*Service
 	Keyframes KeyframeProvider
@@ -30,8 +32,18 @@ type Runner struct {
 	FetchPoll time.Duration
 }
 
-// NewRunner builds the River client over pool. It does not start it: call Start to work jobs. A client that is never
-// started can still insert, which is all the lock needs.
+// NewInserter builds the Runner the API holds: a River client with no workers, which only inserts the jobs a lock
+// creates, in the lock's transaction, whatever the environment. kf and act supply the rate card and Provider name
+// recorded on each job; they are never called to generate anything. The jobs wait in PostgreSQL until a worker runs.
+func NewInserter(svc *Service, kf KeyframeProvider, act ActionProvider) (*Runner, error) {
+	r := &Runner{Service: svc, Keyframes: kf, Actions: act}
+	c, err := river.NewClient(riverpgxv5.New(svc.Pool), &river.Config{})
+	r.Client = c
+	return r, err
+}
+
+// NewRunner builds the working Runner of cmd/worker (and of tests): its River client takes the jobs. It does not start
+// it: call Start.
 func NewRunner(svc *Service, kf KeyframeProvider, act ActionProvider, poll time.Duration) (*Runner, error) {
 	r := &Runner{Service: svc, Keyframes: kf, Actions: act, Poll: poll}
 	workers := river.NewWorkers()
@@ -135,8 +147,41 @@ func (r *Runner) advance(ctx context.Context, jobID int64) (bool, error) {
 	return false, nil
 }
 
+// stillAssigned re-reads the assignment behind a job before anything is sent to a Provider (ENGINEERING.md §2): the
+// Campaign must still be in the Brand, and whoever locked the version must still be enabled and hold a role that
+// manages storyboards on it. A job without a Brand (an M1 job) has no assignment to check.
+func (r *Runner) stillAssigned(ctx context.Context, job db.RenderJob) (bool, error) {
+	if !job.BrandID.Valid {
+		return true, nil
+	}
+	return r.q().RenderJobAssignmentValid(ctx, db.RenderJobAssignmentValidParams{RequestedBy: job.RequestedBy.Int64,
+		CampaignID: job.CampaignID.Int64, BrandID: job.BrandID.Int64, Roles: access.RolesFor(access.ManageStoryboards)})
+}
+
+// cancel ends a queued job whose assignment is gone: it never reached a Provider, so it cost nothing.
+func (r *Runner) cancel(ctx context.Context, job db.RenderJob) error {
+	err := pgx.BeginFunc(ctx, r.Pool, func(tx pgx.Tx) error {
+		qt := r.q().WithTx(tx)
+		n, err := qt.CancelRenderJob(ctx, db.CancelRenderJobParams{ID: job.ID, FailureCode: text("assignment_revoked"),
+			FailureMessage: text("the Brand Assignment that asked for this work no longer holds")})
+		if err != nil || n == 0 {
+			return err
+		}
+		return qt.SetCostEntryActual(ctx, db.SetCostEntryActualParams{RenderJobID: job.ID, ActualMicros: pgtype.Int8{Valid: true}, CostSource: text("provider")})
+	})
+	if err == nil && job.Step == StepKeyframe {
+		err = r.afterKeyframe(ctx, job)
+	}
+	return err
+}
+
 func (r *Runner) submit(ctx context.Context, job db.RenderJob, rm remote) (bool, error) {
 	q := r.q()
+	if ok, err := r.stillAssigned(ctx, job); err != nil {
+		return false, err
+	} else if !ok {
+		return false, r.cancel(ctx, job)
+	}
 	claimed, err := q.ClaimRenderJob(ctx, job.ID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return true, nil // another worker holds it

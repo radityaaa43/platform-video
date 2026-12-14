@@ -124,8 +124,8 @@ func (RenderArgs) Kind() string { return "render_job" }
 
 type shotRow = db.GetShotForProductionRow
 
-// jobOwner is the Brand, Campaign and Variant a Render Job is attributed to.
-type jobOwner struct{ brandID, campaignID, variantID int64 }
+// jobOwner is the Brand, Campaign and Variant a Render Job is attributed to, and the user whose lock asked for it.
+type jobOwner struct{ brandID, campaignID, variantID, requestedBy int64 }
 
 func prompt(framing, action string) string { return strings.TrimSpace(framing + " " + action) }
 
@@ -138,7 +138,7 @@ func (r *Runner) StartVersion(ctx context.Context, tx pgx.Tx, brandID, versionID
 	if err != nil {
 		return err
 	}
-	owner := jobOwner{brandID, at.CampaignID, at.VariantID}
+	owner := jobOwner{brandID, at.CampaignID, at.VariantID, at.LockedBy.Int64}
 	shots, err := q.ListVersionProductionShots(ctx, db.ListVersionProductionShotsParams{VersionID: versionID, BrandID: brandID})
 	if err != nil {
 		return err
@@ -167,7 +167,7 @@ func (r *Runner) createJob(ctx context.Context, tx pgx.Tx, o jobOwner, shotID in
 	job, err := q.CreateShotRenderJob(ctx, db.CreateShotRenderJobParams{OperationID: op, Step: step, Provider: prov, Input: raw,
 		InputChecksum: checksum(raw), EstimatedMicros: estimate, BrandID: pgtype.Int8{Int64: o.brandID, Valid: true},
 		CampaignID: pgtype.Int8{Int64: o.campaignID, Valid: true}, VariantID: pgtype.Int8{Int64: o.variantID, Valid: true},
-		ShotID: pgtype.Int8{Int64: shotID, Valid: true}})
+		ShotID: pgtype.Int8{Int64: shotID, Valid: true}, RequestedBy: pgtype.Int8{Int64: o.requestedBy, Valid: true}})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil
 	} else if err != nil {
@@ -211,7 +211,7 @@ func (r *Runner) afterKeyframe(ctx context.Context, job db.RenderJob) error {
 	}
 	in := ActionInput{ShotID: sh.ID, KeyframeTakeID: first, Prompt: prompt(sh.Framing, sh.Action), DurationSeconds: int(sh.DurationSeconds), SourceAssetIDs: sh.SourceAssetIds}
 	est := r.Actions.EstimateActionMicros(provider.ActionVideo{Route: step, DurationSeconds: in.DurationSeconds})
-	owner := jobOwner{job.BrandID.Int64, job.CampaignID.Int64, job.VariantID.Int64}
+	owner := jobOwner{job.BrandID.Int64, job.CampaignID.Int64, job.VariantID.Int64, job.RequestedBy.Int64}
 	return pgx.BeginFunc(ctx, r.Pool, func(tx pgx.Tx) error {
 		return r.createJob(ctx, tx, owner, sh.ID, step, fmt.Sprintf("shot-%d-%s", sh.ID, step), r.Actions.Name(), est, in)
 	})

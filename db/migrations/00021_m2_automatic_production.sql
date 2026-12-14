@@ -9,6 +9,7 @@ ALTER TABLE render_jobs
     ADD COLUMN campaign_id bigint,
     ADD COLUMN variant_id  bigint,
     ADD COLUMN shot_id     bigint,
+    ADD COLUMN requested_by bigint REFERENCES users (id), -- who locked the version: the worker re-checks their assignment before each submit
     ADD FOREIGN KEY (campaign_id, brand_id) REFERENCES campaigns (id, brand_id),
     ADD FOREIGN KEY (variant_id, brand_id) REFERENCES variants (id, brand_id),
     ADD FOREIGN KEY (shot_id, brand_id) REFERENCES shots (id, brand_id),
@@ -21,6 +22,7 @@ CREATE INDEX render_jobs_shot_idx ON render_jobs (shot_id);
 CREATE INDEX render_jobs_brand_id_idx ON render_jobs (brand_id);
 CREATE INDEX render_jobs_campaign_idx ON render_jobs (campaign_id);
 CREATE INDEX render_jobs_variant_idx ON render_jobs (variant_id);
+CREATE INDEX render_jobs_requested_by_idx ON render_jobs (requested_by);
 
 ALTER TABLE takes
     ALTER COLUMN render_job_id DROP NOT NULL,
