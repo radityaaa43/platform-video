@@ -346,6 +346,88 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/qc/video-versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The Final Video QC queue: Video Versions not yet reviewed, oldest first (at most 100), only in the Brands where the
+         *     user holds the QC Reviewer role: every External Finish, and the newest assembled version of each Storyboard Version
+         *     (an older one was superseded by a changed Selected Take). Anyone else gets an empty list, never another Brand's
+         *     Video Versions. `canReview` is false for an External Finish the user uploaded while the Brand Mandate enables
+         *     Segregation of Duties.
+         */
+        get: operations["listFinalQCVideoVersions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/brands/{brandId}/video-versions/{videoVersionId}/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                videoVersionId: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Records Final Video QC of a Video Version, assembled or External Finish: PASS or FAIL for each aspect (continuity,
+         *     audio, subtitles, cta, ai_disclosure, claims, export_spec). A FAIL on any aspect makes the review FAIL and the Video
+         *     Version not packageable; a PASS needs all seven judged (else 400 invalid_input). The record stores the aspects, the
+         *     reviewer, kind "human" and the Brand Mandate version in force. A Video Version is reviewed once (409
+         *     already_reviewed); a changed mind is a new Video Version. An assembled version that a newer one replaced is not
+         *     reviewed any more (409 video_version_superseded). A review of an External Finish judges the uploaded file,
+         *     never the base Storyboard Version's manifest, and no review carries over from another Video Version. With
+         *     Segregation of Duties on, the user who uploaded an External Finish gets 403. QC Reviewer only. Records
+         *     video_version.reviewed. Needs X-CSRF-Token.
+         */
+        post: operations["recordFinalVideoReview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/brands/{brandId}/storyboard-versions/{versionId}/external-finishes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                versionId: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Uploads a video finished outside the platform as a new Video Version of a locked Storyboard Version. The form has
+         *     the text fields "assets" (JSON array of the extra assets it uses, each {label, license}, at most 20 and 4 KiB in all) and
+         *     "claimIds" (JSON array of the Approved Claims it declares, at most 10), both before the "file" part: an MP4
+         *     checked like every upload (50 MiB, H.264, at most 60 s). Every declared Claim must exist in the Brand and be valid
+         *     today for every SKU the version's Shots are about (422 claim_not_approved with the offending claimIds). The Video Version records
+         *     what was declared and what the file measures; it is never assumed identical to the base manifest, so it needs its
+         *     own Final Video QC. 409 version_not_locked for a draft version. Editor and Account Manager only. Records
+         *     video_version.external_finish_uploaded. Needs X-CSRF-Token.
+         */
+        post: operations["uploadExternalFinish"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/brands/{brandId}/video-versions/{videoVersionId}/stream": {
         parameters: {
             query?: never;
@@ -2833,7 +2915,92 @@ export interface components {
             /** Format: int64 */
             durationMs: number;
         };
-        /** @description An immutable assembled video, numbered per Storyboard Version. The checksum is the SHA-256 of the MP4. */
+        /** @description Aspect to result. A review that passed has all seven; a failed one has at least the failing aspect. */
+        FinalQCAspects: {
+            [key: string]: "PASS" | "FAIL";
+        };
+        /** @description The Final Video QC decision of a Video Version. */
+        FinalVideoQC: {
+            /** Format: int64 */
+            id: number;
+            /** @enum {string} */
+            kind: "human" | "automated";
+            /** @enum {string} */
+            result: "PASS" | "FAIL";
+            /** @description The QC Reviewer's email; absent for Automated QC. */
+            reviewer?: string;
+            /** @description The Brand Mandate version in force when the review was recorded. */
+            mandateVersion: number;
+            notes?: string;
+            aspects: components["schemas"]["FinalQCAspects"];
+            /** Format: date-time */
+            createdAt: string;
+        };
+        FinalVideoReview: {
+            /** Format: int64 */
+            id: number;
+            /** Format: int64 */
+            videoVersionId: number;
+            /** @enum {string} */
+            kind: "human" | "automated";
+            /** @enum {string} */
+            result: "PASS" | "FAIL";
+            mandateVersion: number;
+            /** @description True only after a PASS; one FAIL blocks packaging. */
+            packageable: boolean;
+        };
+        /**
+         * @description What the Editor declared about an External Finish and what the uploaded file measures. Nothing here is copied from
+         *     the base Storyboard Version's manifest, which does not describe this file.
+         */
+        ExternalFinish: {
+            assets: {
+                label: string;
+                license: string;
+            }[];
+            /** @description The declared Approved Claims, with their text when they were declared. */
+            claims: {
+                /** Format: int64 */
+                id: number;
+                text: string;
+            }[];
+            /** @description Measured from the file. */
+            width: number;
+            /** @description Measured from the file. */
+            height: number;
+        };
+        /** @description A Video Version waiting for Final Video QC, with where it belongs. */
+        QCVideoVersion: {
+            /** Format: int64 */
+            id: number;
+            /** Format: int64 */
+            brandId: number;
+            brandName: string;
+            clientName: string;
+            campaignName: string;
+            coreMessage: string;
+            /** Format: int64 */
+            storyboardVersionId: number;
+            /** @description The Variant's number in its Ad. */
+            variantPosition: number;
+            version: number;
+            /** @enum {string} */
+            origin: "assembled" | "external";
+            /** Format: int64 */
+            durationMs: number;
+            /** Format: int64 */
+            sizeBytes: number;
+            /** Format: date-time */
+            createdAt: string;
+            /** @description False when Segregation of Duties forbids this reviewer: they uploaded the External Finish. */
+            canReview: boolean;
+            external?: components["schemas"]["ExternalFinish"];
+        };
+        /**
+         * @description An immutable video, numbered per Storyboard Version: assembled from its Selected Takes (it has a manifest) or an
+         *     External Finish (it has `external`). The checksum is the SHA-256 of the MP4. `qc` is its Final Video QC decision,
+         *     absent until reviewed; `packageable` is true only after a PASS, so one FAIL, or no review yet, blocks packaging.
+         */
         VideoVersion: {
             /** Format: int64 */
             id: number;
@@ -2845,7 +3012,12 @@ export interface components {
             durationMs: number;
             /** Format: date-time */
             createdAt: string;
-            manifest: components["schemas"]["VideoVersionManifest"];
+            /** @enum {string} */
+            origin: "assembled" | "external";
+            manifest?: components["schemas"]["VideoVersionManifest"];
+            external?: components["schemas"]["ExternalFinish"];
+            qc?: components["schemas"]["FinalVideoQC"];
+            packageable: boolean;
         };
         /**
          * @description The Video Versions of a locked version, newest first. Present only for roles that may see video (Agency staff).
@@ -2857,6 +3029,8 @@ export interface components {
             assembling: boolean;
             /** @description The caller may ask for a failed assembly again (Editor, Account Manager). */
             canRetry: boolean;
+            /** @description The caller may upload an External Finish (Editor, Account Manager). */
+            canFinish: boolean;
             /** @description Present once the assembly of the current Selected Takes ran out of attempts. Never a path or FFmpeg output. */
             failure?: {
                 /** @enum {string} */
@@ -3566,6 +3740,109 @@ export interface operations {
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
+        };
+    };
+    listFinalQCVideoVersions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The Video Versions waiting for Final Video QC. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        videoVersions: components["schemas"]["QCVideoVersion"][];
+                        /** @description True when Video Versions beyond these 100 wait. */
+                        more: boolean;
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+        };
+    };
+    recordFinalVideoReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                videoVersionId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Aspect to result. Allowed aspects are continuity, audio, subtitles, cta, ai_disclosure, claims and export_spec. */
+                    aspects: {
+                        [key: string]: "PASS" | "FAIL";
+                    };
+                    notes?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The recorded review. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FinalVideoReview"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    uploadExternalFinish: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                versionId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** @description JSON array of {"label": string, "license": string}. */
+                    assets?: string;
+                    /** @description JSON array of Approved Claim IDs. */
+                    claimIds?: string;
+                    /** Format: binary */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The External Finish as a Video Version. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VideoVersion"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
         };
     };
     streamVideoVersion: {

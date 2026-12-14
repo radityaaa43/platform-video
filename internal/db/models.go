@@ -528,6 +528,26 @@ type VideoVersion struct {
 	DurationMs          int64
 	Manifest            []byte
 	CreatedAt           pgtype.Timestamptz
+	Origin              string
+	CreatedBy           pgtype.Int8
+}
+
+type VideoVersionReview struct {
+	ID               int64
+	VideoVersionID   int64
+	BrandID          int64
+	Kind             string
+	Result           string
+	ReviewerID       pgtype.Int8
+	MandateVersionID int64
+	Notes            string
+	CreatedAt        pgtype.Timestamptz
+}
+
+type VideoVersionReviewAspect struct {
+	ReviewID int64
+	Aspect   string
+	Result   string
 }
 
 type Voice struct {

@@ -1,0 +1,117 @@
+package qc
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/radityaaa43/platform-video/internal/access"
+	"github.com/radityaaa43/platform-video/internal/audit"
+	"github.com/radityaaa43/platform-video/internal/db"
+	"github.com/radityaaa43/platform-video/internal/mandate"
+)
+
+// FinalAspects are the critical aspects of Final Video QC, in the order a reviewer works through them. They judge the whole
+// video as the file shows it, for an assembled Video Version and an External Finish alike.
+var FinalAspects = []string{"continuity", "audio", "subtitles", "cta", "ai_disclosure", "claims", "export_spec"}
+
+// FinalQueueItem is a Video Version waiting for Final Video QC. CanReview is false when Segregation of Duties forbids this
+// reviewer: they uploaded the External Finish. An assembled version was made by no person, so nobody is its creator.
+type FinalQueueItem struct {
+	db.ListFinalQCQueueRow
+	CanReview bool
+}
+
+// FinalReview is one recorded Final Video QC decision; only a PASS Video Version can be packaged.
+type FinalReview struct {
+	ID             int64
+	VideoVersionID int64
+	Result         string // PASS only when every aspect passed
+	MandateVersion int
+	CreatedAt      time.Time
+}
+
+// FinalQueue lists the Video Versions waiting for Final Video QC in the Brands where the actor is a QC Reviewer, and no
+// others. more is true when versions beyond the first queueLimit wait.
+func (s *Service) FinalQueue(ctx context.Context, actor access.Actor) (items []FinalQueueItem, more bool, err error) {
+	rows, err := db.New(s.Pool).ListFinalQCQueue(ctx, db.ListFinalQCQueueParams{UserID: actor.UserID, Roles: access.RolesFor(access.ReviewTakes)})
+	if err != nil {
+		return nil, false, err
+	}
+	if more = len(rows) > queueLimit; more {
+		rows = rows[:queueLimit]
+	}
+	items = make([]FinalQueueItem, len(rows))
+	for i, r := range rows {
+		items[i] = FinalQueueItem{r, !r.SegregationOfDuties || r.CreatorID != actor.UserID}
+	}
+	return items, more, nil
+}
+
+// RecordFinal stores the actor's Final Video QC decision for a Video Version: the aspects, the reviewer, kind 'human' and the
+// Brand Mandate version in force. One FAIL fails the Video Version, which then cannot be packaged. With Segregation of
+// Duties on, whoever uploaded an External Finish may not review it. A Video Version is reviewed once, and no review
+// carries over to another one: an External Finish is judged on its own file, never on its base manifest.
+func (s *Service) RecordFinal(ctx context.Context, actor access.Actor, brandID, videoVersionID int64, aspects map[string]string, notes string) (FinalReview, error) {
+	if err := authorize(ctx, db.New(s.Pool), actor, brandID, access.ReviewTakes); err != nil {
+		return FinalReview{}, err
+	}
+	notes = strings.TrimSpace(notes)
+	if len(notes) > 1000 {
+		return FinalReview{}, ErrInvalidInput
+	}
+	var out FinalReview
+	err := pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
+		q := db.New(tx)
+		vv, err := q.GetVideoVersionForReview(ctx, db.GetVideoVersionForReviewParams{ID: videoVersionID, BrandID: brandID})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return access.ErrNotVisible
+		} else if err != nil {
+			return err
+		}
+		if vv.Superseded {
+			return ErrSuperseded
+		}
+		mv, err := mandate.InForce(ctx, q, brandID)
+		if err != nil {
+			return err
+		}
+		if mv.SegregationOfDuties && vv.CreatorID == actor.UserID {
+			return access.ErrForbidden
+		}
+		result, err := judge(aspects, FinalAspects)
+		if err != nil {
+			return err
+		}
+		row, err := q.InsertVideoVersionReview(ctx, db.InsertVideoVersionReviewParams{VideoVersionID: videoVersionID, BrandID: brandID, Result: result,
+			ReviewerID: pgtype.Int8{Int64: actor.UserID, Valid: true}, MandateVersionID: mv.ID, Notes: notes})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrAlreadyReviewed
+		} else if err != nil {
+			return err
+		}
+		failed := []string{}
+		for _, a := range FinalAspects {
+			r, ok := aspects[a]
+			if !ok {
+				continue
+			}
+			if err := q.InsertVideoVersionReviewAspect(ctx, db.InsertVideoVersionReviewAspectParams{ReviewID: row.ID, Aspect: a, Result: r}); err != nil {
+				return err
+			}
+			if r == "FAIL" {
+				failed = append(failed, a)
+			}
+		}
+		out = FinalReview{ID: row.ID, VideoVersionID: videoVersionID, Result: result, MandateVersion: mv.Number, CreatedAt: row.CreatedAt.Time}
+		return audit.Record(ctx, q, audit.Event{Actor: actor.UserID, Action: "video_version.reviewed", Brand: brandID, SubjectType: "video_version", SubjectID: videoVersionID,
+			Metadata: map[string]string{"result": result, "kind": "human", "origin": vv.Origin, "mandate_version": fmt.Sprint(mv.Number),
+				"failed_aspects": strings.Join(failed, ","), "packageable": fmt.Sprint(result == "PASS")}})
+	})
+	return out, err
+}

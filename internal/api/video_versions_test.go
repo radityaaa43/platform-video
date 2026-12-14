@@ -23,6 +23,27 @@ type videoVersionJSON struct {
 	SizeBytes  int64  `json:"sizeBytes"`
 	DurationMs int64  `json:"durationMs"`
 	Manifest   assembly.Manifest
+	Origin     string `json:"origin"`
+	// Packageable is true only after a Final Video QC PASS.
+	Packageable bool `json:"packageable"`
+	QC          *struct {
+		Kind           string            `json:"kind"`
+		Result         string            `json:"result"`
+		Reviewer       string            `json:"reviewer"`
+		MandateVersion int               `json:"mandateVersion"`
+		Aspects        map[string]string `json:"aspects"`
+	} `json:"qc"`
+	External *struct {
+		Assets []struct {
+			Label   string `json:"label"`
+			License string `json:"license"`
+		} `json:"assets"`
+		Claims []struct {
+			ID   int64  `json:"id"`
+			Text string `json:"text"`
+		} `json:"claims"`
+		Width, Height int
+	} `json:"external"`
 }
 
 type videoView struct {
@@ -30,6 +51,7 @@ type videoView struct {
 		Versions   []videoVersionJSON `json:"versions"`
 		Assembling bool               `json:"assembling"`
 		CanRetry   bool               `json:"canRetry"`
+		CanFinish  bool               `json:"canFinish"`
 		Failure    *struct {
 			Code   string `json:"code"`
 			TakeID int64  `json:"takeId"`

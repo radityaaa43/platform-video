@@ -14,6 +14,7 @@ import { Alert, AlertAction, AlertDescription } from "@/design-system/ui/alert";
 import { Button, buttonVariants } from "@/design-system/ui/button";
 import { ToggleGroup, ToggleGroupItem } from "@/design-system/ui/toggle-group";
 import { cn } from "@/lib/utils";
+import { FinalQCPanel } from "@/routes/final-video-qc";
 import { roleLabels, type Shot } from "@/routes/storyboard-form";
 
 type Video = components["schemas"]["StoryboardVideo"];
@@ -113,7 +114,7 @@ export function VideoVersionSection({ brandId, versionId, video, production, sho
         <VideoPlayer
           label={current ? `Video Version ${current.version}` : "Video Version"}
           src={current ? `${base}/stream` : undefined}
-          captions={current ? `${base}/subtitles` : undefined}
+          captions={current?.manifest ? `${base}/subtitles` : undefined}
           busy={video.assembling}
           placeholder={video.assembling ? "Merakit video..." : video.failure ? "Video belum tersedia." : "Belum ada Video Version."}
           className="max-md:max-w-52"
@@ -128,6 +129,7 @@ export function VideoVersionSection({ brandId, versionId, video, production, sho
                     {video.versions.map((v) => (
                       <ToggleGroupItem key={v.id} value={String(v.id)}>
                         Versi {v.version}
+                        {v.origin === "external" ? " (External Finish)" : ""}
                       </ToggleGroupItem>
                     ))}
                   </ToggleGroup>
@@ -141,16 +143,15 @@ export function VideoVersionSection({ brandId, versionId, video, production, sho
               </div>
               <DetailList
                 items={[
-                  { label: "Format", value: `${current.manifest.format.width}×${current.manifest.format.height}, ${current.manifest.format.fps} fps, MP4 H.264` },
+                  ...(current.manifest ? [{ label: "Format", value: `${current.manifest.format.width}×${current.manifest.format.height}, ${current.manifest.format.fps} fps, MP4 H.264` }] : []),
                   { label: "Durasi", value: `${clock(current.durationMs)} (${seconds.format(current.durationMs / 1000)} detik)` },
-                  { label: "Subtitel", value: `${current.manifest.subtitles.cues} baris, WebVTT, tertanam dan terpisah` },
-                  { label: "AI Disclosure", value: "Penanda tertanam di metadata video" },
+                  ...(current.manifest ? [{ label: "Subtitel", value: `${current.manifest.subtitles.cues} baris, WebVTT, tertanam dan terpisah` }, { label: "AI Disclosure", value: "Penanda tertanam di metadata video" }] : []),
                   { label: "Ukuran", value: `${(current.sizeBytes / 1_000_000).toFixed(1)} MB, dibuat ${when.format(new Date(current.createdAt))}` },
                   { label: "Checksum SHA-256", value: <span className="font-mono text-meta" title={current.checksum}>{current.checksum.slice(0, 16)}…</span> },
                 ]}
               />
               <DataList>
-                {current.manifest.shots.map((s) => {
+                {(current.manifest?.shots ?? []).map((s) => {
                   const n = take(s.shotId, s.selectedTakeId) + 1;
                   return (
                     <DataListRow
@@ -168,6 +169,7 @@ export function VideoVersionSection({ brandId, versionId, video, production, sho
               Video Version dirakit otomatis begitu setiap Shot punya Selected Take. Setiap pergantian Selected Take membuat versi baru, dan versi lama tetap ada.
             </p>
           )}
+          <FinalQCPanel brandId={brandId} versionId={versionId} current={current} canFinish={video.canFinish} />
         </div>
       </div>
     </Section>

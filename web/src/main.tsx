@@ -28,6 +28,7 @@ import { PageError, RouteError } from "@/routes/route-error";
 import { SearchPage, searchLoader } from "@/routes/search";
 import { SkuPage, skuAction, skuLoader } from "@/routes/sku";
 import { selectTakeAction } from "@/routes/take-selection";
+import { externalFinishAction } from "@/routes/final-video-qc";
 import { retryAssemblyAction } from "@/routes/video-version";
 import { UsageGrantsPage, grantsAction, grantsLoader } from "@/routes/usage-grants";
 import { UsersPage, usersAction, usersLoader } from "@/routes/users";
@@ -160,6 +161,12 @@ const router = createBrowserRouter([
             // No page of its own: "Rakit ulang" on a failed assembly puts the request here.
             path: ":brandId/storyboard-versions/:versionId/assembly-retries",
             action: retryAssemblyAction,
+            ErrorBoundary: PageError,
+          },
+          {
+            // No page of its own: "Unggah External Finish" puts the upload here.
+            path: ":brandId/storyboard-versions/:versionId/external-finishes",
+            action: externalFinishAction,
             ErrorBoundary: PageError,
           },
           {

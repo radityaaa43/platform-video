@@ -331,7 +331,7 @@ func (s *Service) ImportFootage(ctx context.Context, actor access.Actor, brandID
 	if err := s.footageShot(ctx, q, brandID, shotID); err != nil {
 		return db.Take{}, err
 	}
-	clip, err := s.Catalog.StageClip(ctx, brandID, file)
+	clip, err := s.Catalog.StageClip(ctx, brandID, "takes", file)
 	if err != nil {
 		return db.Take{}, err
 	}

@@ -28,6 +28,9 @@ type Service struct {
 	Now  func() time.Time // injectable clock; nil means time.Now
 }
 
+// Clock is the time the service judges validity at.
+func (s *Service) Clock() time.Time { return s.now() }
+
 func (s *Service) now() time.Time {
 	if s.Now != nil {
 		return s.Now().UTC()
