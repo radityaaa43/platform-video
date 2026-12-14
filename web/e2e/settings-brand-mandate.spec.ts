@@ -161,6 +161,7 @@ test("an Account Manager versions the Brand Mandate that other roles only read",
   });
 
   await test.step("an approver who lost the role is dropped from the form, so the next version still saves", async () => {
+    await page.reload(); // the member list was loaded before the invitations were accepted
     const revoke = page.getByRole("button", { name: `Cabut peran Brand Approver dari ${approverEmail}` });
     await revoke.click();
     await expect(revoke).toHaveCount(0);
