@@ -506,6 +506,30 @@ type Variant struct {
 	CreatedAt pgtype.Timestamptz
 }
 
+type VideoAssemblyFailure struct {
+	StoryboardVersionID int64
+	BrandID             int64
+	SelectionKey        string
+	Code                string
+	TakeID              pgtype.Int8
+	FailedAt            pgtype.Timestamptz
+}
+
+type VideoVersion struct {
+	ID                  int64
+	BrandID             int64
+	StoryboardVersionID int64
+	Version             int32
+	SelectionKey        string
+	Uri                 string
+	SubtitlesUri        string
+	Checksum            string
+	SizeBytes           int64
+	DurationMs          int64
+	Manifest            []byte
+	CreatedAt           pgtype.Timestamptz
+}
+
 type Voice struct {
 	ID        int64
 	BrandID   pgtype.Int8

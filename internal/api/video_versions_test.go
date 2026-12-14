@@ -1,0 +1,389 @@
+package api_test
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/radityaaa43/platform-video/internal/assembly"
+)
+
+type videoVersionJSON struct {
+	ID         int64  `json:"id"`
+	Version    int    `json:"version"`
+	Checksum   string `json:"checksum"`
+	SizeBytes  int64  `json:"sizeBytes"`
+	DurationMs int64  `json:"durationMs"`
+	Manifest   assembly.Manifest
+}
+
+type videoView struct {
+	Video *struct {
+		Versions   []videoVersionJSON `json:"versions"`
+		Assembling bool               `json:"assembling"`
+		CanRetry   bool               `json:"canRetry"`
+		Failure    *struct {
+			Code   string `json:"code"`
+			TakeID int64  `json:"takeId"`
+		} `json:"failure"`
+	} `json:"video"`
+}
+
+func (f *qcFixture) video(who *browser, versionID int64) videoView {
+	f.e.t.Helper()
+	var out videoView
+	if _, st := who.storyboard(f.brandID, versionID); st != http.StatusOK {
+		f.e.t.Fatalf("storyboard: status %d", st)
+	}
+	if err := json.Unmarshal([]byte(who.body), &out); err != nil {
+		f.e.t.Fatal(err)
+	}
+	return out
+}
+
+// waitForVideoVersions waits until the Variant's page lists n Video Versions and nothing is assembling.
+func (f *qcFixture) waitForVideoVersions(versionID int64, n int) []videoVersionJSON {
+	f.e.t.Helper()
+	deadline := time.Now().Add(60 * time.Second)
+	for {
+		if v := f.video(f.other, versionID); v.Video != nil && len(v.Video.Versions) == n && !v.Video.Assembling {
+			return v.Video.Versions
+		}
+		if time.Now().After(deadline) {
+			f.e.t.Fatalf("version %d: no %d Video Versions in time: %s", versionID, n, f.other.body)
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+}
+
+// pass reviews a Take as the QC Reviewer, judging lip-sync too when the Take is of a Talking Shot.
+func (f *qcFixture) pass(takeID int64) {
+	f.e.t.Helper()
+	aspects := passAll()
+	for _, q := range f.videos {
+		if q.ID == takeID && q.Talking {
+			aspects = passTalking()
+		}
+	}
+	if _, st := f.qc.reviewTake(f.brandID, takeID, aspects); st != http.StatusCreated {
+		f.e.t.Fatalf("review Take %d: status %d, %s", takeID, st, f.qc.body)
+	}
+}
+
+// takesOf lists the video Take IDs of every Shot of a Variant, in storyboard order.
+func (f *qcFixture) takesOf(v versionJSON) [][]int64 {
+	f.e.t.Helper()
+	all := f.takes(f.other, v).Production.Takes
+	out := make([][]int64, len(v.Shots))
+	for i, sh := range v.Shots {
+		for _, t := range all {
+			if t.ShotID == sh.ID && t.Kind == "video" {
+				out[i] = append(out[i], t.ID)
+			}
+		}
+		if len(out[i]) == 0 {
+			f.e.t.Fatalf("Shot %d has no video Take", sh.ID)
+		}
+	}
+	return out
+}
+
+func (f *qcFixture) get(who *browser, path string) (int, []byte) {
+	f.e.t.Helper()
+	st := who.do("GET", path, nil, nil)
+	return st, []byte(who.body)
+}
+
+func probeFile(t *testing.T, data []byte) assembly.Info {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "video.mp4")
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	info, err := assembly.Probe(t.Context(), path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return info
+}
+
+func TestAssemblyStartsByItselfWhenTheLastSelectedTakeIsSetAndTheVideoIsTheMasterFormat(t *testing.T) {
+	f := newQCFixture(t)
+	v := f.vs[0]
+	takes := f.takesOf(v)
+	for i, ids := range takes {
+		for _, id := range ids {
+			f.pass(id)
+		}
+		if i < len(takes)-1 {
+			if st := f.other.selectTake(f.brandID, v.Shots[i].ID, ids[0]); st != http.StatusOK {
+				t.Fatalf("select: status %d, %s", st, f.other.body)
+			}
+		}
+	}
+	// One Shot still has no Selected Take: nothing is assembled, and nothing is being.
+	time.Sleep(300 * time.Millisecond)
+	if got := f.video(f.other, v.ID); got.Video == nil || len(got.Video.Versions) != 0 || got.Video.Assembling {
+		t.Fatalf("before the last Selected Take: %+v", got.Video)
+	}
+	versionsBefore := f.e.count(`SELECT count(*) FROM storyboard_versions`)
+
+	last := len(takes) - 1
+	if st := f.other.selectTake(f.brandID, v.Shots[last].ID, takes[last][0]); st != http.StatusOK {
+		t.Fatalf("select: status %d, %s", st, f.other.body)
+	}
+	vv := f.waitForVideoVersions(v.ID, 1)[0]
+	if vv.Version != 1 {
+		t.Errorf("version %d, want 1", vv.Version)
+	}
+
+	// The manifest names each Selected Take, the audio, the subtitles and the actual durations.
+	m := vv.Manifest
+	if len(m.Shots) != len(v.Shots) || m.Format.Width != 1080 || m.Format.Height != 1920 || m.Format.FPS != 30 || m.Subtitles.Cues == 0 || m.DurationMs <= 0 {
+		t.Errorf("manifest %+v", m)
+	}
+	var spoken int
+	for i, sh := range m.Shots {
+		if sh.ShotID != v.Shots[i].ID || sh.SelectedTakeID != takes[i][0] || sh.ActualDurationMs <= 0 || sh.TargetDurationMs != 6000 || sh.Audio.Source == "" {
+			t.Errorf("manifest Shot %d: %+v", i, sh)
+		}
+		if sh.Audio.Source == "audio_take" && sh.Audio.TakeID != nil {
+			spoken++
+		}
+	}
+	if spoken == 0 {
+		t.Error("no Shot names its locked audio Take")
+	}
+	// Measuring durations changes no Storyboard Version.
+	if n := f.e.count(`SELECT count(*) FROM storyboard_versions`); n != versionsBefore {
+		t.Errorf("%d Storyboard Versions, was %d", n, versionsBefore)
+	}
+
+	// FFprobe: 1080x1920, 30 fps constant, H.264 and AAC, embedded subtitles and the AI Disclosure marker.
+	path := fmt.Sprintf("/api/v1/brands/%d/video-versions/%d", f.brandID, vv.ID)
+	st, data := f.get(f.other, path+"/download")
+	if st != http.StatusOK || !strings.HasPrefix(f.other.header.Get("Content-Disposition"), "attachment") || f.other.header.Get("Content-Type") != "video/mp4" {
+		t.Fatalf("download: status %d, %q", st, f.other.header)
+	}
+	sum := sha256.Sum256(data)
+	if hex.EncodeToString(sum[:]) != vv.Checksum || int64(len(data)) != vv.SizeBytes {
+		t.Errorf("checksum or size of the download differs from the Video Version's")
+	}
+	info := probeFile(t, data)
+	vc, w, h, _ := info.Stream("video")
+	ac, _, _, hasAudio := info.Stream("audio")
+	sc, _, _, hasSubs := info.Stream("subtitle")
+	if vc != "h264" || w != 1080 || h != 1920 || !hasAudio || ac != "aac" || !hasSubs || sc != "mov_text" {
+		t.Errorf("streams %+v", info.Streams)
+	}
+	for _, s := range info.Streams {
+		if s.CodecType == "video" && (s.RFrameRate != "30/1" || s.AvgFrameRate != "30/1") {
+			t.Errorf("frame rate %s (average %s), want constant 30/1", s.RFrameRate, s.AvgFrameRate)
+		}
+	}
+	if !strings.Contains(info.Format.Tags["comment"], "AI Disclosure") {
+		t.Errorf("tags %v: no AI Disclosure marker", info.Format.Tags)
+	}
+	if d := info.Seconds()*1000 - float64(vv.DurationMs); d > 500 || d < -500 {
+		t.Errorf("file is %.0f ms, manifest says %d", info.Seconds()*1000, vv.DurationMs)
+	}
+
+	// The sidecar subtitles, a ranged stream for the player, and the audit trail.
+	if st, vtt := f.get(f.other, path+"/subtitles"); st != http.StatusOK || !strings.HasPrefix(string(vtt), "WEBVTT") || !strings.HasPrefix(f.other.header.Get("Content-Type"), "text/vtt") {
+		t.Errorf("subtitles: status %d, %q", st, vtt)
+	}
+	req := f.other.send("GET", path+"/stream", "", nil, map[string]string{"Range": "bytes=0-99"}, nil)
+	if req != http.StatusPartialContent || len(f.other.body) != 100 {
+		t.Errorf("range: status %d, %d bytes", req, len(f.other.body))
+	}
+	if n := f.e.count(`SELECT count(*) FROM audit_events WHERE action = 'video_version.downloaded' AND actor_user_id = $1`, f.e.userID("editor@mitra.test")); n != 1 {
+		t.Errorf("%d download audit events, want 1", n)
+	}
+	if n := f.e.count(`SELECT count(*) FROM audit_events WHERE action = 'video_version.assembled' AND actor_user_id IS NULL AND subject_id = $1 AND brand_id = $2`, vv.ID, f.brandID); n != 1 {
+		t.Errorf("%d assembly audit events, want 1", n)
+	}
+
+	// The other Variant still misses its hook and CTA: no Video Version.
+	if got := f.video(f.other, f.vs[1].ID); got.Video == nil || len(got.Video.Versions) != 0 {
+		t.Errorf("Variant 2: %+v", got.Video)
+	}
+}
+
+func TestChangingASelectedTakeMakesANewVideoVersionAndLeavesTheEarlierOneAsItWas(t *testing.T) {
+	f := newQCFixture(t)
+	v := f.vs[0]
+	takes := f.takesOf(v)
+	var spare int // a Shot with a second Take: a talking Shot queues two candidates
+	for i, ids := range takes {
+		for _, id := range ids {
+			f.pass(id)
+		}
+		if st := f.other.selectTake(f.brandID, v.Shots[i].ID, ids[0]); st != http.StatusOK {
+			t.Fatalf("select: status %d, %s", st, f.other.body)
+		}
+		if len(ids) > 1 && spare == 0 {
+			spare = i + 1
+		}
+	}
+	if spare == 0 {
+		t.Skip("no Shot has a second Take")
+	}
+	spare--
+	first := f.waitForVideoVersions(v.ID, 1)[0]
+	path := fmt.Sprintf("/api/v1/brands/%d/video-versions/", f.brandID)
+	_, before := f.get(f.other, path+fmt.Sprint(first.ID)+"/stream")
+
+	// Choosing the Selected Take again changes nothing; choosing another one makes version 2.
+	f.other.selectTake(f.brandID, v.Shots[spare].ID, takes[spare][0])
+	if st := f.other.selectTake(f.brandID, v.Shots[spare].ID, takes[spare][1]); st != http.StatusOK {
+		t.Fatalf("select: status %d, %s", st, f.other.body)
+	}
+	got := f.waitForVideoVersions(v.ID, 2)
+	if got[0].Version != 2 || got[1].Version != 1 || got[0].Manifest.Shots[spare].SelectedTakeID != takes[spare][1] || got[1].Manifest.Shots[spare].SelectedTakeID != takes[spare][0] {
+		t.Fatalf("versions %+v", got)
+	}
+	// The earlier one is exactly what it was: same row, same bytes.
+	if got[1].Checksum != first.Checksum || got[1].ID != first.ID {
+		t.Errorf("version 1 changed: %+v", got[1])
+	}
+	if _, after := f.get(f.other, path+fmt.Sprint(first.ID)+"/stream"); string(after) != string(before) {
+		t.Error("version 1's bytes changed")
+	}
+	time.Sleep(300 * time.Millisecond)
+	if n := f.e.count(`SELECT count(*) FROM video_versions WHERE storyboard_version_id = $1`, v.ID); n != 2 {
+		t.Errorf("%d Video Versions, want 2", n)
+	}
+}
+
+func TestOnlyAgencyStaffOfTheBrandSeeAndDownloadAVideoVersion(t *testing.T) {
+	f := newQCFixture(t)
+	v := f.vs[0]
+	for i, ids := range f.takesOf(v) {
+		f.pass(ids[0])
+		if st := f.other.selectTake(f.brandID, v.Shots[i].ID, ids[0]); st != http.StatusOK {
+			t.Fatalf("select: status %d, %s", st, f.other.body)
+		}
+	}
+	vv := f.waitForVideoVersions(v.ID, 1)[0]
+	path := fmt.Sprintf("/api/v1/brands/%d/video-versions/%d", f.brandID, vv.ID)
+	for _, who := range []struct {
+		name string
+		b    *browser
+		want int
+	}{{"QC Reviewer", f.qc, http.StatusOK}, {"Account Manager", f.manager, http.StatusOK}, {"Client Viewer", f.viewer, http.StatusForbidden}} {
+		for _, suffix := range []string{"/stream", "/download", "/subtitles"} {
+			if st, _ := f.get(who.b, path+suffix); st != who.want {
+				t.Errorf("%s %s: status %d, want %d", who.name, suffix, st, who.want)
+			}
+		}
+	}
+	if got := f.video(f.viewer, v.ID); got.Video != nil {
+		t.Errorf("the Client Viewer's page carries video: %+v", got.Video)
+	}
+	// A person of another Brand, and an id nobody has, find nothing.
+	other := f.admin.createBrand(f.admin.createClient("Teh Hutan").ID, "Teh Pagi")
+	stranger := f.e.joined(f.admin, other.ID, "stranger@teh.test", "editor")
+	for _, p := range []string{path, fmt.Sprintf("/api/v1/brands/%d/video-versions/%d", other.ID, vv.ID), fmt.Sprintf("/api/v1/brands/%d/video-versions/999999", f.brandID)} {
+		if st, _ := f.get(stranger, p+"/stream"); st != http.StatusNotFound {
+			t.Errorf("stranger %s: status %d, want 404", p, st)
+		}
+	}
+	if st, _ := f.get(f.other, fmt.Sprintf("/api/v1/brands/%d/video-versions/999999/stream", f.brandID)); st != http.StatusNotFound {
+		t.Errorf("unknown id: status %d, want 404", st)
+	}
+}
+
+func (f *qcFixture) retryAssembly(who *browser, versionID int64) int {
+	f.e.t.Helper()
+	return who.do("POST", fmt.Sprintf("/api/v1/brands/%d/storyboard-versions/%d/assembly-retries", f.brandID, versionID), nil, nil)
+}
+
+func TestAnAssemblyThatKeepsFailingIsShownWithItsReasonAndAnEditorCanReassemble(t *testing.T) {
+	f := newQCFixture(t)
+	v := f.vs[0]
+	takes := f.takesOf(v)
+	for _, ids := range takes {
+		f.pass(ids[0])
+	}
+	// The first Shot's Selected Take is a file that is not media, so FFmpeg cannot assemble this Variant.
+	var uri string
+	if err := f.e.pool.QueryRow(context.Background(), `SELECT uri FROM takes WHERE id = $1`, takes[0][0]).Scan(&uri); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(f.e.files, filepath.FromSlash(uri))
+	good, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(file, []byte("not media"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for i, ids := range takes {
+		if st := f.other.selectTake(f.brandID, v.Shots[i].ID, ids[0]); st != http.StatusOK {
+			t.Fatalf("select: status %d, %s", st, f.other.body)
+		}
+	}
+
+	// After its last attempt the page says why, instead of assembling for ever.
+	deadline := time.Now().Add(60 * time.Second)
+	var got videoView
+	for {
+		if got = f.video(f.other, v.ID); got.Video != nil && got.Video.Failure != nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("no assembly failure in time: %s", f.other.body)
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	if fl := got.Video.Failure; fl.Code != "unreadable_take" || fl.TakeID != takes[0][0] || got.Video.Assembling || len(got.Video.Versions) != 0 || !got.Video.CanRetry {
+		t.Errorf("failed assembly: %+v, assembling %v, %d versions, can retry %v", got.Video.Failure, got.Video.Assembling, len(got.Video.Versions), got.Video.CanRetry)
+	}
+	if strings.Contains(f.other.body, uri) || strings.Contains(f.other.body, f.e.files) {
+		t.Error("the response names a file path")
+	}
+	if rv := f.video(f.qc, v.ID); rv.Video == nil || rv.Video.CanRetry {
+		t.Errorf("a QC Reviewer may not retry: %+v", rv.Video)
+	}
+
+	// Only an Editor or Account Manager of the Brand retries, and only a failed assembly.
+	other := f.admin.createBrand(f.admin.createClient("Teh Hutan").ID, "Teh Pagi")
+	stranger := f.e.joined(f.admin, other.ID, "stranger@teh.test", "editor")
+	for name, c := range map[string]struct {
+		who  *browser
+		id   int64
+		want int
+	}{"QC Reviewer": {f.qc, v.ID, http.StatusForbidden}, "Client Viewer": {f.viewer, v.ID, http.StatusForbidden}, "nothing failed": {f.other, f.vs[1].ID, http.StatusConflict}} {
+		if st := f.retryAssembly(c.who, c.id); st != c.want {
+			t.Errorf("%s: status %d, want %d", name, st, c.want)
+		}
+	}
+	if st := stranger.do("POST", fmt.Sprintf("/api/v1/brands/%d/storyboard-versions/%d/assembly-retries", f.brandID, v.ID), nil, nil); st != http.StatusNotFound {
+		t.Errorf("stranger: status %d, want 404", st)
+	}
+
+	// With the file good again, "Rakit ulang" assembles it, clears the failure and is audited.
+	if err := os.WriteFile(file, good, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if st := f.retryAssembly(f.other, v.ID); st != http.StatusAccepted {
+		t.Fatalf("retry: status %d, %s", st, f.other.body)
+	}
+	f.waitForVideoVersions(v.ID, 1)
+	if got := f.video(f.other, v.ID); got.Video.Failure != nil {
+		t.Errorf("failure after a good assembly: %+v", got.Video.Failure)
+	}
+	for _, action := range []string{"video_version.assembly_failed", "video_version.reassembly_requested"} {
+		if n := f.e.count(`SELECT count(*) FROM audit_events WHERE action = $1 AND brand_id = $2`, action, f.brandID); n != 1 {
+			t.Errorf("%d %s audit events, want 1", n, action)
+		}
+	}
+}

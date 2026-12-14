@@ -47,6 +47,13 @@ var (
 
 type Service struct {
 	Pool *pgxpool.Pool
+	// Assembly queues the assembly of a Video Version in the transaction that sets a Selected Take; nil queues none.
+	Assembly AssemblyQueue
+}
+
+// AssemblyQueue is the render side of assembly: it inserts the job in tx, so the job exists exactly when the Selected Take does.
+type AssemblyQueue interface {
+	QueueAssembly(ctx context.Context, tx pgx.Tx, brandID, versionID int64) error
 }
 
 // QueueItem is a Take waiting for QC. CanReview is false when Segregation of Duties forbids this reviewer: they created
@@ -210,7 +217,28 @@ func (s *Service) Select(ctx context.Context, actor access.Actor, brandID, shotI
 			}
 			return err
 		}
-		return audit.Record(ctx, q, audit.Event{Actor: actor.UserID, Action: "take.selected", Brand: brandID, SubjectType: "take", SubjectID: takeID,
-			Metadata: map[string]string{"shot_id": fmt.Sprint(shotID), "previous_take_id": fmt.Sprint(prev)}})
+		if err := audit.Record(ctx, q, audit.Event{Actor: actor.UserID, Action: "take.selected", Brand: brandID, SubjectType: "take", SubjectID: takeID,
+			Metadata: map[string]string{"shot_id": fmt.Sprint(shotID), "previous_take_id": fmt.Sprint(prev)}}); err != nil {
+			return err
+		}
+		return s.queueAssembly(ctx, tx, brandID, shotID)
 	})
+}
+
+// queueAssembly starts assembly of every locked Storyboard Version that lists the Shot and now has a Selected Take for each
+// of its Shots: the last one set, or a changed one, which makes the next Video Version. No person has to ask.
+func (s *Service) queueAssembly(ctx context.Context, tx pgx.Tx, brandID, shotID int64) error {
+	if s.Assembly == nil {
+		return nil
+	}
+	versions, err := db.New(tx).ListCompleteVersionsForShot(ctx, db.ListCompleteVersionsForShotParams{ShotID: shotID, BrandID: brandID})
+	if err != nil {
+		return err
+	}
+	for _, v := range versions {
+		if err := s.Assembly.QueueAssembly(ctx, tx, brandID, v); err != nil {
+			return err
+		}
+	}
+	return nil
 }

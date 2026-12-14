@@ -400,6 +400,69 @@ paths:
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
+  /brands/{brandId}/storyboard-versions/{versionId}/assembly-retries:
+    parameters:
+      - { name: brandId, in: path, required: true, schema: { type: integer, format: int64 } }
+      - { name: versionId, in: path, required: true, schema: { type: integer, format: int64 } }
+    post:
+      operationId: retryAssembly
+      summary: |
+        Queues the assembly of a locked version again after it ran out of attempts (video.failure is set). It is local
+        FFmpeg, not a paid call. Editor and Account Manager only; 409 nothing_to_retry when no assembly of the current
+        Selected Takes has failed. Audited as video_version.reassembly_requested. Needs X-CSRF-Token.
+      responses:
+        "202": { description: The assembly is queued. }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /brands/{brandId}/video-versions/{videoVersionId}/stream:
+    parameters:
+      - { name: brandId, in: path, required: true, schema: { type: integer, format: int64 } }
+      - { name: videoVersionId, in: path, required: true, schema: { type: integer, format: int64 } }
+    get:
+      operationId: streamVideoVersion
+      summary: |
+        The Video Version's MP4 for the player, streamed through the API with the policy checked on every request.
+        Supports HTTP Range (206) so the player can seek. Agency staff roles only (Account Manager, Editor, QC Reviewer,
+        Publisher); another Brand's Video Version is 404. There are no signed URLs: a revoked assignment is refused on the next request.
+      responses:
+        "200": { $ref: "#/components/responses/ReferenceContent" }
+        "206": { $ref: "#/components/responses/ReferenceContent" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "416": { $ref: "#/components/responses/RangeNotSatisfiable" }
+  /brands/{brandId}/video-versions/{videoVersionId}/download:
+    parameters:
+      - { name: brandId, in: path, required: true, schema: { type: integer, format: int64 } }
+      - { name: videoVersionId, in: path, required: true, schema: { type: integer, format: int64 } }
+    get:
+      operationId: downloadVideoVersion
+      summary: |
+        The Video Version's MP4 as an attachment, under the same rules as the stream. Each request is audited as video_version.downloaded.
+      responses:
+        "200": { $ref: "#/components/responses/ReferenceContent" }
+        "206": { $ref: "#/components/responses/ReferenceContent" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "416": { $ref: "#/components/responses/RangeNotSatisfiable" }
+  /brands/{brandId}/video-versions/{videoVersionId}/subtitles:
+    parameters:
+      - { name: brandId, in: path, required: true, schema: { type: integer, format: int64 } }
+      - { name: videoVersionId, in: path, required: true, schema: { type: integer, format: int64 } }
+    get:
+      operationId: getVideoVersionSubtitles
+      summary: The sidecar WebVTT subtitles of the Video Version (the same cues are embedded in the MP4), under the same rules as the stream.
+      responses:
+        "200":
+          description: The WebVTT file.
+          content:
+            text/vtt: { schema: { type: string, format: binary } }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
   /brands/{brandId}/products:
     parameters:
       - { name: brandId, in: path, required: true, schema: { type: integer, format: int64 } }
@@ -2893,6 +2956,90 @@ components:
           type: array
           items: { $ref: "#/components/schemas/ShotProduction" }
         canExtendLimit: { type: boolean, description: The caller may extend a stopped Shot's Generation Limit (Editor). }
+    VideoVersionManifest:
+      type: object
+      required: [format, shots, subtitles, aiDisclosure, durationMs]
+      description: |
+        How a Video Version was made: the Selected Take and audio of each Shot, the subtitles and the actual durations
+        measured from the audio and clips. Durations here are measurements: they never change the Storyboard Version.
+      properties:
+        format:
+          type: object
+          required: [container, videoCodec, audioCodec, width, height, fps]
+          properties:
+            container: { type: string, example: mp4 }
+            videoCodec: { type: string, example: h264 }
+            audioCodec: { type: string, example: aac }
+            width: { type: integer, example: 1080 }
+            height: { type: integer, example: 1920 }
+            fps: { type: integer, example: 30 }
+        shots:
+          type: array
+          items:
+            type: object
+            required: [position, shotId, role, selectedTakeId, selectedTakeChecksum, audio, targetDurationMs, actualDurationMs, startMs]
+            properties:
+              position: { type: integer }
+              shotId: { type: integer, format: int64 }
+              role: { type: string }
+              selectedTakeId: { type: integer, format: int64 }
+              selectedTakeChecksum: { type: string }
+              audio:
+                type: object
+                required: [source]
+                properties:
+                  source: { type: string, enum: [audio_take, take, silence], description: "The Shot's locked audio Take, the sound of the Selected Take, or silence." }
+                  takeId: { type: integer, format: int64 }
+                  checksum: { type: string }
+              targetDurationMs: { type: integer, format: int64, description: "The Shot's duration in the Storyboard Version, a target." }
+              actualDurationMs: { type: integer, format: int64, description: "Measured from the locked audio, or from the clip when the Shot has none." }
+              startMs: { type: integer, format: int64 }
+        subtitles:
+          type: object
+          required: [format, embeddedAs, cues, checksum]
+          properties:
+            format: { type: string, example: webvtt }
+            embeddedAs: { type: string, example: mov_text }
+            cues: { type: integer }
+            checksum: { type: string }
+        aiDisclosure:
+          type: object
+          required: [marker, text]
+          properties:
+            marker: { type: string, example: metadata }
+            text: { type: string }
+        durationMs: { type: integer, format: int64 }
+    VideoVersion:
+      type: object
+      required: [id, version, checksum, sizeBytes, durationMs, createdAt, manifest]
+      description: An immutable assembled video, numbered per Storyboard Version. The checksum is the SHA-256 of the MP4.
+      properties:
+        id: { type: integer, format: int64 }
+        version: { type: integer }
+        checksum: { type: string }
+        sizeBytes: { type: integer, format: int64 }
+        durationMs: { type: integer, format: int64 }
+        createdAt: { type: string, format: date-time }
+        manifest: { $ref: "#/components/schemas/VideoVersionManifest" }
+    StoryboardVideo:
+      type: object
+      required: [versions, assembling, canRetry]
+      description: |
+        The Video Versions of a locked version, newest first. Present only for roles that may see video (Agency staff).
+        Assembly starts by itself when the last Selected Take is set and again whenever one changes; the page polls while assembling is true.
+      properties:
+        versions:
+          type: array
+          items: { $ref: "#/components/schemas/VideoVersion" }
+        assembling: { type: boolean, description: "Every Shot has a Selected Take but no Video Version was made from them yet, and nothing has failed." }
+        canRetry: { type: boolean, description: "The caller may ask for a failed assembly again (Editor, Account Manager)." }
+        failure:
+          type: object
+          description: Present once the assembly of the current Selected Takes ran out of attempts. Never a path or FFmpeg output.
+          required: [code]
+          properties:
+            code: { type: string, enum: [unreadable_take, encode_failed, timeout, unexpected] }
+            takeId: { type: integer, format: int64, description: "The Take that could not be read, for unreadable_take." }
     StoryboardGateGap:
       type: object
       required: [check, message]
@@ -2917,6 +3064,7 @@ components:
         lockedBy: { type: [string, "null"], description: The email of the person who locked it. }
         plan: { $ref: "#/components/schemas/StoryboardPlan" }
         production: { $ref: "#/components/schemas/StoryboardProduction" }
+        video: { $ref: "#/components/schemas/StoryboardVideo" }
         brand: { $ref: "#/components/schemas/Brand" }
         canManage: { type: boolean }
         id: { type: integer, format: int64 }

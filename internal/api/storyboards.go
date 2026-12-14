@@ -173,7 +173,12 @@ func (s *server) getStoryboardVersion(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, versionJSON(v))
+	out := versionJSON(v)
+	if err := s.videoJSON(r, out); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 // importFootage stores an uploaded licensed clip as a Take of a Real Footage Shot; the form carries the license note.

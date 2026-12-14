@@ -16,6 +16,7 @@ import { extendLimit, regenerateShot, type LimitResult } from "@/routes/generati
 import { ShotDialog } from "@/routes/shot-dialog";
 import { LockPanel } from "@/routes/storyboard-lock";
 import { TakeSelection } from "@/routes/take-selection";
+import { VideoVersionSection } from "@/routes/video-version";
 import { audioLabels, createStoryboard, draftCostText, duplicateShot, lockStoryboard, reorderShots, roleLabels, routeLabels, saveShot, type CreateResult, type LockResult, type MoveResult, type Shot, type ShotResult } from "@/routes/storyboard-form";
 
 export async function storyboardLoader({ params, request }: LoaderFunctionArgs) {
@@ -118,6 +119,7 @@ export function StoryboardPage() {
 
       {version.production ? <ProductionSection production={version.production} shots={shots} versionId={version.id} canManage={canManage} cost={variant.cost} sharedCost={ad.cost?.sharedShots} /> : null}
       {version.production ? <TakeSelection brandId={brand.id} production={version.production} shots={shots} canManage={canManage} /> : null}
+      {version.video ? <VideoVersionSection brandId={brand.id} versionId={version.id} video={version.video} production={version.production} shots={shots} /> : null}
 
       <Section title="Linimasa">
         <DurationTimeline segments={shots.map((s) => ({ id: s.id, label: `${roleLabels[s.role]}`, seconds: s.durationSeconds }))} targetSeconds={campaign.targetDurationSeconds} />

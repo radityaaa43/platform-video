@@ -21,6 +21,7 @@ import { StatGrid, StatTile } from "@/design-system/components/stat-tile";
 import { StatusBadge } from "@/design-system/components/status-badge";
 import { StudioMark } from "@/design-system/components/studio-mark";
 import { ThemeToggle } from "@/design-system/components/theme-toggle";
+import { VideoPlayer } from "@/design-system/components/video-player";
 import { Alert, AlertDescription, AlertTitle } from "@/design-system/ui/alert";
 import { AspectRatio } from "@/design-system/ui/aspect-ratio";
 import { Avatar, AvatarFallback } from "@/design-system/ui/avatar";
@@ -522,6 +523,13 @@ function ThemePanel({ theme, label }: { theme: "light" | "dark"; label: string }
             { key: 2, text: "Shot 3, Demonstration: tujuan belum ditulis.", to: "#shot-3", toLabel: "Ke Shot 3" },
           ]}
         />
+      </Section>
+
+      <Section title="VideoPlayer">
+        <div className="grid max-w-md grid-cols-2 gap-3">
+          <VideoPlayer label="Contoh video" placeholder="Belum ada video." />
+          <VideoPlayer label="Contoh video sedang dirakit" busy placeholder="Merakit video..." />
+        </div>
       </Section>
 
       <Section title="EmptyState">
