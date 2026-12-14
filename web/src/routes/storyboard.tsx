@@ -84,25 +84,19 @@ export function StoryboardPage() {
   };
   const label = (s: Shot) => `Shot ${s.position}, ${roleLabels[s.role]}`;
 
-  // Each job gets its own view. A tab shows only when its content exists; the URL keeps the active one (?tab=).
+  // Each job gets its own view. A tab shows only when its content exists; the URL keeps a tab the person picked (?tab=).
   const tabs: Tab[] = ["shot", ...(version.production ? (["produksi", "take"] as const) : []), ...(version.video ? (["video"] as const) : [])];
   const [params] = useSearchParams();
   const { hash } = useLocation();
   const navigate = useNavigate();
   const asked = params.get("tab");
-  // The default follows the state: a Video Version ready, else production running, else the draft. A link to
+  // Without a pick the view follows the state: a Video Version ready, else production running, else the draft. A link to
   // #shot-<id> (the bell's) means the Shot, which the Produksi view lists too, so it never lands on Video.
-  const fallback: Tab = hash.startsWith("#shot-") ? (version.production ? "produksi" : "shot") : version.video?.versions.length ? "video" : version.production ? "produksi" : "shot";
-  const tab = tabs.find((t) => t === asked) ?? (tabs.includes(fallback) ? fallback : "shot");
-  const open = (next: Tab, keepHash = false) => {
-    const search = new URLSearchParams(params);
-    search.set("tab", next);
-    void navigate({ search: `?${search}`, hash: keepHash ? hash : "" }, { replace: true });
-  };
-  // Pin the default into the URL so the view stays put when the state moves on (a Video Version arriving while Takes are picked).
-  useEffect(() => {
-    if (asked !== tab) open(tab, true);
-  });
+  let fallback: Tab = "shot";
+  if (version.production) fallback = "produksi";
+  if (version.video?.versions.length && !hash.startsWith("#shot-")) fallback = "video";
+  const tab = tabs.find((t) => t === asked) ?? fallback;
+  const open = (next: Tab) => void navigate({ search: `?${new URLSearchParams({ ...Object.fromEntries(params), tab: next })}` }, { replace: true });
   // The router does not scroll to a #shot-<id> link, and its Shot may sit in a tab that has just opened.
   useEffect(() => {
     if (hash.startsWith("#shot-")) document.getElementById(hash.slice(1))?.scrollIntoView();
@@ -146,11 +140,11 @@ export function StoryboardPage() {
       ) : null}
       {locked ? <LockPanel versionId={version.id} version={version.version} locked lockedAt={version.lockedAt} lockedBy={version.lockedBy} editable={canManage} plan={version.plan} shots={shots} /> : null}
 
-      <Tabs value={tab} onValueChange={(next) => open(next as Tab)} className="gap-5">
+      <Tabs value={tab} onValueChange={(next) => open(next as Tab)} className="gap-6">
         {tabs.length > 1 ? (
-          <TabsList variant="line" aria-label="Tampilan Variant" className="w-full justify-start border-b max-md:h-11">
+          <TabsList variant="line" aria-label="Tampilan Variant" className="w-full justify-start border-b group-data-horizontal/tabs:h-auto">
             {tabs.map((t) => (
-              <TabsTrigger key={t} value={t} className="flex-none px-3 text-sm">
+              <TabsTrigger key={t} value={t} className="flex-none px-3 max-md:h-11">
                 {tabLabels[t]}
               </TabsTrigger>
             ))}
@@ -158,94 +152,94 @@ export function StoryboardPage() {
         ) : null}
 
         <TabsContent value="shot" className="flex flex-col gap-6">
-        <Section title="Linimasa">
-          <DurationTimeline segments={shots.map((s) => ({ id: s.id, label: `${roleLabels[s.role]}`, seconds: s.durationSeconds }))} targetSeconds={campaign.targetDurationSeconds} />
-        </Section>
+          <Section title="Linimasa">
+            <DurationTimeline segments={shots.map((s) => ({ id: s.id, label: `${roleLabels[s.role]}`, seconds: s.durationSeconds }))} targetSeconds={campaign.targetDurationSeconds} />
+          </Section>
 
-        <Section title="Shot">
-          {fetcher.data?.error ? (
-            <Alert variant="destructive" role="alert">
-              <AlertDescription>{fetcher.data.error}</AlertDescription>
-            </Alert>
-          ) : null}
-          <DataList>
-            {shots.map((s, i) => (
-              <ReorderRow
-                key={s.position} // a fork takes its original's place, so the form that saved it stays mounted to say so
-                id={`shot-${s.id}`}
-                position={s.position}
-                count={shots.length}
-                label={label(s)}
-                disabled={busy}
-                onMove={canManage && !locked ? (d) => move(i, d) : undefined}
-                title={
-                  <span className="flex flex-wrap items-center gap-2">
-                    {roleLabels[s.role]}
-                    <StatusBadge tone={s.usedBy > 1 ? "info" : "neutral"}>{s.usedBy > 1 ? `Dibagikan ke ${s.usedBy} Variant` : "Milik Variant ini"}</StatusBadge>
-                    {s.parentShotId ? <StatusBadge tone="neutral">Fork</StatusBadge> : null}
-                  </span>
-                }
-                meta={
-                  <>
-                    <span className="block">{s.action ? snippet(s.action) : "Aksi belum ditulis"}</span>
-                    {s.dialogue ? <span className="block">&ldquo;{snippet(s.dialogue)}&rdquo;</span> : null}
-                    {s.claims.length > 0 ? <span className="block">Mengutip: {s.claims.map((c) => snippet(c.text)).join("; ")}</span> : null}
-                    <span className="block">
-                      {s.sku ? `${s.sku.productName} / ${s.sku.name}${s.skuAsset ? `, aset versi ${s.skuAsset.version}` : ""}` : "SKU belum dipilih"}
-                      {s.scene ? `, Scene ${s.scene.name} versi ${s.scene.version}` : ""}
+          <Section title="Shot">
+            {fetcher.data?.error ? (
+              <Alert variant="destructive" role="alert">
+                <AlertDescription>{fetcher.data.error}</AlertDescription>
+              </Alert>
+            ) : null}
+            <DataList>
+              {shots.map((s, i) => (
+                <ReorderRow
+                  key={s.position} // a fork takes its original's place, so the form that saved it stays mounted to say so
+                  id={`shot-${s.id}`}
+                  position={s.position}
+                  count={shots.length}
+                  label={label(s)}
+                  disabled={busy}
+                  onMove={canManage && !locked ? (d) => move(i, d) : undefined}
+                  title={
+                    <span className="flex flex-wrap items-center gap-2">
+                      {roleLabels[s.role]}
+                      <StatusBadge tone={s.usedBy > 1 ? "info" : "neutral"}>{s.usedBy > 1 ? `Dibagikan ke ${s.usedBy} Variant` : "Milik Variant ini"}</StatusBadge>
+                      {s.parentShotId ? <StatusBadge tone="neutral">Fork</StatusBadge> : null}
                     </span>
-                  </>
-                }
-                trailing={
-                  <>
-                    <span className="font-semibold text-foreground">{s.durationSeconds} detik</span>
-                    <span>{audioLabels[s.audioMode]}</span>
-                    <StatusBadge tone={s.routeChosen ? "info" : "neutral"}>
-                      {routeLabels[s.productionRoute]}
-                      {s.routeChosen ? "" : ", saran"}
-                    </StatusBadge>
-                  </>
-                }
-                actions={
-                  canManage && options ? (
+                  }
+                  meta={
                     <>
-                      <ShotDialog
-                        shot={s}
-                        versionId={version.id}
-                        options={options}
-                        trigger={
-                          <Button variant="outline" size="sm" className="max-md:h-11" aria-label={`Ubah ${label(s)}`}>
-                            <PencilIcon data-icon="inline-start" />
-                            Ubah
-                          </Button>
-                        }
-                      />
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        className="max-md:h-11"
-                        disabled={busy}
-                        aria-label={`Duplikat ${label(s)}`}
-                        onClick={() => void fetcher.submit({ intent: "duplicate", versionId: String(version.id), shotId: String(s.id) }, { method: "post" })}
-                      >
-                        <CopyIcon data-icon="inline-start" />
-                        Duplikat
-                      </Button>
+                      <span className="block">{s.action ? snippet(s.action) : "Aksi belum ditulis"}</span>
+                      {s.dialogue ? <span className="block">&ldquo;{snippet(s.dialogue)}&rdquo;</span> : null}
+                      {s.claims.length > 0 ? <span className="block">Mengutip: {s.claims.map((c) => snippet(c.text)).join("; ")}</span> : null}
+                      <span className="block">
+                        {s.sku ? `${s.sku.productName} / ${s.sku.name}${s.skuAsset ? `, aset versi ${s.skuAsset.version}` : ""}` : "SKU belum dipilih"}
+                        {s.scene ? `, Scene ${s.scene.name} versi ${s.scene.version}` : ""}
+                      </span>
                     </>
-                  ) : undefined
-                }
-              />
-            ))}
-          </DataList>
-        </Section>
+                  }
+                  trailing={
+                    <>
+                      <span className="font-semibold text-foreground">{s.durationSeconds} detik</span>
+                      <span>{audioLabels[s.audioMode]}</span>
+                      <StatusBadge tone={s.routeChosen ? "info" : "neutral"}>
+                        {routeLabels[s.productionRoute]}
+                        {s.routeChosen ? "" : ", saran"}
+                      </StatusBadge>
+                    </>
+                  }
+                  actions={
+                    canManage && options ? (
+                      <>
+                        <ShotDialog
+                          shot={s}
+                          versionId={version.id}
+                          options={options}
+                          trigger={
+                            <Button variant="outline" size="sm" className="max-md:h-11" aria-label={`Ubah ${label(s)}`}>
+                              <PencilIcon data-icon="inline-start" />
+                              Ubah
+                            </Button>
+                          }
+                        />
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="max-md:h-11"
+                          disabled={busy}
+                          aria-label={`Duplikat ${label(s)}`}
+                          onClick={() => void fetcher.submit({ intent: "duplicate", versionId: String(version.id), shotId: String(s.id) }, { method: "post" })}
+                        >
+                          <CopyIcon data-icon="inline-start" />
+                          Duplikat
+                        </Button>
+                      </>
+                    ) : undefined
+                  }
+                />
+              ))}
+            </DataList>
+          </Section>
 
-        {!locked ? <LockPanel versionId={version.id} version={version.version} locked={false} editable={canManage} plan={version.plan} shots={shots} /> : null}
+          {!locked ? <LockPanel versionId={version.id} version={version.version} locked={false} editable={canManage} plan={version.plan} shots={shots} /> : null}
 
-        <Section title="Dipakai semua Variant">
-          <p className="text-meta text-muted-foreground">
-            Character {character.name}, versi {character.version}. SKU: {skus.map((k) => `${k.productName} / ${k.name}`).join(", ")}.
-          </p>
-        </Section>
+          <Section title="Dipakai semua Variant">
+            <p className="text-meta text-muted-foreground">
+              Character {character.name}, versi {character.version}. SKU: {skus.map((k) => `${k.productName} / ${k.name}`).join(", ")}.
+            </p>
+          </Section>
         </TabsContent>
         {version.production ? (
           <>

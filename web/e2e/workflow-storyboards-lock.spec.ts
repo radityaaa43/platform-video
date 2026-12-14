@@ -124,7 +124,7 @@ test("an Editor locks a Variant only when the Step 06 gate holds, reads it as lo
   await expect(e.getByRole("alert").filter({ hasText: "Versi 1 terkunci" })).toContainText(`Dikunci oleh ${editorEmail}`);
   await expect(e.getByText("Versi 1 terkunci").first()).toBeVisible();
   await expect(e.getByRole("button", { name: /^(Ubah|Duplikat|Naikkan|Turunkan|Kunci)/ })).toHaveCount(0);
-  await e.getByRole("tab", { name: "Produksi", exact: true }).click(); // the lock leaves the Shot tab open
+  await e.getByRole("tab", { name: "Produksi", exact: true }).click(); // locked and producing: the default view moves to Produksi
   await expect(e.getByRole("region", { name: "Produksi" })).toBeVisible(); // production started with the lock; the plan list is only for the confirmation
   await expectNoAxeViolations(e);
 

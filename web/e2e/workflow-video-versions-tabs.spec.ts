@@ -60,25 +60,22 @@ const openVariant = async (page: Page, n: number) => {
 const tablist = (page: Page) => page.getByRole("tablist", { name: "Tampilan Variant" });
 const tab = (page: Page, name: string) => tablist(page).getByRole("tab", { name, exact: true });
 
-test("the default tab follows the version state and lands in the URL", async ({ browser }) => {
+test("the default tab follows the version state", async ({ browser }) => {
   const e = await newPerson(browser);
   await openStoryboard(e);
 
   // Variant 1 has a Video Version: it opens on Video.
   await expect(tab(e, "Video")).toHaveAttribute("aria-selected", "true");
-  await expect(e).toHaveURL(/tab=video/);
   await expect(e.getByRole("region", { name: "Video Version" })).toBeVisible();
   await expect(e.getByRole("region", { name: "Linimasa" })).toHaveCount(0);
 
   // Variant 2 is locked and producing, with no video yet: Produksi.
   await openVariant(e, 2);
   await expect(tab(e, "Produksi")).toHaveAttribute("aria-selected", "true");
-  await expect(e).toHaveURL(/tab=produksi/);
   await expect(e.getByRole("region", { name: "Produksi" })).toBeVisible();
 
   // Variant 3 is a draft: Shot is the only view, so there is no tab bar.
   await openVariant(e, 3);
-  await expect(e).toHaveURL(/tab=shot/);
   await expect(tablist(e)).toHaveCount(0);
   await expect(e.getByRole("region", { name: "Linimasa" })).toBeVisible();
   await expect(e.getByRole("region", { name: "Kunci versi" })).toBeVisible();
@@ -88,6 +85,7 @@ test("tabs switch by pointer and keyboard, keep their place on reload, and drop 
   const e = await newPerson(browser);
   await openStoryboard(e);
 
+  await expect(e).not.toHaveURL(/tab=/); // the default is not written to the URL; a pick is
   await tab(e, "Shot").click();
   await expect(e).toHaveURL(/tab=shot/);
   await expect(e.getByRole("region", { name: "Linimasa" })).toBeVisible();
@@ -115,25 +113,25 @@ test("tabs switch by pointer and keyboard, keep their place on reload, and drop 
 test("a #shot-<id> link opens the tab that holds the Shot and scrolls to it", async ({ browser }) => {
   const e = await newPerson(browser, { width: 1440, height: 500 });
   await openStoryboard(e);
-  const { brandId, version } = await e.evaluate(async () => {
+  const { brandId, variants } = await e.evaluate(async () => {
     const [, brandId, campaignId, adId] = location.pathname.match(/\/brands\/(\d+)\/campaigns\/(\d+)\/storyboards\/(\d+)/)!.map(Number);
     const ad = await (await fetch(`/api/v1/brands/${brandId}/campaigns/${campaignId}/ads/${adId}`)).json();
-    return { brandId, version: ad.ad.variants.map((v: { id: number; storyboardVersionId: number }) => v) as { id: number; storyboardVersionId: number }[] };
+    return { brandId, variants: ad.ad.variants as { id: number; storyboardVersionId: number }[] };
   });
   const shotsOf = async (variant: number) =>
-    e.evaluate(async ([b, v]) => ((await (await fetch(`/api/v1/brands/${b}/storyboard-versions/${v}`)).json()) as { shots: { id: number }[] }).shots.map((s) => s.id), [brandId, version[variant]!.storyboardVersionId] as const);
+    e.evaluate(async ([b, v]) => ((await (await fetch(`/api/v1/brands/${b}/storyboard-versions/${v}`)).json()) as { shots: { id: number }[] }).shots.map((s) => s.id), [brandId, variants[variant]!.storyboardVersionId] as const);
   const base = e.url().split("?")[0]!;
 
   // A locked Variant: the bell's link, with no tab, opens Produksi (never Video) and scrolls the last Shot into view.
   const locked = await shotsOf(0);
   const last = locked.at(-1)!;
-  await e.goto(`${base}?variant=${version[0]!.id}#shot-${last}`);
+  await e.goto(`${base}?variant=${variants[0]!.id}#shot-${last}`);
   await expect(tab(e, "Produksi")).toHaveAttribute("aria-selected", "true");
   await expect(e.locator(`#shot-${last}`)).toBeInViewport();
 
   // A draft: the Shot list.
   const draft = await shotsOf(2);
-  await e.goto(`${base}?variant=${version[2]!.id}#shot-${draft.at(-1)}`);
+  await e.goto(`${base}?variant=${variants[2]!.id}#shot-${draft.at(-1)}`);
   await expect(e.getByRole("region", { name: "Linimasa" })).toBeVisible();
   await expect(e.locator(`#shot-${draft.at(-1)}`)).toBeInViewport();
 });
