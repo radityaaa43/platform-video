@@ -1,7 +1,7 @@
 import { join } from "node:path";
 
-import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Browser, type Page } from "@playwright/test";
+import { expectNoAxeViolations } from "./axe";
 
 // Runs after pilot-shape.spec.ts (files run alphabetically, one worker), which leaves the admin and two Clients.
 const email = "admin@agency.test";
@@ -15,17 +15,8 @@ const screens = [
   { name: "mobile", width: 390, height: 844 },
 ] as const;
 
-/** Fails on any WCAG 2.2 A/AA violation axe can detect on the page as rendered now. */
-async function expectNoAxeViolations(page: Page) {
-  const { violations } = await new AxeBuilder({ page })
-    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
-    .analyze();
-  expect(violations).toEqual([]);
-}
-
 /** Axe, no horizontal overflow, and (with SHOTS_DIR set) a screenshot to look at. */
 async function check(page: Page, shot: string) {
-  await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running" || a.effect?.getComputedTiming().iterations === Infinity)); // axe reads mid-fade colors; spinners and skeletons loop forever
   await expectNoAxeViolations(page);
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow).toBeLessThanOrEqual(0);

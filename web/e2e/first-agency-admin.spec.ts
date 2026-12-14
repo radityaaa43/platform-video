@@ -1,20 +1,12 @@
 import { execFileSync } from "node:child_process";
 
-import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
+import { expectNoAxeViolations } from "./axe";
 
 import { serverEnv } from "../playwright.config";
 
 const email = "admin@agency.test";
 const password = "correct horse battery";
-
-/** Fails on any WCAG 2.2 A/AA violation axe can detect on the page as rendered now. */
-async function expectNoAxeViolations(page: Page) {
-  const { violations } = await new AxeBuilder({ page })
-    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
-    .analyze();
-  expect(violations).toEqual([]);
-}
 
 /** Runs the bootstrap command as an operator would and returns the link it prints once. */
 function bootstrapAdmin(): string {
