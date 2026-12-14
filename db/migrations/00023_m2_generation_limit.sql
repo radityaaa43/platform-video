@@ -2,11 +2,11 @@
 -- M2 step 5: the Generation Limit per Shot and step type. Attempts are the Shot's Render Jobs of that step type (failed
 -- ones included), so only what the limit was raised by and whether the Shot is stopped needs a row: an Editor's
 -- extension adds extra_attempts (the audit trail keeps each one) and clears awaiting_extension. step is the limit's
--- step type: 'keyframe' (stills) or 'action' (image-to-video and Motion Transfer).
+-- step type: 'keyframe' (stills), 'action' (image-to-video and Motion Transfer) or 'talking' (talking videos from the Shot's locked audio).
 CREATE TABLE shot_limits (
     shot_id            bigint NOT NULL,
     brand_id           bigint NOT NULL,
-    step               text NOT NULL CHECK (step IN ('keyframe', 'action')),
+    step               text NOT NULL CHECK (step IN ('keyframe', 'action', 'talking')),
     extra_attempts     integer NOT NULL DEFAULT 0 CHECK (extra_attempts >= 0),
     -- The Shot stopped at its limit and waits for an Editor; version_id is the Storyboard Version it was asked from.
     awaiting_extension boolean NOT NULL DEFAULT false,
@@ -28,7 +28,7 @@ CREATE TABLE notifications (
     kind       text NOT NULL CHECK (kind IN ('generation_limit_reached')),
     shot_id    bigint NOT NULL,
     version_id bigint NOT NULL,
-    step       text NOT NULL CHECK (step IN ('keyframe', 'action')),
+    step       text NOT NULL CHECK (step IN ('keyframe', 'action', 'talking')),
     created_at timestamptz NOT NULL DEFAULT now(),
     read_at    timestamptz,
     FOREIGN KEY (shot_id, brand_id) REFERENCES shots (id, brand_id),

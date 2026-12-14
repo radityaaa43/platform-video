@@ -2431,7 +2431,7 @@ export interface components {
              * @description The limit's step type.
              * @enum {string}
              */
-            step: "keyframe" | "action";
+            step: "keyframe" | "action" | "talking";
             /**
              * Format: int64
              * @description Present when started.
@@ -2451,7 +2451,7 @@ export interface components {
             /** Format: int64 */
             shotId: number;
             /** @enum {string} */
-            step: "keyframe" | "action";
+            step: "keyframe" | "action" | "talking";
             attempts: number;
             /** @description The Brand Mandate's limit for the step plus every extension. */
             limit: number;
@@ -2485,7 +2485,7 @@ export interface components {
             shotId: number;
             shotPosition: number;
             /** @enum {string} */
-            step: "keyframe" | "action";
+            step: "keyframe" | "action" | "talking";
             /** Format: date-time */
             createdAt: string;
             /** Format: date-time */
@@ -4825,7 +4825,7 @@ export interface operations {
             content: {
                 "application/json": {
                     /** @enum {string} */
-                    step: "keyframe" | "action";
+                    step: "keyframe" | "action" | "talking";
                     attempts: number;
                 };
             };

@@ -106,7 +106,7 @@ func TestTheGenerationLimitStopsAShotCountingFailedAttemptsAndNotifiesTheEditor(
 	reveal, demo := v.Shots[1].ID, v.Shots[2].ID
 	f.act.Reject(fmt.Sprintf("shot-%d-image_to_video-2", reveal)) // the vendor refuses the first regeneration: it still counts
 	f.lock(v)
-	f.await(v.ID, 13)
+	f.await(v.ID, 19)
 	demoTakes, demoJobs := f.takeIDs(demo), f.e.count(`SELECT count(*) FROM render_jobs WHERE shot_id = $1`, demo)
 
 	if s := f.shotProduction(v.ID, reveal); s.Step != "action" || s.Attempts != 1 || s.Limit != 2 || s.AwaitingExtension || s.RegenerationMicros == nil || *s.RegenerationMicros <= 0 {
@@ -116,7 +116,7 @@ func TestTheGenerationLimitStopsAShotCountingFailedAttemptsAndNotifiesTheEditor(
 	if st := f.other.regenerate(f.brandID, v.ID, reveal, &r); st != http.StatusOK || r.Outcome != "started" || r.Step != "action" || r.RenderJobID == 0 || r.EstimatedMicros <= 0 {
 		t.Fatalf("regenerate: status %d, %s", st, f.other.body)
 	}
-	p := f.await(v.ID, 14)
+	p := f.await(v.ID, 20)
 	if last := lastJob(p, reveal); last.Status != "failed" || last.Step != "image_to_video" {
 		t.Fatalf("the refused attempt: %+v", last)
 	}
@@ -159,10 +159,10 @@ func TestAnEditorExtendsTheLimitWithAnAuditedActionAndTheShotResumes(t *testing.
 	v := f.shotsForProduction(f.ad(f.other, "Pesan", 1), nil)[0]
 	reveal := v.Shots[1].ID
 	f.lock(v)
-	f.await(v.ID, 13)
+	f.await(v.ID, 19)
 	var r regenerationJSON
 	f.other.regenerate(f.brandID, v.ID, reveal, &r) // attempt 2
-	f.await(v.ID, 14)
+	f.await(v.ID, 20)
 	if f.other.regenerate(f.brandID, v.ID, reveal, &r); r.Outcome != "awaiting_limit_extension" {
 		t.Fatalf("expected the limit to stop the Shot: %s", f.other.body)
 	}
@@ -170,7 +170,7 @@ func TestAnEditorExtendsTheLimitWithAnAuditedActionAndTheShotResumes(t *testing.
 	if st := f.other.extendLimit(f.brandID, reveal, "action", 1, nil); st != http.StatusOK {
 		t.Fatalf("extend: status %d, %s", st, f.other.body)
 	}
-	p := f.await(v.ID, 15) // the extension resumes the Shot: the attempt that was waiting is queued
+	p := f.await(v.ID, 21) // the extension resumes the Shot: the attempt that was waiting is queued
 	if last := lastJob(p, reveal); last.Step != "image_to_video" || last.Status != "succeeded" || last.ID == 0 {
 		t.Errorf("the resumed attempt: %+v", last)
 	}
@@ -195,7 +195,7 @@ func TestAnEditorExtendsTheLimitWithAnAuditedActionAndTheShotResumes(t *testing.
 		"an Account Manager":         {f.manager, "action", 1, http.StatusForbidden},
 		"no attempts":                {f.other, "action", 0, http.StatusBadRequest},
 		"more than the limit allows": {f.other, "action", 11, http.StatusBadRequest},
-		"a step that has no limit":   {f.other, "talking", 1, http.StatusBadRequest},
+		"a step that has no limit":   {f.other, "voice", 1, http.StatusBadRequest},
 	} {
 		if st := c.who.extendLimit(f.brandID, reveal, c.step, c.attempts, nil); st != c.want {
 			t.Errorf("%s: status %d, want %d, %s", name, st, c.want, c.who.body)
@@ -211,7 +211,7 @@ func TestSelectiveRegenerationAddsATakeToOneShotAndNeverBlocksOnCost(t *testing.
 	v := f.shotsForProduction(f.ad(f.other, "Pesan", 1), map[string]string{"demonstration": "real_footage"})[0]
 	hook, reveal, demo := v.Shots[0].ID, v.Shots[1].ID, v.Shots[2].ID
 	f.lock(v)
-	f.await(v.ID, 10)
+	f.await(v.ID, 16)
 	all := map[int64][]int64{}
 	for _, sh := range v.Shots {
 		all[sh.ID] = f.takeIDs(sh.ID)
@@ -222,7 +222,7 @@ func TestSelectiveRegenerationAddsATakeToOneShotAndNeverBlocksOnCost(t *testing.
 	if st := f.other.regenerate(f.brandID, v.ID, reveal, &r); st != http.StatusOK || r.Outcome != "started" || est == nil || r.EstimatedMicros != *est {
 		t.Fatalf("regenerate: status %d, %s (shown estimate %v)", st, f.other.body, est)
 	}
-	f.await(v.ID, 11)
+	f.await(v.ID, 17)
 	if got := f.takeIDs(reveal); len(got) != len(all[reveal])+1 || !slices.Equal(got[:len(all[reveal])], all[reveal]) {
 		t.Errorf("the Shot's Takes: %v, before %v", got, all[reveal])
 	}
@@ -231,11 +231,22 @@ func TestSelectiveRegenerationAddsATakeToOneShotAndNeverBlocksOnCost(t *testing.
 			t.Errorf("Shot %s changed its Takes", sh.Role)
 		}
 	}
-	// A Talking Shot has no clip yet, so a regeneration makes another still; a Real Footage Shot is replaced by importing a clip.
-	if st := f.other.regenerate(f.brandID, v.ID, hook, &r); st != http.StatusOK || r.Outcome != "started" || r.Step != "keyframe" {
+	// A Talking Shot already has its two talking candidates, so the limit stops it; one more attempt makes a third from the same audio.
+	// A Real Footage Shot is replaced by importing a clip.
+	if st := f.other.regenerate(f.brandID, v.ID, hook, &r); st != http.StatusOK || r.Outcome != "awaiting_limit_extension" || r.Step != "talking" {
 		t.Errorf("the hook: status %d, %s", st, f.other.body)
 	}
-	f.await(v.ID, 12)
+	hookTakes := f.takeIDs(hook)
+	if st := f.other.extendLimit(f.brandID, hook, "talking", 1, nil); st != http.StatusOK {
+		t.Fatalf("extend the hook: status %d, %s", st, f.other.body)
+	}
+	f.await(v.ID, 18)
+	if got := f.takeIDs(hook); len(got) != len(hookTakes)+1 {
+		t.Errorf("the hook's Takes: %v, before %v", got, hookTakes)
+	}
+	if n := f.e.count(`SELECT count(*) FROM render_jobs WHERE shot_id = $1 AND step = 'talking_video' AND operation_id = $2`, hook, fmt.Sprintf("shot-%d-talking-3", hook)); n != 1 {
+		t.Errorf("%d third talking jobs", n)
+	}
 	for who, c := range map[string]struct {
 		b    *browser
 		shot int64
@@ -258,7 +269,7 @@ func TestRegenerationWaitsForTheAttemptInFlight(t *testing.T) {
 	if st := f.other.regenerate(f.brandID, v.ID, v.Shots[0].ID, nil); st != http.StatusConflict {
 		t.Errorf("status %d, want 409 while a still is queued: %s", st, f.other.body)
 	}
-	if n := f.e.count(`SELECT count(*) FROM render_jobs`); n != 10 {
+	if n := f.e.count(`SELECT count(*) FROM render_jobs`); n != 12 {
 		t.Errorf("%d jobs", n)
 	}
 }

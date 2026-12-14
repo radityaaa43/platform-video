@@ -1,4 +1,4 @@
-name={jobs.filter((x) => x.step === j.step).length > 1 ? `${stepLabels[j.step]} ${nth(j)}` : stepLabels[j.step]}import { useEffect } from "react";
+import { useEffect } from "react";
 import { useRevalidator } from "react-router";
 
 import type { components } from "@/api/schema";
@@ -110,7 +110,7 @@ export function ProductionSection({ production, shots, versionId, canManage }: {
                     return (
                       <Row
                         key={j.id}
-                        name={j.step === "keyframe" || j.step === "talking_video" ? `${stepLabels[j.step]} ${nth(j)}` : stepLabels[j.step]}
+                        name={jobs.filter((x) => x.step === j.step).length > 1 ? `${stepLabels[j.step]} ${nth(j)}` : stepLabels[j.step]}
                         detail={
                           <>
                             <span>Provider {j.provider}</span>

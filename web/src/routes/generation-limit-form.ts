@@ -14,7 +14,7 @@ export async function regenerateShot(brandId: number, versionId: number, shotId:
   return error ? { error: errorMessage(error.error) } : { ok: true, stopped: data?.outcome === "awaiting_limit_extension" };
 }
 
-export async function extendLimit(brandId: number, shotId: number, step: "keyframe" | "action", attempts: number): Promise<LimitResult> {
+export async function extendLimit(brandId: number, shotId: number, step: "keyframe" | "action" | "talking", attempts: number): Promise<LimitResult> {
   if (!Number.isInteger(attempts) || attempts < 1 || attempts > 10) return { error: "Isi jumlah percobaan tambahan antara 1 dan 10." };
   const { error, response } = await api.POST("/brands/{brandId}/shots/{shotId}/limit-extensions", { params: { path: { brandId, shotId } }, body: { step, attempts } });
   if (response.status === 401) throw redirect("/login");

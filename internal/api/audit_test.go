@@ -415,7 +415,7 @@ func newAuditEnv(t *testing.T) *env {
 	lazy := &lazyStarter{}
 	var store storage.Storage
 	e := newEnv(t, func(c *api.Config) { c.Production, store = lazy, c.Storage })
-	in, err := production.NewInserter(&production.Service{Pool: e.pool, Storage: store}, provider.NewFakeKeyframes(), provider.NewFakeActions())
+	in, err := production.NewInserter(&production.Service{Pool: e.pool, Storage: store}, provider.NewFakeKeyframes(), provider.NewFakeActions(), &provider.Fake{}, provider.NewFakeTalking())
 	if err != nil {
 		t.Fatal(err)
 	}

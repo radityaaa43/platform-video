@@ -1618,7 +1618,7 @@ paths:
               type: object
               required: [step, attempts]
               properties:
-                step: { type: string, enum: [keyframe, action] }
+                step: { type: string, enum: [keyframe, action, talking] }
                 attempts: { type: integer, minimum: 1, maximum: 10 }
       responses:
         "200":
@@ -2649,7 +2649,7 @@ components:
       required: [outcome, step]
       properties:
         outcome: { type: string, enum: [started, awaiting_limit_extension] }
-        step: { type: string, enum: [keyframe, action], description: The limit's step type. }
+        step: { type: string, enum: [keyframe, action, talking], description: The limit's step type. }
         renderJobId: { type: integer, format: int64, description: Present when started. }
         estimatedMicros: { type: integer, format: int64, description: Present when started; information only. }
     ShotProduction:
@@ -2660,7 +2660,7 @@ components:
         of that step type, failed ones included. regenerationMicros is the estimate of one more attempt, information only.
       properties:
         shotId: { type: integer, format: int64 }
-        step: { type: string, enum: [keyframe, action] }
+        step: { type: string, enum: [keyframe, action, talking] }
         attempts: { type: integer }
         limit: { type: integer, description: The Brand Mandate's limit for the step plus every extension. }
         awaitingExtension: { type: boolean, description: The Shot stopped at its limit and waits for an Editor. }
@@ -2681,7 +2681,7 @@ components:
         versionId: { type: integer, format: int64, description: The Storyboard Version whose page shows the Shot. }
         shotId: { type: integer, format: int64 }
         shotPosition: { type: integer }
-        step: { type: string, enum: [keyframe, action] }
+        step: { type: string, enum: [keyframe, action, talking] }
         createdAt: { type: string, format: date-time }
         readAt: { type: [string, "null"], format: date-time }
     NotificationInbox:

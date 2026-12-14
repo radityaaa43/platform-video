@@ -51,7 +51,7 @@ export async function storyboardAction({ params, request }: ActionFunctionArgs):
     case "regenerate":
       return regenerateShot(brandId, versionId, Number(form.get("shotId")));
     case "extend":
-      return extendLimit(brandId, Number(form.get("shotId")), form.get("step") === "keyframe" ? "keyframe" : "action", Number(form.get("attempts")));
+      return extendLimit(brandId, Number(form.get("shotId")), (["keyframe", "talking"].includes(String(form.get("step"))) ? (form.get("step") as "keyframe" | "talking") : "action"), Number(form.get("attempts")));
     case "reorder":
       return reorderShots(brandId, versionId, String(form.get("shotIds") ?? "").split(",").map(Number));
     default:

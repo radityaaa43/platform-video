@@ -41,19 +41,24 @@ func (s *Service) shotProductions(ctx context.Context, q *db.Queries, brandID, v
 	for _, sh := range shots {
 		plan := production.PlanFor(sh.ProductionRoute, sh.AudioMode)
 		attempts := map[string]int{}
-		still := false
+		still, audio := false, false
 		for _, j := range jobs {
 			if j.ShotID != sh.ID {
 				continue
 			}
-			if j.Step == production.StepKeyframe {
+			switch j.Step {
+			case production.StepKeyframe:
 				attempts[production.LimitKeyframe]++
 				still = still || j.Status == "succeeded"
-			} else {
+			case production.StepVoice:
+				audio = audio || j.Status == "succeeded"
+			case production.StepTalkingVideo:
+				attempts[production.LimitTalking]++
+			default:
 				attempts[production.LimitAction]++
 			}
 		}
-		step := production.NextStep(plan, still)
+		step := production.NextStep(plan, still, audio)
 		if a, ok := awaiting[sh.ID]; ok {
 			step = a
 		}
@@ -61,8 +66,11 @@ func (s *Service) shotProductions(ctx context.Context, q *db.Queries, brandID, v
 			continue
 		}
 		est := e.EstimateKeyframeMicros(provider.Keyframe{})
-		if step == production.LimitAction {
+		switch step {
+		case production.LimitAction:
 			est = e.EstimateActionMicros(provider.ActionVideo{Route: plan.Action, DurationSeconds: int(sh.DurationSeconds)})
+		case production.LimitTalking:
+			est = e.EstimateVideoMicros(provider.TalkingVideo{AudioDurationMs: int64(sh.DurationSeconds) * 1000})
 		}
 		out = append(out, ShotProduction{ShotID: sh.ID, Step: step, Attempts: attempts[step], AwaitingExtension: awaiting[sh.ID] == step && step != "",
 			Limit: production.Allowed(m.GenerationLimit, step) + extra[[2]any{sh.ID, step}], RegenerationEstimateMicros: est})

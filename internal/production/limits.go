@@ -20,6 +20,7 @@ import (
 const (
 	LimitKeyframe = "keyframe"
 	LimitAction   = "action"
+	LimitTalking  = "talking"
 )
 
 // MaxExtension is how many attempts one extension may add, the same ceiling as a limit in the Brand Mandate.
@@ -51,18 +52,23 @@ type Attempt struct {
 }
 
 func limitSteps(step string) []string {
-	if step == LimitKeyframe {
+	switch step {
+	case LimitKeyframe:
 		return []string{StepKeyframe}
+	case LimitTalking: // the voice job is the locked audio, not a candidate
+		return []string{StepTalkingVideo}
 	}
 	return []string{StepImageToVideo, StepMotionTransfer}
 }
 
 // NextStep is the step a regeneration of a Shot runs: its action clip once a still exists to animate, else a still. ""
 // means the Shot makes nothing here (Real Footage).
-func NextStep(plan ShotPlan, stillSucceeded bool) string {
+func NextStep(plan ShotPlan, stillSucceeded, audioReady bool) string {
 	switch {
 	case plan.Keyframes == 0:
 		return ""
+	case plan.Talking > 0 && stillSucceeded && audioReady:
+		return LimitTalking
 	case plan.Action != "" && stillSucceeded:
 		return LimitAction
 	}
@@ -71,8 +77,11 @@ func NextStep(plan ShotPlan, stillSucceeded bool) string {
 
 // Allowed is how many attempts the Brand Mandate gives a Shot for a step before anything is extended.
 func Allowed(g mandate.GenerationLimit, step string) int {
-	if step == LimitKeyframe {
+	switch step {
+	case LimitKeyframe:
 		return g.StillsMax
+	case LimitTalking:
+		return g.TalkingTakes
 	}
 	return g.ActionCorrectionRounds
 }
@@ -101,7 +110,7 @@ func (r *Runner) Regenerate(ctx context.Context, actor access.Actor, brandID, ve
 		if _, err := qt.LockShotForAttempt(ctx, db.LockShotForAttemptParams{ID: shotID, BrandID: brandID}); err != nil {
 			return err
 		}
-		step, err := r.nextStep(ctx, qt, sh)
+		step, err := r.nextStep(ctx, qt, brandID, sh)
 		if err != nil {
 			return err
 		}
@@ -119,7 +128,7 @@ func (r *Runner) ExtendLimit(ctx context.Context, actor access.Actor, brandID, s
 	if err := r.authorize(ctx, q, actor, brandID, access.ExtendGenerationLimit); err != nil {
 		return Attempt{}, err
 	}
-	if (step != LimitKeyframe && step != LimitAction) || attempts < 1 || attempts > MaxExtension {
+	if (step != LimitKeyframe && step != LimitAction && step != LimitTalking) || attempts < 1 || attempts > MaxExtension {
 		return Attempt{}, ErrInvalidExtension
 	}
 	sh, err := q.GetShotForProduction(ctx, db.GetShotForProductionParams{ID: shotID, BrandID: brandID})
@@ -173,7 +182,7 @@ func (r *Runner) authorize(ctx context.Context, q *db.Queries, actor access.Acto
 }
 
 // nextStep picks what a regeneration of the Shot makes, from the plan of its route and its stills.
-func (r *Runner) nextStep(ctx context.Context, q *db.Queries, sh shotRow) (string, error) {
+func (r *Runner) nextStep(ctx context.Context, q *db.Queries, brandID int64, sh shotRow) (string, error) {
 	stills, err := q.ListShotKeyframes(ctx, pgInt(sh.ID))
 	if err != nil {
 		return "", err
@@ -182,7 +191,11 @@ func (r *Runner) nextStep(ctx context.Context, q *db.Queries, sh shotRow) (strin
 	for _, k := range stills {
 		made = made || k.Status == "succeeded"
 	}
-	step := NextStep(PlanFor(sh.ProductionRoute, sh.AudioMode), made)
+	_, audioErr := q.GetShotAudioTake(ctx, db.GetShotAudioTakeParams{ShotID: pgInt(sh.ID), BrandID: pgInt(brandID)})
+	if audioErr != nil && !errors.Is(audioErr, pgx.ErrNoRows) {
+		return "", audioErr
+	}
+	step := NextStep(PlanFor(sh.ProductionRoute, sh.AudioMode), made, audioErr == nil)
 	if step == "" {
 		return "", ErrNotRegenerable
 	}
@@ -244,6 +257,17 @@ func (r *Runner) startAttempt(ctx context.Context, tx pgx.Tx, o jobOwner, sh sho
 				break
 			}
 		}
+		if step == LimitTalking {
+			audio, err := q.GetShotAudioTake(ctx, db.GetShotAudioTakeParams{ShotID: pgInt(sh.ID), BrandID: pgInt(o.brandID)})
+			if errors.Is(err, pgx.ErrNoRows) || first == 0 {
+				return db.RenderJob{}, ErrNotRegenerable
+			} else if err != nil {
+				return db.RenderJob{}, err
+			}
+			in := TalkingShotInput{ShotID: sh.ID, Candidate: n, AudioTakeID: audio.ID, KeyframeTakeID: first}
+			est := r.Talking.EstimateVideoMicros(provider.TalkingVideo{AudioDurationMs: audio.DurationMs})
+			return r.queue(ctx, tx, o, sh.ID, StepTalkingVideo, fmt.Sprintf("shot-%d-talking-%d", sh.ID, n), r.Talking.Name(), est, in)
+		}
 		name = PlanFor(sh.ProductionRoute, sh.AudioMode).Action
 		if first == 0 || name == "" {
 			return db.RenderJob{}, ErrNotRegenerable
@@ -259,10 +283,15 @@ func (r *Runner) startAttempt(ctx context.Context, tx pgx.Tx, o jobOwner, sh sho
 	if step == LimitAction {
 		prov = r.Actions.Name()
 	}
-	if err := r.createJob(ctx, tx, o, sh.ID, name, op, prov, est, in); err != nil {
+	return r.queue(ctx, tx, o, sh.ID, name, op, prov, est, in)
+}
+
+// queue creates the Render Job and returns it.
+func (r *Runner) queue(ctx context.Context, tx pgx.Tx, o jobOwner, shotID int64, name, op, prov string, est int64, in any) (db.RenderJob, error) {
+	if err := r.createJob(ctx, tx, o, shotID, name, op, prov, est, in); err != nil {
 		return db.RenderJob{}, err
 	}
-	return q.GetRenderJobByOperation(ctx, op)
+	return db.New(tx).GetRenderJobByOperation(ctx, op)
 }
 
 func pgInt(v int64) pgtype.Int8 { return pgtype.Int8{Int64: v, Valid: true} }
