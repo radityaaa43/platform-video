@@ -9,7 +9,7 @@ export MSYS_NO_PATHCONV=1                                          # Git Bash: k
 step() { printf '\n== %s\n' "$1"; }
 
 step gofmt
-unformatted=$(gofmt -l .)
+unformatted=$(git ls-files -z '*.go' | xargs -0 gofmt -l) # tracked files only: agent worktrees under .claude/ are not ours
 [ -z "$unformatted" ] || { echo "$unformatted"; exit 1; }
 
 step "docs are English"
