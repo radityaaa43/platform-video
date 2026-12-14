@@ -28,4 +28,15 @@ describe("buildCrumbs", () => {
       { to: "/brands/3/skus/8", label: "Rose 02" },
     ]);
   });
+
+  it("gives parents the loader data, so a parent can carry a name the route loaded", () => {
+    const scenes: CrumbHandle = {
+      crumb: () => "Scene",
+      parents: (p, d) => [{ to: `/brands/${p.brandId}/products`, label: (d as { brand: { name: string } }).brand.name }],
+    };
+    expect(buildCrumbs([{ pathname: "/brands/3/scenes", params: { brandId: "3" }, handle: scenes, loaderData: { brand: { name: "Kopi Pagi" } } }])).toEqual([
+      { to: "/brands/3/products", label: "Kopi Pagi" },
+      { to: "/brands/3/scenes", label: "Scene" },
+    ]);
+  });
 });

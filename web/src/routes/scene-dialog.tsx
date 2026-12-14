@@ -1,11 +1,11 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useFetcher } from "react-router";
 
-import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
-import { Spinner } from "@/components/ui/spinner";
+import { Button } from "@/design-system/ui/button";
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/design-system/ui/dialog";
+import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/design-system/ui/field";
+import { Input } from "@/design-system/ui/input";
+import { toast } from "@/design-system/ui/sonner";
 
 /** What the Scene route action answers a SceneDialog with; `field` says which input the error belongs to. */
 export type SceneResult = { ok: true } | { error: string; field: "name" | "file" };
@@ -19,11 +19,19 @@ type Props = {
   hidden: Record<string, string>;
   /** Ask for the Scene's name as well as its image. */
   withName?: boolean;
+  /** The one-line confirmation shown after a save. */
+  savedMessage: string;
 };
 
 /** A button that opens an image form (with a name field when `withName`) posting to the current route's action. */
 export function SceneDialog({ trigger, ...form }: Props) {
   const [open, setOpen] = useState(false);
+  const { savedMessage } = form;
+  // Stable, so SceneForm's effect runs once per save.
+  const onDone = useCallback(() => {
+    setOpen(false);
+    toast(savedMessage);
+  }, [savedMessage]);
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger render={trigger} />
@@ -32,14 +40,14 @@ export function SceneDialog({ trigger, ...form }: Props) {
           <DialogTitle>{form.title}</DialogTitle>
           <DialogDescription>{form.description}</DialogDescription>
         </DialogHeader>
-        <SceneForm {...form} onDone={() => setOpen(false)} />
+        <SceneForm {...form} onDone={onDone} />
       </DialogContent>
     </Dialog>
   );
 }
 
 // Mounted only while the dialog is open, so each opening starts with a fresh fetcher and an empty form.
-function SceneForm({ submitLabel, hidden, withName, onDone }: Omit<Props, "trigger" | "title" | "description"> & { onDone: () => void }) {
+function SceneForm({ submitLabel, hidden, withName, onDone }: Omit<Props, "trigger" | "title" | "description" | "savedMessage"> & { onDone: () => void }) {
   const fetcher = useFetcher<SceneResult>();
   const submitting = fetcher.state !== "idle";
   const failure = fetcher.data && "error" in fetcher.data ? fetcher.data : undefined;
@@ -85,10 +93,12 @@ function SceneForm({ submitLabel, hidden, withName, onDone }: Omit<Props, "trigg
           {fileError ? <FieldError id="scene-file-error">{fileError}</FieldError> : null}
         </Field>
       </FieldGroup>
-      <Button type="submit" disabled={submitting} className="max-md:h-11">
-        {submitting ? <Spinner data-icon="inline-start" /> : null}
-        {submitLabel}
-      </Button>
+      <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+        <DialogClose render={<Button variant="outline" className="max-md:h-11" />}>Batal</DialogClose>
+        <Button type="submit" loading={submitting} className="max-md:h-11">
+          {submitLabel}
+        </Button>
+      </div>
     </fetcher.Form>
   );
 }

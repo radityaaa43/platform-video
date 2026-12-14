@@ -1,13 +1,16 @@
-import { ChevronLeftIcon, HistoryIcon, ImagePlusIcon, PlusIcon } from "lucide-react";
-import { Link, redirect, useLoaderData, type ActionFunctionArgs, type LoaderFunctionArgs } from "react-router";
+import { HistoryIcon, ImagePlusIcon, PlusIcon } from "lucide-react";
+import { redirect, useLoaderData, type ActionFunctionArgs, type LoaderFunctionArgs } from "react-router";
 
 import { api } from "@/api/client";
-import { AspectRatio } from "@/components/ui/aspect-ratio";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Card, CardAction, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
+import { DataList, DataListRow } from "@/design-system/components/data-list";
+import { EmptyState } from "@/design-system/components/empty-state";
+import { EntityGrid } from "@/design-system/components/entity-card";
+import { PageHeader } from "@/design-system/components/page-header";
+import { StatusBadge } from "@/design-system/components/status-badge";
+import { AspectRatio } from "@/design-system/ui/aspect-ratio";
+import { Button } from "@/design-system/ui/button";
+import { Card, CardAction, CardDescription, CardFooter, CardHeader, CardTitle } from "@/design-system/ui/card";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/design-system/ui/dialog";
 import { errorMessage } from "@/messages";
 import { readName } from "@/routes/name-dialog";
 import { SceneDialog, type SceneResult } from "@/routes/scene-dialog";
@@ -74,55 +77,51 @@ export function ScenesPage() {
   const { brand, canManage, scenes } = useLoaderData<typeof scenesLoader>();
   const preview = (scene: Scene, version: number) => `/api/v1/brands/${brand.id}/scenes/${scene.id}/versions/${version}/preview`;
   return (
-    <div className="flex w-full max-w-5xl flex-col gap-6">
-      <Link to="/brands" className="flex items-center gap-1 self-start text-sm font-medium text-primary underline-offset-4 hover:underline max-md:min-h-11">
-        <ChevronLeftIcon className="size-4" aria-hidden="true" />
-        Brand saya
-      </Link>
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="flex min-w-0 flex-col gap-1">
-          <h1 className="text-title font-semibold break-words">Scene</h1>
-          <p className="text-muted-foreground">
-            {canManage
-              ? `Referensi latar milik ${brand.name}. Mengganti gambar membuat versi baru; versi lama dan Shot yang memakainya tidak berubah.`
-              : `Anda hanya bisa melihat Scene milik ${brand.name}.`}
-          </p>
-        </div>
-        {canManage ? (
-          <SceneDialog
-            title="Tambah Scene"
-            description={`Scene baru dibuat di ${brand.name}. Gambar ini menjadi versi 1.`}
-            submitLabel="Simpan Scene"
-            hidden={{ intent: "create" }}
-            withName
-            trigger={
-              <Button className="max-md:h-11">
-                <PlusIcon data-icon="inline-start" />
-                Tambah Scene
-              </Button>
-            }
-          />
-        ) : null}
-      </div>
+    <div className="flex w-full flex-col gap-6">
+      <PageHeader
+        back={{ to: `/brands/${brand.id}/products`, label: brand.name }}
+        title="Scene"
+        description={
+          canManage
+            ? `Referensi latar milik ${brand.name}. Mengganti gambar membuat versi baru; versi lama dan Shot yang memakainya tidak berubah.`
+            : `Anda hanya bisa melihat Scene milik ${brand.name}.`
+        }
+        actions={
+          canManage ? (
+            <SceneDialog
+              title="Tambah Scene"
+              description={`Scene baru dibuat di ${brand.name}. Gambar ini menjadi versi 1.`}
+              submitLabel="Simpan Scene"
+              savedMessage="Scene tersimpan."
+              hidden={{ intent: "create" }}
+              withName
+              trigger={
+                <Button className="max-md:h-11">
+                  <PlusIcon data-icon="inline-start" />
+                  Tambah Scene
+                </Button>
+              }
+            />
+          ) : undefined
+        }
+      />
 
       {scenes.length === 0 ? (
-        <Empty className="border">
-          <EmptyHeader>
-            <EmptyTitle>Belum ada Scene</EmptyTitle>
-            <EmptyDescription>
-              {canManage
-                ? "Tambahkan referensi latar, misalnya dapur, kafe, atau ruang podcast, supaya keyframe terlihat nyata."
-                : "Scene yang ditambahkan Editor akan tampil di sini."}
-            </EmptyDescription>
-          </EmptyHeader>
-        </Empty>
+        <EmptyState
+          title="Belum ada Scene"
+          description={
+            canManage
+              ? "Tambahkan referensi latar, misalnya dapur, kafe, atau ruang podcast, supaya keyframe terlihat nyata."
+              : "Scene yang ditambahkan Editor akan tampil di sini."
+          }
+        />
       ) : (
-        <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <EntityGrid>
           {scenes.map((s) => {
             const latest = s.versions[0]!;
             return (
               <li key={s.id} className="flex">
-                <Card className="w-full">
+                <Card className="w-full pt-0">
                   <AspectRatio ratio={16 / 10} className="bg-muted">
                     <img src={preview(s, latest.version)} alt={`Gambar Scene ${s.name}, versi ${latest.version}`} className="absolute inset-0 size-full object-cover" />
                   </AspectRatio>
@@ -130,7 +129,7 @@ export function ScenesPage() {
                     <CardTitle className="break-words">{s.name}</CardTitle>
                     <CardDescription>{usage(latest.usageCount)}</CardDescription>
                     <CardAction>
-                      <Badge variant="secondary">Versi {latest.version}</Badge>
+                      <StatusBadge tone="info">Versi {latest.version}</StatusBadge>
                     </CardAction>
                   </CardHeader>
                   <CardFooter className="mt-auto flex-wrap gap-2">
@@ -140,6 +139,7 @@ export function ScenesPage() {
                         title={`Ganti gambar ${s.name}`}
                         description="Gambar baru menjadi versi berikutnya. Versi sebelumnya tidak berubah."
                         submitLabel="Simpan versi baru"
+                        savedMessage="Versi baru tersimpan."
                         hidden={{ intent: "replace", sceneId: String(s.id) }}
                         trigger={
                           <Button variant="outline" size="sm" aria-label={`Ganti gambar ${s.name}`} className="max-md:h-11">
@@ -154,7 +154,7 @@ export function ScenesPage() {
               </li>
             );
           })}
-        </ul>
+        </EntityGrid>
       )}
     </div>
   );
@@ -179,36 +179,43 @@ function VersionsDialog({ scene, preview }: { scene: Scene; preview: (scene: Sce
           <DialogTitle>{`Riwayat versi ${scene.name}`}</DialogTitle>
           <DialogDescription>Setiap versi tersimpan permanen. Shot tetap memakai versi yang dipilihnya.</DialogDescription>
         </DialogHeader>
-        <ul className="flex flex-col divide-y">
+        <DataList>
           {scene.versions.map((v) => (
-            <li key={v.version} className="flex gap-4 py-3 first:pt-0 last:pb-0">
-              <a
-                href={preview(scene, v.version)}
-                target="_blank"
-                rel="noreferrer"
-                aria-label={`Buka gambar ${v.filename}, versi ${v.version}`}
-                className="block w-28 shrink-0 rounded-lg focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-              >
-                <AspectRatio ratio={16 / 10} className="overflow-hidden rounded-lg bg-muted">
-                  <img src={preview(scene, v.version)} alt="" className="absolute inset-0 size-full object-cover" />
-                </AspectRatio>
-              </a>
-              <div className="flex min-w-0 flex-col gap-1 text-sm">
+            <DataListRow
+              key={v.version}
+              title={
                 <span className="flex flex-wrap items-center gap-2">
-                  <Badge variant="secondary">Versi {v.version}</Badge>
-                  <span className="font-medium">{usage(v.usageCount)}</span>
+                  Versi {v.version}
+                  <span className="text-meta font-normal text-muted-foreground">{usage(v.usageCount)}</span>
                 </span>
-                <span className="break-words">{v.filename}</span>
-                <span className="text-muted-foreground">
-                  {v.width}×{v.height}, {formatSize(v.size)}
-                </span>
-                <span className="text-muted-foreground">
-                  Diunggah oleh <span className="break-all">{v.createdBy}</span> pada {dateTime.format(new Date(v.createdAt))}
-                </span>
-              </div>
-            </li>
+              }
+              meta={
+                <>
+                  <span className="block break-words">{v.filename}</span>
+                  <span className="block">
+                    {v.width}×{v.height}, {formatSize(v.size)}
+                  </span>
+                  <span className="block">
+                    Diunggah oleh <span className="break-all">{v.createdBy}</span> pada {dateTime.format(new Date(v.createdAt))}
+                  </span>
+                </>
+              }
+              leading={
+                <a
+                  href={preview(scene, v.version)}
+                  target="_blank"
+                  rel="noreferrer"
+                  aria-label={`Buka gambar ${v.filename}, versi ${v.version}`}
+                  className="block w-24 shrink-0 self-start rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                >
+                  <AspectRatio ratio={16 / 10} className="overflow-hidden rounded-lg bg-muted">
+                    <img src={preview(scene, v.version)} alt="" className="absolute inset-0 size-full object-cover" />
+                  </AspectRatio>
+                </a>
+              }
+            />
           ))}
-        </ul>
+        </DataList>
       </DialogContent>
     </Dialog>
   );

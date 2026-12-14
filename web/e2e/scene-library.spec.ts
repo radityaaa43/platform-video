@@ -36,8 +36,8 @@ async function shot(page: Page, name: string) {
   if (process.env.SHOTS_DIR) await page.screenshot({ path: join(process.env.SHOTS_DIR, `t14-${name}.png`), fullPage: true });
 }
 
-async function newPerson(browser: Browser, email: string, viewport = { width: 1440, height: 900 }) {
-  const context = await browser.newContext({ baseURL: serverEnv.PUBLIC_URL, locale: "id-ID", viewport });
+async function newPerson(browser: Browser, email: string, viewport = { width: 1440, height: 900 }, colorScheme: "light" | "dark" = "light") {
+  const context = await browser.newContext({ baseURL: serverEnv.PUBLIC_URL, locale: "id-ID", viewport, colorScheme });
   const page = await context.newPage();
   await page.goto("/login");
   await page.getByLabel("Email").fill(email);
@@ -47,12 +47,12 @@ async function newPerson(browser: Browser, email: string, viewport = { width: 14
   return { context, page };
 }
 
-/** From the Brands list to the Scene gallery: through the Brand menu's Library group, or by address where the menu is collapsed (phone). */
+/** From the Brands list to the Scene gallery: through the sidebar's Library group, or by address where the sidebar is collapsed (phone). */
 async function openScenes(page: Page, viaMenu = true) {
   await page.goto("/brands");
   await page.getByRole("link", { name: /Brand Katalog/ }).click();
   await expect(page).toHaveURL(/\/brands\/\d+\/products$/);
-  if (viaMenu) await page.getByRole("navigation", { name: "Menu Brand" }).getByRole("link", { name: "Scene", exact: true }).click();
+  if (viaMenu) await page.getByRole("navigation", { name: "Library" }).getByRole("link", { name: "Scene", exact: true }).click();
   else await page.goto(page.url().replace(/products$/, "scenes"));
   await expect(page.getByRole("heading", { name: "Scene", level: 1 })).toBeVisible();
 }
@@ -68,8 +68,8 @@ test("an Account Manager builds the Scene library and a Client Viewer only brows
   await test.step("the Brand menu lists Scene under Library, and the gallery starts empty", async () => {
     await openScenes(m);
     galleryUrl = m.url();
-    await expect(m.getByText("Library", { exact: true })).toBeVisible();
-    await expect(m.getByRole("link", { name: "Scene", exact: true })).toHaveAttribute("aria-current", "page");
+    await expect(m.getByRole("navigation", { name: "Breadcrumb" })).toContainText("Scene");
+    await expect(m.getByRole("navigation", { name: "Library" }).getByRole("link", { name: "Scene", exact: true })).toHaveAttribute("aria-current", "page");
     await expect(m.getByText("Belum ada Scene")).toBeVisible();
     await expectNoAxeViolations(m);
     await shot(m, "scene-empty");
@@ -168,24 +168,34 @@ async function sceneId(page: Page) {
   return ((await res.json()) as { scenes: { id: number }[] }).scenes[0]!.id;
 }
 
-test("the Scene gallery fits a 390 px phone", async ({ browser }) => {
-  const { context, page } = await newPerson(browser, managerEmail, { width: 390, height: 844 });
-  await openScenes(page, false);
-  await expect(page.getByText("Versi 2")).toBeVisible();
-  await expectNoHorizontalOverflow(page);
-  await expectNoAxeViolations(page);
-  await shot(page, "scene-gallery-mobile");
+for (const theme of ["light", "dark"] as const) {
+  for (const screen of [
+    { name: "desktop", width: 1440, height: 900 },
+    { name: "phone", width: 390, height: 844 },
+  ]) {
+    test(`the Scene gallery, dialogs and history in the ${theme} theme at ${screen.width} px`, async ({ browser }) => {
+      const { context, page } = await newPerson(browser, managerEmail, screen, theme);
+      const phone = screen.width < 768;
+      await openScenes(page, !phone);
+      await expect(page.getByText("Versi 2").first()).toBeVisible();
+      await expectNoHorizontalOverflow(page);
+      await expectNoAxeViolations(page);
+      await shot(page, `scene-gallery-${theme}-${screen.width}`);
 
-  await page.getByRole("button", { name: "Tambah Scene" }).click();
-  await expectNoHorizontalOverflow(page);
-  await expectNoAxeViolations(page);
-  await shot(page, "scene-dialog-mobile");
-  await page.keyboard.press("Escape");
-  await expect(page.getByRole("dialog")).toBeHidden();
+      await page.getByRole("button", { name: "Tambah Scene" }).click();
+      await expect(page.getByRole("dialog")).toBeVisible();
+      await expectNoHorizontalOverflow(page);
+      await expectNoAxeViolations(page);
+      await shot(page, `scene-dialog-${theme}-${screen.width}`);
+      await page.keyboard.press("Escape");
+      await expect(page.getByRole("dialog")).toBeHidden(); // axe reads colors mid-fade otherwise
 
-  await page.getByRole("button", { name: "Riwayat versi Dapur pagi" }).click();
-  await expectNoHorizontalOverflow(page);
-  await expectNoAxeViolations(page);
-  await shot(page, "scene-versions-mobile");
-  await context.close();
-});
+      await page.getByRole("button", { name: "Riwayat versi Dapur pagi" }).click();
+      await expect(page.getByRole("dialog")).toBeVisible();
+      await expectNoHorizontalOverflow(page);
+      await expectNoAxeViolations(page);
+      await shot(page, `scene-versions-${theme}-${screen.width}`);
+      await context.close();
+    });
+  }
+}

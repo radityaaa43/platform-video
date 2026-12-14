@@ -86,7 +86,7 @@ A 4 px grid. Control gaps 8 to 12, group gaps 16 to 24, page padding 32 on deskt
 
 **The shell** (every signed-in page):
 
-- **Sidebar**, 15.5 rem. From top: the Studio mark linking to Dashboard; navigation with **Dashboard** and **Client**; the **Brand switcher** area (on a Brand page it shows the open Brand with its Client; elsewhere the label "Brand terakhir dibuka" with a one-line hint until recent Brands exist; the Brand menu and a Library group of Character, Product and Scene go here); then, pushed to the bottom, the theme toggle, the user block (initials, email, role) and **Keluar**.
+- **Sidebar**, 15.5 rem. From top: the Studio mark linking to Dashboard; navigation with **Dashboard** and **Client**; the **Brand switcher** area (on a Brand page it shows the open Brand with its Client; elsewhere the label "Brand terakhir dibuka" with a one-line hint until recent Brands exist; the Library group links Product and Scene on a Brand page; Character joins it with its ticket); then, pushed to the bottom, the theme toggle, the user block (initials, email, role) and **Keluar**.
 - **Top bar**, 56 px, on the chrome colour: on phones the menu button, then the breadcrumb (current page only on phones, full trail from 768 px). Page actions sit in the page header, not the top bar.
 - **Working panel**: the rounded, bordered panel that scrolls. The panel is `main#main`; the first focusable element on every page is the skip link "Langsung ke konten".
 - Under 768 px the sidebar is a sheet from the left, opened from the menu button and closed on navigation. Touch targets there are 44 px.

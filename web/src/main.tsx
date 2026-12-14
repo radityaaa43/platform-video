@@ -15,6 +15,7 @@ import { DesignSystemPage } from "@/design-system/showcase/showcase-page";
 import { InvitationPage, invitationAction, invitationLoader } from "@/routes/invitation";
 import { LoginPage, loginAction } from "@/routes/login";
 import { ProductsPage, productsAction, productsLoader } from "@/routes/products";
+import { ScenesPage, scenesAction, scenesLoader } from "@/routes/scenes";
 import { PageError, RouteError } from "@/routes/route-error";
 import { SearchPage, searchLoader } from "@/routes/search";
 import { SkuPage, skuAction, skuLoader } from "@/routes/sku";
@@ -54,6 +55,21 @@ const router = createBrowserRouter([
             loader: productsLoader,
             action: productsAction,
             handle: { crumb: (data) => (data as { brand: { name: string } } | undefined)?.brand.name } satisfies CrumbHandle,
+            ErrorBoundary: PageError,
+          },
+          {
+            id: "scenes",
+            path: ":brandId/scenes",
+            Component: ScenesPage,
+            loader: scenesLoader,
+            action: scenesAction,
+            handle: {
+              crumb: () => "Scene",
+              parents: (params, data) => {
+                const brand = (data as { brand: { name: string } } | undefined)?.brand;
+                return brand ? [{ to: `/brands/${params.brandId}/products`, label: brand.name }] : [];
+              },
+            } satisfies CrumbHandle,
             ErrorBoundary: PageError,
           },
           {

@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { LayoutDashboardIcon, LogOutIcon, PackageIcon, ScrollTextIcon, SearchIcon, UserCogIcon, UsersIcon } from "lucide-react";
+import { BoxesIcon, ImageIcon, LayoutDashboardIcon, LogOutIcon, PackageIcon, ScrollTextIcon, SearchIcon, UserCogIcon, UsersIcon } from "lucide-react";
 import { Form, Link, NavLink, useLocation, useMatch } from "react-router";
 
 import { Breadcrumbs } from "@/design-system/components/breadcrumbs";
@@ -49,6 +49,9 @@ export function AppShell({ user, brand, crumbs, children }: Props) {
   const onSearch = useMatch("/search") !== null;
   const onUsers = useMatch("/users") !== null;
   const onAudit = useMatch("/audit") !== null;
+  const onProducts = useMatch("/brands/:brandId/products") !== null;
+  const onSku = useMatch("/brands/:brandId/skus/*") !== null;
+  const onScenes = useMatch("/brands/:brandId/scenes") !== null;
   return (
     <SidebarProvider className="h-svh overflow-hidden">
       <a
@@ -115,7 +118,7 @@ export function AppShell({ user, brand, crumbs, children }: Props) {
               </nav>
             </SidebarGroupContent>
           </SidebarGroup>
-          {/* Brand switcher: shows the open Brand; Brand pages add its menu here. */}
+          {/* Brand switcher: shows the open Brand and its Library menu. */}
           <section aria-labelledby="brand-scope" className="mx-2 mt-2 flex flex-col gap-1.5 border-t pt-3">
             <p id="brand-scope" className="px-1 text-xs text-muted-foreground">
               {brand ? "Brand" : "Brand terakhir dibuka"}
@@ -131,6 +134,27 @@ export function AppShell({ user, brand, crumbs, children }: Props) {
             ) : (
               <p className="px-1 text-meta text-muted-foreground">Brand yang dibuka tampil di sini.</p>
             )}
+            {brand ? (
+              <nav aria-labelledby="brand-library" className="flex flex-col gap-1 pt-2">
+                <p id="brand-library" className="px-1 text-xs text-muted-foreground">
+                  Library
+                </p>
+                <SidebarMenu>
+                  <SidebarMenuItem>
+                    <SidebarMenuButton isActive={onProducts || onSku} render={<NavLink to={`/brands/${brand.id}/products`} />}>
+                      <BoxesIcon />
+                      Product
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                  <SidebarMenuItem>
+                    <SidebarMenuButton isActive={onScenes} render={<NavLink to={`/brands/${brand.id}/scenes`} />}>
+                      <ImageIcon />
+                      Scene
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                </SidebarMenu>
+              </nav>
+            ) : null}
           </section>
         </SidebarContent>
         <SidebarFooter className="gap-2">
