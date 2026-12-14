@@ -181,10 +181,14 @@ func (s *Service) RevokeClaim(ctx context.Context, actor access.Actor, brandID, 
 // is not after the time; a time before every version is judged on the first. A Claim revoked before the time is
 // revoked.
 func (s *Service) ClaimValidity(ctx context.Context, actor access.Actor, brandID, claimID, skuID int64, at time.Time) (Validity, error) {
+	return s.ClaimValidityIn(ctx, db.New(s.Pool), actor, brandID, claimID, skuID, at)
+}
+
+// ClaimValidityIn is ClaimValidity on the caller's queries, so a transaction judges the Claim it writes under.
+func (s *Service) ClaimValidityIn(ctx context.Context, q *db.Queries, actor access.Actor, brandID, claimID, skuID int64, at time.Time) (Validity, error) {
 	if at.IsZero() {
 		at = s.now()
 	}
-	q := db.New(s.Pool)
 	if _, err := authorize(ctx, q, actor, brandID, access.ReadClaims); err != nil {
 		return Validity{}, err
 	}

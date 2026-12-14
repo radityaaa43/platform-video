@@ -329,6 +329,10 @@ func (s *Service) UpdateShot(ctx context.Context, actor access.Actor, brandID, v
 			route = SuggestRoute(in.Action)
 		}
 		target, action := shotID, "shot.updated"
+		// Serialises with a lock of any version listing the Shot, so "used" cannot turn true after this reads it.
+		if err := q.LockShot(ctx, db.LockShotParams{ID: shotID, BrandID: brandID}); err != nil {
+			return err
+		}
 		used, err := q.CountLockedStoryboardUses(ctx, db.CountLockedStoryboardUsesParams{ShotID: shotID, BrandID: brandID})
 		if err != nil {
 			return err

@@ -130,7 +130,7 @@ func (s *Service) gaps(ctx context.Context, q *db.Queries, actor access.Actor, v
 			continue // without a SKU there is nothing to judge a Claim's scope against; the missing asset is already reported
 		}
 		for _, c := range sh.Claims {
-			val, err := claims.ClaimValidity(ctx, actor, v.Brand.ID, c.ID, sh.SKU.ID, time.Time{})
+			val, err := claims.ClaimValidityIn(ctx, q, actor, v.Brand.ID, c.ID, sh.SKU.ID, time.Time{})
 			if err != nil {
 				return nil, err
 			}
@@ -174,6 +174,10 @@ func (s *Service) Lock(ctx context.Context, actor access.Actor, brandID, version
 		}
 		row, err := draftVersion(ctx, q, brandID, versionID)
 		if err != nil {
+			return err
+		}
+		// Shots can be shared: hold them so an edit through another Variant's draft cannot change one under the gate.
+		if err := q.LockStoryboardShots(ctx, db.LockStoryboardShotsParams{VersionID: versionID, BrandID: brandID}); err != nil {
 			return err
 		}
 		draft, err := versionView(ctx, q, brand, versionID)

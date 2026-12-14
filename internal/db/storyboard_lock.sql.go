@@ -257,6 +257,36 @@ func (q *Queries) ListStoryboardShotClaims(ctx context.Context, arg ListStoryboa
 	return items, nil
 }
 
+const lockShot = `-- name: LockShot :exec
+SELECT id FROM shots WHERE id = $1 AND brand_id = $2 FOR NO KEY UPDATE
+`
+
+type LockShotParams struct {
+	ID      int64
+	BrandID int64
+}
+
+func (q *Queries) LockShot(ctx context.Context, arg LockShotParams) error {
+	_, err := q.db.Exec(ctx, lockShot, arg.ID, arg.BrandID)
+	return err
+}
+
+const lockStoryboardShots = `-- name: LockStoryboardShots :exec
+SELECT s.id FROM shots s
+WHERE s.brand_id = $1 AND s.id IN (SELECT shot_id FROM storyboard_shots WHERE storyboard_version_id = $2)
+ORDER BY s.id FOR NO KEY UPDATE OF s
+`
+
+type LockStoryboardShotsParams struct {
+	BrandID   int64
+	VersionID int64
+}
+
+func (q *Queries) LockStoryboardShots(ctx context.Context, arg LockStoryboardShotsParams) error {
+	_, err := q.db.Exec(ctx, lockStoryboardShots, arg.BrandID, arg.VersionID)
+	return err
+}
+
 const replaceStoryboardShot = `-- name: ReplaceStoryboardShot :exec
 UPDATE storyboard_shots SET shot_id = $1
 WHERE storyboard_version_id = $2 AND brand_id = $3 AND shot_id = $4

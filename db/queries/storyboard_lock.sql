@@ -65,3 +65,11 @@ WHERE ss.storyboard_version_id = @version_id AND ss.brand_id = @brand_id
 -- name: CopyShotClaims :exec
 INSERT INTO shot_claims (shot_id, brand_id, claim_id)
 SELECT @new_shot_id::bigint, c.brand_id, c.claim_id FROM shot_claims c WHERE c.shot_id = @shot_id AND c.brand_id = @brand_id;
+
+-- name: LockShot :exec
+SELECT id FROM shots WHERE id = @id AND brand_id = @brand_id FOR NO KEY UPDATE;
+
+-- name: LockStoryboardShots :exec
+SELECT s.id FROM shots s
+WHERE s.brand_id = @brand_id AND s.id IN (SELECT shot_id FROM storyboard_shots WHERE storyboard_version_id = @version_id)
+ORDER BY s.id FOR NO KEY UPDATE OF s;
