@@ -6,10 +6,12 @@ import { BrandNav } from "@/design-system/components/brand-nav";
 import { Breadcrumbs } from "@/design-system/components/breadcrumbs";
 import { DataList, DataListRow } from "@/design-system/components/data-list";
 import { DetailList } from "@/design-system/components/detail-list";
+import { DurationTimeline } from "@/design-system/components/duration-timeline";
 import { EmptyState } from "@/design-system/components/empty-state";
 import { EntityCard, EntityGrid } from "@/design-system/components/entity-card";
 import { Monogram } from "@/design-system/components/monogram";
 import { PageHeader } from "@/design-system/components/page-header";
+import { ReorderRow } from "@/design-system/components/reorder-row";
 import { Section } from "@/design-system/components/section";
 import { StatGrid, StatTile } from "@/design-system/components/stat-tile";
 import { StatusBadge } from "@/design-system/components/status-badge";
@@ -416,6 +418,44 @@ function ThemePanel({ theme, label }: { theme: "light" | "dark"; label: string }
             { label: "Tenggat", value: "31 Januari 2027" },
           ]}
         />
+      </Section>
+
+      <Section title="DurationTimeline">
+        <div className="flex flex-col gap-5">
+          <DurationTimeline
+            segments={[
+              { id: 1, label: "Hook", seconds: 3 },
+              { id: 2, label: "Product reveal", seconds: 4 },
+              { id: 3, label: "Demonstration", seconds: 6 },
+              { id: 4, label: "Result detail", seconds: 4 },
+              { id: 5, label: "CTA", seconds: 3 },
+            ]}
+            targetSeconds={30}
+          />
+          <DurationTimeline
+            segments={[
+              { id: 1, label: "Hook", seconds: 10 },
+              { id: 2, label: "Demonstration", seconds: 15 },
+              { id: 3, label: "CTA", seconds: 8 },
+            ]}
+            targetSeconds={30}
+          />
+          <DurationTimeline
+            segments={[
+              { id: 1, label: "Hook", seconds: 12 },
+              { id: 2, label: "CTA", seconds: 18 },
+            ]}
+            targetSeconds={30}
+          />
+        </div>
+      </Section>
+
+      <Section title="ReorderRow">
+        <DataList>
+          <ReorderRow position={1} count={3} label="Hook" onMove={() => {}} title="Hook" meta="Presenter menyapa kamera" trailing={<StatusBadge tone="neutral">Full-AI</StatusBadge>} actions={<Button variant="outline" size="sm">Ubah</Button>} />
+          <ReorderRow position={2} count={3} label="Demonstration" onMove={() => {}} title="Demonstration" meta="Tangan mengoleskan serum" trailing={<StatusBadge tone="info">Real Footage</StatusBadge>} />
+          <ReorderRow position={3} count={3} label="CTA" onMove={() => {}} disabled title="CTA" meta="Dinonaktifkan selagi menyimpan" />
+        </DataList>
       </Section>
 
       <Section title="EmptyState">

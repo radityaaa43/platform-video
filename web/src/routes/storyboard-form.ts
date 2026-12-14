@@ -1,0 +1,127 @@
+// Shared by the Campaign page (Buat storyboard) and the Storyboard page (Shot form, reorder, duplicate): reading and
+// checking forms, saving them, and the labels of Shot fields. Domain terms stay in English; the rest is Indonesian.
+import { redirect } from "react-router";
+
+import { api } from "@/api/client";
+import type { components } from "@/api/schema";
+import { errorMessage } from "@/messages";
+
+export type Shot = components["schemas"]["Shot"];
+export type StoryboardOptions = components["schemas"]["StoryboardOptions"];
+export type StoryboardEstimate = components["schemas"]["StoryboardEstimate"];
+type ShotInput = components["schemas"]["ShotInput"];
+
+export const roleLabels: Record<string, string> = {
+  hook: "Hook",
+  product_reveal: "Product reveal",
+  demonstration: "Demonstration",
+  result_detail: "Result detail",
+  cta: "CTA",
+};
+export const framingLabels: Record<string, string> = { "": "Belum dipilih", wide: "Wide", medium: "Medium", close_up: "Close-up" };
+export const audioLabels: Record<string, string> = { talking: "Bicara ke kamera", voice_over: "Voice-over", silent: "Tanpa suara" };
+export const routeLabels: Record<string, string> = { full_ai: "Full-AI", hybrid: "Hybrid", real_footage: "Real Footage", motion_transfer: "Motion Transfer" };
+
+export const emptyMessage = "Tulis pesan inti untuk Ad ini.";
+const longMessage = "Pesan inti paling banyak 500 karakter.";
+const variantsMessage = "Isi jumlah Variant antara 1 dan 10.";
+
+export type CreateResult = { errors: { coreMessage?: string; variants?: string; form?: string } };
+
+/** Creates the Ad and its Variants, then opens the storyboard. Answers with the form's errors otherwise. */
+export async function createStoryboard(brandId: number, campaignId: number, form: FormData): Promise<CreateResult> {
+  const coreMessage = String(form.get("coreMessage") ?? "").trim();
+  const variants = Number(form.get("variants"));
+  const errors: CreateResult["errors"] = {};
+  if (coreMessage === "") errors.coreMessage = emptyMessage;
+  else if (coreMessage.length > 500) errors.coreMessage = longMessage;
+  if (!Number.isInteger(variants) || variants < 1 || variants > 10) errors.variants = variantsMessage;
+  if (errors.coreMessage || errors.variants) return { errors };
+  const { data, error, response } = await api.POST("/brands/{brandId}/campaigns/{campaignId}/ads", {
+    params: { path: { brandId, campaignId } },
+    body: { coreMessage, mode: "manual", variants },
+  });
+  if (response.status === 401) throw redirect("/login");
+  if (data) throw redirect(`/brands/${brandId}/campaigns/${campaignId}/storyboards/${data.ad.id}`);
+  const fields = (error && "fields" in error ? error.fields : undefined) ?? [];
+  if (fields.includes("coreMessage")) errors.coreMessage = longMessage;
+  if (fields.includes("variants")) errors.variants = variantsMessage;
+  if (!errors.coreMessage && !errors.variants) errors.form = errorMessage(error?.error);
+  return { errors };
+}
+
+export type ShotField = "durationSeconds" | "action" | "dialogue" | "skuId" | "skuAssetId" | "sourceAssetIds" | "sceneVersionId";
+export type ShotResult = { ok: true } | { errors: Partial<Record<ShotField | "form", string>> };
+
+const shotMessages: Record<ShotField, string> = {
+  durationSeconds: "Isi durasi target antara 1 dan 60 detik.",
+  action: "Aksi paling banyak 1.000 karakter.",
+  dialogue: "Dialog atau voice-over paling banyak 1.000 karakter.",
+  skuId: "Pilih SKU dari daftar SKU Ad ini.",
+  skuAssetId: "Pilih aset dari Reference Pack SKU yang dipilih.",
+  sourceAssetIds: "Pilih paling banyak 10 aset sumber dari SKU yang dipilih.",
+  sceneVersionId: "Pilih versi Scene dari daftar Brand ini.",
+};
+
+const text = (form: FormData, name: string) => String(form.get(name) ?? "").trim();
+const optionalId = (form: FormData, name: string) => {
+  const v = Number(text(form, name));
+  return v > 0 ? v : null;
+};
+
+/** The Shot the form holds, or a message for each field that is out of range. The server checks again. */
+export function readShot(form: FormData): { body: ShotInput } | { errors: Partial<Record<ShotField, string>> } {
+  const body: ShotInput = {
+    durationSeconds: Number(text(form, "durationSeconds")),
+    framing: text(form, "framing") as ShotInput["framing"],
+    action: text(form, "action"),
+    dialogue: text(form, "dialogue"),
+    audioMode: text(form, "audioMode") as ShotInput["audioMode"],
+    productionRoute: text(form, "productionRoute") as ShotInput["productionRoute"],
+    skuId: optionalId(form, "skuId"),
+    skuAssetId: optionalId(form, "skuAssetId"),
+    sceneVersionId: optionalId(form, "sceneVersionId"),
+    sourceAssetIds: form.getAll("sourceAssetId").map(Number),
+  };
+  const bad: ShotField[] = [];
+  if (!Number.isInteger(body.durationSeconds) || body.durationSeconds < 1 || body.durationSeconds > 60) bad.push("durationSeconds");
+  if (body.action.length > 1000) bad.push("action");
+  if (body.dialogue.length > 1000) bad.push("dialogue");
+  return bad.length === 0 ? { body } : { errors: Object.fromEntries(bad.map((f) => [f, shotMessages[f]])) };
+}
+
+export async function saveShot(brandId: number, versionId: number, form: FormData): Promise<ShotResult> {
+  const read = readShot(form);
+  if ("errors" in read) return read;
+  const { error, response } = await api.PUT("/brands/{brandId}/storyboard-versions/{versionId}/shots/{shotId}", {
+    params: { path: { brandId, versionId, shotId: Number(form.get("shotId")) } },
+    body: read.body,
+  });
+  if (response.status === 401) throw redirect("/login");
+  if (!error) return { ok: true };
+  const fields = ("fields" in error ? error.fields : undefined)?.filter((f): f is ShotField => f in shotMessages) ?? [];
+  if (error.error === "invalid_input" && fields.length > 0) return { errors: Object.fromEntries(fields.map((f) => [f, shotMessages[f]])) };
+  return { errors: { form: errorMessage(error.error) } };
+}
+
+/** What a reorder or a duplicate answers with: nothing on success, a message when it was refused. */
+export type MoveResult = { error?: string };
+
+export async function duplicateShot(brandId: number, versionId: number, shotId: number): Promise<MoveResult> {
+  const { error, response } = await api.POST("/brands/{brandId}/storyboard-versions/{versionId}/shots/{shotId}/duplicate", { params: { path: { brandId, versionId, shotId } } });
+  if (response.status === 401) throw redirect("/login");
+  return error ? { error: errorMessage(error.error) } : {};
+}
+
+export async function reorderShots(brandId: number, versionId: number, shotIds: number[]): Promise<MoveResult> {
+  const { error, response } = await api.PUT("/brands/{brandId}/storyboard-versions/{versionId}/order", { params: { path: { brandId, versionId } }, body: { shotIds } });
+  if (response.status === 401) throw redirect("/login");
+  return error ? { error: errorMessage(error.error) } : {};
+}
+
+const usd = new Intl.NumberFormat("id-ID", { style: "currency", currency: "USD" });
+
+/** The information-only estimate for `variants` Variants: the shared Shots once, plus each Variant's own. */
+export function estimateText(e: StoryboardEstimate, variants: number) {
+  return usd.format((e.sharedMicros + variants * e.perVariantMicros) / 1_000_000);
+}

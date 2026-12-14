@@ -1,0 +1,170 @@
+-- name: GetStoryboardCampaign :one
+SELECT id, name, target_duration_seconds, default_character_version_id
+FROM campaigns WHERE id = @id AND brand_id = @brand_id;
+
+-- name: InsertAd :one
+INSERT INTO ads (brand_id, campaign_id, core_message, character_version_id, created_by)
+VALUES (@brand_id, @campaign_id, @core_message, @character_version_id, @created_by)
+RETURNING id;
+
+-- name: InsertAdSKUsFromCampaign :exec
+INSERT INTO ad_skus (ad_id, brand_id, sku_id)
+SELECT @ad_id::bigint, c.brand_id, c.sku_id FROM campaign_skus c WHERE c.campaign_id = @campaign_id AND c.brand_id = @brand_id;
+
+-- name: GetAdDefaultSKU :one
+-- The Ad's first SKU by name and its newest reference file: what a new Shot starts with.
+SELECT k.id AS sku_id, COALESCE((SELECT r.id FROM reference_files r WHERE r.sku_id = k.id ORDER BY r.version DESC LIMIT 1), 0)::bigint AS asset_id
+FROM ad_skus a JOIN skus k ON k.id = a.sku_id
+WHERE a.ad_id = @ad_id AND a.brand_id = @brand_id
+ORDER BY lower(k.name), k.id LIMIT 1;
+
+-- name: InsertVariant :one
+INSERT INTO variants (brand_id, ad_id, position) VALUES (@brand_id, @ad_id, @position) RETURNING id;
+
+-- name: InsertShot :one
+INSERT INTO shots (brand_id, ad_id, variant_id, role, duration_seconds, audio_mode, production_route, sku_id, sku_asset_id)
+VALUES (@brand_id, @ad_id, sqlc.narg('variant_id'), @role, @duration_seconds, @audio_mode, @production_route, sqlc.narg('sku_id'), sqlc.narg('sku_asset_id'))
+RETURNING id;
+
+-- name: InsertStoryboardVersion :one
+INSERT INTO storyboard_versions (brand_id, variant_id, version, created_by) VALUES (@brand_id, @variant_id, 1, @created_by) RETURNING id;
+
+-- name: InsertStoryboardShot :exec
+INSERT INTO storyboard_shots (storyboard_version_id, brand_id, shot_id, position) VALUES (@storyboard_version_id, @brand_id, @shot_id, @position);
+
+-- name: GetAd :one
+SELECT a.id, a.campaign_id, a.core_message, a.character_version_id, a.created_at,
+       c.name AS campaign_name, c.target_duration_seconds,
+       ch.id AS character_id, ch.name AS character_name, v.version AS character_version,
+       (ch.brand_id IS NULL)::boolean AS character_agency_owned
+FROM ads a
+JOIN campaigns c ON c.id = a.campaign_id
+JOIN character_versions v ON v.id = a.character_version_id
+JOIN characters ch ON ch.id = v.character_id
+WHERE a.id = @id AND a.brand_id = @brand_id AND a.campaign_id = @campaign_id;
+
+-- name: ListCampaignAds :many
+SELECT id, core_message, created_at FROM ads WHERE campaign_id = @campaign_id AND brand_id = @brand_id ORDER BY id DESC;
+
+-- name: ListAdSKUs :many
+SELECT a.ad_id, k.id, k.name, p.name AS product_name
+FROM ad_skus a JOIN skus k ON k.id = a.sku_id JOIN products p ON p.id = k.product_id
+WHERE a.brand_id = @brand_id AND a.ad_id = ANY(@ad_ids::bigint[])
+ORDER BY a.ad_id, lower(k.name), k.id;
+
+-- name: ListAdVariants :many
+-- Each Variant of the given Ads with its latest Storyboard Version and the timeline total of that version.
+SELECT v.id, v.ad_id, v.position, sv.id AS storyboard_version_id, sv.version,
+       COALESCE(sum(s.duration_seconds), 0)::int AS total_seconds, count(s.id)::int AS shot_count
+FROM variants v
+JOIN storyboard_versions sv ON sv.variant_id = v.id AND sv.brand_id = v.brand_id
+             AND sv.version = (SELECT max(x.version) FROM storyboard_versions x WHERE x.variant_id = v.id)
+LEFT JOIN storyboard_shots ss ON ss.storyboard_version_id = sv.id
+LEFT JOIN shots s ON s.id = ss.shot_id
+WHERE v.brand_id = @brand_id AND v.ad_id = ANY(@ad_ids::bigint[])
+GROUP BY v.id, sv.id
+ORDER BY v.ad_id, v.position;
+
+-- name: GetStoryboardVersion :one
+SELECT sv.id, sv.version, sv.variant_id, v.position AS variant_position, v.ad_id,
+       a.core_message, a.campaign_id, c.name AS campaign_name, c.target_duration_seconds
+FROM storyboard_versions sv
+JOIN variants v ON v.id = sv.variant_id
+JOIN ads a ON a.id = v.ad_id
+JOIN campaigns c ON c.id = a.campaign_id
+WHERE sv.id = @id AND sv.brand_id = @brand_id;
+
+-- name: LockStoryboardVersion :one
+-- Serializes the edits of one draft (reorder, duplicate) so positions never collide.
+SELECT id FROM storyboard_versions WHERE id = @id AND brand_id = @brand_id FOR UPDATE;
+
+-- name: ListStoryboardShots :many
+SELECT s.id, s.ad_id, s.variant_id, s.role, ss.position, s.duration_seconds, s.framing, s.action, s.dialogue,
+       s.audio_mode, s.production_route, s.route_chosen,
+       s.sku_id, k.name AS sku_name, p.name AS product_name,
+       s.sku_asset_id, r.version AS sku_asset_version, r.kind AS sku_asset_kind,
+       s.scene_version_id, sv.version AS scene_version, sc.id AS scene_id, sc.name AS scene_name,
+       (SELECT count(*) FROM storyboard_shots x WHERE x.shot_id = s.id)::int AS used_by
+FROM storyboard_shots ss
+JOIN shots s ON s.id = ss.shot_id
+LEFT JOIN skus k ON k.id = s.sku_id
+LEFT JOIN products p ON p.id = k.product_id
+LEFT JOIN reference_files r ON r.id = s.sku_asset_id
+LEFT JOIN scene_versions sv ON sv.id = s.scene_version_id
+LEFT JOIN scenes sc ON sc.id = sv.scene_id
+WHERE ss.storyboard_version_id = @version_id AND ss.brand_id = @brand_id
+ORDER BY ss.position;
+
+-- name: ListStoryboardSourceAssets :many
+SELECT a.shot_id, r.id, r.version, r.kind
+FROM shot_source_assets a
+JOIN reference_files r ON r.id = a.reference_file_id
+WHERE a.brand_id = @brand_id
+  AND a.shot_id IN (SELECT shot_id FROM storyboard_shots WHERE storyboard_version_id = @version_id AND brand_id = @brand_id)
+ORDER BY a.shot_id, r.version;
+
+-- name: ListShotAssetChoices :many
+SELECT id, sku_id, version, kind, original_filename FROM reference_files
+WHERE brand_id = @brand_id AND sku_id = ANY(@sku_ids::bigint[]) ORDER BY sku_id, version DESC;
+
+-- name: ListShotSceneChoices :many
+SELECT sc.id AS scene_id, sc.name, v.id, v.version
+FROM scene_versions v JOIN scenes sc ON sc.id = v.scene_id
+WHERE v.brand_id = @brand_id ORDER BY lower(sc.name), sc.id, v.version DESC;
+
+-- name: GetStoryboardShotPosition :one
+SELECT position FROM storyboard_shots WHERE storyboard_version_id = @version_id AND shot_id = @shot_id AND brand_id = @brand_id;
+
+-- name: GetShot :one
+SELECT id, ad_id, variant_id, role FROM shots WHERE id = @id AND brand_id = @brand_id;
+
+-- name: UpdateShot :exec
+UPDATE shots
+SET duration_seconds = @duration_seconds, framing = @framing, action = @action, dialogue = @dialogue, audio_mode = @audio_mode,
+    production_route = @production_route, route_chosen = @route_chosen,
+    sku_id = sqlc.narg('sku_id'), sku_asset_id = sqlc.narg('sku_asset_id'), scene_version_id = sqlc.narg('scene_version_id'),
+    updated_at = @updated_at
+WHERE id = @id AND brand_id = @brand_id;
+
+-- name: DeleteShotSourceAssets :exec
+DELETE FROM shot_source_assets WHERE shot_id = @shot_id AND brand_id = @brand_id;
+
+-- name: InsertShotSourceAssets :exec
+INSERT INTO shot_source_assets (shot_id, brand_id, reference_file_id)
+SELECT @shot_id::bigint, @brand_id::bigint, f FROM unnest(@reference_file_ids::bigint[]) AS f;
+
+-- name: CountSKUReferenceFiles :one
+-- How many of @ids are reference files of @sku_id in the Brand.
+SELECT count(*) FROM reference_files WHERE brand_id = @brand_id AND sku_id = @sku_id AND id = ANY(@ids::bigint[]);
+
+-- name: CountAdSKU :one
+SELECT count(*) FROM ad_skus WHERE ad_id = @ad_id AND brand_id = @brand_id AND sku_id = @sku_id;
+
+-- name: CountBrandSceneVersion :one
+SELECT count(*) FROM scene_versions WHERE id = @id AND brand_id = @brand_id;
+
+-- name: DuplicateShot :one
+-- A copy of a Shot owned by @variant_id, with its Storyboard-independent specification.
+INSERT INTO shots (brand_id, ad_id, variant_id, role, duration_seconds, framing, action, dialogue, audio_mode, production_route,
+                   route_chosen, sku_id, sku_asset_id, scene_version_id)
+SELECT s.brand_id, s.ad_id, @variant_id::bigint, s.role, s.duration_seconds, s.framing, s.action, s.dialogue, s.audio_mode, s.production_route,
+       s.route_chosen, s.sku_id, s.sku_asset_id, s.scene_version_id
+FROM shots s WHERE s.id = @id AND s.brand_id = @brand_id
+RETURNING id;
+
+-- name: CopyShotSourceAssets :exec
+INSERT INTO shot_source_assets (shot_id, brand_id, reference_file_id)
+SELECT @new_shot_id::bigint, a.brand_id, a.reference_file_id FROM shot_source_assets a WHERE a.shot_id = @shot_id AND a.brand_id = @brand_id;
+
+-- name: ShiftStoryboardShots :exec
+-- Makes room after @position for one more Shot.
+UPDATE storyboard_shots SET position = position + 1
+WHERE storyboard_version_id = @version_id AND brand_id = @brand_id AND position > @position;
+
+-- name: ListStoryboardShotIDs :many
+SELECT shot_id FROM storyboard_shots WHERE storyboard_version_id = @version_id AND brand_id = @brand_id ORDER BY position;
+
+-- name: ReorderStoryboardShots :exec
+UPDATE storyboard_shots ss SET position = o.pos::int
+FROM unnest(@shot_ids::bigint[]) WITH ORDINALITY AS o(shot_id, pos)
+WHERE ss.storyboard_version_id = @version_id AND ss.brand_id = @brand_id AND ss.shot_id = o.shot_id;

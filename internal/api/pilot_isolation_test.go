@@ -108,8 +108,12 @@ type pilot struct {
 	chars    map[string]characterJSON
 	versions map[string]int64 // a locked Character Version of each Brand
 	camps    map[string]int64 // a Campaign of each Brand
-	target   int64            // an account that holds editor on A1 only and is the subject of assign and revoke
-	n        int              // makes emails and names unique
+	ads      map[string]int64 // an Ad of each Brand, with one Variant
+	sbs      map[string]int64 // the Storyboard Version of that Variant
+	shots    map[string]int64 // its first Shot
+	seeders  map[string]*browser
+	target   int64 // an account that holds editor on A1 only and is the subject of assign and revoke
+	n        int   // makes emails and names unique
 }
 
 // otherBrand is a Brand of the pilot shape that is not brand.
@@ -128,7 +132,7 @@ func newPilot(t *testing.T) *pilot {
 	e := newEnv(t)
 	admin := e.bootstrapAdmin()
 	admin.signIn(adminEmail, adminPassword)
-	p := &pilot{e: e, admin: admin, clients: map[string]clientJSON{}, brands: map[string]brandJSON{}, products: map[string]int64{}, skus: map[string]int64{}, chars: map[string]characterJSON{}, versions: map[string]int64{}, camps: map[string]int64{}}
+	p := &pilot{e: e, admin: admin, clients: map[string]clientJSON{}, brands: map[string]brandJSON{}, products: map[string]int64{}, skus: map[string]int64{}, chars: map[string]characterJSON{}, versions: map[string]int64{}, camps: map[string]int64{}, ads: map[string]int64{}, sbs: map[string]int64{}, shots: map[string]int64{}, seeders: map[string]*browser{}}
 	p.clients["A"], p.clients["B"] = admin.createClient("Kopi Lereng"), admin.createClient("Glow Lab")
 	p.brands["A1"] = admin.createBrand(p.clients["A"].ID, "Kopi Pagi")
 	p.brands["A2"] = admin.createBrand(p.clients["A"].ID, "Kopi Senja")
@@ -148,6 +152,16 @@ func newPilot(t *testing.T) *pilot {
 			t.Fatal(err)
 		}
 		p.camps[b] = campaignID
+		if _, err := e.pool.Exec(t.Context(), `INSERT INTO campaign_skus (campaign_id, brand_id, sku_id) VALUES ($1, $2, $3)`, campaignID, p.id(b), p.skus[b]); err != nil {
+			t.Fatal(err)
+		}
+		ad, st := seeder.createAd(p.id(b), campaignID, "Seed", 1)
+		if st != http.StatusCreated {
+			t.Fatalf("seed storyboard: status %d", st)
+		}
+		p.ads[b], p.sbs[b], p.seeders[b] = ad.Ad.ID, ad.Ad.Variants[0].StoryboardVersionID, seeder
+		first, _ := seeder.storyboard(p.id(b), p.sbs[b])
+		p.shots[b] = first.Shots[0].ID
 	}
 	e.joined(admin, p.id("A1"), "target@mitra.test", "editor")
 	p.target = e.userID("target@mitra.test")
@@ -277,6 +291,54 @@ func (p *pilot) actions(t *testing.T) []pilotAction {
 		{"create a Campaign with another Brand's SKU (400)", manages(http.StatusBadRequest), func(p *pilot, who *browser, b string) int {
 			_, st := who.createCampaign(p.id(b), campaignBody(fmt.Sprintf("Campaign %d", p.next()), p.versions[b], p.skus[otherBrand(b)]))
 			return st
+		}},
+		{"list Ads", readable, func(p *pilot, who *browser, b string) int {
+			return who.do("GET", adsPath(p.id(b), p.camps[b]), nil, nil)
+		}},
+		{"read an Ad", readable, func(p *pilot, who *browser, b string) int {
+			return statusOf(who.ad(p.id(b), p.camps[b], p.ads[b]))
+		}},
+		{"read another Brand's Ad through this Brand", func(pilotCell) int { return http.StatusNotFound }, func(p *pilot, who *browser, b string) int {
+			return statusOf(who.ad(p.id(b), p.camps[otherBrand(b)], p.ads[otherBrand(b)]))
+		}},
+		{"read a Storyboard Version", readable, func(p *pilot, who *browser, b string) int {
+			return statusOf(who.storyboard(p.id(b), p.sbs[b]))
+		}},
+		{"read another Brand's Storyboard Version through this Brand", func(pilotCell) int { return http.StatusNotFound }, func(p *pilot, who *browser, b string) int {
+			return statusOf(who.storyboard(p.id(b), p.sbs[otherBrand(b)]))
+		}},
+		{"create a storyboard", changes(http.StatusCreated), func(p *pilot, who *browser, b string) int {
+			return statusOf(who.createAd(p.id(b), p.camps[b], fmt.Sprintf("Pesan %d", p.next()), 2))
+		}},
+		{"create a storyboard with no core message (400)", changes(http.StatusBadRequest), func(p *pilot, who *browser, b string) int {
+			return statusOf(who.createAd(p.id(b), p.camps[b], " ", 2))
+		}},
+		{"create a storyboard on another Brand's Campaign through this Brand", changes(http.StatusNotFound), func(p *pilot, who *browser, b string) int {
+			return statusOf(who.createAd(p.id(b), p.camps[otherBrand(b)], "Pesan", 1))
+		}},
+		{"edit a Shot", changes(http.StatusOK), func(p *pilot, who *browser, b string) int {
+			return statusOf(who.editShot(p.id(b), p.sbs[b], p.shots[b], shotBody(p.skus[b], 0)))
+		}},
+		{"edit another Brand's Shot through this Brand", changes(http.StatusNotFound), func(p *pilot, who *browser, b string) int {
+			return statusOf(who.editShot(p.id(b), p.sbs[otherBrand(b)], p.shots[otherBrand(b)], shotBody(p.skus[b], 0)))
+		}},
+		{"edit a Shot with another Brand's SKU (400)", changes(http.StatusBadRequest), func(p *pilot, who *browser, b string) int {
+			return statusOf(who.editShot(p.id(b), p.sbs[b], p.shots[b], shotBody(p.skus[otherBrand(b)], 0)))
+		}},
+		{"duplicate a Shot", changes(http.StatusCreated), func(p *pilot, who *browser, b string) int {
+			return statusOf(who.duplicateShot(p.id(b), p.sbs[b], p.shots[b]))
+		}},
+		{"duplicate another Brand's Shot through this Brand", changes(http.StatusNotFound), func(p *pilot, who *browser, b string) int {
+			return statusOf(who.duplicateShot(p.id(b), p.sbs[otherBrand(b)], p.shots[otherBrand(b)]))
+		}},
+		{"reorder Shots", changes(http.StatusOK), func(p *pilot, who *browser, b string) int {
+			current, _ := p.seeders[b].storyboard(p.id(b), p.sbs[b])
+			ids := current.shotIDs()
+			slices.Reverse(ids)
+			return statusOf(who.reorder(p.id(b), p.sbs[b], ids))
+		}},
+		{"reorder another Brand's Shots through this Brand", changes(http.StatusNotFound), func(p *pilot, who *browser, b string) int {
+			return statusOf(who.reorder(p.id(b), p.sbs[otherBrand(b)], nil))
 		}},
 		{"invite an Editor", staffs(http.StatusCreated, true), func(p *pilot, who *browser, b string) int {
 			_, st := who.invite(p.id(b), fmt.Sprintf("invitee%d@mitra.test", p.next()), "editor")

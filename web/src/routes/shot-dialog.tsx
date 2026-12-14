@@ -1,0 +1,205 @@
+import { useCallback, useEffect, useState } from "react";
+import { useFetcher } from "react-router";
+
+import { Alert, AlertDescription } from "@/design-system/ui/alert";
+import { Button } from "@/design-system/ui/button";
+import { Checkbox } from "@/design-system/ui/checkbox";
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/design-system/ui/dialog";
+import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel, FieldLegend, FieldSet } from "@/design-system/ui/field";
+import { Input } from "@/design-system/ui/input";
+import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/design-system/ui/select";
+import { toast } from "@/design-system/ui/sonner";
+import { Textarea } from "@/design-system/ui/textarea";
+import { audioLabels, framingLabels, roleLabels, routeLabels, type Shot, type ShotField, type ShotResult, type StoryboardOptions } from "@/routes/storyboard-form";
+
+type Item = { value: string; label: string };
+
+/** A Select that posts its choice under `name`; `value` "" means none. */
+function Choice({ id, name, label, items, value, onChange, placeholder, invalid, describedBy }: { id: string; name: string; label: string; items: Item[]; value: string; onChange: (v: string) => void; placeholder?: string; invalid?: boolean; describedBy?: string }) {
+  return (
+    <>
+      <input type="hidden" name={name} value={value} />
+      <Select items={items} value={value} onValueChange={(v) => onChange(v ?? "")}>
+        <SelectTrigger id={id} aria-label={label} className="w-full max-md:h-11" aria-invalid={invalid || undefined} aria-describedby={describedBy}>
+          <SelectValue placeholder={placeholder} />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectGroup>
+            {items.map((item) => (
+              <SelectItem key={item.value} value={item.value}>
+                {item.label}
+              </SelectItem>
+            ))}
+          </SelectGroup>
+        </SelectContent>
+      </Select>
+    </>
+  );
+}
+
+type Props = { shot: Shot; versionId: number; options: StoryboardOptions; trigger: React.ReactElement };
+
+/** A button that opens the form for one Shot's specification; it posts to the current route's action. */
+export function ShotDialog({ trigger, ...form }: Props) {
+  const [open, setOpen] = useState(false);
+  const onDone = useCallback(() => {
+    setOpen(false);
+    toast("Shot tersimpan.");
+  }, []);
+  const { shot } = form;
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger render={trigger} />
+      <DialogContent className="max-h-[calc(100svh-2rem)] overflow-y-auto sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Ubah Shot {roleLabels[shot.role]}</DialogTitle>
+          <DialogDescription>
+            {shot.usedBy > 1
+              ? `Shot ini dibagikan ke ${shot.usedBy} Variant. Perubahan berlaku untuk semuanya.`
+              : "Shot ini milik Variant ini saja. Isi spesifikasinya selengkap mungkin sebelum dikunci."}
+          </DialogDescription>
+        </DialogHeader>
+        <ShotForm {...form} onDone={onDone} />
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function ShotForm({ shot, versionId, options, onDone }: Omit<Props, "trigger"> & { onDone: () => void }) {
+  const fetcher = useFetcher<ShotResult>();
+  const errors = fetcher.data && "errors" in fetcher.data ? fetcher.data.errors : {};
+  const done = fetcher.state === "idle" && fetcher.data && "ok" in fetcher.data;
+  useEffect(() => {
+    if (done) onDone();
+  }, [done, onDone]);
+
+  const [framing, setFraming] = useState<string>(shot.framing);
+  const [audio, setAudio] = useState<string>(shot.audioMode);
+  const [route, setRoute] = useState(shot.routeChosen ? shot.productionRoute : "");
+  const [sku, setSku] = useState(shot.sku ? String(shot.sku.id) : "");
+  const [asset, setAsset] = useState(shot.skuAsset ? String(shot.skuAsset.id) : "");
+  const [scene, setScene] = useState(shot.scene ? String(shot.scene.versionId) : "");
+  const [sources, setSources] = useState(new Set(shot.sourceAssets.map((a) => a.id)));
+
+  const none = { value: "", label: "Belum dipilih" };
+  const files = options.skus.find((k) => String(k.id) === sku)?.assets ?? [];
+  const assetLabel = (a: { version: number; kind: string; filename?: string }) => `Versi ${a.version}, ${a.kind === "video" ? "video" : "gambar"}${a.filename ? `, ${a.filename}` : ""}`;
+  const bad = (f: ShotField) => (errors[f] ? ({ invalid: true, describedBy: `shot-${f}-error` } as const) : {});
+  const message = (f: ShotField) => (errors[f] ? <FieldError id={`shot-${f}-error`}>{errors[f]}</FieldError> : null);
+  const ariaBad = (f: ShotField) => (errors[f] ? ({ "aria-invalid": true, "aria-describedby": `shot-${f}-error` } as const) : {});
+
+  return (
+    <fetcher.Form method="post" noValidate className="flex flex-col gap-6">
+      <input type="hidden" name="intent" value="update" />
+      <input type="hidden" name="versionId" value={versionId} />
+      <input type="hidden" name="shotId" value={shot.id} />
+      {errors.form ? (
+        <Alert variant="destructive" role="alert">
+          <AlertDescription>{errors.form}</AlertDescription>
+        </Alert>
+      ) : null}
+      <FieldGroup>
+        <div className="grid gap-6 sm:grid-cols-2">
+          <Field data-invalid={errors.durationSeconds ? true : undefined}>
+            <FieldLabel htmlFor="shot-duration">Durasi target (detik)</FieldLabel>
+            <Input id="shot-duration" name="durationSeconds" type="number" inputMode="numeric" min={1} max={60} defaultValue={shot.durationSeconds} className="max-md:h-11" {...ariaBad("durationSeconds")} />
+            {message("durationSeconds")}
+          </Field>
+          <Field>
+            <FieldLabel htmlFor="shot-framing">Framing</FieldLabel>
+            <Choice id="shot-framing" name="framing" label="Framing" items={Object.entries(framingLabels).map(([value, label]) => ({ value, label }))} value={framing} onChange={setFraming} />
+          </Field>
+        </div>
+        <Field data-invalid={errors.action ? true : undefined}>
+          <FieldLabel htmlFor="shot-action">Aksi</FieldLabel>
+          <Textarea id="shot-action" name="action" defaultValue={shot.action} maxLength={1000} {...ariaBad("action")} />
+          <FieldDescription>Apa yang terlihat di layar. Saran Production Route dihitung dari risiko aksi ini.</FieldDescription>
+          {message("action")}
+        </Field>
+        <Field data-invalid={errors.dialogue ? true : undefined}>
+          <FieldLabel htmlFor="shot-dialogue">Dialog atau voice-over</FieldLabel>
+          <Textarea id="shot-dialogue" name="dialogue" defaultValue={shot.dialogue} maxLength={1000} {...ariaBad("dialogue")} />
+          {message("dialogue")}
+        </Field>
+        <div className="grid gap-6 sm:grid-cols-2">
+          <Field>
+            <FieldLabel htmlFor="shot-audio">Mode audio</FieldLabel>
+            <Choice id="shot-audio" name="audioMode" label="Mode audio" items={Object.entries(audioLabels).map(([value, label]) => ({ value, label }))} value={audio} onChange={setAudio} />
+          </Field>
+          <Field>
+            <FieldLabel htmlFor="shot-route">Production Route</FieldLabel>
+            <Choice
+              id="shot-route"
+              name="productionRoute"
+              label="Production Route"
+              items={[{ value: "", label: `Ikuti saran (${routeLabels[shot.suggestedRoute]})` }, ...Object.entries(routeLabels).map(([value, label]) => ({ value, label }))]}
+              value={route}
+              onChange={setRoute}
+            />
+          </Field>
+        </div>
+        <Field data-invalid={errors.skuId ? true : undefined}>
+          <FieldLabel htmlFor="shot-sku">SKU</FieldLabel>
+          <Choice
+            id="shot-sku"
+            name="skuId"
+            label="SKU"
+            items={[none, ...options.skus.map((k) => ({ value: String(k.id), label: `${k.productName} / ${k.name}` }))]}
+            value={sku}
+            onChange={(v) => {
+              setSku(v);
+              setAsset("");
+              setSources(new Set());
+            }}
+            {...bad("skuId")}
+          />
+          {message("skuId")}
+        </Field>
+        <Field data-invalid={errors.skuAssetId ? true : undefined}>
+          <FieldLabel htmlFor="shot-asset">Versi aset SKU</FieldLabel>
+          <Choice id="shot-asset" name="skuAssetId" label="Versi aset SKU" items={[none, ...files.map((a) => ({ value: String(a.id), label: assetLabel(a) }))]} value={asset} onChange={setAsset} {...bad("skuAssetId")} />
+          <FieldDescription>{sku === "" ? "Pilih SKU lebih dulu." : files.length === 0 ? "SKU ini belum punya berkas di Reference Pack." : "Versi Reference Pack yang dikunci untuk Shot ini."}</FieldDescription>
+          {message("skuAssetId")}
+        </Field>
+        <FieldSet data-invalid={errors.sourceAssetIds ? true : undefined}>
+          <FieldLegend variant="label">Aset sumber</FieldLegend>
+          {files.length === 0 ? <FieldDescription>Belum ada berkas yang bisa dipilih.</FieldDescription> : null}
+          {files.map((a) => (
+            <Field key={a.id} orientation="horizontal">
+              <Checkbox
+                id={`shot-source-${a.id}`}
+                name="sourceAssetId"
+                value={String(a.id)}
+                checked={sources.has(a.id)}
+                onCheckedChange={(on) => setSources((s) => new Set(on ? [...s, a.id] : [...s].filter((x) => x !== a.id)))}
+              />
+              <FieldLabel htmlFor={`shot-source-${a.id}`} className="font-normal">
+                {assetLabel(a)}
+              </FieldLabel>
+            </Field>
+          ))}
+          {message("sourceAssetIds")}
+        </FieldSet>
+        <Field data-invalid={errors.sceneVersionId ? true : undefined}>
+          <FieldLabel htmlFor="shot-scene">Versi Scene</FieldLabel>
+          <Choice
+            id="shot-scene"
+            name="sceneVersionId"
+            label="Versi Scene"
+            items={[none, ...options.scenes.flatMap((s) => s.versions.map((v) => ({ value: String(v.versionId), label: `${s.name}, versi ${v.version}` })))]}
+            value={scene}
+            onChange={setScene}
+            {...bad("sceneVersionId")}
+          />
+          {message("sceneVersionId")}
+        </Field>
+      </FieldGroup>
+      <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+        <DialogClose render={<Button variant="outline" className="max-md:h-11" />}>Batal</DialogClose>
+        <Button type="submit" loading={fetcher.state !== "idle"} className="max-md:h-11">
+          Simpan Shot
+        </Button>
+      </div>
+    </fetcher.Form>
+  );
+}
