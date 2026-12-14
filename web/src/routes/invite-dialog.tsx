@@ -5,10 +5,10 @@ import { useFetcher } from "react-router";
 import { Alert, AlertDescription, AlertTitle } from "@/design-system/ui/alert";
 import { Button } from "@/design-system/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/design-system/ui/dialog";
-import { Field, FieldError, FieldGroup, FieldLabel, FieldLegend, FieldSet } from "@/design-system/ui/field";
+import { Field, FieldContent, FieldDescription, FieldError, FieldGroup, FieldLabel, FieldLegend, FieldSet } from "@/design-system/ui/field";
 import { Input } from "@/design-system/ui/input";
 import { RadioGroup, RadioGroupItem } from "@/design-system/ui/radio-group";
-import { brandRoleLabel } from "@/messages";
+import { brandRoleHint, brandRoleLabel } from "@/messages";
 
 /** What the Brand route's action answers an invitation request with. */
 export type InviteResult = { invited: { email: string; role: string; link: string } } | { error: string; field?: "email" | "role" };
@@ -73,10 +73,11 @@ function InviteForm({ roles, brandName, onDone }: { roles: string[]; brandName: 
             <RadioGroup name="role" defaultValue={roles.includes("editor") ? "editor" : roles[0]} aria-label="Peran">
               {roles.map((role) => (
                 <Field key={role} orientation="horizontal">
-                  <RadioGroupItem id={`role-${role}`} value={role} />
-                  <FieldLabel htmlFor={`role-${role}`} className="font-normal">
-                    {brandRoleLabel[role] ?? role}
-                  </FieldLabel>
+                  <RadioGroupItem id={`role-${role}`} value={role} aria-describedby={`role-${role}-hint`} />
+                  <FieldContent>
+                    <FieldLabel htmlFor={`role-${role}`}>{brandRoleLabel[role] ?? role}</FieldLabel>
+                    <FieldDescription id={`role-${role}-hint`}>{brandRoleHint[role]}</FieldDescription>
+                  </FieldContent>
                 </Field>
               ))}
             </RadioGroup>

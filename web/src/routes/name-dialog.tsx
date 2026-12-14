@@ -1,11 +1,11 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useFetcher } from "react-router";
 
 import { Button } from "@/design-system/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/design-system/ui/dialog";
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/design-system/ui/field";
 import { Input } from "@/design-system/ui/input";
-import { toast } from "sonner";
+import { toast } from "@/design-system/ui/sonner";
 import { errorMessage } from "@/messages";
 
 /** What a route action answers a NameDialog with. */
@@ -44,6 +44,12 @@ type Props = {
 /** A button that opens a one-field form posting to the current route's action. */
 export function NameDialog({ trigger, ...form }: Props) {
   const [open, setOpen] = useState(false);
+  const { savedMessage } = form;
+  // Stable, so NameForm's effect runs once per save.
+  const onDone = useCallback(() => {
+    setOpen(false);
+    if (savedMessage) toast(savedMessage);
+  }, [savedMessage]);
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger render={trigger} />
@@ -54,10 +60,7 @@ export function NameDialog({ trigger, ...form }: Props) {
         </DialogHeader>
         <NameForm
           {...form}
-          onDone={() => {
-            setOpen(false);
-            if (form.savedMessage) toast(form.savedMessage, { id: form.savedMessage }); // the effect may call onDone twice; one id keeps one toast
-          }}
+          onDone={onDone}
         />
       </DialogContent>
     </Dialog>

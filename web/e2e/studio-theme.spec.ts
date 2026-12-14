@@ -164,6 +164,22 @@ for (const theme of themes) {
           await expect(page.getByRole("menuitem", { name: "Ubah nama" })).toBeVisible();
           await check(page, shot("design-system-menu"));
           await page.keyboard.press("Escape");
+
+          await panel.getByRole("button", { name: "Popover", exact: true }).click();
+          await expect(page.getByText("Judul popover")).toBeVisible();
+          await check(page, shot("design-system-popover"));
+          await page.keyboard.press("Escape");
+
+          await panel.getByRole("combobox", { name: "Peran" }).click();
+          await expect(page.getByRole("option", { name: "QC Reviewer" })).toBeVisible();
+          await check(page, shot("design-system-select"));
+          await page.keyboard.press("Escape");
+
+          await panel.getByRole("button", { name: "Sheet", exact: true }).click();
+          await expect(page.getByRole("dialog")).toBeVisible();
+          await check(page, shot("design-system-sheet"));
+          await page.keyboard.press("Escape");
+          await expect(page.getByRole("dialog")).toBeHidden();
         });
 
         await test.step("not found", async () => {

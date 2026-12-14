@@ -4,22 +4,7 @@ The Studio web app for the Agency production team. The names in examples are fic
 
 ## Overview
 
-**Creative North Star: "The Grading Suite"**
-
-A colourist's room is dim, neutral and quiet so that the footage is the only colour that matters. Studio borrows that: the chrome recedes to graphite, one cyan accent borrowed from video scopes marks what is current and what can be pressed, and every other hue means a workflow state, never decoration. The video is the work; the interface is the room around it.
-
-The primary user is the Agency production team in long desktop sessions (Editor, QC Reviewer, Account Manager, Agency Admin, Publisher), so the density is calm rather than airy. Client-side reviewers use the same system on a phone, so every layout collapses to one column without losing context. 
-
-The theme follows the system preference and defaults to dark when the system says nothing. A toggle in the sidebar ("Mode terang" / "Mode gelap") saves an explicit choice per browser. Dark is the studio theme; light is a complete theme of its own, not an inversion.
-
-**Key Characteristics**
-
-- Neutral graphite surfaces, no tint, so footage and Brand colours read true.
-- One accent (cyan). Status hues (warning, success, danger) appear only for QC, Approval and errors.
-- Surfaces are one level deep: the working panel, and a card on it only for objects such as a Brand. Lists are plain rows. Never a card inside a card.
-- Tone and a 1 px line separate surfaces in dark; light adds a barely-there lift.
-- Text over every surface is 4.5:1 or better in both themes.
-- Plus Jakarta Sans only, in one weight ladder; numbers are tabular.
+The visual direction ("The Grading Suite"), its key characteristics and the accepted automated findings are in `DESIGN.md` at the repo root. This README holds the values and the components that implement it.
 
 ## Colors
 
@@ -43,7 +28,7 @@ Graphite with a single cyan voice. Values are exact; every pair below was measur
 - **Success** (dark `#4CC38A`, light `#126B42`): QC PASS, approved. CSS `--success`.
 - **Danger** (dark `#F27A7C`, light `#B3261E`): errors, FAIL, destructive actions. CSS `--destructive`.
 - Each status and the accent have a **soft** tint for badges and alerts (`--primary-soft`, `--warning-soft`, `--success-soft`, `--destructive-soft`): 13 % of the hue over the surface in dark; a pale solid in light (`#E2EFF1`, `#F6EDDC`, `#E1F0E8`, `#F8E3E1`).
-- **Identity tiles** (`--identity-1` to `--identity-6`, `#3E7A5C #8A5028 #A84A76 #8A6A2C #336B8F #9A5E2A`): stand-in logos for Clients and Brands until logos can be uploaded. Same in both themes; each keeps 5:1 with white initials.
+- **Identity tiles** (`--identity-1` to `--identity-6` with `--identity-foreground` for the initials, `#3E7A5C #8A5028 #A84A76 #8A6A2C #336B8F #9A5E2A`): stand-in logos for Clients and Brands until logos can be uploaded. Same in both themes; each keeps 5:1 with white initials.
 
 ### Contrast, measured
 
@@ -204,6 +189,7 @@ Every component uses semantic tokens only, works in both themes, and is covered 
 | **Badge** | A short state or attribute label. | `variant`: default (accent soft), secondary, success, warning, destructive, outline, ghost, link. | Do prefer StatusBadge for workflow states. Don't badge plain attributes. |
 | **Input** | A single-line text value. | Native input props, `aria-invalid` draws the danger border. | Do pair with Field and a visible label. Don't use a placeholder as the label. |
 | **Field** (`FieldGroup`, `Field`, `FieldLabel`, `FieldDescription`, `FieldError`) | Label, control, help and error as one unit. | `data-invalid` on Field; link the message with `aria-describedby`. | Do put the error below the control. Don't colour a message without words. |
+| **Label** | The name of a control outside a Field (inside a Field use FieldLabel). | `htmlFor`. | Don't leave a control without a label. |
 | **Select** | Choosing one of a short fixed list. | `items` (value and label), `defaultValue` or `value`, parts `SelectTrigger`, `SelectValue`, `SelectContent`, `SelectItem`. | Do give the trigger an accessible name. Don't use it for fewer than three options; use radio buttons. |
 | **RadioGroup** | One choice among two to four, all visible. | `RadioGroup`, `RadioGroupItem` inside a Field. | Don't use for a long list. |
 | **Card** | A standalone surface (the sign-in card, a dialog body) or an object with several facts, one level only. | `Card`, `CardHeader`, `CardTitle`, `CardDescription`, `CardAction`, `CardContent`, `CardFooter`. | Don't put a Card inside a Card or inside a bordered panel's list; use DataList rows. |
@@ -222,8 +208,8 @@ Every component uses semantic tokens only, works in both themes, and is covered 
 | **Breadcrumb** | The trail to the current page (via the Breadcrumbs composite). | `Breadcrumb`, `BreadcrumbList`, `BreadcrumbItem`, `BreadcrumbLink` (`render` for a router link), `BreadcrumbPage`, `BreadcrumbSeparator`. | Don't render a link to the current page. |
 | **Popover** | Small extra content or a mini form anchored to a control. | `Popover`, `PopoverTrigger`, `PopoverContent`, `PopoverHeader`, `PopoverTitle`, `PopoverDescription`. | Don't use for confirmations; use a Dialog. |
 | **Progress** | A known fraction of a task. | `value` (0 to 100), plus an accessible name. | Never show an invented percentage; for an unknown wait use Spinner. |
-| **Pagination** | Paging through a long list. | `Pagination`, `PaginationContent`, `PaginationItem`, `PaginationLink` (`isActive`), `PaginationPrevious`, `PaginationNext`. | Do prefer search and filters on long lists. |
-| **Toaster** (sonner) | Mounted once by AppShell; call `toast("...")` from `sonner` for a one-line confirmation after a save. | Bottom centre, inverted colours, 4 s, announced politely. | Don't use for errors; they stay inline. |
+| **Pagination** | Paging through a long list (default text is Indonesian: "Sebelumnya", "Berikutnya"). | `Pagination`, `PaginationContent`, `PaginationItem`, `PaginationLink` (`isActive`), `PaginationPrevious`, `PaginationNext`. | Do prefer search and filters on long lists. |
+| **Sonner** (Toaster) | Mounted once by AppShell; call `toast("...")` from `@/design-system/ui/sonner` for a one-line confirmation after a save. | Bottom centre, inverted colours, 4 s, announced politely. | Don't use for errors; they stay inline. |
 | **Sidebar** | Only inside AppShell. | Shadcn sidebar parts. | Don't build a second navigation frame. |
 
 ### Composites (`components/`)

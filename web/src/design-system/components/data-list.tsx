@@ -23,11 +23,11 @@ export function DataListRow({ title, meta, leading, trailing, to }: RowProps) {
   const body = (
     <>
       {leading}
-      <span className="flex min-w-0 flex-1 flex-col">
-        <span className="truncate font-semibold">{title}</span>
+      <span className={cn("flex min-w-0 flex-1 flex-col", !to && "max-md:basis-full")}>
+        <span className={cn("font-semibold", to ? "truncate" : "break-words")}>{title}</span>
         {meta ? <span className="text-meta text-muted-foreground">{meta}</span> : null}
       </span>
-      {trailing ? <span className="flex shrink-0 items-center gap-2 text-meta text-muted-foreground">{trailing}</span> : null}
+      {trailing ? <span className={cn("flex items-center gap-2 text-meta text-muted-foreground", to ? "shrink-0" : "flex-wrap")}>{trailing}</span> : null}
     </>
   );
   if (to) {

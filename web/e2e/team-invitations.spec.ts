@@ -113,7 +113,7 @@ test("an Agency Admin invites an Editor and a Client Viewer, and both accept", a
 
   await test.step("a revoked Invitation shows as Dibatalkan and its link stops working", async () => {
     const revokedLink = await invite(page, "salah@mitra.test", "Publisher");
-    await page.getByRole("button", { name: "Batalkan undangan untuk salah@mitra.test" }).click();
+    await page.getByRole("button", { name: "Cabut undangan untuk salah@mitra.test" }).click();
     await expect(page.getByRole("listitem").filter({ hasText: "salah@mitra.test" })).toContainText("Dibatalkan");
 
     const { context, page: stranger } = await newPerson(browser);

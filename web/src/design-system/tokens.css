@@ -2,6 +2,7 @@
    theme switches by the `dark` class on <html>, set before first paint by public/theme-init.js. */
 
 @theme inline {
+  --color-identity-foreground: var(--identity-foreground);
     --font-heading: var(--font-sans);
     --font-sans: "Plus Jakarta Sans Variable", system-ui, sans-serif;
 
@@ -103,6 +104,7 @@
     --identity-4: #8a6a2c;
     --identity-5: #336b8f;
     --identity-6: #9a5e2a;
+    --identity-foreground: #ffffff;
     --sidebar-foreground: #141414;
     --sidebar-primary: #0a6e7f;
     --sidebar-primary-foreground: #ffffff;

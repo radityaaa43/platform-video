@@ -10,7 +10,7 @@ import { StatusBadge, type Tone } from "@/design-system/components/status-badge"
 import { Alert, AlertDescription } from "@/design-system/ui/alert";
 import { Badge } from "@/design-system/ui/badge";
 import { Button } from "@/design-system/ui/button";
-import { toast } from "sonner";
+import { toast } from "@/design-system/ui/sonner";
 import { brandRoleLabel, errorMessage, invitationStatusLabel } from "@/messages";
 import type { clientLoader } from "@/routes/client";
 import { InviteDialog, type InviteResult } from "@/routes/invite-dialog";
@@ -118,8 +118,8 @@ function RevokeButton({ id, email }: { id: number; email: string }) {
     <fetcher.Form method="post" className="flex flex-col gap-2">
       <input type="hidden" name="intent" value="revoke" />
       <input type="hidden" name="invitationId" value={id} />
-      <Button type="submit" variant="destructive" size="sm" loading={fetcher.state !== "idle"} aria-label={`Batalkan undangan untuk ${email}`} className="max-md:h-11">
-        Batalkan
+      <Button type="submit" variant="destructive" size="sm" loading={fetcher.state !== "idle"} aria-label={`Cabut undangan untuk ${email}`} className="max-md:h-11">
+        Cabut
       </Button>
       {error ? (
         <Alert variant="destructive" role="alert">
