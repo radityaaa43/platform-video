@@ -167,7 +167,7 @@ func (s *Service) Schedule(ctx context.Context, actor access.Actor, brandID, pac
 			return ErrNotConnected
 		}
 		id, err = q.InsertIntent(ctx, db.InsertIntentParams{BrandID: brandID, PackageID: packageID, PackageVersionID: newest.ID, AccountID: c.AccountID,
-			LocalTime: pgtype.Timestamp{Time: local, Valid: true}, TimeZone: in.TimeZone, ScheduledAt: timestamptz(at), CreatedBy: actor.UserID})
+			LocalTime: pgtype.Timestamp{Time: local, Valid: true}, TimeZone: strings.TrimSpace(in.TimeZone), ScheduledAt: timestamptz(at), CreatedBy: actor.UserID})
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
 			return ErrAlreadyScheduled

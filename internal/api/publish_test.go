@@ -458,6 +458,7 @@ func TestAnUncertainSendIsReconciledWithTheChannelBeforeAnyRetryAndNeverPostsTwi
 		i := f.scheduled(f.vs[0])
 		f.reels.LoseReplies(1)
 		f.reels.StatusFails(2) // the first reconciliations cannot reach the channel either
+		f.reels.Processing(2)  // the post it holds is not live yet when found: it is adopted as sent, then confirmed
 		f.startWorker()
 
 		got := f.waitFor(i.ID, "published")

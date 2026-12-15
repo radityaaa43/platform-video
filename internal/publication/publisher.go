@@ -215,7 +215,7 @@ func (p *Publisher) send(ctx context.Context, row db.GetIntentRow) (again bool, 
 	})
 	if err != nil {
 		slog.ErrorContext(rec, "recording a publish attempt", "intent_id", row.ID, "error", err)
-		return false, nil // the attempt stays open, so the next pass finds the doubt instead of sending again
+		return true, nil // the attempt stays open: the job wakes again and settles it as uncertain instead of sending again
 	}
 	return sendErr == nil || !errors.Is(sendErr, instagram.ErrRefused), nil
 }
@@ -320,7 +320,7 @@ func (p *Publisher) reconcile(ctx context.Context, row db.GetIntentRow, retry bo
 		return true, nil // the channel did not answer: ask again later, never send in the meantime
 	}
 	rec := context.WithoutCancel(ctx)
-	var resend bool
+	var resend, polling bool
 	err = pgx.BeginFunc(rec, p.Pool, func(tx pgx.Tx) error {
 		q := db.New(tx)
 		in, err := q.LockIntent(rec, db.LockIntentParams{ID: row.ID, BrandID: row.BrandID})
@@ -330,7 +330,7 @@ func (p *Publisher) reconcile(ctx context.Context, row db.GetIntentRow, retry bo
 		now := p.now()
 		meta := map[string]string{"found": boolString(st.Found), "operation_id": operationID(in.ID)}
 		switch {
-		case st.Found:
+		case st.Found && !st.Failed: // a failed container holds no post, so it is not adopted: a retry by a person sends again
 			if last, err := q.GetLatestAttempt(rec, db.GetLatestAttemptParams{IntentID: in.ID, BrandID: in.BrandID}); err == nil {
 				if _, err := q.FinishAttempt(rec, db.FinishAttemptParams{ID: last.ID, BrandID: in.BrandID, Outcome: pgtype.Text{String: "accepted", Valid: true}, ExternalRef: text(st.Ref), Now: timestamptz(now)}); err != nil {
 					return err
@@ -343,7 +343,7 @@ func (p *Publisher) reconcile(ctx context.Context, row db.GetIntentRow, retry bo
 			if _, err := q.TransitionIntent(rec, db.TransitionIntentParams{ID: in.ID, BrandID: in.BrandID, ToStatus: to, FromStatuses: []string{"uncertain", "failed"}, ExternalRef: text(st.Ref), ExternalPostID: post, Now: timestamptz(now)}); err != nil {
 				return err
 			}
-			resend = false
+			resend, polling = false, to == "sent" // an adopted post that is still processing is confirmed later
 			meta["status"] = to
 		case retry:
 			if _, err := q.TransitionIntent(rec, db.TransitionIntentParams{ID: in.ID, BrandID: in.BrandID, ToStatus: "scheduled", FromStatuses: []string{"uncertain", "failed"}, Now: timestamptz(now)}); err != nil {
@@ -365,7 +365,7 @@ func (p *Publisher) reconcile(ctx context.Context, row db.GetIntentRow, retry bo
 	if resend {
 		return p.send(ctx, row)
 	}
-	return false, nil
+	return polling, nil
 }
 
 func boolString(b bool) string {
