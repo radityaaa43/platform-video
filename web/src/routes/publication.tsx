@@ -70,6 +70,10 @@ export function PublicationPage() {
   const { brand, canManage, canConnect, accounts, packages } = useLoaderData<typeof publicationLoader>();
   const [search] = useSearchParams();
   const outcome = instagramOutcome[search.get("instagram") ?? ""];
+  const connected = outcome && !outcome.error ? outcome.text : undefined;
+  useEffect(() => {
+    if (connected) toast(connected); // a one-line confirmation is a toast; a refusal stays inline
+  }, [connected]);
   const channels = (["instagram", "tiktok"] as const).filter((c) => packages.some((p) => p.account.channel === c));
   return (
     <div className="flex w-full flex-col gap-10">
@@ -100,8 +104,8 @@ export function PublicationPage() {
           ) : undefined
         }
       >
-        {outcome ? (
-          <Alert variant={outcome.error ? "destructive" : "default"} {...(outcome.error ? { role: "alert" } : {})}>
+        {outcome?.error ? (
+          <Alert variant="destructive" role="alert">
             <AlertDescription>{outcome.text}</AlertDescription>
           </Alert>
         ) : null}
