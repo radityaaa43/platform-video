@@ -1,10 +1,12 @@
 package api
 
 import (
+	"fmt"
 	"log/slog"
 	"net/http"
 
 	"github.com/radityaaa43/platform-video/internal/publication"
+	"github.com/radityaaa43/platform-video/internal/tiktok"
 )
 
 // intentJSON is a Publication Intent with why it was held, the Takedown Tasks it caused and each send attempt. No token is part of it.
@@ -43,7 +45,10 @@ func intentJSON(i publication.Intent) map[string]any {
 		out["externalPostId"] = i.ExternalPostID.String
 	}
 	if i.PublishedAt.Valid {
-		out["publishedAt"] = i.PublishedAt.Time
+		out["publishedAt"] = i.PublishedAt.Time.UTC()
+	}
+	if m := i.ManualProof; m != nil {
+		out["manualProof"] = map[string]any{"postLink": m.PostLink, "postedAt": m.PostedAt.UTC(), "recordedAt": m.RecordedAt.UTC()}
 	}
 	return out
 }
@@ -104,4 +109,38 @@ func (s *server) sweepLive(r *http.Request) {
 	if err := s.pub.SweepLive(r.Context(), brandID(r)); err != nil {
 		slog.ErrorContext(r.Context(), "sweeping live posts", "brand_id", brandID(r), "error", err)
 	}
+}
+
+// downloadUploadPackage streams the upload-ready package of a manual channel (video, caption, instructions) as a zip. The policy and
+// revalidation run on every call.
+func (s *server) downloadUploadPackage(w http.ResponseWriter, r *http.Request) {
+	p, err := s.pub.UploadPackage(r.Context(), actor(r), brandID(r), pathID(r, "intentID"))
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	body := s.video.OpenFile(r.Context(), p.Video.Uri, p.Video.SizeBytes)
+	defer body.Close()
+	w.Header().Set("Content-Type", "application/zip")
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="paket-unggah-%d.zip"`, pathID(r, "intentID")))
+	if err := tiktok.WriteUploadPackage(w, body, p.Caption, p.CoverMs); err != nil {
+		slog.ErrorContext(r.Context(), "writing an upload package", "intent_id", pathID(r, "intentID"), "error", err) // the answer has begun: it cannot change
+	}
+}
+
+// recordUploadProof records the post link and time of a package the Publisher uploaded by hand; the intent becomes published.
+func (s *server) recordUploadProof(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		PostLink string `json:"postLink"`
+		PostedAt string `json:"postedAt"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	i, err := s.pub.RecordUploadProof(r.Context(), actor(r), brandID(r), pathID(r, "intentID"), in.PostLink, in.PostedAt)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, intentJSON(i))
 }

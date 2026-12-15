@@ -3,7 +3,9 @@ package publication
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
+	"slices"
 	"sync"
 	"time"
 
@@ -16,6 +18,7 @@ import (
 	"github.com/radityaaa43/platform-video/internal/audit"
 	"github.com/radityaaa43/platform-video/internal/db"
 	"github.com/radityaaa43/platform-video/internal/instagram"
+	"github.com/radityaaa43/platform-video/internal/tiktok"
 )
 
 // QueueName is the River queue of publishing. cmd/publisher works it; cmd/worker, the render worker, never does.
@@ -36,8 +39,10 @@ func (Args) InsertOpts() river.InsertOpts {
 	return river.InsertOpts{Queue: QueueName, MaxAttempts: 5}
 }
 
-// Channel is the Instagram Reels adapter: send a Reel, and ask what became of an operation. instagram.FakeReels implements it
-// for tests and development; no live adapter exists yet, so the publish worker refuses to start outside them.
+// Channel is a channel adapter: send a post, and ask what became of an operation. instagram.FakeReels implements it for tests and
+// development, and no live Instagram adapter exists yet, so the publish worker refuses to start outside them. tiktok.Manual is
+// the TikTok adapter until the Direct Post audit passes. An adapter that also has `Manual() bool` returning true posts nothing
+// itself: an accepted send leaves the intent upload_ready, and only a manual upload proof publishes it.
 type Channel interface {
 	Send(ctx context.Context, token string, in instagram.PublishRequest) (string, error)
 	Status(ctx context.Context, token, operationID string) (instagram.PostStatus, error)
@@ -46,7 +51,8 @@ type Channel interface {
 // Publisher is the publish worker: its own River client on its own queue, apart from the render worker.
 type Publisher struct {
 	*Service
-	Channel Channel
+	// Channels is the adapter of each channel, by the name of the channel; replacing one changes nothing else in the module.
+	Channels map[string]Channel
 	// Poll is how long a job waits before it asks the channel again.
 	Poll   time.Duration
 	Client *river.Client[pgx.Tx]
@@ -57,7 +63,7 @@ type Publisher struct {
 
 // NewPublisher builds the publish worker; call Start.
 func NewPublisher(svc *Service, ch Channel, poll time.Duration) (*Publisher, error) {
-	p := &Publisher{Service: svc, Channel: ch, Poll: poll, quit: make(chan struct{})}
+	p := &Publisher{Service: svc, Channels: map[string]Channel{"instagram": ch, "tiktok": tiktok.Manual{}}, Poll: poll, quit: make(chan struct{})}
 	workers := river.NewWorkers()
 	river.AddWorker(workers, &publishWorker{p: p})
 	c, err := river.NewClient(riverpgxv5.New(svc.Pool), &river.Config{
@@ -136,12 +142,26 @@ func (p *Publisher) advance(ctx context.Context, a Args) (bool, error) {
 	return false, nil // held, published, or failed without a person asking
 }
 
+// adapter is the adapter of a channel and whether it is manual (see Channel).
+func (p *Publisher) adapter(channel string) (Channel, bool, error) {
+	ch, ok := p.Channels[channel]
+	if !ok {
+		return nil, false, fmt.Errorf("no adapter for channel %q", channel)
+	}
+	m, ok := ch.(interface{ Manual() bool })
+	return ch, ok && m.Manual(), nil
+}
+
 func event(brandID, intentID int64, action string, meta map[string]string) audit.Event {
 	return audit.Event{Action: action, Brand: brandID, SubjectType: "publication_intent", SubjectID: intentID, Metadata: meta}
 }
 
 // send revalidates and, only if everything holds, writes the attempt, calls the channel once and records the answer.
 func (p *Publisher) send(ctx context.Context, row db.GetIntentRow) (again bool, err error) {
+	ch, manual, err := p.adapter(row.Channel)
+	if err != nil {
+		return false, err
+	}
 	var (
 		token     string
 		req       instagram.PublishRequest
@@ -160,21 +180,30 @@ func (p *Publisher) send(ctx context.Context, row db.GetIntentRow) (again bool, 
 			again = true
 			return nil
 		}
-		if last, err := q.GetLatestAttempt(ctx, db.GetLatestAttemptParams{IntentID: in.ID, BrandID: in.BrandID}); err == nil && !last.Outcome.Valid {
-			// A send was written and its answer never was: it may have reached the channel, so it is settled before anything else.
-			if err := p.settle(ctx, q, in, last.ID, "unknown", "", "uncertain", now, last.Attempt); err != nil {
-				return err
-			}
-			again = true
-			return nil
-		} else if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		last, err := q.GetLatestAttempt(ctx, db.GetLatestAttemptParams{IntentID: in.ID, BrandID: in.BrandID})
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return err
+		}
+		if err == nil && !last.Outcome.Valid {
+			if manual {
+				// A manual adapter calls no channel, so an attempt without an answer reached none: it is closed and the send goes on.
+				if _, err := q.FinishAttempt(ctx, db.FinishAttemptParams{ID: last.ID, BrandID: in.BrandID, Outcome: pgtype.Text{String: "refused", Valid: true}, Now: timestamptz(now)}); err != nil {
+					return err
+				}
+			} else {
+				// A send was written and its answer never was: it may have reached the channel, so it is settled before anything else.
+				if err := p.settle(ctx, q, in, last.ID, "unknown", "", "uncertain", now, last.Attempt); err != nil {
+					return err
+				}
+				again = true
+				return nil
+			}
 		}
 		reasons, c, err := p.revalidate(ctx, q, in.BrandID, in.PackageVersionID, now, true)
 		if err != nil {
 			return err
 		}
-		if len(reasons) == 0 {
+		if len(reasons) == 0 && c.Mode == "api" { // a manual account has no token
 			if token, err = p.token(ctx, q, in.BrandID, in.AccountID); errors.Is(err, ErrReconnectRequired) || errors.Is(err, pgx.ErrNoRows) {
 				reasons = append(reasons, ReasonAccount)
 			} else if err != nil {
@@ -197,7 +226,7 @@ func (p *Publisher) send(ctx context.Context, row db.GetIntentRow) (again bool, 
 	}
 
 	// The channel is called outside any transaction, once. Whatever happens next is recorded; nothing here is retried.
-	ref, sendErr := p.Channel.Send(ctx, token, req)
+	ref, sendErr := ch.Send(ctx, token, req)
 	rec := context.WithoutCancel(ctx)
 	err = pgx.BeginFunc(rec, p.Pool, func(tx pgx.Tx) error {
 		q := db.New(tx)
@@ -206,6 +235,8 @@ func (p *Publisher) send(ctx context.Context, row db.GetIntentRow) (again bool, 
 			return err
 		}
 		switch {
+		case sendErr == nil && manual:
+			return p.settle(rec, q, in, attemptID, "accepted", ref, "upload_ready", p.now(), attempt)
 		case sendErr == nil:
 			return p.settle(rec, q, in, attemptID, "accepted", ref, "sent", p.now(), attempt)
 		case errors.Is(sendErr, instagram.ErrRefused):
@@ -217,7 +248,7 @@ func (p *Publisher) send(ctx context.Context, row db.GetIntentRow) (again bool, 
 		slog.ErrorContext(rec, "recording a publish attempt", "intent_id", row.ID, "error", err)
 		return true, nil // the attempt stays open: the job wakes again and settles it as uncertain instead of sending again
 	}
-	return sendErr == nil || !errors.Is(sendErr, instagram.ErrRefused), nil
+	return !manual && (sendErr == nil || !errors.Is(sendErr, instagram.ErrRefused)), nil // an upload-ready package waits for a person, not for the channel
 }
 
 // settle closes an attempt with its outcome and moves the intent to the status that follows from it.
@@ -246,14 +277,14 @@ func Transition(ctx context.Context, q *db.Queries, p db.TransitionIntentParams)
 
 func text(s string) pgtype.Text { return pgtype.Text{String: s, Valid: s != ""} }
 
-// hold stops an intent that is not sent yet and records every reason.
-func (p *Publisher) hold(ctx context.Context, q *db.Queries, in db.LockIntentRow, reasons []string, now time.Time) error {
+// hold stops an intent that is not sent yet (scheduled, or an upload-ready package nobody has uploaded) and records every reason.
+func (s *Service) hold(ctx context.Context, q *db.Queries, in db.LockIntentRow, reasons []string, now time.Time) error {
 	for _, r := range reasons {
 		if err := q.InsertHold(ctx, db.InsertHoldParams{BrandID: in.BrandID, IntentID: in.ID, Reason: r}); err != nil {
 			return err
 		}
 	}
-	if err := Transition(ctx, q, db.TransitionIntentParams{ID: in.ID, BrandID: in.BrandID, ToStatus: "held", FromStatuses: []string{"scheduled"}, Now: timestamptz(now)}); err != nil {
+	if err := Transition(ctx, q, db.TransitionIntentParams{ID: in.ID, BrandID: in.BrandID, ToStatus: "held", FromStatuses: []string{"scheduled", "upload_ready"}, Now: timestamptz(now)}); err != nil {
 		return err
 	}
 	return audit.Record(ctx, q, event(in.BrandID, in.ID, "publication_intent.held", map[string]string{"reasons": join(reasons)}))
@@ -287,7 +318,11 @@ func (p *Publisher) confirm(ctx context.Context, row db.GetIntentRow) (bool, err
 		slog.WarnContext(ctx, "no usable token to confirm a post", "intent_id", row.ID, "error", err) // the post stays "sent" until a person looks
 		return false, nil
 	}
-	st, err := p.Channel.Status(ctx, token, operationID(row.ID))
+	ch, _, err := p.adapter(row.Channel)
+	if err != nil {
+		return false, err
+	}
+	st, err := ch.Status(ctx, token, operationID(row.ID))
 	if err != nil {
 		return true, nil
 	}
@@ -328,7 +363,11 @@ func (p *Publisher) reconcile(ctx context.Context, row db.GetIntentRow, retry bo
 		slog.WarnContext(ctx, "no usable token to reconcile a post", "intent_id", row.ID, "error", err)
 		return false, nil
 	}
-	st, err := p.Channel.Status(ctx, token, operationID(row.ID))
+	ch, _, err := p.adapter(row.Channel)
+	if err != nil {
+		return false, err
+	}
+	st, err := ch.Status(ctx, token, operationID(row.ID))
 	if err != nil {
 		return true, nil // the channel did not answer: ask again later, never send in the meantime
 	}
@@ -389,7 +428,7 @@ func boolString(b bool) string {
 }
 
 // SweepLive checks again the rights and claims of every post that is on its way or live (brandID 0: every Brand) and opens a
-// Takedown Task for each one that lost them. The platform never takes a post down itself. The API calls it as soon as a Claim or
+// Takedown Task for each one that lost them; an upload-ready package that lost them is held instead. The platform never takes a post down itself. The API calls it as soon as a Claim or
 // Usage Grant is revoked; the publish worker calls it on a timer, which also catches what only expires.
 func (s *Service) SweepLive(ctx context.Context, brandID int64) error {
 	live, err := db.New(s.Pool).ListLiveIntents(ctx, brandID)
@@ -400,12 +439,15 @@ func (s *Service) SweepLive(ctx context.Context, brandID int64) error {
 		err := pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
 			q := db.New(tx)
 			in, err := q.LockIntent(ctx, db.LockIntentParams{ID: l.ID, BrandID: l.BrandID})
-			if err != nil || in.Status != "sent" && in.Status != "published" && in.Status != "uncertain" { // an uncertain send may be live too
+			if err != nil || !slices.Contains([]string{"upload_ready", "sent", "published", "uncertain"}, in.Status) { // an uncertain send may be live too
 				return err
 			}
 			reasons, _, err := s.revalidate(ctx, q, in.BrandID, in.PackageVersionID, s.now(), false)
 			if err != nil || len(reasons) == 0 {
 				return err
+			}
+			if in.Status == "upload_ready" { // nothing is posted yet: the package is held, not taken down
+				return s.hold(ctx, q, in, reasons, s.now())
 			}
 			post := in.ExternalPostID.String
 			if post == "" {

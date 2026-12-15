@@ -68,7 +68,10 @@ VALUES (@brand_id, @package_id, @package_version_id, @account_id, @local_time, @
 RETURNING id;
 
 -- name: GetIntent :one
-SELECT id, brand_id, package_id, package_version_id, account_id, scheduled_at, status, external_ref, external_post_id FROM publication_intents WHERE id = @id;
+-- With the channel of its account, which says which adapter works the intent.
+SELECT i.id, i.brand_id, i.package_id, i.package_version_id, i.account_id, i.scheduled_at, i.status, i.external_ref, i.external_post_id, a.channel
+FROM publication_intents i JOIN brand_accounts a ON a.id = i.account_id AND a.brand_id = i.brand_id
+WHERE i.id = @id;
 
 -- name: LockIntent :one
 -- Serialises the worker, a retry and the sweep on one intent.
@@ -131,10 +134,10 @@ RETURNING id, intent_id;
 SELECT id, intent_id, status FROM takedown_tasks WHERE id = @id AND brand_id = @brand_id;
 
 -- name: ListLiveIntents :many
--- The intents whose post is on its way, live or possibly live (uncertain) and that have no Takedown Task yet: the ones whose rights and claims the sweep
+-- The intents whose post is on its way, live or possibly live (uncertain), or whose package waits for an upload (upload_ready), and that have no Takedown Task yet: the ones whose rights and claims the sweep
 -- checks again. brand_id 0 means every Brand.
 SELECT i.id, i.brand_id FROM publication_intents i
-WHERE i.status IN ('sent', 'published', 'uncertain') AND (@brand_id::bigint = 0 OR i.brand_id = @brand_id::bigint)
+WHERE i.status IN ('upload_ready', 'sent', 'published', 'uncertain') AND (@brand_id::bigint = 0 OR i.brand_id = @brand_id::bigint)
   AND NOT EXISTS (SELECT 1 FROM takedown_tasks t WHERE t.intent_id = i.id)
 ORDER BY i.id;
 
@@ -156,3 +159,19 @@ JOIN campaigns ca ON ca.id = ad.campaign_id AND ca.brand_id = ad.brand_id
 WHERE i.brand_id = @brand_id AND (sqlc.narg('intent_id')::bigint IS NULL OR i.id = sqlc.narg('intent_id'))
 ORDER BY i.id DESC
 LIMIT 200;
+
+-- name: InsertManualProof :exec
+-- The evidence of a post a person made by hand. One per intent: a second one is a unique violation.
+INSERT INTO manual_upload_proofs (brand_id, intent_id, post_link, posted_at, recorded_by)
+VALUES (@brand_id, @intent_id, @post_link, @posted_at, @recorded_by);
+
+-- name: PublishIntentWithProof :execrows
+-- An upload-ready intent becomes published, with the proof's link as its post and the time the person posted it. No row moves
+-- for an intent in any other status.
+UPDATE publication_intents
+SET status = 'published', external_post_id = @post_link, published_at = @posted_at, updated_at = @now
+WHERE id = @id AND brand_id = @brand_id AND status = 'upload_ready';
+
+-- name: ListManualProofs :many
+SELECT intent_id, post_link, posted_at, recorded_at FROM manual_upload_proofs
+WHERE brand_id = @brand_id AND intent_id = ANY(@intent_ids::bigint[]) ORDER BY intent_id;

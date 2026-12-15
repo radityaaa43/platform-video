@@ -161,6 +161,8 @@ func New(cfg Config, ids *identity.Service) http.Handler {
 			r.Post("/brands/{brandID}/publication-packages/{packageID}/intents", s.scheduleIntent)
 			r.Get("/brands/{brandID}/publication-intents", s.listIntents)
 			r.Post("/brands/{brandID}/publication-intents/{intentID}/retries", s.retryIntent)
+			r.Get("/brands/{brandID}/publication-intents/{intentID}/upload-package", s.downloadUploadPackage)
+			r.Post("/brands/{brandID}/publication-intents/{intentID}/upload-proofs", s.recordUploadProof)
 			r.Post("/brands/{brandID}/takedown-tasks/{taskID}/completions", s.completeTakedown)
 			r.Get("/brands/{brandID}/products", s.listProducts)
 			r.Post("/brands/{brandID}/products", s.createProduct)
@@ -600,6 +602,10 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 		writeError(w, http.StatusConflict, "already_scheduled")
 	case errors.Is(err, publication.ErrNotRetryable):
 		writeError(w, http.StatusConflict, "not_retryable")
+	case errors.Is(err, publication.ErrNotUploadReady):
+		writeError(w, http.StatusConflict, "not_upload_ready")
+	case errors.Is(err, publication.ErrRevalidationFailed):
+		writeError(w, http.StatusConflict, "revalidation_failed")
 	case errors.Is(err, publication.ErrCaptionEmpty):
 		writeError(w, http.StatusConflict, "caption_required")
 	case errors.Is(err, publication.ErrInvalidInput):
