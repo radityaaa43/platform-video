@@ -206,6 +206,45 @@ func (q *Queries) GetShotVoice(ctx context.Context, arg GetShotVoiceParams) (Get
 	return i, err
 }
 
+const getTakeAttempt = `-- name: GetTakeAttempt :one
+SELECT t.shot_id, j.campaign_id, j.variant_id, j.requested_by,
+       COALESCE((SELECT sv.id FROM storyboard_versions sv
+        JOIN storyboard_shots ss ON ss.storyboard_version_id = sv.id AND ss.brand_id = sv.brand_id
+        WHERE ss.shot_id = t.shot_id AND sv.variant_id = j.variant_id AND sv.brand_id = t.brand_id AND sv.locked_at IS NOT NULL
+        ORDER BY sv.version DESC LIMIT 1), 0)::bigint AS version_id
+FROM takes t JOIN render_jobs j ON j.id = t.render_job_id
+WHERE t.id = $1 AND t.brand_id = $2 AND t.shot_id IS NOT NULL
+`
+
+type GetTakeAttemptParams struct {
+	ID      int64
+	BrandID pgtype.Int8
+}
+
+type GetTakeAttemptRow struct {
+	ShotID      pgtype.Int8
+	CampaignID  pgtype.Int8
+	VariantID   pgtype.Int8
+	RequestedBy pgtype.Int8
+	VersionID   int64
+}
+
+// What the next attempt after a failed Take is attributed to: the Variant and Campaign of the Render Job that made it, whoever
+// asked for that job, and the newest locked Storyboard Version of that Variant that lists the Shot. No row for a Take no Render
+// Job made (an imported clip): there is nothing to regenerate.
+func (q *Queries) GetTakeAttempt(ctx context.Context, arg GetTakeAttemptParams) (GetTakeAttemptRow, error) {
+	row := q.db.QueryRow(ctx, getTakeAttempt, arg.ID, arg.BrandID)
+	var i GetTakeAttemptRow
+	err := row.Scan(
+		&i.ShotID,
+		&i.CampaignID,
+		&i.VariantID,
+		&i.RequestedBy,
+		&i.VersionID,
+	)
+	return i, err
+}
+
 const getVersionAttribution = `-- name: GetVersionAttribution :one
 SELECT v.variant_id, a.campaign_id, v.locked_by FROM storyboard_versions v
 JOIN variants va ON va.id = v.variant_id AND va.brand_id = v.brand_id

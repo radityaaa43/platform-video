@@ -11,6 +11,26 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const countShotUnreviewedTakes = `-- name: CountShotUnreviewedTakes :one
+SELECT count(*)::int FROM takes t
+WHERE t.shot_id = $1 AND t.brand_id = $2 AND t.kind = 'video' AND t.id <> $3
+  AND NOT EXISTS (SELECT 1 FROM take_reviews r WHERE r.take_id = t.id)
+`
+
+type CountShotUnreviewedTakesParams struct {
+	ShotID   pgtype.Int8
+	BrandID  pgtype.Int8
+	ExceptID int64
+}
+
+// The Shot's video Takes other than @except_id that no QC decision covers yet.
+func (q *Queries) CountShotUnreviewedTakes(ctx context.Context, arg CountShotUnreviewedTakesParams) (int32, error) {
+	row := q.db.QueryRow(ctx, countShotUnreviewedTakes, arg.ShotID, arg.BrandID, arg.ExceptID)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const getSelectedTakeID = `-- name: GetSelectedTakeID :one
 SELECT take_id FROM selected_takes WHERE shot_id = $1 AND brand_id = $2
 `
@@ -94,6 +114,38 @@ func (q *Queries) GetTakeReviewResult(ctx context.Context, arg GetTakeReviewResu
 	var result string
 	err := row.Scan(&result)
 	return result, err
+}
+
+const insertAutomatedTakeReview = `-- name: InsertAutomatedTakeReview :one
+INSERT INTO take_reviews (take_id, brand_id, kind, result, mandate_version_id)
+VALUES ($1, $2, 'automated', $3, $4)
+ON CONFLICT (take_id) DO NOTHING
+RETURNING id, created_at
+`
+
+type InsertAutomatedTakeReviewParams struct {
+	TakeID           int64
+	BrandID          int64
+	Result           string
+	MandateVersionID int64
+}
+
+type InsertAutomatedTakeReviewRow struct {
+	ID        int64
+	CreatedAt pgtype.Timestamptz
+}
+
+// Automated QC's decision (ADR 0011): kind 'automated' and no reviewer. Returns pgx.ErrNoRows when the Take was reviewed already.
+func (q *Queries) InsertAutomatedTakeReview(ctx context.Context, arg InsertAutomatedTakeReviewParams) (InsertAutomatedTakeReviewRow, error) {
+	row := q.db.QueryRow(ctx, insertAutomatedTakeReview,
+		arg.TakeID,
+		arg.BrandID,
+		arg.Result,
+		arg.MandateVersionID,
+	)
+	var i InsertAutomatedTakeReviewRow
+	err := row.Scan(&i.ID, &i.CreatedAt)
+	return i, err
 }
 
 const insertTakeReview = `-- name: InsertTakeReview :one
@@ -304,6 +356,41 @@ func (q *Queries) ListVersionTakeQC(ctx context.Context, arg ListVersionTakeQCPa
 	return items, nil
 }
 
+const lockBrandSelections = `-- name: LockBrandSelections :one
+SELECT id FROM brands WHERE id = $1 FOR NO KEY UPDATE
+`
+
+// Serializes the Selected Takes the Automated QC jobs of one Brand set at the same time: each must see the others' committed
+// selections, or the last two Shots of a Variant would each find the other missing and nobody would queue its assembly.
+// NO KEY UPDATE does not block inserts that reference the Brand.
+func (q *Queries) LockBrandSelections(ctx context.Context, id int64) (int64, error) {
+	row := q.db.QueryRow(ctx, lockBrandSelections, id)
+	var id_2 int64
+	err := row.Scan(&id_2)
+	return id_2, err
+}
+
+const setAutomatedSelectedTake = `-- name: SetAutomatedSelectedTake :execrows
+INSERT INTO selected_takes (shot_id, brand_id, take_id)
+VALUES ($1, $2, $3)
+ON CONFLICT (shot_id) DO NOTHING
+`
+
+type SetAutomatedSelectedTakeParams struct {
+	ShotID  int64
+	BrandID int64
+	TakeID  int64
+}
+
+// The first PASS Take of a Shot is its Selected Take, chosen by nobody: a Shot that has one keeps it. 1 when this Take was selected.
+func (q *Queries) SetAutomatedSelectedTake(ctx context.Context, arg SetAutomatedSelectedTakeParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setAutomatedSelectedTake, arg.ShotID, arg.BrandID, arg.TakeID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const setSelectedTake = `-- name: SetSelectedTake :one
 INSERT INTO selected_takes (shot_id, brand_id, take_id, selected_by)
 VALUES ($1, $2, $3, $4)
@@ -315,7 +402,7 @@ type SetSelectedTakeParams struct {
 	ShotID     int64
 	BrandID    int64
 	TakeID     int64
-	SelectedBy int64
+	SelectedBy pgtype.Int8
 }
 
 // The foreign key to take_reviews refuses a Take whose review is not PASS (foreign_key_violation).

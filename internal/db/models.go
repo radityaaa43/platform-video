@@ -413,7 +413,7 @@ type SelectedTake struct {
 	BrandID      int64
 	TakeID       int64
 	ReviewResult string
-	SelectedBy   int64
+	SelectedBy   pgtype.Int8
 	SelectedAt   pgtype.Timestamptz
 }
 

@@ -30,6 +30,14 @@ func (l *lazyStarter) StartVersion(ctx context.Context, tx pgx.Tx, brandID, vers
 	return l.r.StartVersion(ctx, tx, brandID, versionID)
 }
 
+func (l *lazyStarter) QueueTakeQC(ctx context.Context, tx pgx.Tx, brandID, takeID int64) error {
+	return l.r.QueueTakeQC(ctx, tx, brandID, takeID)
+}
+
+func (l *lazyStarter) QueueFinalQC(ctx context.Context, tx pgx.Tx, brandID, videoVersionID int64) error {
+	return l.r.QueueFinalQC(ctx, tx, brandID, videoVersionID)
+}
+
 func (l *lazyStarter) QueueAssembly(ctx context.Context, tx pgx.Tx, brandID, versionID int64) error {
 	return l.r.QueueAssembly(ctx, tx, brandID, versionID)
 }

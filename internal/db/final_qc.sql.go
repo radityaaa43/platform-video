@@ -12,7 +12,7 @@ import (
 )
 
 const getVideoVersionForReview = `-- name: GetVideoVersionForReview :one
-SELECT v.id, v.origin, COALESCE(v.created_by, 0)::bigint AS creator_id,
+SELECT v.id, v.origin, v.storyboard_version_id, COALESCE(v.created_by, 0)::bigint AS creator_id,
        (v.origin = 'assembled' AND EXISTS (
            SELECT 1 FROM video_versions n WHERE n.storyboard_version_id = v.storyboard_version_id AND n.origin = 'assembled' AND n.version > v.version))::boolean AS superseded
 FROM video_versions v WHERE v.id = $1 AND v.brand_id = $2
@@ -24,10 +24,11 @@ type GetVideoVersionForReviewParams struct {
 }
 
 type GetVideoVersionForReviewRow struct {
-	ID         int64
-	Origin     string
-	CreatorID  int64
-	Superseded bool
+	ID                  int64
+	Origin              string
+	StoryboardVersionID int64
+	CreatorID           int64
+	Superseded          bool
 }
 
 // superseded: an assembled version whose Selected Takes changed since, so a newer assembled version exists. The queue hides it
@@ -38,9 +39,58 @@ func (q *Queries) GetVideoVersionForReview(ctx context.Context, arg GetVideoVers
 	err := row.Scan(
 		&i.ID,
 		&i.Origin,
+		&i.StoryboardVersionID,
 		&i.CreatorID,
 		&i.Superseded,
 	)
+	return i, err
+}
+
+const hasVideoVersionReview = `-- name: HasVideoVersionReview :one
+SELECT EXISTS (SELECT 1 FROM video_version_reviews WHERE video_version_id = $1 AND brand_id = $2)
+`
+
+type HasVideoVersionReviewParams struct {
+	VideoVersionID int64
+	BrandID        int64
+}
+
+func (q *Queries) HasVideoVersionReview(ctx context.Context, arg HasVideoVersionReviewParams) (bool, error) {
+	row := q.db.QueryRow(ctx, hasVideoVersionReview, arg.VideoVersionID, arg.BrandID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const insertAutomatedVideoVersionReview = `-- name: InsertAutomatedVideoVersionReview :one
+INSERT INTO video_version_reviews (video_version_id, brand_id, kind, result, mandate_version_id)
+VALUES ($1, $2, 'automated', $3, $4)
+ON CONFLICT (video_version_id) DO NOTHING
+RETURNING id, created_at
+`
+
+type InsertAutomatedVideoVersionReviewParams struct {
+	VideoVersionID   int64
+	BrandID          int64
+	Result           string
+	MandateVersionID int64
+}
+
+type InsertAutomatedVideoVersionReviewRow struct {
+	ID        int64
+	CreatedAt pgtype.Timestamptz
+}
+
+// Automated QC's decision (ADR 0011): kind 'automated' and no reviewer. Returns pgx.ErrNoRows when the Video Version was reviewed already.
+func (q *Queries) InsertAutomatedVideoVersionReview(ctx context.Context, arg InsertAutomatedVideoVersionReviewParams) (InsertAutomatedVideoVersionReviewRow, error) {
+	row := q.db.QueryRow(ctx, insertAutomatedVideoVersionReview,
+		arg.VideoVersionID,
+		arg.BrandID,
+		arg.Result,
+		arg.MandateVersionID,
+	)
+	var i InsertAutomatedVideoVersionReviewRow
+	err := row.Scan(&i.ID, &i.CreatedAt)
 	return i, err
 }
 

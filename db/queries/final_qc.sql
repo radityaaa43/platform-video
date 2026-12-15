@@ -31,7 +31,7 @@ LIMIT 101;
 -- name: GetVideoVersionForReview :one
 -- superseded: an assembled version whose Selected Takes changed since, so a newer assembled version exists. The queue hides it
 -- (ListFinalQCQueue); a review of it would make a stale video packageable, so RecordFinal refuses it too.
-SELECT v.id, v.origin, COALESCE(v.created_by, 0)::bigint AS creator_id,
+SELECT v.id, v.origin, v.storyboard_version_id, COALESCE(v.created_by, 0)::bigint AS creator_id,
        (v.origin = 'assembled' AND EXISTS (
            SELECT 1 FROM video_versions n WHERE n.storyboard_version_id = v.storyboard_version_id AND n.origin = 'assembled' AND n.version > v.version))::boolean AS superseded
 FROM video_versions v WHERE v.id = @id AND v.brand_id = @brand_id;
@@ -61,3 +61,13 @@ FROM video_version_review_aspects a
 JOIN video_version_reviews r ON r.id = a.review_id
 JOIN video_versions v ON v.id = r.video_version_id AND v.brand_id = r.brand_id
 WHERE v.storyboard_version_id = @version_id AND r.brand_id = @brand_id;
+
+-- name: InsertAutomatedVideoVersionReview :one
+-- Automated QC's decision (ADR 0011): kind 'automated' and no reviewer. Returns pgx.ErrNoRows when the Video Version was reviewed already.
+INSERT INTO video_version_reviews (video_version_id, brand_id, kind, result, mandate_version_id)
+VALUES (@video_version_id, @brand_id, 'automated', @result, @mandate_version_id)
+ON CONFLICT (video_version_id) DO NOTHING
+RETURNING id, created_at;
+
+-- name: HasVideoVersionReview :one
+SELECT EXISTS (SELECT 1 FROM video_version_reviews WHERE video_version_id = @video_version_id AND brand_id = @brand_id);

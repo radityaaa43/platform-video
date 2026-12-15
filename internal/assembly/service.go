@@ -32,7 +32,8 @@ type Queue interface {
 type Service struct {
 	Pool    *pgxpool.Pool
 	Storage storage.Storage
-	Queue   Queue // nil: Retry cannot queue; only tests leave it nil
+	Queue   Queue        // nil: Retry cannot queue; only tests leave it nil
+	FinalQC FinalQCQueue // queues Automated QC of each External Finish uploaded; nil queues none
 	// Catalog checks an External Finish's file; Rights judges the Approved Claims it declares.
 	Catalog *catalog.Service
 	Rights  *rights.Service

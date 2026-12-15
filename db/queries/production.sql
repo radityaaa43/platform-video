@@ -107,3 +107,15 @@ FROM takes t JOIN render_jobs j ON j.id = t.render_job_id
 WHERE t.shot_id = @shot_id AND t.brand_id = @brand_id AND t.kind = 'audio' AND j.step = 'voice' AND j.status = 'succeeded'
 ORDER BY t.id
 LIMIT 1;
+
+-- name: GetTakeAttempt :one
+-- What the next attempt after a failed Take is attributed to: the Variant and Campaign of the Render Job that made it, whoever
+-- asked for that job, and the newest locked Storyboard Version of that Variant that lists the Shot. No row for a Take no Render
+-- Job made (an imported clip): there is nothing to regenerate.
+SELECT t.shot_id, j.campaign_id, j.variant_id, j.requested_by,
+       COALESCE((SELECT sv.id FROM storyboard_versions sv
+        JOIN storyboard_shots ss ON ss.storyboard_version_id = sv.id AND ss.brand_id = sv.brand_id
+        WHERE ss.shot_id = t.shot_id AND sv.variant_id = j.variant_id AND sv.brand_id = t.brand_id AND sv.locked_at IS NOT NULL
+        ORDER BY sv.version DESC LIMIT 1), 0)::bigint AS version_id
+FROM takes t JOIN render_jobs j ON j.id = t.render_job_id
+WHERE t.id = @id AND t.brand_id = @brand_id AND t.shot_id IS NOT NULL;

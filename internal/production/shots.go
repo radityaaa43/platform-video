@@ -344,6 +344,9 @@ func (s *Service) ImportFootage(ctx context.Context, actor access.Actor, brandID
 		if err != nil {
 			return err
 		}
+		if err := s.queueTakeQC(ctx, tx, out); err != nil {
+			return err
+		}
 		return audit.Record(ctx, qt, audit.Event{Actor: actor.UserID, Action: "take.imported", Brand: brandID, SubjectType: "take", SubjectID: out.ID,
 			Metadata: map[string]string{"shot_id": fmt.Sprint(shotID), "filename": filename}})
 	})

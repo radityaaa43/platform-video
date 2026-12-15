@@ -55,6 +55,21 @@ type Service struct {
 	MediaDir string           // where M1 jobs keep their Takes
 	Storage  storage.Storage  // where a Brand's Takes live; nil keeps them in MediaDir
 	Catalog  *catalog.Service // checks and stores an imported clip; needed only by ImportFootage
+	// AutoQC queues Automated QC of each video Take in the transaction that stores it; nil queues none.
+	AutoQC TakeQCQueue
+}
+
+// TakeQCQueue inserts the Automated QC job of a Take in tx; the Runner does. The job decides whether anything is due.
+type TakeQCQueue interface {
+	QueueTakeQC(ctx context.Context, tx pgx.Tx, brandID, takeID int64) error
+}
+
+// queueTakeQC queues Automated QC for a video Take that a Brand's Shot owns.
+func (s *Service) queueTakeQC(ctx context.Context, tx pgx.Tx, t db.Take) error {
+	if s.AutoQC == nil || t.Kind != "video" || !t.BrandID.Valid || !t.ShotID.Valid {
+		return nil
+	}
+	return s.AutoQC.QueueTakeQC(ctx, tx, t.BrandID.Int64, t.ID)
 }
 
 func (s *Service) q() *db.Queries { return db.New(s.Pool) }
@@ -253,9 +268,12 @@ func (s *Service) Complete(ctx context.Context, jobID int64, kind, ext string, d
 			CostSource: text(costSource)}); err != nil {
 			return err
 		}
-		_, err = qt.InsertTake(ctx, db.InsertTakeParams{RenderJobID: pgtype.Int8{Int64: jobID, Valid: true}, Kind: kind, Uri: uri,
+		take, err := qt.InsertTake(ctx, db.InsertTakeParams{RenderJobID: pgtype.Int8{Int64: jobID, Valid: true}, Kind: kind, Uri: uri,
 			Checksum: sum, DurationMs: durationMs, SizeBytes: int64(len(data)), BrandID: job.BrandID, ShotID: job.ShotID})
-		return err
+		if err != nil {
+			return err
+		}
+		return s.queueTakeQC(ctx, tx, take)
 	})
 	if err != nil {
 		return job, err

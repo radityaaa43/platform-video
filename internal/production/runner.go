@@ -17,6 +17,7 @@ import (
 	"github.com/radityaaa43/platform-video/internal/assembly"
 	"github.com/radityaaa43/platform-video/internal/db"
 	"github.com/radityaaa43/platform-video/internal/provider"
+	"github.com/radityaaa43/platform-video/internal/qc"
 )
 
 // Runner drives the Render Jobs of automatic production through River: a lock creates them (StartVersion) and a worker
@@ -34,6 +35,10 @@ type Runner struct {
 	Poll time.Duration
 	// FetchPoll is how often River looks for new jobs (it is woken at once by an insert on the same database).
 	FetchPoll time.Duration
+	// QC and Reviewer record and judge Automated QC (ADR 0011). Only the worker's Runner needs them, and only for a Brand whose
+	// mandate waives human QC; set them before Start.
+	QC       *qc.Service
+	Reviewer provider.QCProvider
 }
 
 // NewInserter builds the Runner the API holds: a River client with no workers, which only inserts the jobs a lock
@@ -41,6 +46,7 @@ type Runner struct {
 // recorded on each job; they are never called to generate anything. The jobs wait in PostgreSQL until a worker runs.
 func NewInserter(svc *Service, kf KeyframeProvider, act ActionProvider, voice VoiceProvider, talking TalkingShotProvider) (*Runner, error) {
 	r := &Runner{Service: svc, Keyframes: kf, Actions: act, Voice: voice, Talking: talking}
+	svc.AutoQC = r
 	c, err := river.NewClient(riverpgxv5.New(svc.Pool), &river.Config{})
 	r.Client = c
 	return r, err
@@ -50,9 +56,11 @@ func NewInserter(svc *Service, kf KeyframeProvider, act ActionProvider, voice Vo
 // it: call Start.
 func NewRunner(svc *Service, kf KeyframeProvider, act ActionProvider, voice VoiceProvider, talking TalkingShotProvider, poll time.Duration) (*Runner, error) {
 	r := &Runner{Service: svc, Keyframes: kf, Actions: act, Voice: voice, Talking: talking, Poll: poll}
+	svc.AutoQC = r
 	workers := river.NewWorkers()
 	river.AddWorker(workers, &renderWorker{r: r})
-	river.AddWorker(workers, &assembleWorker{a: &assembly.Assembler{Pool: svc.Pool, Storage: svc.Storage}, poll: poll})
+	river.AddWorker(workers, &autoQCWorker{r: r})
+	river.AddWorker(workers, &assembleWorker{a: &assembly.Assembler{Pool: svc.Pool, Storage: svc.Storage, FinalQC: r}, poll: poll})
 	c, err := river.NewClient(riverpgxv5.New(svc.Pool), &river.Config{
 		// One heavy encode at a time (ENGINEERING.md): assembly has its own queue of one.
 		Queues:            map[string]river.QueueConfig{river.QueueDefault: {MaxWorkers: 10}, assemblyQueue: {MaxWorkers: 1}},
