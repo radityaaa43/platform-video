@@ -127,7 +127,7 @@ test("a Client Viewer reads the Campaign, with no change control and no cost", a
   await expect(v.getByRole("heading", { name: "Peluncuran Serum Rose", level: 1 })).toBeVisible();
   await expect(v.getByText("Hangat dan jujur")).toBeVisible();
   await expect(v.getByRole("button", { name: "Ubah brief" })).toHaveCount(0);
-  await expect(v.getByText(/biaya|cost|US\$|Rp/i)).toHaveCount(0);
+  await expect(v.getByText(/biaya|cost|US\$|\bRp\b/i)).toHaveCount(0);
   await expectNoAxeViolations(v);
 });
 

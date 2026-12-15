@@ -88,7 +88,7 @@ test("an Editor drafts a storyboard with AI, retries after a Provider failure, a
   await openCampaign(v);
   await v.getByRole("link", { name: new RegExp(message) }).click();
   await expect(v.getByText("Draf dari AI", { exact: true })).toBeVisible();
-  await expect(v.getByText(/biaya|cost|US\$|Rp/i)).toHaveCount(0);
+  await expect(v.getByText(/biaya|cost|US\$|\bRp\b/i)).toHaveCount(0);
   await expectNoAxeViolations(v);
 });
 

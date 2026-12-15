@@ -28,15 +28,15 @@ import {
 import type { Crumb } from "@/lib/crumbs";
 
 type Props = {
-  /** `agencyRole` decides which navigation entries show: Client for Agency staff, Pengguna for the Agency Admin. */
-  user: { email: string; roleLabel?: string; agencyRole?: string | null };
+  /** `agencyRole` decides which navigation entries show: Client for Agency staff, Pengguna for the Agency Admin. `qcReviewer` (QC Reviewer on at least one Brand) shows Antrean QC. */
+  user: { email: string; roleLabel?: string; agencyRole?: string | null; qcReviewer?: boolean };
   /**
    * The open Brand and its Client, when a Brand page is showing. `selfAssign` is set when the person holds no Brand Assignment on it
    * (an Agency Admin): the control to get one replaces the Brand menu, whose pages would all answer 404.
    */
-  brand?: { id: number; name: string; clientName?: string; selfAssign?: React.ReactNode };
+  brand?: { id: number; name: string; clientName?: string; roleLabel?: string; selfAssign?: React.ReactNode };
   /** The Brand the person opened last that they may still open, shown outside a Brand. */
-  lastBrand?: { id: number; name: string; clientName: string };
+  lastBrand?: { id: number; name: string; clientName: string; roleLabel?: string };
   /** Takes waiting for this person's QC: the count on Antrean QC. Nothing shows at 0. */
   qcCount?: number;
   /** More Takes wait than the queue lists, so the count reads "100+". */
@@ -55,13 +55,14 @@ function CloseNavOnNavigate() {
   return null;
 }
 
-function BrandCard({ brand }: { brand: { id: number; name: string; clientName?: string } }) {
+function BrandCard({ brand }: { brand: { id: number; name: string; clientName?: string; roleLabel?: string } }) {
   return (
     <div className="flex items-center gap-2.5 rounded-lg border bg-card p-1.5">
       <Monogram id={brand.id} name={brand.name} className="size-8 rounded-md text-xs" />
       <span className="flex min-w-0 flex-col">
         <span className="truncate text-[0.8125rem] font-semibold">{brand.name}</span>
         <span className="truncate text-xs text-muted-foreground">{brand.clientName}</span>
+        {brand.roleLabel ? <span className="truncate text-xs text-muted-foreground">{brand.roleLabel}</span> : null}
       </span>
     </div>
   );
@@ -124,17 +125,19 @@ export function AppShell({ user, brand, lastBrand, qcCount = 0, qcMore = false, 
                       Cari
                     </SidebarMenuButton>
                   </SidebarMenuItem>
-                  <SidebarMenuItem>
-                    <SidebarMenuButton isActive={onQC} render={<NavLink to="/qc" />}>
-                      <ClipboardCheckIcon />
-                      Antrean QC
-                    </SidebarMenuButton>
-                    {qcCount > 0 ? <SidebarMenuBadge>
-                        {qcCount}
-                        {qcMore ? "+" : null}
-                        <span className="sr-only"> Take menunggu QC</span>
-                      </SidebarMenuBadge> : null}
-                  </SidebarMenuItem>
+                  {user.qcReviewer ? (
+                    <SidebarMenuItem>
+                      <SidebarMenuButton isActive={onQC} render={<NavLink to="/qc" />}>
+                        <ClipboardCheckIcon />
+                        Antrean QC
+                      </SidebarMenuButton>
+                      {qcCount > 0 ? <SidebarMenuBadge>
+                          {qcCount}
+                          {qcMore ? "+" : null}
+                          <span className="sr-only"> Take menunggu QC</span>
+                        </SidebarMenuBadge> : null}
+                    </SidebarMenuItem>
+                  ) : null}
                   {user.agencyRole === "agency_admin" ? (
                     <SidebarMenuItem>
                       <SidebarMenuButton isActive={onUsers} render={<NavLink to="/users" />}>

@@ -20,24 +20,31 @@ type Props = {
   brandName: string;
   /** The Brand route's path when the dialog sits outside that route (the sidebar); otherwise the form posts to the page it is on. */
   action?: string;
+  /** Set by a caller that opens the dialog itself (from a menu item): no trigger button is drawn. */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 } & ({ self?: undefined } | { self: { email: string } });
 
 /**
  * A button that opens a form giving a role on the Brand to an existing account, or, with `self`, to the signed-in
  * Agency Admin. The request is the Brand route's action; the server applies the same authority rules as an Invitation.
  */
-export function AssignmentDialog({ roles, brandName, action, self }: Props) {
-  const [open, setOpen] = useState(false);
+export function AssignmentDialog({ roles, brandName, action, self, open: controlledOpen, onOpenChange }: Props) {
+  const [ownOpen, setOwnOpen] = useState(false);
+  const open = controlledOpen ?? ownOpen;
+  const setOpen = onOpenChange ?? setOwnOpen;
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger
-        render={
-          <Button variant="outline" className="max-md:h-11">
-            {self ? <ShieldCheckIcon data-icon="inline-start" /> : <UserCheckIcon data-icon="inline-start" />}
-            {self ? "Tetapkan diri saya" : "Beri akses"}
-          </Button>
-        }
-      />
+      {controlledOpen === undefined ? (
+        <DialogTrigger
+          render={
+            <Button variant="outline" className="max-md:h-11">
+              {self ? <ShieldCheckIcon data-icon="inline-start" /> : <UserCheckIcon data-icon="inline-start" />}
+              {self ? "Tetapkan diri saya" : "Beri akses"}
+            </Button>
+          }
+        />
+      ) : null}
       <DialogContent>
         <DialogHeader>
           <DialogTitle>{self ? `Tetapkan diri Anda ke ${brandName}` : `Beri akses ke ${brandName}`}</DialogTitle>

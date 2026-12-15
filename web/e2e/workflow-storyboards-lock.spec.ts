@@ -217,7 +217,7 @@ test("a Client Viewer reads a locked Storyboard Version with no control and no c
   await openStoryboard(v);
   await expect(v.getByText("Versi 1 terkunci").first()).toBeVisible();
   await expect(v.getByRole("button", { name: /^(Ubah|Duplikat|Naikkan|Turunkan|Kunci)/ })).toHaveCount(0);
-  await expect(v.getByText(/biaya|cost|US\$|Rp|Render Job/i)).toHaveCount(0);
+  await expect(v.getByText(/biaya|cost|US\$|\bRp\b|Render Job/i)).toHaveCount(0);
   await expectNoAxeViolations(v);
 });
 

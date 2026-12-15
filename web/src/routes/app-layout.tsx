@@ -5,7 +5,7 @@ import { AppShell } from "@/design-system/components/app-shell";
 import { NotificationBell } from "@/design-system/components/notification-bell";
 import { buildCrumbs } from "@/lib/crumbs";
 import { useLastBrand } from "@/lib/last-brand";
-import { roleLabel } from "@/messages";
+import { brandRoleLabel, roleLabel } from "@/messages";
 import { AssignmentDialog } from "@/routes/assignment-dialog";
 import type { brandLoader } from "@/routes/brand";
 import type { clientLoader } from "@/routes/client";
@@ -17,9 +17,10 @@ export async function appLoader() {
   if (!data) throw new Response(null, { status: response.status });
   setCsrfToken(data.csrfToken);
   // The inbox only decorates the frame: a failed read shows an empty bell, never a broken page.
-  const [inbox, queue] = await Promise.all([api.GET("/notifications"), api.GET("/work-queue")]);
+  // The Brands the person holds an assignment on, with their roles: they decide the QC link, the Brand card and the pages' reduced views.
+  const [inbox, queue, brands] = await Promise.all([api.GET("/notifications"), api.GET("/work-queue"), api.GET("/brands")]);
   // The work queue is null when it could not be read: the Dashboard then says so instead of claiming there is nothing to do.
-  return { ...data, inbox: inbox.data ?? { unread: 0, notifications: [] }, workQueue: queue.data?.items ?? null };
+  return { ...data, inbox: inbox.data ?? { unread: 0, notifications: [] }, workQueue: queue.data?.items ?? null, brands: brands.data?.brands ?? [] };
 }
 
 /** Pages for Agency staff only: anyone else gets the same answer as for a page that does not exist. */
@@ -40,7 +41,7 @@ export async function signOutAction() {
 }
 
 export function AppLayout() {
-  const { user, inbox, workQueue } = useLoaderData<typeof appLoader>();
+  const { user, inbox, workQueue, brands } = useLoaderData<typeof appLoader>();
   const { revalidate } = useRevalidator();
   const matches = useMatches();
   const brandMatch = matches.find((m) => ["brand", "overview", "products", "sku", "scenes", "claims", "usage-grants", "characters", "character", "voices", "settings", "campaigns", "campaign", "storyboard"].includes(m.id));
@@ -50,14 +51,16 @@ export function AppLayout() {
   const assigned = !people || people.members.some((m) => m.email === user.email);
   const lastBrand = useLastBrand(user.email, brand && { id: brand.id, assigned });
   const client = useRouteLoaderData<typeof clientLoader>("client");
+  const roleText = (id: number) => brands.find((b) => b.id === id)?.roles.map((r) => brandRoleLabel[r]).join(", ");
   return (
     <AppShell
-      user={{ email: user.email, agencyRole: user.agencyRole, roleLabel: user.agencyRole ? roleLabel[user.agencyRole] : undefined }}
+      user={{ email: user.email, agencyRole: user.agencyRole, roleLabel: user.agencyRole ? roleLabel[user.agencyRole] : undefined, qcReviewer: brands.some((b) => b.roles.includes("qc_reviewer")) }}
       brand={
         brand
           ? {
               ...brand,
               clientName: client?.name,
+              roleLabel: roleText(brand.id),
               selfAssign: people && !assigned ? (
                 <AssignmentDialog
                   roles={people.invitableRoles.filter((r) => r !== "account_manager")}
@@ -69,7 +72,7 @@ export function AppLayout() {
             }
           : undefined
       }
-      lastBrand={lastBrand}
+      lastBrand={lastBrand && { ...lastBrand, roleLabel: roleText(lastBrand.id) }}
       qcCount={workQueue?.filter((i) => i.kind === "take_qc" || i.kind === "final_video_qc").reduce((n, i) => n + i.count, 0)}
       qcMore={workQueue?.some((i) => i.more)}
       crumbs={buildCrumbs(matches)}
