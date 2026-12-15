@@ -43,7 +43,22 @@ SELECT @campaign_id::bigint, @brand_id::bigint, k FROM unnest(@sku_ids::bigint[]
 SELECT c.id, c.name, c.goal, c.audience, c.channels, c.target_duration_seconds, c.language, c.tone, c.cta, c.deadline,
        c.deliverable_target, c.default_character_version_id, c.created_at, c.updated_at,
        ch.id AS character_id, ch.name AS character_name, v.version AS character_version,
-       (ch.brand_id IS NULL)::boolean AS character_agency_owned
+       (ch.brand_id IS NULL)::boolean AS character_agency_owned,
+       -- A Deliverable is a Variant with a package that passed QC (a package exists only after Final Video QC PASS) and its
+       -- mandate: submitted under a mandate that waives Approval, or completed by its Approval Policy, with no Revision Request
+       -- on it. However many packages and channels a Variant has, it counts once.
+       (SELECT count(DISTINCT var.id)
+        FROM ads ad
+        JOIN variants var ON var.ad_id = ad.id AND var.brand_id = ad.brand_id
+        JOIN storyboard_versions sv ON sv.variant_id = var.id AND sv.brand_id = var.brand_id
+        JOIN video_versions vv ON vv.storyboard_version_id = sv.id AND vv.brand_id = sv.brand_id
+        JOIN publication_packages p ON p.video_version_id = vv.id AND p.brand_id = vv.brand_id
+        JOIN publication_package_versions pv ON pv.package_id = p.id AND pv.brand_id = p.brand_id AND pv.status = 'submitted'
+        JOIN brand_mandate_versions m ON m.id = pv.mandate_id AND m.brand_id = pv.brand_id
+        WHERE ad.campaign_id = c.id AND ad.brand_id = c.brand_id
+          AND NOT EXISTS (SELECT 1 FROM package_approvals r WHERE r.package_version_id = pv.id AND r.decision = 'revision_requested')
+          AND (NOT m.approval_and_qc_required OR EXISTS (SELECT 1 FROM package_approvals a WHERE a.package_version_id = pv.id AND a.completes))
+       )::int AS deliverables_delivered
 FROM campaigns c
 JOIN character_versions v ON v.id = c.default_character_version_id
 JOIN characters ch ON ch.id = v.character_id

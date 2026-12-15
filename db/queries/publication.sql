@@ -30,12 +30,14 @@ ORDER BY p.id;
 SELECT p.id, p.video_version_id, vv.version AS video_version_number, vv.duration_ms, vv.storyboard_version_id,
        a.id AS account_id, a.channel, a.handle, a.mode,
        var.id AS variant_id, var.position AS variant_position, ad.id AS ad_id, ad.core_message, ca.id AS campaign_id, ca.name AS campaign_name,
-       pv.id AS version_id, pv.version, pv.status, pv.caption, pv.caption_source, pv.cover_ms, pv.ai_disclosure, pv.created_at, pv.submitted_at
+       pv.id AS version_id, pv.version, pv.status, pv.caption, pv.caption_source, pv.cover_ms, pv.ai_disclosure, pv.created_at, pv.submitted_at,
+       m.version AS mandate_version, m.approval_and_qc_required, m.approval_policy
 FROM publication_packages p
 JOIN LATERAL (
-    SELECT x.id, x.version, x.status, x.caption, x.caption_source, x.cover_ms, x.ai_disclosure, x.created_at, x.submitted_at
+    SELECT x.id, x.version, x.status, x.caption, x.caption_source, x.cover_ms, x.ai_disclosure, x.created_at, x.submitted_at, x.mandate_id
     FROM publication_package_versions x WHERE x.package_id = p.id AND x.brand_id = p.brand_id ORDER BY x.version DESC LIMIT 1
 ) pv ON true
+LEFT JOIN brand_mandate_versions m ON m.id = pv.mandate_id AND m.brand_id = p.brand_id
 JOIN brand_accounts a ON a.id = p.account_id AND a.brand_id = p.brand_id
 JOIN video_versions vv ON vv.id = p.video_version_id AND vv.brand_id = p.brand_id
 JOIN storyboard_versions sv ON sv.id = vv.storyboard_version_id AND sv.brand_id = vv.brand_id
@@ -89,7 +91,8 @@ WHERE c.package_version_id = @version_id AND c.brand_id = @brand_id AND v.id = c
 INSERT INTO publication_package_claims (package_version_id, brand_id, claim_id, claim_version) VALUES (@package_version_id, @brand_id, @claim_id, @claim_version);
 
 -- name: SubmitPackageVersion :execrows
-UPDATE publication_package_versions SET status = 'submitted', submitted_by = @submitted_by, submitted_at = now()
+-- Records the mandate version in force, which fixes the Approval Policy of this version for good.
+UPDATE publication_package_versions SET status = 'submitted', submitted_by = @submitted_by, submitted_at = now(), mandate_id = @mandate_id
 WHERE id = @id AND brand_id = @brand_id AND status = 'draft';
 
 -- name: GetPackageCaptionContext :one
@@ -126,3 +129,50 @@ UPDATE caption_drafts SET status = 'failed', failure_code = @failure_code WHERE 
 
 -- name: SucceedCaptionDraft :exec
 UPDATE caption_drafts SET status = 'succeeded' WHERE id = @id AND brand_id = @brand_id AND status = 'pending';
+
+-- name: GetNewestVersionApproval :one
+-- The newest version of a package with the mandate version it was submitted under (NULL for a draft).
+SELECT pv.id, pv.version, pv.status, pv.mandate_id, m.version AS mandate_version, m.approval_and_qc_required, m.approval_policy
+FROM publication_package_versions pv
+LEFT JOIN brand_mandate_versions m ON m.id = pv.mandate_id AND m.brand_id = pv.brand_id
+WHERE pv.package_id = @package_id AND pv.brand_id = @brand_id
+ORDER BY pv.version DESC LIMIT 1;
+
+-- name: ListDecidingApprovers :many
+-- The people who may decide today: authorized as Brand Approver by the mandate in force, still active, and still holding the
+-- Brand Approver assignment. A person who lost the role stays in an old mandate version but no longer counts.
+SELECT a.user_id
+FROM brand_mandate_authorized a
+JOIN users u ON u.id = a.user_id AND u.disabled_at IS NULL
+JOIN brand_assignments s ON s.user_id = a.user_id AND s.brand_id = @brand_id AND s.role = 'brand_approver'
+WHERE a.role = 'brand_approver'
+  AND a.mandate_id = (SELECT id FROM brand_mandate_versions WHERE brand_id = @brand_id ORDER BY version DESC LIMIT 1)
+ORDER BY a.user_id;
+
+-- name: ListPackageDecisions :many
+-- Every decision on the given package versions, oldest first.
+SELECT d.id, d.package_version_id, d.approver_id, u.email AS approver, m.version AS mandate_version, d.decision, d.comment, d.completes, d.decided_at
+FROM package_approvals d
+JOIN users u ON u.id = d.approver_id
+JOIN brand_mandate_versions m ON m.id = d.mandate_id AND m.brand_id = d.brand_id
+WHERE d.brand_id = @brand_id AND d.package_version_id = ANY(@version_ids::bigint[])
+ORDER BY d.package_version_id, d.decided_at, d.id;
+
+-- name: InsertPackageApproval :one
+-- A decision is inserted and never updated. A unique violation is the same person deciding the same version twice.
+INSERT INTO package_approvals (brand_id, package_version_id, approver_id, mandate_id, decision, comment, completes)
+VALUES (@brand_id, @package_version_id, @approver_id, @mandate_id, @decision, @comment, @completes)
+RETURNING id;
+
+-- name: GetPackageVideo :one
+-- Where the video of a package is stored, for the people who may see the package.
+SELECT vv.uri, vv.subtitles_uri, vv.size_bytes
+FROM publication_packages p JOIN video_versions vv ON vv.id = p.video_version_id AND vv.brand_id = p.brand_id
+WHERE p.id = @id AND p.brand_id = @brand_id;
+
+-- name: ListScriptLines :many
+-- What is said in a Storyboard Version, in order: the script a Brand Approver reads inside the package.
+SELECT ss.position, s.role, s.dialogue
+FROM storyboard_shots ss JOIN shots s ON s.id = ss.shot_id AND s.brand_id = ss.brand_id
+WHERE ss.storyboard_version_id = @version_id AND ss.brand_id = @brand_id AND btrim(s.dialogue) <> ''
+ORDER BY ss.position;

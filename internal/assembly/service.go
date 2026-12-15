@@ -224,3 +224,14 @@ func (s *Service) reader(ctx context.Context, key string) (io.ReadSeekCloser, in
 type bytesCloser struct{ *bytes.Reader }
 
 func (bytesCloser) Close() error { return nil }
+
+// OpenFile opens a stored video for a caller that has already run its own policy, such as the package a Brand Approver
+// reads. The Video Version page goes through Open, which runs the video policy itself.
+func (s *Service) OpenFile(ctx context.Context, uri string, size int64) io.ReadSeekCloser {
+	return catalog.NewObjectReader(ctx, s.Storage, uri, size)
+}
+
+// OpenSidecar opens a stored subtitles file for a caller that has already run its own policy.
+func (s *Service) OpenSidecar(ctx context.Context, key string) (io.ReadSeekCloser, int64, error) {
+	return s.reader(ctx, key)
+}

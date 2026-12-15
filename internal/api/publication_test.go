@@ -43,8 +43,9 @@ type packageJSON struct {
 	DurationMs          int64       `json:"durationMs"`
 	Account             accountJSON `json:"account"`
 	Variant             struct {
-		ID       int64 `json:"id"`
-		Position int   `json:"position"`
+		ID         int64 `json:"id"`
+		Position   int   `json:"position"`
+		CampaignID int64 `json:"campaignId"`
 	} `json:"variant"`
 	Version       int    `json:"version"`
 	Status        string `json:"status"`
@@ -55,9 +56,10 @@ type packageJSON struct {
 		Version int    `json:"version"`
 		Text    string `json:"text"`
 	} `json:"claims"`
-	CoverMs      int        `json:"coverMs"`
-	AIDisclosure bool       `json:"aiDisclosure"`
-	SubmittedAt  *time.Time `json:"submittedAt"`
+	CoverMs      int           `json:"coverMs"`
+	AIDisclosure bool          `json:"aiDisclosure"`
+	SubmittedAt  *time.Time    `json:"submittedAt"`
+	Approval     *approvalJSON `json:"approval"`
 }
 
 func (p packageJSON) claimIDs() []int64 {

@@ -260,6 +260,18 @@ type Notification struct {
 	ReadAt    pgtype.Timestamptz
 }
 
+type PackageApproval struct {
+	ID               int64
+	BrandID          int64
+	PackageVersionID int64
+	ApproverID       int64
+	MandateID        int64
+	Decision         string
+	Comment          string
+	Completes        bool
+	DecidedAt        pgtype.Timestamptz
+}
+
 type Product struct {
 	ID        int64
 	BrandID   int64
@@ -296,6 +308,7 @@ type PublicationPackageVersion struct {
 	CreatedAt     pgtype.Timestamptz
 	SubmittedBy   pgtype.Int8
 	SubmittedAt   pgtype.Timestamptz
+	MandateID     pgtype.Int8
 }
 
 type ReferenceFile struct {

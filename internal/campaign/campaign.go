@@ -80,7 +80,7 @@ type Campaign struct {
 	Language, Tone, CTA   string
 	Deadline              time.Time
 	DeliverableTarget     int32
-	DeliverablesDelivered int32 // zero until Publication Packages exist
+	DeliverablesDelivered int32 // Variants with a package that passed QC and its mandate, counted once
 	DefaultCharacter      Character
 	SKUs                  []SKU
 	CreatedAt, UpdatedAt  time.Time
@@ -158,7 +158,7 @@ func load(ctx context.Context, q *db.Queries, brandID int64, campaignID pgtype.I
 		out[i] = Campaign{
 			ID: r.ID, Name: r.Name, Goal: r.Goal, Audience: r.Audience, Channels: r.Channels,
 			TargetDurationSeconds: r.TargetDurationSeconds, Language: r.Language, Tone: r.Tone, CTA: r.Cta,
-			Deadline: r.Deadline.Time, DeliverableTarget: r.DeliverableTarget,
+			Deadline: r.Deadline.Time, DeliverableTarget: r.DeliverableTarget, DeliverablesDelivered: r.DeliverablesDelivered,
 			DefaultCharacter: Character{VersionID: r.DefaultCharacterVersionID, CharacterID: r.CharacterID, Name: r.CharacterName, Version: r.CharacterVersion, AgencyOwned: r.CharacterAgencyOwned},
 			SKUs:             []SKU{}, CreatedAt: r.CreatedAt.Time, UpdatedAt: r.UpdatedAt.Time,
 		}

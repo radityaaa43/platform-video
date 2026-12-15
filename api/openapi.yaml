@@ -669,6 +669,21 @@ paths:
     parameters:
       - { name: brandId, in: path, required: true, schema: { type: integer, format: int64 } }
       - { name: packageId, in: path, required: true, schema: { type: integer, format: int64 } }
+    get:
+      operationId: getPublicationPackage
+      summary: |
+        One package with the script of its video (what each Shot says, in order), to every role that may see the Brand's packages
+        (every role but Client Viewer). This is what a Brand Approver reads before deciding: video, script, Approved Claims,
+        caption, account and channel. No cost is part of it. Another Brand's package is 404.
+      responses:
+        "200":
+          description: The package and its script.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PublicationPackageDetail" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
     put:
       operationId: editPublicationPackage
       summary: |
@@ -724,6 +739,74 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/PublicationPackage" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /brands/{brandId}/publication-packages/{packageId}/video:
+    parameters:
+      - { name: brandId, in: path, required: true, schema: { type: integer, format: int64 } }
+      - { name: packageId, in: path, required: true, schema: { type: integer, format: int64 } }
+    get:
+      operationId: streamPackageVideo
+      summary: |
+        The package's video for the player, streamed through the API with the policy checked on every request (HTTP Range supported).
+        Every role that may see the Brand's packages may play it, a Brand Approver included, who has no right to the Video Versions
+        behind it. Client Viewer is 403; another Brand's package is 404.
+      responses:
+        "200": { $ref: "#/components/responses/ReferenceContent" }
+        "206": { $ref: "#/components/responses/ReferenceContent" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "416": { $ref: "#/components/responses/RangeNotSatisfiable" }
+  /brands/{brandId}/publication-packages/{packageId}/subtitles:
+    parameters:
+      - { name: brandId, in: path, required: true, schema: { type: integer, format: int64 } }
+      - { name: packageId, in: path, required: true, schema: { type: integer, format: int64 } }
+    get:
+      operationId: getPackageSubtitles
+      summary: The sidecar WebVTT subtitles of the package's video, under the same rules as the video. 404 for an External Finish, which has no sidecar.
+      responses:
+        "200":
+          description: The WebVTT file.
+          content:
+            text/vtt: { schema: { type: string, format: binary } }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  /brands/{brandId}/publication-packages/{packageId}/approvals:
+    parameters:
+      - { name: brandId, in: path, required: true, schema: { type: integer, format: int64 } }
+      - { name: packageId, in: path, required: true, schema: { type: integer, format: int64 } }
+    post:
+      operationId: decidePublicationPackage
+      summary: |
+        A Brand Approver approves the package's newest version or requests a revision. Only a person the Brand Mandate in force
+        authorizes as Brand Approver, who still holds that Brand role, decides (403 otherwise; 404 for another Brand's package).
+        The decision stores the approver, the time and the mandate version the version was submitted under, which also fixes the
+        Approval Policy: ANY is satisfied by the first approval, ALL by every authorized Brand Approver. A Revision Request needs a
+        comment (400 comment_required without one; at most 1000 characters, else 400 invalid_input) and blocks the version whatever the policy, even one that another approver already approved under ANY. A decision is
+        never changed: one per person per version (409 already_decided). 409 package_not_submitted for a draft, 409
+        approval_not_required when the mandate waives Approval, 409 package_revision_requested when approving a blocked version.
+        Records publication_package.approved or publication_package.revision_requested. Needs X-CSRF-Token.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision]
+              properties:
+                decision: { type: string, enum: [approved, revision_requested] }
+                comment: { type: string, maxLength: 1000, description: Required for revision_requested. }
+      responses:
+        "201":
+          description: The decision was recorded; the package shows where its Approval stands.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PublicationPackage" }
+        "400": { $ref: "#/components/responses/Error" }
         "401": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
@@ -2187,7 +2270,7 @@ components:
         already_assigned, user_not_found, cannot_disable_self, mandate_changed,
         forbidden, not_found, name_taken, already_revoked, too_many_attempts, internal_error, and for a rejected reference
         import: file_too_large, unsupported_type, invalid_image, invalid_video. Library locks: gate_failed,
-        version_locked, character_version_not_locked. Storyboards: shot_limit, version_locked, draft_provider_failed, draft_outcome_unknown, draft_invalid_plan, planner_unavailable. Publication Packages: account_exists, package_not_draft, caption_in_flight, caption_required, captioner_unavailable, caption_provider_failed, caption_outcome_unknown, caption_invalid_caption.
+        version_locked, character_version_not_locked. Storyboards: shot_limit, version_locked, draft_provider_failed, draft_outcome_unknown, draft_invalid_plan, planner_unavailable. Publication Packages: account_exists, package_not_draft, caption_in_flight, caption_required, captioner_unavailable, caption_provider_failed, caption_outcome_unknown, caption_invalid_caption. Approval: package_not_submitted, approval_not_required, already_decided, package_revision_requested, comment_required.
       content:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
@@ -2267,6 +2350,50 @@ components:
         aiDisclosure: { type: boolean, description: Always true. }
         createdAt: { type: string, format: date-time }
         submittedAt: { type: string, format: date-time }
+        approval: { $ref: "#/components/schemas/PackageApproval" }
+    PackageApproval:
+      type: object
+      description: Where a submitted version stands. Absent from a package while its newest version is a draft.
+      required: [state, policy, mandateVersion, canDecide, decisions]
+      properties:
+        state:
+          type: string
+          enum: [not_required, pending, approved, revision_requested]
+          description: |
+            not_required when the mandate the version was submitted under waives Approval; pending until the policy is
+            satisfied; approved once it is; revision_requested as soon as one Brand Approver requested a revision.
+        policy: { type: string, enum: [any, all], description: The Approval Policy of the mandate version in force at submission. }
+        mandateVersion: { type: integer, description: That mandate version. }
+        canDecide: { type: boolean, description: True for a Brand Approver the mandate authorizes who has not decided and whose version no Revision Request blocks. }
+        decisions:
+          type: array
+          items:
+            type: object
+            required: [approver, decision, comment, mandateVersion, decidedAt]
+            properties:
+              approver: { type: string, description: The Brand Approver's email. }
+              decision: { type: string, enum: [approved, revision_requested] }
+              comment: { type: string }
+              mandateVersion: { type: integer }
+              decidedAt: { type: string, format: date-time }
+    PublicationPackageDetail:
+      description: A package with the script of its video.
+      allOf:
+        - $ref: "#/components/schemas/PublicationPackage"
+        - type: object
+          required: [brand, script]
+          properties:
+            brand: { $ref: "#/components/schemas/Brand" }
+            script:
+              type: array
+              description: What each Shot of the Storyboard Version says, in order; Shots with no dialogue are left out.
+              items:
+                type: object
+                required: [position, role, text]
+                properties:
+                  position: { type: integer }
+                  role: { type: string, enum: [hook, product_reveal, demonstration, result_detail, cta] }
+                  text: { type: string }
     MandatePerson:
       type: object
       required: [id, email]
@@ -3011,7 +3138,7 @@ components:
         cta: { type: string }
         deadline: { type: string, format: date }
         deliverableTarget: { type: integer, description: Deliverables promised. }
-        deliverablesDelivered: { type: integer, description: Deliverables delivered; zero until Publication Packages exist. }
+        deliverablesDelivered: { type: integer, description: "Deliverables delivered. A Variant counts once however many channels it runs on, when one of its packages passed QC and its mandate (approved by its Approval Policy, or submitted under a mandate that waives Approval) and no Revision Request blocks that version." }
         defaultCharacter: { $ref: "#/components/schemas/CampaignCharacter" }
         skus:
           type: array

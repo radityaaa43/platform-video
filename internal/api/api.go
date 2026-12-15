@@ -137,7 +137,11 @@ func New(cfg Config, ids *identity.Service) http.Handler {
 			r.Get("/brands/{brandID}/accounts", s.listAccounts)
 			r.Post("/brands/{brandID}/accounts", s.recordAccount)
 			r.Get("/brands/{brandID}/publication-packages", s.listPackages)
+			r.Get("/brands/{brandID}/publication-packages/{packageID}", s.getPackage)
 			r.Put("/brands/{brandID}/publication-packages/{packageID}", s.editPackage)
+			r.Get("/brands/{brandID}/publication-packages/{packageID}/video", s.servePackageVideo(false))
+			r.Get("/brands/{brandID}/publication-packages/{packageID}/subtitles", s.servePackageVideo(true))
+			r.Post("/brands/{brandID}/publication-packages/{packageID}/approvals", s.decidePackage)
 			r.Post("/brands/{brandID}/publication-packages/{packageID}/submissions", s.submitPackage)
 			r.Post("/brands/{brandID}/publication-packages/{packageID}/caption-drafts", s.draftCaption)
 			r.Get("/brands/{brandID}/products", s.listProducts)
@@ -552,6 +556,16 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 		writeError(w, http.StatusConflict, "account_exists")
 	case errors.Is(err, publication.ErrNotDraft):
 		writeError(w, http.StatusConflict, "package_not_draft")
+	case errors.Is(err, publication.ErrNotSubmitted):
+		writeError(w, http.StatusConflict, "package_not_submitted")
+	case errors.Is(err, publication.ErrApprovalNotRequired):
+		writeError(w, http.StatusConflict, "approval_not_required")
+	case errors.Is(err, publication.ErrCommentRequired):
+		writeError(w, http.StatusBadRequest, "comment_required")
+	case errors.Is(err, publication.ErrAlreadyDecided):
+		writeError(w, http.StatusConflict, "already_decided")
+	case errors.Is(err, publication.ErrRevisionRequested):
+		writeError(w, http.StatusConflict, "package_revision_requested")
 	case errors.Is(err, publication.ErrCaptionEmpty):
 		writeError(w, http.StatusConflict, "caption_required")
 	case errors.Is(err, publication.ErrInvalidInput):
