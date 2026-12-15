@@ -60,15 +60,14 @@ export const instagramOutcome: Record<string, { error: boolean; text: string }> 
 export type PublicationIntent = components["schemas"]["PublicationIntent"];
 
 /** Intents that still hold their package version: another cannot be scheduled until one ends or is held or fails. */
-const liveStatuses: PublicationIntent["status"][] = ["scheduled", "sent", "published", "uncertain"];
+const liveStatuses: PublicationIntent["status"][] = ["scheduled", "upload_ready", "sent", "published", "uncertain"];
 
-/** Packages a Publisher can schedule now: submitted, approved (or Approval waived), on a connected Instagram account, with no live intent. */
+/** Packages a Publisher can schedule now: submitted, approved (or Approval waived), on a connected Instagram account or a manual TikTok account, with no live intent. */
 export function schedulable(packages: PublicationPackage[], intents: PublicationIntent[]): PublicationPackage[] {
   return packages.filter(
     (p) =>
       p.status === "submitted" &&
-      p.account.channel === "instagram" &&
-      p.account.mode === "api" &&
+      ((p.account.channel === "instagram" && p.account.mode === "api") || (p.account.channel === "tiktok" && p.account.mode === "manual")) &&
       (p.approval?.state === "approved" || p.approval?.state === "not_required") &&
       !intents.some((i) => i.packageId === p.id && i.version === p.version && liveStatuses.includes(i.status)),
   );
@@ -77,6 +76,7 @@ export function schedulable(packages: PublicationPackage[], intents: Publication
 export const intentStatusLabel: Record<PublicationIntent["status"], string> = {
   scheduled: "Terjadwal",
   held: "Ditahan",
+  upload_ready: "Siap diunggah manual",
   sent: "Dikirim",
   published: "Tayang",
   failed: "Gagal",
@@ -86,6 +86,7 @@ export const intentStatusLabel: Record<PublicationIntent["status"], string> = {
 export const intentStatusTone: Record<PublicationIntent["status"], "info" | "waiting" | "pass" | "fail" | "neutral"> = {
   scheduled: "info",
   held: "waiting",
+  upload_ready: "waiting",
   sent: "info",
   published: "pass",
   failed: "fail",
@@ -94,9 +95,27 @@ export const intentStatusTone: Record<PublicationIntent["status"], "info" | "wai
 
 export const intentStatusNote: Partial<Record<PublicationIntent["status"], string>> = {
   held: "Tidak dikirim karena pemeriksaan terakhir gagal. Perbaiki penyebabnya, lalu jadwalkan lagi.",
+  upload_ready: "Belum ada yang tayang. Unduh paketnya, unggah sendiri ke TikTok, lalu catat tautan dan waktu posting sebagai bukti.",
   failed: "Instagram menolak kiriman ini dan tidak ada yang tayang. Coba ulang setelah memeriksa penyebabnya.",
   uncertain: "Hasil kiriman belum diketahui. Studio mencocokkannya dengan Instagram lebih dulu, jadi tidak akan tayang dua kali.",
 };
+
+export const invalidProof = "Isi tautan postingan TikTok (https, di tiktok.com) dan waktu posting yang belum lewat.";
+
+/** The proof request for a form: a TikTok link and the time it was posted, which the browser reads in the person's own zone. */
+export function readProof(form: FormData, now: Date = new Date()): { postLink: string; postedAt: string } | { error: string } {
+  const postLink = String(form.get("postLink") ?? "").trim();
+  const posted = new Date(String(form.get("postedAt") ?? ""));
+  let host = "";
+  try {
+    const url = new URL(postLink);
+    host = url.protocol === "https:" ? url.hostname : "";
+  } catch {
+    // not a link
+  }
+  if (!(host === "tiktok.com" || host.endsWith(".tiktok.com")) || !(posted.getTime() <= now.getTime())) return { error: invalidProof };
+  return { postLink, postedAt: posted.toISOString() };
+}
 
 export const timeZones = [
   { value: "Asia/Jakarta", label: "WIB (Asia/Jakarta)" },

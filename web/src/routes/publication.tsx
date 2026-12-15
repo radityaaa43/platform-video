@@ -1,4 +1,4 @@
-import { CalendarClockIcon, Link2Icon, PlusIcon } from "lucide-react";
+import { CalendarClockIcon, DownloadIcon, Link2Icon, PlusIcon } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { Form, redirect, redirectDocument, useFetcher, useLoaderData, useNavigation, useSearchParams, type ActionFunctionArgs, type LoaderFunctionArgs } from "react-router";
 
@@ -9,7 +9,7 @@ import { PageHeader } from "@/design-system/components/page-header";
 import { Section } from "@/design-system/components/section";
 import { StatusBadge } from "@/design-system/components/status-badge";
 import { Alert, AlertDescription } from "@/design-system/ui/alert";
-import { Button } from "@/design-system/ui/button";
+import { Button, buttonVariants } from "@/design-system/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/design-system/ui/dialog";
 import { Field, FieldError, FieldGroup, FieldLabel, FieldLegend, FieldSet } from "@/design-system/ui/field";
 import { Input } from "@/design-system/ui/input";
@@ -29,6 +29,7 @@ import {
   invalidHandle,
   localWhen,
   maxHandle,
+  readProof,
   readSchedule,
   schedulable,
   statusLabel,
@@ -61,7 +62,7 @@ export async function publicationLoader({ params }: LoaderFunctionArgs) {
 
 /**
  * The form's `intent` says which request this is: "connect" (Hubungkan Instagram: leaves for Instagram's login), "renew" or
- * "revoke" (an account's token), "schedule", "retry" or "takedown" (a Publication Intent), or none, "Catat akun": an account
+ * "revoke" (an account's token), "schedule", "retry", "proof" or "takedown" (a Publication Intent), or none, "Catat akun": an account
  * recorded by hand.
  */
 export async function publicationAction({ params, request }: ActionFunctionArgs): Promise<PackageResult> {
@@ -83,6 +84,13 @@ export async function publicationAction({ params, request }: ActionFunctionArgs)
     });
     if (response.status === 401) throw redirect("/login");
     return error ? { error: errorMessage(error.error) } : { ok: true, message: "Publikasi dijadwalkan. Studio memeriksa ulang hak dan klaim tepat sebelum mengirim." };
+  }
+  if (intent === "proof") {
+    const proof = readProof(form);
+    if ("error" in proof) return proof;
+    const { error, response } = await api.POST("/brands/{brandId}/publication-intents/{intentId}/upload-proofs", { params: { path: { brandId, intentId: Number(form.get("id")) } }, body: proof });
+    if (response.status === 401) throw redirect("/login");
+    return error ? { error: errorMessage(error.error) } : { ok: true, message: "Bukti unggah dicatat. Postingan ini sekarang tercatat tayang." };
   }
   if (intent === "retry" || intent === "takedown") {
     const { error, response } =
@@ -148,14 +156,14 @@ export function PublicationPage() {
             title="Belum ada jadwal"
             description={
               canSchedule
-                ? "Package yang sudah disetujui di akun Instagram yang tersambung lewat API bisa dijadwalkan di sini. Hak dan klaim diperiksa ulang tepat sebelum dikirim."
+                ? "Package yang sudah disetujui di akun Instagram yang tersambung lewat API, atau di akun TikTok manual, bisa dijadwalkan di sini. Hak dan klaim diperiksa ulang tepat sebelum dikirim atau disiapkan untuk diunggah."
                 : "Account Manager atau Publisher menjadwalkan package yang sudah disetujui."
             }
           />
         ) : (
           <DataList>
             {intents.map((i) => (
-              <IntentRow key={i.id} intent={i} canSchedule={canSchedule} />
+              <IntentRow key={i.id} brandId={brand.id} intent={i} canSchedule={canSchedule} />
             ))}
           </DataList>
         )}
@@ -201,7 +209,7 @@ export function PublicationPage() {
 const takedownReasons = (reasons: string[]) => reasons.map(holdReason).join(", ");
 
 /** One Publication Intent: when it goes out, where it stands, why it was held, and what a person must do next. */
-function IntentRow({ intent, canSchedule }: { intent: PublicationIntent; canSchedule: boolean }) {
+function IntentRow({ brandId, intent, canSchedule }: { brandId: number; intent: PublicationIntent; canSchedule: boolean }) {
   const fetcher = useFetcher<PackageResult>();
   const result = fetcher.state === "idle" ? fetcher.data : undefined;
   const error = result && "error" in result ? result.error : undefined;
@@ -216,15 +224,20 @@ function IntentRow({ intent, canSchedule }: { intent: PublicationIntent; canSche
       meta={
         <>
           <span className="block">
-            Instagram @{intent.account.handle}, versi {intent.version}, {localWhen(intent)}
+            {channelLabel[intent.account.channel]} @{intent.account.handle}, versi {intent.version}, {localWhen(intent)}
           </span>
           {note ? <span className="block">{note}</span> : null}
+          {intent.manualProof ? (
+            <span className="block">
+              Bukti unggah manual: {intent.manualProof.postLink}, diposting {manualWhen(intent.manualProof.postedAt)}.
+            </span>
+          ) : null}
           {intent.holds.length > 0 ? (
             <span className="block font-medium text-foreground">Publication Hold: {intent.holds.map((h) => holdReason(h.reason)).join(", ")}.</span>
           ) : null}
           {intent.attempts.length > 0 ? <span className="block">Percobaan kirim: {intent.attempts.length}</span> : null}
           {intent.takedownTasks.map((t) => (
-            <TakedownTask key={t.id} task={t} canSchedule={canSchedule} />
+            <TakedownTask key={t.id} task={t} channel={channelLabel[intent.account.channel]} canSchedule={canSchedule} />
           ))}
           {error ? (
             <span role="alert" className="block text-destructive">
@@ -236,6 +249,20 @@ function IntentRow({ intent, canSchedule }: { intent: PublicationIntent; canSche
       trailing={
         <>
           <StatusBadge tone={intentStatusTone[intent.status]}>{intentStatusLabel[intent.status]}</StatusBadge>
+          {canSchedule && intent.status === "upload_ready" ? (
+            <>
+              <a
+                href={`/api/v1/brands/${brandId}/publication-intents/${intent.id}/upload-package`}
+                download
+                aria-label={`Unduh paket ${intent.variant.coreMessage}`}
+                className={buttonVariants({ variant: "outline", size: "sm", className: "max-md:h-11" })}
+              >
+                <DownloadIcon data-icon="inline-start" />
+                Unduh paket
+              </a>
+              <ProofDialog intent={intent} />
+            </>
+          ) : null}
           {canSchedule && (intent.status === "uncertain" || intent.status === "failed") ? (
             <fetcher.Form method="post">
               <input type="hidden" name="intent" value="retry" />
@@ -251,8 +278,74 @@ function IntentRow({ intent, canSchedule }: { intent: PublicationIntent; canSche
   );
 }
 
+const manualFormat = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short" });
+const manualWhen = (iso: string) => manualFormat.format(new Date(iso));
+
+/** A button that opens the form recording the proof that an upload-ready package was posted by hand. */
+function ProofDialog({ intent }: { intent: PublicationIntent }) {
+  const [open, setOpen] = useState(false);
+  const onDone = useCallback((message: string) => {
+    setOpen(false);
+    toast(message);
+  }, []);
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger
+        render={
+          <Button size="sm" aria-label={`Catat bukti unggah ${intent.variant.coreMessage}`} className="max-md:h-11">
+            Catat bukti unggah
+          </Button>
+        }
+      />
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Catat bukti unggah</DialogTitle>
+          <DialogDescription>Isi tautan postingan TikTok dan waktu Anda memostingnya. Postingan baru tercatat tayang setelah bukti ini disimpan.</DialogDescription>
+        </DialogHeader>
+        <ProofForm id={intent.id} onDone={onDone} />
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// Mounted only while the dialog is open, so each opening starts with a fresh fetcher and an empty form.
+function ProofForm({ id, onDone }: { id: number; onDone: (message: string) => void }) {
+  const fetcher = useFetcher<PackageResult>();
+  const submitting = fetcher.state !== "idle";
+  const result = fetcher.state === "idle" ? fetcher.data : undefined;
+  const error = result && "error" in result ? result.error : undefined;
+  const done = result && "ok" in result ? result : undefined;
+  useEffect(() => {
+    if (done) onDone(done.message);
+  }, [done, onDone]);
+  const invalid = error ? { "aria-invalid": true, "aria-describedby": "proof-error" } : {};
+  return (
+    <fetcher.Form method="post" noValidate className="flex flex-col gap-6">
+      <input type="hidden" name="intent" value="proof" />
+      <input type="hidden" name="id" value={id} />
+      <FieldGroup>
+        <Field data-invalid={error ? true : undefined}>
+          <FieldLabel htmlFor="proof-link">Tautan postingan</FieldLabel>
+          <Input id="proof-link" name="postLink" type="url" autoComplete="off" placeholder="https://www.tiktok.com/@merek/video/..." className="max-md:h-11" {...invalid} />
+        </Field>
+        <Field data-invalid={error ? true : undefined}>
+          <FieldLabel htmlFor="proof-time">Waktu posting</FieldLabel>
+          <Input id="proof-time" name="postedAt" type="datetime-local" className="max-md:h-11" {...invalid} />
+          {error ? <FieldError id="proof-error">{error}</FieldError> : null}
+        </Field>
+      </FieldGroup>
+      <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+        <DialogClose render={<Button variant="outline" className="max-md:h-11" />}>Batal</DialogClose>
+        <Button type="submit" loading={submitting} className="max-md:h-11">
+          Catat bukti
+        </Button>
+      </div>
+    </fetcher.Form>
+  );
+}
+
 /** Live material that lost its rights or claims. The platform never deletes a post: a person takes it down and marks the task done. */
-function TakedownTask({ task, canSchedule }: { task: PublicationIntent["takedownTasks"][number]; canSchedule: boolean }) {
+function TakedownTask({ task, channel, canSchedule }: { task: PublicationIntent["takedownTasks"][number]; channel: string; canSchedule: boolean }) {
   const fetcher = useFetcher<PackageResult>();
   const error = fetcher.state === "idle" && fetcher.data && "error" in fetcher.data ? fetcher.data.error : undefined;
   return (
@@ -262,7 +355,7 @@ function TakedownTask({ task, canSchedule }: { task: PublicationIntent["takedown
         <span className="block">
           {task.status === "done"
             ? "Postingan sudah diturunkan oleh seorang rekan."
-            : `${task.externalPostId ? "Postingan masih tayang" : "Postingan mungkin sudah tayang (hasil kirim belum pasti)"}, tetapi ${takedownReasons(task.reasons).toLowerCase()}. Studio tidak menghapus postingan: turunkan sendiri di Instagram, lalu tandai selesai.`}
+            : `${task.externalPostId ? "Postingan masih tayang" : "Postingan mungkin sudah tayang (hasil kirim belum pasti)"}, tetapi ${takedownReasons(task.reasons).toLowerCase()}. Studio tidak menghapus postingan: turunkan sendiri di ${channel}, lalu tandai selesai.`}
         </span>
         {error ? (
           <span role="alert" className="block text-destructive">

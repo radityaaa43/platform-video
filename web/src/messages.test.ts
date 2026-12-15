@@ -17,7 +17,7 @@ const recordedActions = [
   "brand_account.connected", "brand_account.renewed", "brand_account.revoked", "brand_account.recorded", "publication_package.caption_drafted", "publication_package.caption_failed", "publication_package.created",
   "publication_package.edited", "publication_package.submitted", "publication_package.versioned",
   "publication_package.approved", "publication_package.revision_requested",
-  "publication_intent.scheduled", "publication_intent.send_started", "publication_intent.sent", "publication_intent.published", "publication_intent.held",
+  "publication_intent.scheduled", "publication_intent.send_started", "publication_intent.sent", "publication_intent.upload_ready", "manual_upload_proof.recorded", "publication_intent.published", "publication_intent.held",
   "publication_intent.failed", "publication_intent.uncertain", "publication_intent.reconciled", "publication_intent.retry_requested",
   "takedown_task.created", "takedown_task.completed",
 ];
