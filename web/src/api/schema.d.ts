@@ -685,7 +685,7 @@ export interface paths {
          *     authorizes as Brand Approver, who still holds that Brand role, decides (403 otherwise; 404 for another Brand's package).
          *     The decision stores the approver, the time and the mandate version the version was submitted under, which also fixes the
          *     Approval Policy: ANY is satisfied by the first approval, ALL by every authorized Brand Approver. A Revision Request needs a
-         *     comment (400 invalid_input without one; at most 1000 characters) and blocks the version whatever the policy. A decision is
+         *     comment (400 comment_required without one; at most 1000 characters, else 400 invalid_input) and blocks the version whatever the policy, even one that another approver already approved under ANY. A decision is
          *     never changed: one per person per version (409 already_decided). 409 package_not_submitted for a draft, 409
          *     approval_not_required when the mandate waives Approval, 409 package_revision_requested when approving a blocked version.
          *     Records publication_package.approved or publication_package.revision_requested. Needs X-CSRF-Token.
@@ -3613,7 +3613,7 @@ export interface components {
          *     already_assigned, user_not_found, cannot_disable_self, mandate_changed,
          *     forbidden, not_found, name_taken, already_revoked, too_many_attempts, internal_error, and for a rejected reference
          *     import: file_too_large, unsupported_type, invalid_image, invalid_video. Library locks: gate_failed,
-         *     version_locked, character_version_not_locked. Storyboards: shot_limit, version_locked, draft_provider_failed, draft_outcome_unknown, draft_invalid_plan, planner_unavailable. Publication Packages: account_exists, package_not_draft, caption_in_flight, caption_required, captioner_unavailable, caption_provider_failed, caption_outcome_unknown, caption_invalid_caption. Approval: package_not_submitted, approval_not_required, already_decided, package_revision_requested.
+         *     version_locked, character_version_not_locked. Storyboards: shot_limit, version_locked, draft_provider_failed, draft_outcome_unknown, draft_invalid_plan, planner_unavailable. Publication Packages: account_exists, package_not_draft, caption_in_flight, caption_required, captioner_unavailable, caption_provider_failed, caption_outcome_unknown, caption_invalid_caption. Approval: package_not_submitted, approval_not_required, already_decided, package_revision_requested, comment_required.
          */
         Error: {
             headers: {
@@ -4668,7 +4668,7 @@ export interface operations {
                     /** @enum {string} */
                     decision: "approved" | "revision_requested";
                     /** @description Required for revision_requested. */
-                    comment: string;
+                    comment?: string;
                 };
             };
         };
