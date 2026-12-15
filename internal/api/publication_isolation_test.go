@@ -39,6 +39,7 @@ func TestPublicationIsolationMatrix(t *testing.T) {
 	p := newPilot(t)
 	readers := []string{"account_manager", "editor", "qc_reviewer", "publisher", "brand_approver"}
 	changers := []string{"account_manager", "editor"}
+	schedulers := []string{"account_manager", "publisher"}
 	path := func(brand, rest string) string { return fmt.Sprintf("/api/v1/brands/%d%s", p.id(brand), rest) }
 
 	// Each Brand has an account and three draft packages: one to edit, one to submit (it has no caption, so the submit is
@@ -132,6 +133,28 @@ func TestPublicationIsolationMatrix(t *testing.T) {
 		{"draft a caption for another Brand's package through this Brand", outcome(http.StatusNotFound, changers...), func(who *browser, b string) int {
 			return other(who, b, drafted, func(w *browser, brand, id int64) int { _, st := w.draftCaption(brand, id); return st })
 		}},
+		{"list publication intents", outcome(http.StatusOK, readers...), func(who *browser, b string) int {
+			_, _, st := who.intents(p.id(b))
+			return st
+		}},
+		{"schedule a package that is not approved (409)", outcome(http.StatusConflict, schedulers...), func(who *browser, b string) int {
+			_, st := who.schedule(p.id(b), edited[b], "2027-01-05T10:00", "Asia/Jakarta")
+			return st
+		}},
+		{"schedule another Brand's package through this Brand", outcome(http.StatusNotFound, schedulers...), func(who *browser, b string) int {
+			return other(who, b, edited, func(w *browser, brand, id int64) int {
+				_, st := w.schedule(brand, id, "2027-01-05T10:00", "Asia/Jakarta")
+				return st
+			})
+		}},
+		{"retry an intent that does not exist", outcome(http.StatusNotFound, schedulers...), func(who *browser, b string) int {
+			_, st := who.retryIntent(p.id(b), 999999999)
+			return st
+		}},
+		{"complete a Takedown Task that does not exist", outcome(http.StatusNotFound, schedulers...), func(who *browser, b string) int {
+			_, st := who.completeTakedown(p.id(b), 999999999)
+			return st
+		}},
 	}
 
 	for i, person := range pilotPeople {
@@ -170,6 +193,9 @@ func TestPublicationIsolationMatrix(t *testing.T) {
 		}
 		if got := p.e.count(`SELECT count(*) FROM publication_package_versions WHERE brand_id = $1`, p.id(b)); got != 3 {
 			t.Errorf("%s: %d package versions, want the 3 seeds", b, got)
+		}
+		if got := p.e.count(`SELECT count(*) FROM publication_intents WHERE brand_id = $1`, p.id(b)); got != 0 {
+			t.Errorf("%s: %d publication intents, want none", b, got)
 		}
 		if got := p.e.count(`SELECT count(*) FROM publication_package_versions WHERE brand_id = $1 AND status = 'submitted'`, p.id(b)); got != 0 {
 			t.Errorf("%s: %d submitted versions, want none", b, got)

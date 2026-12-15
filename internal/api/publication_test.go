@@ -143,9 +143,9 @@ type packageFixture struct {
 	tiktok    accountJSON
 }
 
-func newPackageFixture(t *testing.T) *packageFixture {
+func newPackageFixture(t *testing.T, opts ...func(*api.Config)) *packageFixture {
 	t.Helper()
-	f := &packageFixture{qcFixture: newQCFixture(t)}
+	f := &packageFixture{qcFixture: newQCFixture(t, opts...)}
 	c, st := f.manager.createClaim(f.brandID, claimBody(claimText, wholeBrand))
 	if st != http.StatusCreated {
 		t.Fatalf("claim: status %d, %s", st, f.manager.body)

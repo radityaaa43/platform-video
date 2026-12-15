@@ -120,6 +120,7 @@ func (s *server) revokeClaim(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	s.sweepLive(r)
 	writeJSON(w, http.StatusOK, toClaimJSON(c))
 }
 
@@ -217,5 +218,6 @@ func (s *server) revokeGrant(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	s.sweepLive(r)
 	writeJSON(w, http.StatusOK, toGrantJSON(g))
 }

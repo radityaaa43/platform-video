@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { accountHandle, accountStatus, coverMsFrom, coverSeconds, readPackage } from "@/routes/publication-form";
+import { accountHandle, accountStatus, coverMsFrom, coverSeconds, invalidSchedule, localWhen, readPackage, readSchedule, schedulable, type PublicationIntent, type PublicationPackage } from "@/routes/publication-form";
 
 describe("accountHandle", () => {
   it("treats @name and name as one account", () => {
@@ -61,5 +61,51 @@ describe("accountStatus", () => {
   it("keeps a manual TikTok account manual until the Direct Post audit passes", () => {
     expect(accountStatus({ ...account, channel: "tiktok", mode: "manual" }, now).label).toBe("Manual sampai audit TikTok lolos");
     expect(accountStatus({ ...account, mode: "manual" }, now).label).toBe("Manual");
+  });
+});
+
+const form = (o: Record<string, string>) => Object.entries(o).reduce((f, [k, v]) => (f.set(k, v), f), new FormData());
+const now = new Date("2026-12-14T09:00:00Z");
+
+describe("readSchedule", () => {
+  it("reads a package and a future local time in an Indonesian zone", () => {
+    expect(readSchedule(form({ packageId: "7", localTime: "2026-12-14T17:30", timeZone: "Asia/Jakarta" }), now)).toEqual({ packageId: 7, localTime: "2026-12-14T17:30", timeZone: "Asia/Jakarta" });
+  });
+  it("judges the time in its own zone: 17.00 WIT is already past when it is 09.00 UTC", () => {
+    expect(readSchedule(form({ packageId: "7", localTime: "2026-12-14T17:00", timeZone: "Asia/Jayapura" }), now)).toEqual({ error: invalidSchedule });
+    expect(readSchedule(form({ packageId: "7", localTime: "2026-12-14T17:00", timeZone: "Asia/Jakarta" }), now)).toMatchObject({ packageId: 7 });
+  });
+  it("refuses a past time, a missing package, a bad time and an unknown zone", () => {
+    for (const o of [
+      { packageId: "7", localTime: "2026-12-14T08:00", timeZone: "Asia/Jakarta" },
+      { packageId: "", localTime: "2026-12-20T08:00", timeZone: "Asia/Jakarta" },
+      { packageId: "7", localTime: "besok", timeZone: "Asia/Jakarta" },
+      { packageId: "7", localTime: "2026-12-20T08:00", timeZone: "Europe/Paris" },
+    ])
+      expect(readSchedule(form(o), now)).toEqual({ error: invalidSchedule });
+  });
+});
+
+describe("schedulable", () => {
+  const pkg = (id: number, over: Partial<PublicationPackage> & { state?: string } = {}) =>
+    ({ id, version: 1, status: "submitted", account: { id: 1, channel: "instagram", handle: "a", mode: "api" }, approval: { state: over.state ?? "approved" }, ...over }) as unknown as PublicationPackage;
+  const intent = (packageId: number, status: PublicationIntent["status"]) => ({ packageId, version: 1, status }) as PublicationIntent;
+
+  it("offers an approved package on a connected Instagram account", () => {
+    expect(schedulable([pkg(1), pkg(2, { state: "not_required" })], []).map((p) => p.id)).toEqual([1, 2]);
+  });
+  it("leaves out drafts, pending approval, manual and TikTok accounts", () => {
+    const manual = pkg(4, { account: { id: 2, channel: "instagram", handle: "b", mode: "manual" } });
+    const tiktok = pkg(5, { account: { id: 3, channel: "tiktok", handle: "c", mode: "manual" } });
+    expect(schedulable([pkg(1, { status: "draft" }), pkg(2, { state: "pending" }), pkg(3, { state: "revision_requested" }), manual, tiktok], [])).toEqual([]);
+  });
+  it("leaves out a package version with a live intent but not one that was held or failed", () => {
+    expect(schedulable([pkg(1), pkg(2), pkg(3), pkg(4)], [intent(1, "scheduled"), intent(2, "uncertain"), intent(3, "held"), intent(4, "failed")]).map((p) => p.id)).toEqual([3, 4]);
+  });
+});
+
+describe("localWhen", () => {
+  it("shows the wall-clock time the Publisher chose with its zone", () => {
+    expect(localWhen({ localTime: "2026-12-15T10:00", timeZone: "Asia/Jakarta" })).toMatch(/15 Des 2026.*10[.:]00 WIB/);
   });
 });

@@ -56,3 +56,75 @@ export const instagramOutcome: Record<string, { error: boolean; text: string }> 
   denied: { error: true, text: "Anda membatalkan koneksi di Instagram. Tidak ada akun yang berubah." },
   failed: { error: true, text: "Instagram tidak memberi akses yang bisa dipakai, atau nama akunnya tidak valid. Tidak ada akun yang berubah. Coba hubungkan lagi." },
 };
+
+export type PublicationIntent = components["schemas"]["PublicationIntent"];
+
+/** Intents that still hold their package version: another cannot be scheduled until one ends or is held or fails. */
+const liveStatuses: PublicationIntent["status"][] = ["scheduled", "sent", "published", "uncertain"];
+
+/** Packages a Publisher can schedule now: submitted, approved (or Approval waived), on a connected Instagram account, with no live intent. */
+export function schedulable(packages: PublicationPackage[], intents: PublicationIntent[]): PublicationPackage[] {
+  return packages.filter(
+    (p) =>
+      p.status === "submitted" &&
+      p.account.channel === "instagram" &&
+      p.account.mode === "api" &&
+      (p.approval?.state === "approved" || p.approval?.state === "not_required") &&
+      !intents.some((i) => i.packageId === p.id && i.version === p.version && liveStatuses.includes(i.status)),
+  );
+}
+
+export const intentStatusLabel: Record<PublicationIntent["status"], string> = {
+  scheduled: "Terjadwal",
+  held: "Ditahan",
+  sent: "Dikirim",
+  published: "Tayang",
+  failed: "Gagal",
+  uncertain: "Belum pasti",
+};
+
+export const intentStatusTone: Record<PublicationIntent["status"], "info" | "waiting" | "pass" | "fail" | "neutral"> = {
+  scheduled: "info",
+  held: "waiting",
+  sent: "info",
+  published: "pass",
+  failed: "fail",
+  uncertain: "waiting",
+};
+
+export const intentStatusNote: Partial<Record<PublicationIntent["status"], string>> = {
+  held: "Tidak dikirim karena pemeriksaan terakhir gagal. Perbaiki penyebabnya, lalu jadwalkan lagi.",
+  failed: "Instagram menolak kiriman ini dan tidak ada yang tayang. Coba ulang setelah memeriksa penyebabnya.",
+  uncertain: "Hasil kiriman belum diketahui. Studio mencocokkannya dengan Instagram lebih dulu, jadi tidak akan tayang dua kali.",
+};
+
+export const timeZones = [
+  { value: "Asia/Jakarta", label: "WIB (Asia/Jakarta)" },
+  { value: "Asia/Makassar", label: "WITA (Asia/Makassar)" },
+  { value: "Asia/Jayapura", label: "WIT (Asia/Jayapura)" },
+];
+
+export const invalidSchedule = "Pilih package, tanggal dan jam yang belum lewat.";
+
+/** The schedule request for a form: "YYYY-MM-DDTHH:MM" in an Indonesian zone, a future time, and a package. */
+export function readSchedule(form: FormData, now: Date = new Date()): { packageId: number; localTime: string; timeZone: string } | { error: string } {
+  const packageId = Number(form.get("packageId"));
+  const localTime = String(form.get("localTime") ?? "");
+  const timeZone = String(form.get("timeZone") ?? "");
+  if (!Number.isInteger(packageId) || packageId <= 0 || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(localTime) || !timeZones.some((z) => z.value === timeZone)) return { error: invalidSchedule };
+  // The instant of that wall-clock time in its zone; the API checks it again against its own clock.
+  const instant = Date.parse(`${localTime}:00${zoneOffset[timeZone]}`);
+  if (!(instant > now.getTime())) return { error: invalidSchedule };
+  return { packageId, localTime, timeZone };
+}
+
+// Indonesia has no daylight saving, so a fixed offset is exact.
+const zoneOffset: Record<string, string> = { "Asia/Jakarta": "+07:00", "Asia/Makassar": "+08:00", "Asia/Jayapura": "+09:00" };
+
+const whenFormat = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" });
+
+/** The wall-clock time a Publisher chose, e.g. "15 Des 2026 10.00 WIB". */
+export function localWhen(i: Pick<PublicationIntent, "localTime" | "timeZone">): string {
+  const zone = timeZones.find((z) => z.value === i.timeZone)?.label.split(" ")[0] ?? i.timeZone;
+  return `${whenFormat.format(new Date(`${i.localTime}:00Z`))} ${zone}`;
+}

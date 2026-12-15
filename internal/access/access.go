@@ -131,6 +131,7 @@ const (
 	ManagePackages                           // edit, submit and AI-draft the caption of a Publication Package: Editor and Account Manager
 	DecidePackages                           // approve a submitted package or request its revision: Brand Approver (the mandate must authorize the person too)
 	ConnectAccounts                          // connect, renew and revoke a Brand's Instagram account through OAuth: Account Manager and Publisher
+	SchedulePublication                      // schedule a package, retry an uncertain publish and close a Takedown Task: Account Manager and Publisher
 )
 
 // AuthorizeBrand checks action on a Brand where the actor holds the roles in held. Production material needs a
@@ -165,7 +166,7 @@ func AuthorizeBrand(held []string, action BrandAction) error {
 		if slices.Contains(held, "account_manager") {
 			return nil
 		}
-	case ConnectAccounts:
+	case ConnectAccounts, SchedulePublication:
 		if slices.Contains(held, "account_manager") || slices.Contains(held, "publisher") {
 			return nil
 		}

@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/radityaaa43/platform-video/internal/api"
 )
 
 type qcQueueItemJSON struct {
@@ -96,9 +98,9 @@ type qcFixture struct {
 	reviewer string
 }
 
-func newQCFixture(t *testing.T) *qcFixture {
+func newQCFixture(t *testing.T, opts ...func(*api.Config)) *qcFixture {
 	t.Helper()
-	f := &qcFixture{productionFixture: newProductionFixture(t, nil), reviewer: "qc@mitra.test"}
+	f := &qcFixture{productionFixture: newProductionFixture(t, nil, opts...), reviewer: "qc@mitra.test"}
 	f.vs = f.shotsForProduction(f.ad(f.other, "Pesan", 2), nil)
 	f.lock(f.vs[0])
 	f.lock(f.vs[1])

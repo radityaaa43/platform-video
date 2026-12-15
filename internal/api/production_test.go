@@ -54,20 +54,20 @@ type productionFixture struct {
 	runner  *production.Runner
 }
 
-func newProductionFixture(t *testing.T, wrap func(*provider.FakeKeyframes) production.KeyframeProvider) *productionFixture {
+func newProductionFixture(t *testing.T, wrap func(*provider.FakeKeyframes) production.KeyframeProvider, opts ...func(*api.Config)) *productionFixture {
 	t.Helper()
-	f := newIdleProductionFixture(t, wrap)
+	f := newIdleProductionFixture(t, wrap, opts...)
 	f.work()
 	return f
 }
 
 // newIdleProductionFixture queues production but runs no worker until work is called.
-func newIdleProductionFixture(t *testing.T, wrap func(*provider.FakeKeyframes) production.KeyframeProvider) *productionFixture {
+func newIdleProductionFixture(t *testing.T, wrap func(*provider.FakeKeyframes) production.KeyframeProvider, opts ...func(*api.Config)) *productionFixture {
 	t.Helper()
 	lazy := &lazyStarter{}
 	var store storage.Storage
 	f := &productionFixture{kf: provider.NewFakeKeyframes(), act: provider.NewFakeActions(), voice: &provider.Fake{}, talking: provider.NewFakeTalking()}
-	f.storyboardFixture = newStoryboardFixture(t, func(c *api.Config) { c.Production, store = lazy, c.Storage })
+	f.storyboardFixture = newStoryboardFixture(t, append([]func(*api.Config){func(c *api.Config) { c.Production, store = lazy, c.Storage }}, opts...)...)
 	var kf production.KeyframeProvider = f.kf
 	if wrap != nil {
 		kf = wrap(f.kf)

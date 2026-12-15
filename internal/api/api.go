@@ -158,6 +158,10 @@ func New(cfg Config, ids *identity.Service) http.Handler {
 			r.Post("/brands/{brandID}/publication-packages/{packageID}/approvals", s.decidePackage)
 			r.Post("/brands/{brandID}/publication-packages/{packageID}/submissions", s.submitPackage)
 			r.Post("/brands/{brandID}/publication-packages/{packageID}/caption-drafts", s.draftCaption)
+			r.Post("/brands/{brandID}/publication-packages/{packageID}/intents", s.scheduleIntent)
+			r.Get("/brands/{brandID}/publication-intents", s.listIntents)
+			r.Post("/brands/{brandID}/publication-intents/{intentID}/retries", s.retryIntent)
+			r.Post("/brands/{brandID}/takedown-tasks/{taskID}/completions", s.completeTakedown)
 			r.Get("/brands/{brandID}/products", s.listProducts)
 			r.Post("/brands/{brandID}/products", s.createProduct)
 			r.Get("/brands/{brandID}/products/{productID}", s.getProduct)
@@ -590,6 +594,12 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 		writeError(w, http.StatusConflict, "already_decided")
 	case errors.Is(err, publication.ErrRevisionRequested):
 		writeError(w, http.StatusConflict, "package_revision_requested")
+	case errors.Is(err, publication.ErrNotApproved):
+		writeError(w, http.StatusConflict, "package_not_approved")
+	case errors.Is(err, publication.ErrAlreadyScheduled):
+		writeError(w, http.StatusConflict, "already_scheduled")
+	case errors.Is(err, publication.ErrNotRetryable):
+		writeError(w, http.StatusConflict, "not_retryable")
 	case errors.Is(err, publication.ErrCaptionEmpty):
 		writeError(w, http.StatusConflict, "caption_required")
 	case errors.Is(err, publication.ErrInvalidInput):
