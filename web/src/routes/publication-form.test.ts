@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { accountHandle, coverMsFrom, coverSeconds, readPackage } from "@/routes/publication-form";
+import { accountHandle, accountStatus, coverMsFrom, coverSeconds, readPackage } from "@/routes/publication-form";
 
 describe("accountHandle", () => {
   it("treats @name and name as one account", () => {
@@ -39,5 +39,27 @@ describe("readPackage", () => {
   it("names the problem for a cover outside the video or a caption that is too long", () => {
     expect(readPackage(form([["caption", "x"], ["coverSeconds", "9"]]), 5000)).toHaveProperty("error");
     expect(readPackage(form([["caption", "x".repeat(2201)], ["coverSeconds", "1"]]), 5000)).toHaveProperty("error");
+  });
+});
+
+describe("accountStatus", () => {
+  const now = new Date("2026-12-15T09:00:00Z");
+  const account = { id: 1, channel: "instagram", handle: "lumbung.oat", createdAt: "2026-12-01T00:00:00Z" } as const;
+
+  it("says a connected account is connected through the API, with when its token expires", () => {
+    const s = accountStatus({ ...account, mode: "api", tokenExpiresAt: "2027-02-13T09:00:00Z" }, now);
+    expect(s.label).toBe("Tersambung, lewat API");
+    expect(s.tone).toBe("pass");
+    expect(s.note).toMatch(/^Token berlaku sampai .*2027/);
+  });
+
+  it("warns, in words, that an expired token needs a new connection", () => {
+    const s = accountStatus({ ...account, mode: "api", tokenExpiresAt: "2026-12-01T09:00:00Z" }, now);
+    expect(s).toMatchObject({ label: "Tersambung, lewat API", tone: "fail", note: "Token sudah kedaluwarsa. Hubungkan ulang akun ini." });
+  });
+
+  it("keeps a manual TikTok account manual until the Direct Post audit passes", () => {
+    expect(accountStatus({ ...account, channel: "tiktok", mode: "manual" }, now).label).toBe("Manual sampai audit TikTok lolos");
+    expect(accountStatus({ ...account, mode: "manual" }, now).label).toBe("Manual");
   });
 });

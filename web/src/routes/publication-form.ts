@@ -38,3 +38,21 @@ export function readPackage(form: FormData, durationMs: number): { caption: stri
   if (coverMs === null) return { error: invalidCover };
   return { caption, claimIds: form.getAll("claimId").map(Number), coverMs };
 }
+
+const expiryFormat = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium" });
+
+/** How an account is shown: its status in words, a tone for the badge, and what to tell the person next. */
+export function accountStatus(a: BrandAccount, now: Date = new Date()): { label: string; tone: "pass" | "fail" | "neutral"; note?: string } {
+  if (a.mode === "api") {
+    const expires = a.tokenExpiresAt ? new Date(a.tokenExpiresAt) : null;
+    if (expires && expires <= now) return { label: "Tersambung, lewat API", tone: "fail", note: "Token sudah kedaluwarsa. Hubungkan ulang akun ini." };
+    return { label: "Tersambung, lewat API", tone: "pass", note: expires ? `Token berlaku sampai ${expiryFormat.format(expires)}.` : undefined };
+  }
+  return { label: a.channel === "tiktok" ? "Manual sampai audit TikTok lolos" : "Manual", tone: "neutral" };
+}
+
+export const instagramOutcome: Record<string, { error: boolean; text: string }> = {
+  connected: { error: false, text: "Akun Instagram tersambung lewat API." },
+  denied: { error: true, text: "Anda membatalkan koneksi di Instagram. Tidak ada akun yang berubah." },
+  failed: { error: true, text: "Instagram tidak memberi akses yang bisa dipakai, atau nama akunnya tidak valid. Tidak ada akun yang berubah. Coba hubungkan lagi." },
+};

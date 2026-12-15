@@ -533,13 +533,109 @@ export interface paths {
         get: operations["listBrandAccounts"];
         put?: never;
         /**
-         * Records a Brand's account on a channel by hand. Only mode "manual" exists until the channels are connected through OAuth
+         * Records a Brand's account on a channel by hand. Only mode "manual" is recorded by hand: "api" comes from connecting the account through OAuth
          *     (anything else is 400 invalid_input). The same channel and handle, in any letter case, is 409 account_exists. A
          *     Publication Package is made for the account whenever a Video Version passes Final Video QC after this. Account Manager
          *     only. Records brand_account.recorded. Needs X-CSRF-Token.
          */
         post: operations["recordBrandAccount"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/brands/{brandId}/instagram-connections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Begins connecting the Brand's Instagram account through Instagram's official login. Returns the Instagram address to send
+         *     the person to; Instagram then returns them to /oauth/instagram/callback. The `state` it carries is single use, lasts ten
+         *     minutes and belongs to the person who asked. Account Manager and Publisher; 503 instagram_unavailable when no Instagram
+         *     app or token key is configured. Needs X-CSRF-Token.
+         */
+        post: operations["startInstagramConnection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/oauth/instagram/callback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Where Instagram sends the person back, with `code` and `state` (or `error` when they declined). The code is traded for a
+         *     long-lived token, the account name is read and checked (Instagram's own username rules), and the account is recorded in
+         *     mode "api" with its token encrypted; a manual account of the same handle becomes "api" and keeps its packages. Records
+         *     brand_account.connected. Answers 303 to the Brand's Publikasi page with `instagram=connected`, `denied` or `failed`.
+         *     A state that is unknown, used, expired or another person's is 400 oauth_state_invalid.
+         */
+        get: operations["finishInstagramConnection"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/brands/{brandId}/accounts/{accountId}/connection/renewals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                accountId: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Asks Instagram for another period on the account's token. 409 not_connected for an account that is not mode "api";
+         *     409 reconnect_required when Instagram refuses (the token expired, was revoked, or is under a day old) or the stored token
+         *     cannot be read; 502 instagram_unreachable when Instagram cannot be asked (nothing changed). Account Manager and
+         *     Publisher. Records brand_account.renewed. Needs X-CSRF-Token.
+         */
+        post: operations["renewAccountConnection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/brands/{brandId}/accounts/{accountId}/connection": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                accountId: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Deletes the account's stored token and returns the account to mode "manual"; its Publication Packages stay. 409
+         *     not_connected for an account that is not mode "api". Account Manager and Publisher. Records brand_account.revoked.
+         *     Needs X-CSRF-Token.
+         */
+        delete: operations["revokeAccountConnection"];
         options?: never;
         head?: never;
         patch?: never;
@@ -2011,10 +2107,15 @@ export interface components {
             channel: "instagram" | "tiktok";
             handle: string;
             /**
-             * @description manual until the channel is connected through OAuth.
+             * @description manual until the channel is connected through OAuth; api while an Instagram account holds a token.
              * @enum {string}
              */
             mode: "manual" | "api";
+            /**
+             * Format: date-time
+             * @description When the token of a mode api account stops working unless renewed. Never the token.
+             */
+            tokenExpiresAt?: string;
             /** Format: date-time */
             createdAt: string;
         };
@@ -4428,7 +4529,10 @@ export interface operations {
                 content: {
                     "application/json": {
                         brand: components["schemas"]["Brand"];
+                        /** @description true for an Account Manager of the Brand: may record an account by hand. */
                         canManage: boolean;
+                        /** @description true for an Account Manager or Publisher of the Brand: may connect, renew and revoke an Instagram account. */
+                        canConnect: boolean;
                         accounts: components["schemas"]["BrandAccount"][];
                     };
                 };
@@ -4469,6 +4573,117 @@ export interface operations {
                 };
             };
             400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    startInstagramConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Where the person logs in to Instagram. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uri */
+                        authorizationUrl: string;
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    finishInstagramConnection: {
+        parameters: {
+            query?: {
+                code?: string;
+                state?: string;
+                error?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Back to the Brand's Publikasi page. */
+            303: {
+                headers: {
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    renewAccountConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                accountId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The account with its new token expiry. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrandAccount"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            502: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    revokeAccountConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                accountId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Revoked. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
