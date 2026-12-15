@@ -1,0 +1,196 @@
+import { join } from "node:path";
+
+import { expect, test, type Browser, type Page } from "@playwright/test";
+
+import { serverEnv } from "../playwright.config";
+import { expectNoAxeViolations } from "./axe";
+
+// Runs after workflow-viewer-roles.spec.ts and workflow-video-versions-packages.spec.ts (files run alphabetically, one worker):
+// Brand Katalog has a Brand Approver (approver@katalog.test, not yet authorized by the mandate), a Client Viewer, and a draft
+// Publication Package per account (Instagram at version 2, TikTok at version 1), both of "Serum Rose lembap 14 hari".
+// This spec authorizes the approver, submits both packages, and the approver decides on a phone: a revision request on TikTok,
+// an approval on Instagram. The Variant then counts as one Deliverable.
+const managerEmail = "manager@katalog.test";
+const editorEmail = "editor@katalog.test";
+const approverEmail = "approver@katalog.test";
+const viewerEmail = "viewer@katalog.test";
+const password = "correct horse battery";
+const message = "Serum Rose lembap 14 hari";
+
+const themes = ["light", "dark"] as const;
+const screens = [
+  { width: 1440, height: 900 },
+  { width: 390, height: 844 },
+] as const;
+
+async function expectNoHorizontalOverflow(page: Page) {
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(overflow).toBeLessThanOrEqual(0);
+}
+
+/** When SHOTS_DIR is set, saves a screenshot named t30-<name>.png there. */
+async function shot(page: Page, name: string) {
+  if (process.env.SHOTS_DIR) await page.screenshot({ path: join(process.env.SHOTS_DIR, `t30-${name}.png`), fullPage: true });
+}
+
+const csrfTokens = new WeakMap<Page, string>();
+
+/** Calls the JSON API as the person signed in on `page`, the way the app does. */
+async function call<T = unknown>(page: Page, method: string, path: string, data?: unknown): Promise<T> {
+  let csrfToken = csrfTokens.get(page);
+  if (!csrfToken) {
+    csrfToken = ((await (await page.request.get("/api/v1/session")).json()) as { csrfToken: string }).csrfToken;
+    csrfTokens.set(page, csrfToken);
+  }
+  const res = await page.request.fetch(`/api/v1${path}`, { method, data, headers: { Origin: serverEnv.PUBLIC_URL, "X-CSRF-Token": csrfToken } });
+  expect(res.status(), `${method} ${path}`).toBeLessThan(300);
+  return res.status() === 204 ? (undefined as T) : ((await res.json()) as T);
+}
+
+async function newPerson(browser: Browser, email: string, viewport: { width: number; height: number } = screens[0], colorScheme: "light" | "dark" = "light") {
+  const context = await browser.newContext({ baseURL: serverEnv.PUBLIC_URL, locale: "id-ID", viewport, colorScheme });
+  const page = await context.newPage();
+  await page.goto("/login");
+  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Kata sandi", { exact: true }).fill(password);
+  await page.getByRole("button", { name: "Masuk" }).click();
+  await expect(page).not.toHaveURL(/\/login/);
+  return page;
+}
+
+/** Brand Katalog's id, from the Brands the signed-in person is assigned to. */
+async function katalogId(page: Page) {
+  return (await call<{ brands: { id: number; name: string }[] }>(page, "GET", "/brands")).brands.find((b) => b.name === "Brand Katalog")!.id;
+}
+
+async function openApprovals(page: Page) {
+  await page.goto(`/brands/${await katalogId(page)}/approvals`);
+  await expect(page.getByRole("heading", { name: "Persetujuan", level: 1 })).toBeVisible();
+}
+
+const waiting = (page: Page) => page.getByRole("region", { name: "Menunggu keputusan Anda" });
+
+test("the Account Manager authorizes the Brand Approver and the Editor submits both packages", async ({ browser }) => {
+  const manager = await newPerson(browser, managerEmail);
+  const brandId = await katalogId(manager);
+  const view = await call<{ version: { version: number; approvalAndQcRequired: boolean; approvalPolicy: string; segregationOfDuties: boolean; autoPublication: boolean; generationLimit: unknown }; candidates: { brandApprovers: { id: number; email: string }[] } }>(
+    manager,
+    "GET",
+    `/brands/${brandId}/mandate`,
+  );
+  const approver = view.candidates.brandApprovers.find((p) => p.email === approverEmail)!;
+  const { version: v } = view;
+  await call(manager, "PUT", `/brands/${brandId}/mandate`, {
+    baseVersion: v.version, approvalAndQcRequired: true, approvalPolicy: "any", segregationOfDuties: v.segregationOfDuties, autoPublication: v.autoPublication,
+    generationLimit: v.generationLimit, brandApproverIds: [approver.id], publisherIds: [],
+  });
+
+  const editor = await newPerson(browser, editorEmail);
+  const { packages } = await call<{ packages: { id: number; status: string }[] }>(editor, "GET", `/brands/${brandId}/publication-packages`);
+  expect(packages).toHaveLength(2);
+  for (const p of packages) {
+    if (p.status === "draft") await call(editor, "POST", `/brands/${brandId}/publication-packages/${p.id}/submissions`);
+  }
+  const after = await call<{ packages: { approval: { state: string; policy: string; mandateVersion: number } }[] }>(editor, "GET", `/brands/${brandId}/publication-packages`);
+  for (const p of after.packages) expect(p.approval).toMatchObject({ state: "pending", policy: "any" });
+});
+
+test("on a phone the Brand Approver reads the package, is refused a revision without a comment, then requests one", async ({ browser }) => {
+  const p = await newPerson(browser, approverEmail, screens[1]);
+  await openApprovals(p);
+  await expect(waiting(p).getByRole("listitem")).toHaveCount(2);
+  await expect(waiting(p).getByRole("listitem").first()).toContainText("Menunggu persetujuan");
+  await expectNoHorizontalOverflow(p);
+  await expectNoAxeViolations(p);
+  await shot(p, "approvals-390");
+
+  await waiting(p).getByRole("link", { name: /TikTok @lumbung\.oat/ }).click();
+  await expect(p.getByRole("heading", { name: message, level: 1 })).toBeVisible();
+  await expect(p.getByLabel(`Video ${message}`)).toBeVisible();
+  await expect(p.getByRole("region", { name: "Caption" })).toBeVisible();
+  await expect(p.getByRole("region", { name: "Approved Claim yang dikutip" })).toBeVisible();
+  await expect(p.getByRole("region", { name: "Script" }).getByRole("listitem").first()).toContainText("Shot 1");
+  await expect(p.getByRole("region", { name: "Package", exact: true })).toContainText("TikTok @lumbung.oat");
+  await expect(p.getByRole("region", { name: "Keputusan" })).toContainText("Salah satu Brand Approver");
+  await expect(p.locator("body")).not.toContainText(/Biaya|Cost|US\$/);
+  await expectNoHorizontalOverflow(p);
+  await expectNoAxeViolations(p);
+  await shot(p, "approval-390");
+
+  await p.getByRole("button", { name: "Minta revisi" }).click();
+  const comment = p.getByLabel("Komentar");
+  await expect(comment).toHaveAccessibleDescription(/Isi komentar agar Editor tahu apa yang perlu diperbaiki\./);
+  await expect(comment).toHaveAttribute("aria-invalid", "true");
+  await expectNoAxeViolations(p);
+  await shot(p, "approval-error-390");
+
+  await comment.fill("Ganti klaim di caption dengan klaim yang sudah disetujui.");
+  await p.getByRole("button", { name: "Minta revisi" }).click();
+  await expect(p.getByText("Permintaan revisi tercatat.")).toBeVisible();
+  await expect(p.getByRole("region", { name: "Keputusan" })).toContainText("Meminta revisi");
+  await expect(p.getByRole("region", { name: "Keputusan" })).toContainText("Ganti klaim di caption");
+  await expect(p.getByRole("button", { name: "Setujui" })).toHaveCount(0);
+  await expectNoAxeViolations(p);
+  await shot(p, "approval-revision-390");
+});
+
+test("the Brand Approver approves the Instagram package on a phone", async ({ browser }) => {
+  const p = await newPerson(browser, approverEmail, screens[1]);
+  await openApprovals(p);
+  await expect(waiting(p).getByRole("listitem")).toHaveCount(1);
+  await waiting(p).getByRole("link", { name: /Instagram @lumbung\.oat/ }).click();
+  await expect(p.getByRole("heading", { name: message, level: 1 })).toBeVisible();
+  await p.getByRole("button", { name: "Setujui" }).click();
+  await expect(p.getByText("Persetujuan Anda tercatat.")).toBeVisible();
+  await expect(p.getByRole("region", { name: "Keputusan" })).toContainText("Menyetujui");
+  await expect(p.getByRole("button", { name: "Setujui" })).toHaveCount(0);
+
+  await openApprovals(p);
+  await expect(p.getByText("Tidak ada package yang menunggu Anda")).toBeVisible();
+  await expect(p.getByRole("region", { name: "Package lainnya" }).getByRole("listitem")).toHaveCount(2);
+  await expect(p.getByRole("region", { name: "Package lainnya" })).toContainText("Revisi diminta");
+  await expect(p.getByRole("region", { name: "Package lainnya" })).toContainText("Disetujui");
+});
+
+test("the Variant counts as one Deliverable, and the Editor reads the Brand Approver's comment", async ({ browser }) => {
+  const manager = await newPerson(browser, managerEmail);
+  await manager.goto(`/brands/${await katalogId(manager)}/campaigns`);
+  await expect(manager.getByText("1 dari 8 Deliverable")).toBeVisible();
+
+  const editor = await newPerson(browser, editorEmail);
+  await editor.goto(`/brands/${await katalogId(editor)}/publication`);
+  await editor.getByRole("link", { name: new RegExp(message) }).first().click();
+  await expect(editor.getByRole("heading", { name: message, level: 1 })).toBeVisible();
+  const tiktok = editor.getByRole("region", { name: "TikTok @lumbung.oat" });
+  await expect(tiktok.getByText("Revisi diminta")).toBeVisible();
+  await expect(tiktok.getByText(/Ganti klaim di caption/)).toBeVisible();
+  await expect(editor.getByRole("region", { name: "Instagram @lumbung.oat" }).getByText("Disetujui")).toBeVisible();
+});
+
+test("a Client Viewer sees the Deliverable count and no approval or publication pages in the menu", async ({ browser }) => {
+  const v = await newPerson(browser, viewerEmail);
+  const brandId = await katalogId(v);
+  await v.goto(`/brands/${brandId}/campaigns`);
+  await expect(v.getByText("1 dari 8 Deliverable")).toBeVisible();
+  const brandMenu = v.getByRole("navigation", { name: "Produksi" });
+  await expect(brandMenu.getByRole("link", { name: "Campaign" })).toBeVisible();
+  await expect(brandMenu.getByRole("link", { name: "Persetujuan" })).toHaveCount(0);
+  await expect(brandMenu.getByRole("link", { name: "Publikasi" })).toHaveCount(0);
+});
+
+for (const theme of themes) {
+  for (const screen of screens) {
+    test(`the approval portal is accessible and fits the screen, ${theme} theme, ${screen.width} px`, async ({ browser }) => {
+      const p = await newPerson(browser, approverEmail, screen, theme);
+      await openApprovals(p);
+      await expectNoHorizontalOverflow(p);
+      await expectNoAxeViolations(p);
+      await shot(p, `list-${theme}-${screen.width}`);
+      await p.getByRole("link", { name: /Instagram @lumbung\.oat/ }).click();
+      await expect(p.getByRole("heading", { name: message, level: 1 })).toBeVisible();
+      await expectNoHorizontalOverflow(p);
+      await expectNoAxeViolations(p);
+      await shot(p, `detail-${theme}-${screen.width}`);
+    });
+  }
+}

@@ -6,6 +6,8 @@ import { RouterProvider } from "react-router/dom";
 import type { CrumbHandle } from "@/lib/crumbs";
 import { AppLayout, agencyStaffLoader, appLoader, signOutAction } from "@/routes/app-layout";
 import { BrandPage, brandAction, brandLoader } from "@/routes/brand";
+import { ApprovalPage, approvalAction, approvalLoader } from "@/routes/approval";
+import { ApprovalsPage, approvalsLoader } from "@/routes/approvals";
 import { AuditPage, auditLoader } from "@/routes/audit";
 import { OverviewPage, overviewLoader } from "@/routes/overview";
 import { BrandSettingsPage, brandSettingsAction, brandSettingsLoader } from "@/routes/brand-settings";
@@ -181,6 +183,30 @@ const router = createBrowserRouter([
             path: ":brandId/campaigns/:campaignId/storyboards",
             loader: ({ params }) => redirect(`/brands/${params.brandId}/campaigns/${params.campaignId}`),
             action: createStoryboardAction,
+            ErrorBoundary: PageError,
+          },
+          {
+            id: "approvals",
+            path: ":brandId/approvals",
+            Component: ApprovalsPage,
+            loader: approvalsLoader,
+            handle: { crumb: () => "Persetujuan", parents: brandParent } satisfies CrumbHandle,
+            ErrorBoundary: PageError,
+          },
+          {
+            id: "approval",
+            path: ":brandId/approvals/:packageId",
+            Component: ApprovalPage,
+            loader: approvalLoader,
+            action: approvalAction,
+            handle: {
+              crumb: (data) => (data as { variant: { coreMessage: string } } | undefined)?.variant.coreMessage,
+              // The package answers with its Brand, like every page that sits under one.
+              parents: (params, data) => [
+                ...brandParent(params, data),
+                { to: `/brands/${params.brandId}/approvals`, label: "Persetujuan" },
+              ],
+            } satisfies CrumbHandle,
             ErrorBoundary: PageError,
           },
           {

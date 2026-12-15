@@ -16,6 +16,7 @@ const recordedActions = [
   "voice.created", "voice.version_locked",
   "brand_account.recorded", "publication_package.caption_drafted", "publication_package.caption_failed", "publication_package.created",
   "publication_package.edited", "publication_package.submitted", "publication_package.versioned",
+  "publication_package.approved", "publication_package.revision_requested",
 ];
 
 describe("audit trail labels", () => {
@@ -40,6 +41,9 @@ describe("audit trail labels", () => {
     expect(auditDetail("publication_package.caption_drafted", { version: "1", provider: "fake", automatic: "true" })).toBe("Draf caption versi 1 dibuat AI setelah video lolos Final Video QC.");
     expect(auditDetail("publication_package.caption_failed", { code: "outcome_unknown" })).toBe("Hasil draf caption belum pasti; penyedia mungkin sudah memprosesnya.");
     expect(auditDetail("publication_package.versioned", { version: "2" })).toBe("Perubahan setelah pengajuan disimpan sebagai versi 2.");
+    expect(auditDetail("publication_package.approved", { version: "1", mandateVersion: "2", completes: "true" })).toBe("Versi 1 disetujui menurut Brand Mandate versi 2, dan persetujuan sudah lengkap.");
+    expect(auditDetail("publication_package.approved", { version: "1", mandateVersion: "2", completes: "false" })).toBe("Versi 1 disetujui menurut Brand Mandate versi 2, dan menunggu persetujuan lain.");
+    expect(auditDetail("publication_package.revision_requested", { version: "1", mandateVersion: "2" })).toBe("Revisi diminta untuk versi 1 menurut Brand Mandate versi 2. Versi ini tertahan.");
   });
 
   it("reads a denied request as what was attempted, not the route", () => {
@@ -50,7 +54,7 @@ describe("audit trail labels", () => {
   });
 
   it("gives every recorded action a detail that holds no raw key", () => {
-    const meta = { name: "N", email: "a@b.test", role: "editor", route: "/api/v1/brands/{brandID}/products", method: "GET", status: "403", version: "1", previousVersion: "1", mode: "ai", variants: "2", step: "action", check: "lip_sync", assetKind: "voice" };
+    const meta = { name: "N", email: "a@b.test", role: "editor", route: "/api/v1/brands/{brandID}/products", method: "GET", status: "403", version: "1", previousVersion: "1", mandateVersion: "2", completes: "true", mode: "ai", variants: "2", step: "action", check: "lip_sync", assetKind: "voice" };
     for (const action of recordedActions) expect(auditDetail(action, meta), action).not.toMatch(/\{|\/api|_id|undefined|#\d/);
   });
 });
