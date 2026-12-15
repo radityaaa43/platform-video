@@ -7,6 +7,7 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"flag"
 	"fmt"
@@ -24,8 +25,10 @@ import (
 	"github.com/radityaaa43/platform-video/db/migrations"
 	"github.com/radityaaa43/platform-video/internal/api"
 	"github.com/radityaaa43/platform-video/internal/identity"
+	"github.com/radityaaa43/platform-video/internal/instagram"
 	"github.com/radityaaa43/platform-video/internal/production"
 	"github.com/radityaaa43/platform-video/internal/provider"
+	"github.com/radityaaa43/platform-video/internal/publication"
 	"github.com/radityaaa43/platform-video/internal/storage"
 )
 
@@ -46,6 +49,10 @@ type config struct {
 	WebDir         string
 	ClientIPHeader string
 	StorageDir     string // the filesystem Storage; Cloudflare R2 replaces it before the pilot holds real Client material
+	// TokenKey encrypts Instagram account tokens at rest; the client id and secret are those of the Instagram app. Empty id and secret
+	// mean no Instagram app: development then uses the in-process fake, production leaves "Hubungkan Instagram" unavailable.
+	TokenKey                     []byte
+	InstagramID, InstagramSecret string
 }
 
 // loadConfig reads the environment. Development has local defaults; production has none, so a
@@ -59,6 +66,20 @@ func loadConfig(getenv func(string) string) (config, error) {
 		WebDir:         getenv("WEB_DIR"),
 		ClientIPHeader: getenv("CLIENT_IP_HEADER"),
 		StorageDir:     getenv("STORAGE_DIR"),
+	}
+	c.InstagramID, c.InstagramSecret = getenv("INSTAGRAM_CLIENT_ID"), getenv("INSTAGRAM_CLIENT_SECRET")
+	if (c.InstagramID == "") != (c.InstagramSecret == "") {
+		return c, errors.New("INSTAGRAM_CLIENT_ID and INSTAGRAM_CLIENT_SECRET are set together or not at all")
+	}
+	if v := getenv("ACCOUNT_TOKEN_KEY"); v != "" {
+		key, err := publication.ParseTokenKey(v)
+		if err != nil {
+			return c, fmt.Errorf("ACCOUNT_TOKEN_KEY %w", err) // never the value
+		}
+		c.TokenKey = key
+	}
+	if c.Env == "production" && c.InstagramID != "" && c.TokenKey == nil {
+		return c, errors.New("ACCOUNT_TOKEN_KEY is required when INSTAGRAM_CLIENT_ID is set in production")
 	}
 	switch c.Env {
 	case "development":
@@ -147,9 +168,21 @@ func serve(ctx context.Context, cfg config, ids *identity.Service, store storage
 		return err
 	}
 	apiCfg.Production = inserter
+	var fakeInstagram http.Handler
+	apiCfg.Instagram, apiCfg.TokenKey, fakeInstagram, err = instagramFor(cfg)
+	if err != nil {
+		return err
+	}
+	root := api.New(apiCfg, ids)
+	if fakeInstagram != nil { // development without an Instagram app: its fake authorization server is served beside the API
+		mux := http.NewServeMux()
+		mux.Handle(fakeInstagramPath+"/", http.StripPrefix(fakeInstagramPath, fakeInstagram))
+		mux.Handle("/", root)
+		root = mux
+	}
 	srv := &http.Server{
 		Addr:              cfg.Addr,
-		Handler:           api.New(apiCfg, ids),
+		Handler:           root,
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       30 * time.Second,
 		IdleTimeout:       2 * time.Minute,
@@ -168,4 +201,29 @@ func serve(ctx context.Context, cfg config, ids *identity.Service, store storage
 		defer cancel()
 		return srv.Shutdown(shutdown)
 	}
+}
+
+// fakeInstagramPath is where development serves the fake Instagram authorization server.
+const fakeInstagramPath = "/fake-instagram"
+
+// instagramFor picks how Instagram accounts are connected: the real Client with the Instagram app's id and secret; else, in
+// development, the in-process Fake (its login approves at once, no Meta account is involved); else nothing, and connecting
+// answers 503. A development key that is not set is random for this run, so connections made earlier cannot be opened and ask
+// to be connected again.
+func instagramFor(cfg config) (publication.Instagram, []byte, http.Handler, error) {
+	key := cfg.TokenKey
+	if key == nil && cfg.Env == "development" {
+		key = make([]byte, publication.TokenKeyLen)
+		if _, err := rand.Read(key); err != nil {
+			return nil, nil, nil, err
+		}
+	}
+	switch {
+	case cfg.InstagramID != "":
+		return &instagram.Client{ClientID: cfg.InstagramID, ClientSecret: cfg.InstagramSecret}, key, nil, nil
+	case cfg.Env == "development":
+		fake := &instagram.Fake{}
+		return fake.Client(cfg.PublicURL+fakeInstagramPath, nil), key, fake, nil
+	}
+	return nil, nil, nil, nil
 }

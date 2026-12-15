@@ -201,7 +201,7 @@ A **Video Version** together with caption, cover, **AI Disclosure**, account and
 _Avoid_: post, konten, paket upload
 
 **Brand Account**:
-An account of a **Brand** on one channel (Instagram or TikTok), recorded by an **Account Manager**. Its mode is manual until the channel is connected through OAuth. Every **Video Version** that passes Final Video QC gets one draft **Publication Package** per **Brand Account**.
+An account of a **Brand** on one channel (Instagram or TikTok), recorded by an **Account Manager**, or an Instagram account connected through its official login (OAuth) by an **Account Manager** or **Publisher**. Its mode is manual until it is connected; a connected account is mode api, holds an encrypted token that can be renewed or revoked, and returns to manual when revoked. Every **Video Version** that passes Final Video QC gets one draft **Publication Package** per **Brand Account**.
 _Avoid_: profile, channel account
 
 **Approval**:

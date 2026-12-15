@@ -60,6 +60,10 @@ type Config struct {
 	// Captioner drafts the caption of a Publication Package; nil means captions are written by hand and "Draf caption dengan AI"
 	// answers 503. Only tests and development use the Fake.
 	Captioner publication.CaptionWriter
+	// Instagram and TokenKey connect Brand Instagram accounts through OAuth; nil Instagram or an empty key means "Hubungkan Instagram"
+	// answers 503. TokenKey (32 bytes) encrypts the tokens at rest. Tests and development use instagram.Fake; production a real Client.
+	Instagram publication.Instagram
+	TokenKey  []byte
 }
 
 // The __Host- prefix makes browsers refuse the cookie unless it is Secure, Path=/ and has no Domain.
@@ -94,7 +98,7 @@ func New(cfg Config, ids *identity.Service) http.Handler {
 		s.qc.Assembly = q
 	}
 	s.work = &workqueue.Service{Pool: ids.Pool, QC: s.qc, Notes: s.notes}
-	s.pub = &publication.Service{Pool: ids.Pool, Rights: s.rights, Captioner: cfg.Captioner}
+	s.pub = &publication.Service{Pool: ids.Pool, Rights: s.rights, Captioner: cfg.Captioner, Instagram: cfg.Instagram, TokenKey: cfg.TokenKey, RedirectURI: s.origin + instagramCallbackPath, Now: ids.Now}
 	s.qc.Packages = s.pub
 	s.video = &assembly.Service{Pool: ids.Pool, Storage: cfg.Storage, Catalog: s.cat, Rights: s.rights}
 	if q, ok := cfg.Production.(assembly.Queue); ok {
@@ -136,6 +140,10 @@ func New(cfg Config, ids *identity.Service) http.Handler {
 			r.Get("/brands/{brandID}/video-versions/{videoVersionID}/subtitles", s.serveVideo(true, false))
 			r.Get("/brands/{brandID}/accounts", s.listAccounts)
 			r.Post("/brands/{brandID}/accounts", s.recordAccount)
+			r.Post("/brands/{brandID}/instagram-connections", s.startInstagramConnection)
+			r.Get("/oauth/instagram/callback", s.instagramCallback)
+			r.Post("/brands/{brandID}/accounts/{accountID}/connection/renewals", s.renewAccountConnection)
+			r.Delete("/brands/{brandID}/accounts/{accountID}/connection", s.revokeAccountConnection)
 			r.Get("/brands/{brandID}/publication-packages", s.listPackages)
 			r.Get("/brands/{brandID}/publication-packages/{packageID}", s.getPackage)
 			r.Put("/brands/{brandID}/publication-packages/{packageID}", s.editPackage)
@@ -552,6 +560,16 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 		writeError(w, http.StatusServiceUnavailable, "captioner_unavailable")
 	case errors.Is(err, publication.ErrDraftInFlight):
 		writeError(w, http.StatusConflict, "caption_in_flight")
+	case errors.Is(err, publication.ErrConnectionUnavailable):
+		writeError(w, http.StatusServiceUnavailable, "instagram_unavailable")
+	case errors.Is(err, publication.ErrStateInvalid):
+		writeError(w, http.StatusBadRequest, "oauth_state_invalid")
+	case errors.Is(err, publication.ErrNotConnected):
+		writeError(w, http.StatusConflict, "not_connected")
+	case errors.Is(err, publication.ErrReconnectRequired):
+		writeError(w, http.StatusConflict, "reconnect_required")
+	case errors.Is(err, publication.ErrProviderFailed):
+		writeError(w, http.StatusBadGateway, "instagram_unreachable")
 	case errors.Is(err, publication.ErrAccountExists):
 		writeError(w, http.StatusConflict, "account_exists")
 	case errors.Is(err, publication.ErrNotDraft):

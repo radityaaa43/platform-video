@@ -597,10 +597,11 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [brand, canManage, accounts]
+                required: [brand, canManage, canConnect, accounts]
                 properties:
                   brand: { $ref: "#/components/schemas/Brand" }
-                  canManage: { type: boolean }
+                  canManage: { type: boolean, description: "true for an Account Manager of the Brand: may record an account by hand." }
+                  canConnect: { type: boolean, description: "true for an Account Manager or Publisher of the Brand: may connect, renew and revoke an Instagram account." }
                   accounts:
                     type: array
                     items: { $ref: "#/components/schemas/BrandAccount" }
@@ -610,7 +611,7 @@ paths:
     post:
       operationId: recordBrandAccount
       summary: |
-        Records a Brand's account on a channel by hand. Only mode "manual" exists until the channels are connected through OAuth
+        Records a Brand's account on a channel by hand. Only mode "manual" is recorded by hand: "api" comes from connecting the account through OAuth
         (anything else is 400 invalid_input). The same channel and handle, in any letter case, is 409 account_exists. A
         Publication Package is made for the account whenever a Video Version passes Final Video QC after this. Account Manager
         only. Records brand_account.recorded. Needs X-CSRF-Token.
@@ -632,6 +633,92 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/BrandAccount" }
         "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /brands/{brandId}/instagram-connections:
+    parameters:
+      - { name: brandId, in: path, required: true, schema: { type: integer, format: int64 } }
+    post:
+      operationId: startInstagramConnection
+      summary: |
+        Begins connecting the Brand's Instagram account through Instagram's official login. Returns the Instagram address to send
+        the person to; Instagram then returns them to /oauth/instagram/callback. The `state` it carries is single use, lasts ten
+        minutes and belongs to the person who asked. Account Manager and Publisher; 503 instagram_unavailable when no Instagram
+        app or token key is configured. Needs X-CSRF-Token.
+      responses:
+        "201":
+          description: Where the person logs in to Instagram.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [authorizationUrl]
+                properties:
+                  authorizationUrl: { type: string, format: uri }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
+  /oauth/instagram/callback:
+    get:
+      operationId: finishInstagramConnection
+      summary: |
+        Where Instagram sends the person back, with `code` and `state` (or `error` when they declined). The code is traded for a
+        long-lived token, the account name is read and checked (Instagram's own username rules), and the account is recorded in
+        mode "api" with its token encrypted; a manual account of the same handle becomes "api" and keeps its packages. Records
+        brand_account.connected. Answers 303 to the Brand's Publikasi page with `instagram=connected`, `denied` or `failed`.
+        A state that is unknown, used, expired or another person's is 400 oauth_state_invalid.
+      parameters:
+        - { name: code, in: query, schema: { type: string } }
+        - { name: state, in: query, schema: { type: string } }
+        - { name: error, in: query, schema: { type: string } }
+      responses:
+        "303":
+          description: Back to the Brand's Publikasi page.
+          headers:
+            Location: { schema: { type: string } }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
+  /brands/{brandId}/accounts/{accountId}/connection/renewals:
+    parameters:
+      - { name: brandId, in: path, required: true, schema: { type: integer, format: int64 } }
+      - { name: accountId, in: path, required: true, schema: { type: integer, format: int64 } }
+    post:
+      operationId: renewAccountConnection
+      summary: |
+        Asks Instagram for another period on the account's token. 409 not_connected for an account that is not mode "api";
+        409 reconnect_required when Instagram refuses (the token expired, was revoked, or is under a day old) or the stored token
+        cannot be read; 502 instagram_unreachable when Instagram cannot be asked (nothing changed). Account Manager and
+        Publisher. Records brand_account.renewed. Needs X-CSRF-Token.
+      responses:
+        "200":
+          description: The account with its new token expiry.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BrandAccount" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "502": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
+  /brands/{brandId}/accounts/{accountId}/connection:
+    parameters:
+      - { name: brandId, in: path, required: true, schema: { type: integer, format: int64 } }
+      - { name: accountId, in: path, required: true, schema: { type: integer, format: int64 } }
+    delete:
+      operationId: revokeAccountConnection
+      summary: |
+        Deletes the account's stored token and returns the account to mode "manual"; its Publication Packages stay. 409
+        not_connected for an account that is not mode "api". Account Manager and Publisher. Records brand_account.revoked.
+        Needs X-CSRF-Token.
+      responses:
+        "204": { description: Revoked. }
         "401": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
@@ -2300,7 +2387,8 @@ components:
         id: { type: integer, format: int64 }
         channel: { type: string, enum: [instagram, tiktok] }
         handle: { type: string }
-        mode: { type: string, enum: [manual, api], description: "manual until the channel is connected through OAuth." }
+        mode: { type: string, enum: [manual, api], description: "manual until the channel is connected through OAuth; api while an Instagram account holds a token." }
+        tokenExpiresAt: { type: string, format: date-time, description: "When the token of a mode api account stops working unless renewed. Never the token." }
         createdAt: { type: string, format: date-time }
     PublicationPackage:
       type: object

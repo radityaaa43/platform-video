@@ -54,7 +54,7 @@ async function openPublication(page: Page) {
   await expect(page.getByRole("heading", { name: "Publikasi", level: 1 })).toBeVisible();
 }
 
-const accounts = (page: Page) => page.getByRole("region", { name: "Akun Brand" });
+const accounts = (page: Page) => page.getByRole("region", { name: "Akun media sosial" });
 
 test("the Account Manager records an Instagram and a TikTok account by hand", async ({ browser }) => {
   const p = await newPerson(browser, managerEmail);
@@ -78,8 +78,8 @@ test("the Account Manager records an Instagram and a TikTok account by hand", as
   await expect(p.getByText("Akun dicatat.")).toBeVisible();
   await expect(accounts(p).getByRole("listitem")).toHaveCount(1);
   await expect(accounts(p).getByText("@lumbung.oat")).toBeVisible();
-  await expect(accounts(p).getByText("Instagram")).toBeVisible();
-  await expect(accounts(p).getByText("Manual")).toBeVisible();
+  await expect(accounts(p).getByText("Instagram", { exact: true })).toBeVisible();
+  await expect(accounts(p).getByText("Manual", { exact: true })).toBeVisible();
 
   await p.getByRole("button", { name: "Catat akun" }).click();
   await dialog.getByRole("radio", { name: "TikTok" }).click();
@@ -87,7 +87,7 @@ test("the Account Manager records an Instagram and a TikTok account by hand", as
   await dialog.getByRole("button", { name: "Catat akun" }).click();
   await expect(dialog).toHaveCount(0);
   await expect(accounts(p).getByRole("listitem")).toHaveCount(2);
-  await expect(accounts(p).getByText("TikTok")).toBeVisible();
+  await expect(accounts(p).getByText("TikTok", { exact: true })).toBeVisible();
 
   // The same account again, in any letter case, is refused and records nothing.
   await p.getByRole("button", { name: "Catat akun" }).click();

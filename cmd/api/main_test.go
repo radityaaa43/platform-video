@@ -78,3 +78,44 @@ func TestProductionConfigHasNoDevelopmentDefaults(t *testing.T) {
 		t.Errorf("development defaults: %+v, %v", dev, err)
 	}
 }
+
+func TestInstagramConfigIsAllOrNothingAndTheKeyIsValidated(t *testing.T) {
+	good := "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=" // 32 bytes of 0x01, base64
+	dev := func(extra map[string]string) map[string]string {
+		m := map[string]string{"APP_ENV": "development"}
+		for k, v := range extra {
+			m[k] = v
+		}
+		return m
+	}
+	if _, err := loadConfig(envOf(dev(map[string]string{"INSTAGRAM_CLIENT_ID": "id"}))); err == nil {
+		t.Error("a client id without a secret must be refused")
+	}
+	for _, bad := range []string{"not base64!", "AAAA"} {
+		if _, err := loadConfig(envOf(dev(map[string]string{"ACCOUNT_TOKEN_KEY": bad}))); err == nil || strings.Contains(err.Error(), bad) {
+			t.Errorf("key %q: err %v, want a refusal that does not echo it", bad, err)
+		}
+	}
+	c, err := loadConfig(envOf(dev(map[string]string{"ACCOUNT_TOKEN_KEY": good, "INSTAGRAM_CLIENT_ID": "id", "INSTAGRAM_CLIENT_SECRET": "secret"})))
+	if err != nil || len(c.TokenKey) != 32 {
+		t.Fatalf("complete Instagram config: %+v, %v", c, err)
+	}
+
+	prod := map[string]string{"APP_ENV": "production", "DATABASE_URL": "postgres://app@db/platform", "PUBLIC_URL": "https://studio.example", "ADDR": "127.0.0.1:8080", "WEB_DIR": "/srv/web", "STORAGE_DIR": "/srv/storage",
+		"INSTAGRAM_CLIENT_ID": "id", "INSTAGRAM_CLIENT_SECRET": "secret"}
+	if _, err := loadConfig(envOf(prod)); err == nil || !strings.Contains(err.Error(), "ACCOUNT_TOKEN_KEY") {
+		t.Errorf("production with an Instagram app and no key: %v", err)
+	}
+	prod["ACCOUNT_TOKEN_KEY"] = good
+	if _, err := loadConfig(envOf(prod)); err != nil {
+		t.Errorf("complete production config: %v", err)
+	}
+
+	// Without an Instagram app: development gets the fake, production gets nothing.
+	if client, key, fake, err := instagramFor(config{Env: "development", PublicURL: "http://localhost:5173"}); err != nil || client == nil || len(key) != 32 || fake == nil {
+		t.Errorf("development: %v %d %v %v", client, len(key), fake, err)
+	}
+	if client, _, fake, err := instagramFor(config{Env: "production"}); err != nil || client != nil || fake != nil {
+		t.Errorf("production: %v %v %v", client, fake, err)
+	}
+}

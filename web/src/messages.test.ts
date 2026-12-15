@@ -14,7 +14,7 @@ const recordedActions = [
   "video_version.assembled", "video_version.assembly_failed", "video_version.downloaded", "video_version.external_finish_uploaded",
   "video_version.reassembly_requested", "video_version.reviewed",
   "voice.created", "voice.version_locked",
-  "brand_account.recorded", "publication_package.caption_drafted", "publication_package.caption_failed", "publication_package.created",
+  "brand_account.connected", "brand_account.renewed", "brand_account.revoked", "brand_account.recorded", "publication_package.caption_drafted", "publication_package.caption_failed", "publication_package.created",
   "publication_package.edited", "publication_package.submitted", "publication_package.versioned",
   "publication_package.approved", "publication_package.revision_requested",
 ];
@@ -38,6 +38,8 @@ describe("audit trail labels", () => {
 
   it("describes the publication events as sentences", () => {
     expect(auditDetail("brand_account.recorded", { channel: "instagram", handle: "lumbung.oat", mode: "manual" })).toBe("Akun Instagram \u201c@lumbung.oat\u201d dicatat secara manual.");
+    expect(auditDetail("brand_account.connected", { channel: "instagram", handle: "lumbung.oat", mode: "api" })).toBe("Akun Instagram \u201c@lumbung.oat\u201d disambungkan lewat API.");
+    expect(auditDetail("brand_account.revoked", { channel: "instagram", handle: "lumbung.oat" })).toBe("Akses akun \u201c@lumbung.oat\u201d dicabut: kembali ke manual.");
     expect(auditDetail("publication_package.caption_drafted", { version: "1", provider: "fake", automatic: "true" })).toBe("Draf caption versi 1 dibuat AI setelah video lolos Final Video QC.");
     expect(auditDetail("publication_package.caption_failed", { code: "outcome_unknown" })).toBe("Hasil draf caption belum pasti; penyedia mungkin sudah memprosesnya.");
     expect(auditDetail("publication_package.versioned", { version: "2" })).toBe("Perubahan setelah pengajuan disimpan sebagai versi 2.");

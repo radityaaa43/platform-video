@@ -84,6 +84,13 @@ type Service struct {
 	Pool      *pgxpool.Pool
 	Rights    *rights.Service
 	Captioner CaptionWriter // nil: captions are written by hand
+
+	// Instagram, TokenKey and RedirectURI connect Instagram accounts through OAuth (connection.go); without all three that answers
+	// ErrConnectionUnavailable. TokenKey encrypts the tokens at rest.
+	Instagram   Instagram
+	TokenKey    []byte
+	RedirectURI string
+	Now         func() time.Time // nil: time.Now
 }
 
 // Account is a Brand's account on one channel.
@@ -93,13 +100,16 @@ type Account struct {
 	Handle    string
 	Mode      string
 	CreatedAt time.Time
+	// TokenExpiresAt is when the token of a connected (mode "api") account stops working unless renewed; nil for a manual account.
+	TokenExpiresAt *time.Time
 }
 
 // Accounts is a Brand's accounts and whether the actor may record one.
 type Accounts struct {
-	Brand     db.GetBrandAccessRow
-	CanManage bool
-	Accounts  []Account
+	Brand      db.GetBrandAccessRow
+	CanManage  bool
+	CanConnect bool
+	Accounts   []Account
 }
 
 // Claim is an Approved Claim a caption cites, with the version in force when it was cited.
@@ -182,14 +192,17 @@ func (s *Service) ListAccounts(ctx context.Context, actor access.Actor, brandID 
 	if err != nil {
 		return Accounts{}, err
 	}
-	out := Accounts{Brand: brand, CanManage: access.AuthorizeBrand(brand.HeldRoles, access.ManageAccounts) == nil, Accounts: make([]Account, len(rows))}
+	out := Accounts{Brand: brand, CanManage: access.AuthorizeBrand(brand.HeldRoles, access.ManageAccounts) == nil, CanConnect: access.AuthorizeBrand(brand.HeldRoles, access.ConnectAccounts) == nil, Accounts: make([]Account, len(rows))}
 	for i, r := range rows {
 		out.Accounts[i] = Account{ID: r.ID, Channel: r.Channel, Handle: r.Handle, Mode: r.Mode, CreatedAt: ts(r.CreatedAt)}
+		if r.TokenExpiresAt.Valid {
+			out.Accounts[i].TokenExpiresAt = &r.TokenExpiresAt.Time
+		}
 	}
 	return out, nil
 }
 
-// RecordAccount records a Brand's account by hand. Only mode "manual" exists until the channels are connected through OAuth.
+// RecordAccount records a Brand's account by hand, always in mode "manual": mode "api" comes only from connecting the account (connection.go).
 func (s *Service) RecordAccount(ctx context.Context, actor access.Actor, brandID int64, channel, handle, mode string) (Account, error) {
 	var out Account
 	err := pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
