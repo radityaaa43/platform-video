@@ -1,4 +1,4 @@
-import { Link2Icon, PlusIcon } from "lucide-react";
+import { CalendarClockIcon, Link2Icon, PlusIcon } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { Form, redirect, redirectDocument, useFetcher, useLoaderData, useNavigation, useSearchParams, type ActionFunctionArgs, type LoaderFunctionArgs } from "react-router";
 
@@ -14,25 +14,55 @@ import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, Di
 import { Field, FieldError, FieldGroup, FieldLabel, FieldLegend, FieldSet } from "@/design-system/ui/field";
 import { Input } from "@/design-system/ui/input";
 import { RadioGroup, RadioGroupItem } from "@/design-system/ui/radio-group";
+import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/design-system/ui/select";
 import { toast } from "@/design-system/ui/sonner";
-import { errorMessage } from "@/messages";
+import { errorMessage, holdReason } from "@/messages";
 import { RevokeDialog } from "@/routes/revoke-dialog";
-import { accountHandle, accountStatus, channelLabel, instagramOutcome, invalidHandle, maxHandle, statusLabel, type BrandAccount, type PackageResult, type PublicationPackage } from "@/routes/publication-form";
+import {
+  accountHandle,
+  accountStatus,
+  channelLabel,
+  instagramOutcome,
+  intentStatusLabel,
+  intentStatusNote,
+  intentStatusTone,
+  invalidHandle,
+  localWhen,
+  maxHandle,
+  readSchedule,
+  schedulable,
+  statusLabel,
+  timeZones,
+  type BrandAccount,
+  type PackageResult,
+  type PublicationIntent,
+  type PublicationPackage,
+} from "@/routes/publication-form";
 
 export async function publicationLoader({ params }: LoaderFunctionArgs) {
   const path = { brandId: Number(params.brandId) };
-  const [accounts, packages] = await Promise.all([
+  const [accounts, packages, intents] = await Promise.all([
     api.GET("/brands/{brandId}/accounts", { params: { path } }),
     api.GET("/brands/{brandId}/publication-packages", { params: { path } }),
+    api.GET("/brands/{brandId}/publication-intents", { params: { path } }),
   ]);
   if (accounts.response.status === 401) throw redirect("/login");
-  if (!accounts.data || !packages.data) throw new Response(null, { status: accounts.data ? packages.response.status : accounts.response.status });
-  return { brand: accounts.data.brand, canManage: accounts.data.canManage, canConnect: accounts.data.canConnect, accounts: accounts.data.accounts, packages: packages.data.packages };
+  if (!accounts.data || !packages.data || !intents.data) throw new Response(null, { status: [accounts, packages, intents].find((r) => !r.data)!.response.status });
+  return {
+    brand: accounts.data.brand,
+    canManage: accounts.data.canManage,
+    canConnect: accounts.data.canConnect,
+    canSchedule: intents.data.canSchedule,
+    accounts: accounts.data.accounts,
+    packages: packages.data.packages,
+    intents: intents.data.intents,
+  };
 }
 
 /**
  * The form's `intent` says which request this is: "connect" (Hubungkan Instagram: leaves for Instagram's login), "renew" or
- * "revoke" (an account's token), or none, "Catat akun": an account recorded by hand.
+ * "revoke" (an account's token), "schedule", "retry" or "takedown" (a Publication Intent), or none, "Catat akun": an account
+ * recorded by hand.
  */
 export async function publicationAction({ params, request }: ActionFunctionArgs): Promise<PackageResult> {
   const form = await request.formData();
@@ -43,6 +73,25 @@ export async function publicationAction({ params, request }: ActionFunctionArgs)
     if (response.status === 401) throw redirect("/login");
     if (!data) return { error: errorMessage(error?.error) };
     throw redirectDocument(data.authorizationUrl); // another origin, or the fake's: a full navigation, never a client route
+  }
+  if (intent === "schedule") {
+    const schedule = readSchedule(form);
+    if ("error" in schedule) return schedule;
+    const { error, response } = await api.POST("/brands/{brandId}/publication-packages/{packageId}/intents", {
+      params: { path: { brandId, packageId: schedule.packageId } },
+      body: { localTime: schedule.localTime, timeZone: schedule.timeZone },
+    });
+    if (response.status === 401) throw redirect("/login");
+    return error ? { error: errorMessage(error.error) } : { ok: true, message: "Publikasi dijadwalkan. Studio memeriksa ulang hak dan klaim tepat sebelum mengirim." };
+  }
+  if (intent === "retry" || intent === "takedown") {
+    const { error, response } =
+      intent === "retry"
+        ? await api.POST("/brands/{brandId}/publication-intents/{intentId}/retries", { params: { path: { brandId, intentId: Number(form.get("id")) } } })
+        : await api.POST("/brands/{brandId}/takedown-tasks/{taskId}/completions", { params: { path: { brandId, taskId: Number(form.get("id")) } } });
+    if (response.status === 401) throw redirect("/login");
+    if (error) return { error: errorMessage(error.error) };
+    return { ok: true, message: intent === "retry" ? "Permintaan coba ulang dikirim. Studio mencocokkan hasil sebelumnya dengan Instagram lebih dulu." : "Postingan ditandai sudah diturunkan." };
   }
   if (intent === "renew" || intent === "revoke") {
     const path = { brandId, accountId: Number(form.get("accountId")) };
@@ -67,7 +116,7 @@ const packageLink = (brandId: number, p: PublicationPackage) => `/brands/${brand
 
 /** A Brand's accounts and the Publication Packages made for them. Without `canManage` no account can be recorded. */
 export function PublicationPage() {
-  const { brand, canManage, canConnect, accounts, packages } = useLoaderData<typeof publicationLoader>();
+  const { brand, canManage, canConnect, canSchedule, accounts, packages, intents } = useLoaderData<typeof publicationLoader>();
   const [search] = useSearchParams();
   const outcome = instagramOutcome[search.get("instagram") ?? ""];
   const connected = outcome && !outcome.error ? outcome.text : undefined;
@@ -90,6 +139,25 @@ export function PublicationPage() {
           channels.map((channel) => (
             <ChannelPackages key={channel} brandId={brand.id} channel={channel} packages={packages.filter((p) => p.account.channel === channel)} />
           ))
+        )}
+      </Section>
+
+      <Section title="Jadwal publikasi" action={canSchedule ? <ScheduleDialog packages={schedulable(packages, intents)} /> : undefined}>
+        {intents.length === 0 ? (
+          <EmptyState
+            title="Belum ada jadwal"
+            description={
+              canSchedule
+                ? "Package yang sudah disetujui di akun Instagram yang tersambung lewat API bisa dijadwalkan di sini. Hak dan klaim diperiksa ulang tepat sebelum dikirim."
+                : "Account Manager atau Publisher menjadwalkan package yang sudah disetujui."
+            }
+          />
+        ) : (
+          <DataList>
+            {intents.map((i) => (
+              <IntentRow key={i.id} intent={i} canSchedule={canSchedule} />
+            ))}
+          </DataList>
         )}
       </Section>
 
@@ -127,6 +195,188 @@ export function PublicationPage() {
         )}
       </Section>
     </div>
+  );
+}
+
+const takedownReasons = (reasons: string[]) => reasons.map(holdReason).join(", ");
+
+/** One Publication Intent: when it goes out, where it stands, why it was held, and what a person must do next. */
+function IntentRow({ intent, canSchedule }: { intent: PublicationIntent; canSchedule: boolean }) {
+  const fetcher = useFetcher<PackageResult>();
+  const result = fetcher.state === "idle" ? fetcher.data : undefined;
+  const error = result && "error" in result ? result.error : undefined;
+  const done = result && "ok" in result ? result.message : undefined;
+  useEffect(() => {
+    if (done) toast(done);
+  }, [done]);
+  const note = intentStatusNote[intent.status];
+  return (
+    <DataListRow
+      title={intent.variant.coreMessage}
+      meta={
+        <>
+          <span className="block">
+            Instagram @{intent.account.handle}, versi {intent.version}, {localWhen(intent)}
+          </span>
+          {note ? <span className="block">{note}</span> : null}
+          {intent.holds.length > 0 ? (
+            <span className="block font-medium text-foreground">Publication Hold: {intent.holds.map((h) => holdReason(h.reason)).join(", ")}.</span>
+          ) : null}
+          {intent.attempts.length > 0 ? <span className="block">Percobaan kirim: {intent.attempts.length}</span> : null}
+          {intent.takedownTasks.map((t) => (
+            <TakedownTask key={t.id} task={t} canSchedule={canSchedule} />
+          ))}
+          {error ? (
+            <span role="alert" className="block text-destructive">
+              {error}
+            </span>
+          ) : null}
+        </>
+      }
+      trailing={
+        <>
+          <StatusBadge tone={intentStatusTone[intent.status]}>{intentStatusLabel[intent.status]}</StatusBadge>
+          {canSchedule && (intent.status === "uncertain" || intent.status === "failed") ? (
+            <fetcher.Form method="post">
+              <input type="hidden" name="intent" value="retry" />
+              <input type="hidden" name="id" value={intent.id} />
+              <Button type="submit" variant="outline" size="sm" loading={fetcher.state !== "idle"} aria-label={`Coba ulang ${intent.variant.coreMessage}`} className="max-md:h-11">
+                Coba ulang
+              </Button>
+            </fetcher.Form>
+          ) : null}
+        </>
+      }
+    />
+  );
+}
+
+/** Live material that lost its rights or claims. The platform never deletes a post: a person takes it down and marks the task done. */
+function TakedownTask({ task, canSchedule }: { task: PublicationIntent["takedownTasks"][number]; canSchedule: boolean }) {
+  const fetcher = useFetcher<PackageResult>();
+  const error = fetcher.state === "idle" && fetcher.data && "error" in fetcher.data ? fetcher.data.error : undefined;
+  return (
+    <span className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-destructive/40 px-3 py-2">
+      <span className="min-w-0 flex-1 basis-60">
+        <span className="block font-medium text-foreground">Takedown Task {task.status === "done" ? "selesai" : "terbuka"}</span>
+        <span className="block">
+          {task.status === "done"
+            ? "Postingan sudah diturunkan oleh seorang rekan."
+            : `Postingan masih tayang, tetapi ${takedownReasons(task.reasons).toLowerCase()}. Studio tidak menghapus postingan: turunkan sendiri di Instagram, lalu tandai selesai.`}
+        </span>
+        {error ? (
+          <span role="alert" className="block text-destructive">
+            {error}
+          </span>
+        ) : null}
+      </span>
+      {canSchedule && task.status === "open" ? (
+        <fetcher.Form method="post">
+          <input type="hidden" name="intent" value="takedown" />
+          <input type="hidden" name="id" value={task.id} />
+          <Button type="submit" variant="outline" size="sm" loading={fetcher.state !== "idle"} className="max-md:h-11">
+            Tandai sudah diturunkan
+          </Button>
+        </fetcher.Form>
+      ) : null}
+    </span>
+  );
+}
+
+/** A button that opens the form scheduling one approved package at a local time. */
+function ScheduleDialog({ packages }: { packages: PublicationPackage[] }) {
+  const [open, setOpen] = useState(false);
+  const onDone = useCallback((message: string) => {
+    setOpen(false);
+    toast(message);
+  }, []);
+  return (
+    // Stays mounted without a trigger once nothing is left to schedule, so the form that just succeeded can confirm and close.
+    <Dialog open={open} onOpenChange={setOpen}>
+      {packages.length > 0 ? (
+        <DialogTrigger
+          render={
+            <Button className="max-md:h-11">
+              <CalendarClockIcon data-icon="inline-start" />
+              Jadwalkan
+            </Button>
+          }
+        />
+      ) : null}
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Jadwalkan publikasi</DialogTitle>
+          <DialogDescription>Pilih package yang sudah disetujui dan waktu setempat. Hak dan klaim diperiksa ulang tepat sebelum dikirim; jika gagal, publikasi ditahan.</DialogDescription>
+        </DialogHeader>
+        <ScheduleForm packages={packages} onDone={onDone} />
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// Mounted only while the dialog is open, so each opening starts with a fresh fetcher and an empty form.
+function ScheduleForm({ packages, onDone }: { packages: PublicationPackage[]; onDone: (message: string) => void }) {
+  const fetcher = useFetcher<PackageResult>();
+  const submitting = fetcher.state !== "idle";
+  const result = fetcher.state === "idle" ? fetcher.data : undefined;
+  const error = result && "error" in result ? result.error : undefined;
+  const done = result && "ok" in result ? result : undefined;
+  useEffect(() => {
+    if (done) onDone(done.message);
+  }, [done, onDone]);
+  const options = packages.map((p) => ({ value: String(p.id), label: `${p.variant.coreMessage}, @${p.account.handle}, versi ${p.version}` }));
+  const invalid = error ? { "aria-invalid": true, "aria-describedby": "schedule-error" } : {};
+  return (
+    <fetcher.Form method="post" noValidate className="flex flex-col gap-6">
+      <input type="hidden" name="intent" value="schedule" />
+      <FieldGroup>
+        <Field>
+          <FieldLabel htmlFor="schedule-package">Package</FieldLabel>
+          <Select name="packageId" items={options} defaultValue={options[0]?.value}>
+            <SelectTrigger id="schedule-package" className="w-full max-md:h-11">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectGroup>
+                {options.map((o) => (
+                  <SelectItem key={o.value} value={o.value}>
+                    {o.label}
+                  </SelectItem>
+                ))}
+              </SelectGroup>
+            </SelectContent>
+          </Select>
+        </Field>
+        <Field data-invalid={error ? true : undefined}>
+          <FieldLabel htmlFor="schedule-time">Tanggal dan jam</FieldLabel>
+          <Input id="schedule-time" name="localTime" type="datetime-local" className="max-md:h-11" {...invalid} />
+          {error ? <FieldError id="schedule-error">{error}</FieldError> : null}
+        </Field>
+        <Field>
+          <FieldLabel htmlFor="schedule-zone">Zona waktu</FieldLabel>
+          <Select name="timeZone" items={timeZones} defaultValue="Asia/Jakarta">
+            <SelectTrigger id="schedule-zone" className="w-full max-md:h-11">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectGroup>
+                {timeZones.map((z) => (
+                  <SelectItem key={z.value} value={z.value}>
+                    {z.label}
+                  </SelectItem>
+                ))}
+              </SelectGroup>
+            </SelectContent>
+          </Select>
+        </Field>
+      </FieldGroup>
+      <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+        <DialogClose render={<Button variant="outline" className="max-md:h-11" />}>Batal</DialogClose>
+        <Button type="submit" loading={submitting} className="max-md:h-11">
+          Jadwalkan
+        </Button>
+      </div>
+    </fetcher.Form>
   );
 }
 

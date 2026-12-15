@@ -54,6 +54,9 @@ const messages: Record<string, string> = {
   comment_required: "Isi komentar agar Editor tahu apa yang perlu diperbaiki.",
   already_decided: "Anda sudah memutuskan Package ini. Keputusan tidak bisa diubah; muat ulang halaman untuk melihatnya.",
   package_revision_requested: "Brand Approver lain sudah meminta revisi untuk Package ini, jadi Package tidak bisa disetujui. Muat ulang halaman, lalu tunggu versi baru.",
+  package_not_approved: "Package ini belum disetujui, jadi belum bisa dijadwalkan. Selesaikan Approval terlebih dahulu.",
+  already_scheduled: "Versi Package ini sudah dijadwalkan atau sudah tayang. Muat ulang halaman untuk melihat jadwalnya.",
+  not_retryable: "Jadwal ini tidak bisa dicoba ulang dalam keadaannya sekarang. Muat ulang halaman untuk melihat keadaan terbarunya.",
   captioner_unavailable: "Draf caption dengan AI belum tersedia. Tulis caption sendiri.",
   caption_claim_not_approved: "Caption menyebut klaim yang bukan Approved Claim berlaku untuk semua SKU di video ini. Pilih klaim dari daftar, atau tulis ulang caption.",
   caption_provider_failed: "Penyedia AI menolak permintaan caption, dan caption Anda tidak berubah. Coba lagi, atau tulis caption sendiri.",
@@ -134,6 +137,17 @@ const auditActions: Record<string, string> = {
   "publication_package.revision_requested": "Revisi Publication Package diminta",
   "publication_package.submitted": "Publication Package diajukan",
   "publication_package.versioned": "Versi baru Publication Package dibuat",
+  "publication_intent.scheduled": "Publikasi dijadwalkan",
+  "publication_intent.send_started": "Pengiriman ke Instagram dimulai",
+  "publication_intent.sent": "Diterima Instagram",
+  "publication_intent.published": "Tayang di Instagram",
+  "publication_intent.held": "Publication Hold dipasang",
+  "publication_intent.failed": "Pengiriman ditolak",
+  "publication_intent.uncertain": "Hasil pengiriman belum pasti",
+  "publication_intent.reconciled": "Hasil pengiriman dicocokkan",
+  "publication_intent.retry_requested": "Coba ulang diminta",
+  "takedown_task.created": "Takedown Task dibuat",
+  "takedown_task.completed": "Takedown Task selesai",
   "reference.downloaded": "Referensi diunduh",
   "reference.imported": "Referensi diimpor",
   "scene.created": "Scene dibuat",
@@ -228,6 +242,16 @@ const reviewedDetail = (subject: string) => (m: Metadata) => {
   return failed.length ? `${subject} gagal QC pada ${failed.join(", ")}.` : `${subject} gagal QC.`;
 };
 
+/** Why a Publication Hold or Takedown Task exists, in words for a Publisher. */
+const holdReasons: Record<string, string> = {
+  usage_grant_expired: "Usage Grant sudah berakhir",
+  claim_revoked: "Approved Claim dicabut atau kedaluwarsa",
+  approval_withdrawn: "Approval ditarik",
+  qc_failed: "Final Video QC tidak lagi lulus",
+  account_unavailable: "Akun Instagram tidak tersedia",
+};
+export const holdReason = (code: string) => holdReasons[code] ?? "Alasan lain";
+
 /** The sentence under an audit action's label. Never an id, a key or a route: an action without one shows nothing. */
 const auditDetails: Record<string, (m: Metadata, subjectId?: number | null) => string> = {
   "access.denied": deniedDetail,
@@ -263,6 +287,17 @@ const auditDetails: Record<string, (m: Metadata, subjectId?: number | null) => s
   "publication_package.revision_requested": (m) => `Revisi diminta untuk versi ${m.version} menurut Brand Mandate versi ${m.mandateVersion}. Versi ini tertahan.`,
   "publication_package.submitted": (m) => `Versi ${m.version} diajukan dan tidak bisa diubah lagi.`,
   "publication_package.versioned": (m) => `Perubahan setelah pengajuan disimpan sebagai versi ${m.version}.`,
+  "publication_intent.scheduled": () => "Publikasi dijadwalkan pada waktu setempat yang dipilih.",
+  "publication_intent.send_started": () => "Percobaan pengiriman dicatat sebelum Instagram dihubungi.",
+  "publication_intent.sent": () => "Instagram menerima kiriman dan sedang memprosesnya.",
+  "publication_intent.published": () => "Instagram mengonfirmasi bahwa Reel sudah tayang.",
+  "publication_intent.held": (m) => `Ditahan: ${(m.reasons ?? "").split(",").filter(Boolean).map((r) => holdReason(r)).join(", ") || "alasan lain"}.`,
+  "publication_intent.failed": () => "Instagram menolak kiriman. Tidak ada yang tayang.",
+  "publication_intent.uncertain": () => "Instagram tidak menjawab. Hasilnya dicocokkan lebih dulu sebelum ada percobaan lain.",
+  "publication_intent.reconciled": () => "Status kiriman dicocokkan dengan Instagram.",
+  "publication_intent.retry_requested": () => "Publisher meminta percobaan ulang setelah hasil sebelumnya dicocokkan.",
+  "takedown_task.created": () => "Material yang sudah tayang kehilangan hak atau klaim. Platform tidak menghapus postingan.",
+  "takedown_task.completed": () => "Postingan diturunkan secara manual dan tugas ditandai selesai.",
   "reference.downloaded": (m) => `Referensi SKU versi ${m.version} diunduh.`,
   "reference.imported": (m) => `Referensi${quoted(m.filename)} diimpor sebagai versi ${m.version}.`,
   "scene.created": created("Scene"),

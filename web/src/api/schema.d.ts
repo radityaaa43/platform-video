@@ -822,6 +822,105 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/brands/{brandId}/publication-packages/{packageId}/intents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                packageId: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Schedules the package's newest version for its account at a local time, stored with its IANA zone and as the UTC instant
+         *     the publish worker acts on (400 invalid_input for a time that is not in the future, a zone that is not an IANA name or a
+         *     local time that is not "YYYY-MM-DDTHH:MM"). The version must be submitted (409 package_not_submitted) and approved, or
+         *     need no Approval (409 package_not_approved), and its account must be an Instagram account connected through the API
+         *     (409 not_connected). A version has one live intent at a time (409 already_scheduled); one that is held or failed leaves
+         *     room for a new intent. The worker revalidates just before sending. Account Manager and Publisher only. Records
+         *     publication_intent.scheduled. Needs X-CSRF-Token.
+         */
+        post: operations["schedulePublicationPackage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/brands/{brandId}/publication-intents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+            };
+            cookie?: never;
+        };
+        /**
+         * The Brand's Publication Intents, newest first (the first 200), with each intent's holds, Takedown Tasks and send attempts.
+         *     Every role but Client Viewer may read (403 for a Client Viewer). No token is ever part of the answer.
+         */
+        get: operations["listPublicationIntents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/brands/{brandId}/publication-intents/{intentId}/retries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                intentId: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Asks the publish worker to settle an uncertain or failed intent (409 not_retryable for any other status). The worker asks
+         *     the channel by operation ID first and adopts a post it holds; only when the channel holds none does it revalidate and send
+         *     again, with the same operation ID. Account Manager and Publisher only. Records publication_intent.retry_requested. Needs
+         *     X-CSRF-Token.
+         */
+        post: operations["retryPublicationIntent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/brands/{brandId}/takedown-tasks/{taskId}/completions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                taskId: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Records that a person took the material of an open Takedown Task down (409 not_retryable for a task that is done). The
+         *     platform never deletes a post itself. Account Manager and Publisher only. Records takedown_task.completed. Needs
+         *     X-CSRF-Token.
+         */
+        post: operations["completeTakedownTask"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/brands/{brandId}/products": {
         parameters: {
             query?: never;
@@ -2118,6 +2217,91 @@ export interface components {
             tokenExpiresAt?: string;
             /** Format: date-time */
             createdAt: string;
+        };
+        /**
+         * @description One version of a Publication Package scheduled for its account. Status: scheduled (waits for its time), held (revalidation
+         *     failed: see holds), sent (the channel accepted it), published (live; externalPostId is set), failed (the channel refused
+         *     it or could not process it) or uncertain (the outcome of a send is unknown and is reconciled before any retry).
+         */
+        PublicationIntent: {
+            /** Format: int64 */
+            id: number;
+            /** Format: int64 */
+            packageId: number;
+            /** Format: int64 */
+            packageVersionId: number;
+            version: number;
+            account: {
+                /** Format: int64 */
+                id: number;
+                /** @enum {string} */
+                channel: "instagram" | "tiktok";
+                handle: string;
+            };
+            variant: {
+                /** Format: int64 */
+                id: number;
+                position: number;
+                /** Format: int64 */
+                adId: number;
+                coreMessage: string;
+                /** Format: int64 */
+                campaignId: number;
+                campaignName: string;
+            };
+            /**
+             * @description The wall-clock time the Publisher chose, in timeZone.
+             * @example 2026-12-15T10:00
+             */
+            localTime: string;
+            /** @example Asia/Jakarta */
+            timeZone: string;
+            /**
+             * Format: date-time
+             * @description The same moment in UTC.
+             */
+            scheduledAt: string;
+            /** @enum {string} */
+            status: "scheduled" | "held" | "sent" | "published" | "failed" | "uncertain";
+            /** @description The key every send of this intent carries, so the channel can be asked whether a send reached it. */
+            operationId: string;
+            /** @description The channel's ID of the post, stored before the intent counts as published. */
+            externalPostId?: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            publishedAt?: string;
+            /** @description Why the intent was not sent. */
+            holds: {
+                /** @enum {string} */
+                reason: "usage_grant_expired" | "claim_revoked" | "approval_withdrawn" | "qc_failed" | "account_unavailable";
+                /** Format: date-time */
+                createdAt: string;
+            }[];
+            /** @description Material that is live and lost its rights or claims, for a person to take down. */
+            takedownTasks: {
+                /** Format: int64 */
+                id: number;
+                reasons: ("usage_grant_expired" | "claim_revoked" | "approval_withdrawn" | "qc_failed")[];
+                externalPostId: string;
+                /** @enum {string} */
+                status: "open" | "done";
+                /** Format: date-time */
+                createdAt: string;
+                /** Format: date-time */
+                completedAt?: string;
+            }[];
+            /** @description Every send of the intent, oldest first. outcome is absent while the channel has not answered. */
+            attempts: {
+                number: number;
+                operationId: string;
+                /** @enum {string} */
+                outcome?: "accepted" | "refused" | "unknown";
+                /** Format: date-time */
+                startedAt: string;
+                /** Format: date-time */
+                finishedAt?: string;
+            }[];
         };
         /**
          * @description The newest version of a Publication Package: a Video Version with a caption, cover, AI Disclosure, account and channel
@@ -3714,7 +3898,7 @@ export interface components {
          *     already_assigned, user_not_found, cannot_disable_self, mandate_changed,
          *     forbidden, not_found, name_taken, already_revoked, too_many_attempts, internal_error, and for a rejected reference
          *     import: file_too_large, unsupported_type, invalid_image, invalid_video. Library locks: gate_failed,
-         *     version_locked, character_version_not_locked. Storyboards: shot_limit, version_locked, draft_provider_failed, draft_outcome_unknown, draft_invalid_plan, planner_unavailable. Publication Packages: account_exists, package_not_draft, caption_in_flight, caption_required, captioner_unavailable, caption_provider_failed, caption_outcome_unknown, caption_invalid_caption. Approval: package_not_submitted, approval_not_required, already_decided, package_revision_requested, comment_required.
+         *     version_locked, character_version_not_locked. Storyboards: shot_limit, version_locked, draft_provider_failed, draft_outcome_unknown, draft_invalid_plan, planner_unavailable. Publication Packages: account_exists, package_not_draft, caption_in_flight, caption_required, captioner_unavailable, caption_provider_failed, caption_outcome_unknown, caption_invalid_caption. Approval: package_not_submitted, approval_not_required, already_decided, package_revision_requested, comment_required. Publishing: package_not_approved, already_scheduled, not_retryable, not_connected.
          */
         Error: {
             headers: {
@@ -4932,6 +5116,133 @@ export interface operations {
             422: components["responses"]["CaptionClaimNotApproved"];
             502: components["responses"]["Error"];
             503: components["responses"]["Error"];
+        };
+    };
+    schedulePublicationPackage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                packageId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * @description The wall-clock time in timeZone, as YYYY-MM-DDTHH:MM.
+                     * @example 2026-12-15T10:00
+                     */
+                    localTime: string;
+                    /**
+                     * @description An IANA zone name.
+                     * @example Asia/Jakarta
+                     */
+                    timeZone: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The Publication Intent, scheduled. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicationIntent"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    listPublicationIntents: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The Brand's Publication Intents. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        brand: components["schemas"]["Brand"];
+                        /** @description The user may schedule, retry and close Takedown Tasks in this Brand. */
+                        canSchedule: boolean;
+                        intents: components["schemas"]["PublicationIntent"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    retryPublicationIntent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                intentId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The request was queued; the intent shows where it stands now. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicationIntent"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    completeTakedownTask: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                taskId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The intent of the task, with the task done. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicationIntent"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
         };
     };
     listProducts: {

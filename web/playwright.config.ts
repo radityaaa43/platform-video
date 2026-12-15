@@ -16,6 +16,7 @@ export const serverEnv = {
   ADDR: `127.0.0.1:${port}`,
   WEB_DIR: "web/dist",
   STORAGE_DIR: join(tmpdir(), `platform-e2e-storage${process.env.TEST_DB_SUFFIX ?? ""}`),
+  ACCOUNT_TOKEN_KEY: Buffer.from("e2e-fictitious-token-key-32byte!").toString("base64"), // fictitious; the publish worker opens the account tokens the API sealed with it
 };
 
 // The pilot acceptance flow starts from the bootstrap command, so it gets its own database and server.
@@ -44,6 +45,7 @@ export default defineConfig({
   ],
   // Playwright starts these one after another, so each worker starts once its API has created and migrated the database.
   // The API only queues Render Jobs when a Storyboard Version is locked; the worker is the separate process that works them.
+  // The publisher is the same for Publication Intents: its own process, with the fake Instagram channel.
   webServer: [
     { env: serverEnv, port },
     { env: acceptanceEnv, port: acceptancePort },
@@ -61,6 +63,14 @@ export default defineConfig({
       cwd: "..",
       env,
       wait: { stderr: /worker started/ },
+      reuseExistingServer: false,
+      timeout: 120_000,
+    },
+    {
+      command: "go run ./cmd/publisher",
+      cwd: "..",
+      env,
+      wait: { stderr: /publisher started/ },
       reuseExistingServer: false,
       timeout: 120_000,
     },
