@@ -544,7 +544,7 @@ func (q *Queries) ListIntents(ctx context.Context, arg ListIntentsParams) ([]Lis
 
 const listLiveIntents = `-- name: ListLiveIntents :many
 SELECT i.id, i.brand_id FROM publication_intents i
-WHERE i.status IN ('sent', 'published') AND ($1::bigint = 0 OR i.brand_id = $1::bigint)
+WHERE i.status IN ('sent', 'published', 'uncertain') AND ($1::bigint = 0 OR i.brand_id = $1::bigint)
   AND NOT EXISTS (SELECT 1 FROM takedown_tasks t WHERE t.intent_id = i.id)
 ORDER BY i.id
 `
@@ -554,7 +554,7 @@ type ListLiveIntentsRow struct {
 	BrandID int64
 }
 
-// The intents whose post is on its way or live and that have no Takedown Task yet: the ones whose rights and claims the sweep
+// The intents whose post is on its way, live or possibly live (uncertain) and that have no Takedown Task yet: the ones whose rights and claims the sweep
 // checks again. brand_id 0 means every Brand.
 func (q *Queries) ListLiveIntents(ctx context.Context, brandID int64) ([]ListLiveIntentsRow, error) {
 	rows, err := q.db.Query(ctx, listLiveIntents, brandID)

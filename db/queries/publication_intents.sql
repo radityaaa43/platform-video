@@ -131,10 +131,10 @@ RETURNING id, intent_id;
 SELECT id, intent_id, status FROM takedown_tasks WHERE id = @id AND brand_id = @brand_id;
 
 -- name: ListLiveIntents :many
--- The intents whose post is on its way or live and that have no Takedown Task yet: the ones whose rights and claims the sweep
+-- The intents whose post is on its way, live or possibly live (uncertain) and that have no Takedown Task yet: the ones whose rights and claims the sweep
 -- checks again. brand_id 0 means every Brand.
 SELECT i.id, i.brand_id FROM publication_intents i
-WHERE i.status IN ('sent', 'published') AND (@brand_id::bigint = 0 OR i.brand_id = @brand_id::bigint)
+WHERE i.status IN ('sent', 'published', 'uncertain') AND (@brand_id::bigint = 0 OR i.brand_id = @brand_id::bigint)
   AND NOT EXISTS (SELECT 1 FROM takedown_tasks t WHERE t.intent_id = i.id)
 ORDER BY i.id;
 

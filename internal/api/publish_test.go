@@ -2,6 +2,7 @@ package api_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -11,7 +12,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+
 	"github.com/radityaaa43/platform-video/internal/api"
+	"github.com/radityaaa43/platform-video/internal/db"
 	"github.com/radityaaa43/platform-video/internal/instagram"
 	"github.com/radityaaa43/platform-video/internal/publication"
 	"github.com/radityaaa43/platform-video/internal/rights"
@@ -597,4 +602,57 @@ func (e *env) exec(query string, args ...any) int64 {
 		e.t.Fatal(err)
 	}
 	return tag.RowsAffected()
+}
+
+// Two workers (or a worker and a person's retry) that both read the intent as scheduled must not both move it on: the transition
+// that finds the status already changed fails, so it can never go on to send.
+func TestTwoTransitionsRacingOnOneIntentLetExactlyOneWin(t *testing.T) {
+	f := newPublishFixture(t) // no worker is started: the intent stays scheduled
+	i := f.scheduled(f.vs[0])
+	ctx := context.Background()
+
+	start, results := make(chan struct{}), make(chan error, 2)
+	for _, to := range []string{"sent", "held"} {
+		go func() {
+			<-start
+			results <- pgx.BeginFunc(ctx, f.e.pool, func(tx pgx.Tx) error {
+				return publication.Transition(ctx, db.New(tx), db.TransitionIntentParams{ID: i.ID, BrandID: f.brandID, ToStatus: to, FromStatuses: []string{"scheduled"}, Now: pgtype.Timestamptz{Time: f.e.clock, Valid: true}})
+			})
+		}()
+	}
+	close(start)
+	var won, stale int
+	for range 2 {
+		switch err := <-results; {
+		case err == nil:
+			won++
+		case errors.Is(err, publication.ErrStaleTransition):
+			stale++
+		default:
+			t.Fatalf("transition: %v", err)
+		}
+	}
+	if won != 1 || stale != 1 {
+		t.Errorf("%d won and %d failed as stale, want exactly one of each", won, stale)
+	}
+}
+
+func TestAnUncertainIntentMayBeLiveSoLosingRightsOpensItsTakedownTask(t *testing.T) {
+	f := newPublishFixture(t)
+	i := f.scheduled(f.vs[0])
+	f.reels.Drop(1) // the send's answer is lost, and the channel holds nothing: a person has to decide
+	f.startWorker()
+	f.waitFor(i.ID, "uncertain")
+	f.stays(i.ID, "uncertain")
+
+	if _, st := f.manager.revokeClaim(f.brandID, f.claimID); st != http.StatusOK {
+		t.Fatalf("revoke: status %d", st)
+	}
+	got := f.intent(i.ID)
+	if got.Status != "uncertain" || len(got.Takedowns) != 1 || got.Takedowns[0].Status != "open" || !slices.Equal(got.Takedowns[0].Reasons, []string{"claim_revoked"}) {
+		t.Fatalf("an uncertain intent that lost its claim: status %s, tasks %+v", got.Status, got.Takedowns)
+	}
+	if f.reels.Total() != 0 {
+		t.Errorf("%d posts: nothing is sent or deleted by the sweep", f.reels.Total())
+	}
 }

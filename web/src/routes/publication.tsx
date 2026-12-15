@@ -262,7 +262,7 @@ function TakedownTask({ task, canSchedule }: { task: PublicationIntent["takedown
         <span className="block">
           {task.status === "done"
             ? "Postingan sudah diturunkan oleh seorang rekan."
-            : `Postingan masih tayang, tetapi ${takedownReasons(task.reasons).toLowerCase()}. Studio tidak menghapus postingan: turunkan sendiri di Instagram, lalu tandai selesai.`}
+            : `${task.externalPostId ? "Postingan masih tayang" : "Postingan mungkin sudah tayang (hasil kirim belum pasti)"}, tetapi ${takedownReasons(task.reasons).toLowerCase()}. Studio tidak menghapus postingan: turunkan sendiri di Instagram, lalu tandai selesai.`}
         </span>
         {error ? (
           <span role="alert" className="block text-destructive">

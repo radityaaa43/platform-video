@@ -225,10 +225,23 @@ func (p *Publisher) settle(ctx context.Context, q *db.Queries, in db.LockIntentR
 	if _, err := q.FinishAttempt(ctx, db.FinishAttemptParams{ID: attemptID, BrandID: in.BrandID, Outcome: pgtype.Text{String: outcome, Valid: true}, ExternalRef: text(ref), Now: timestamptz(now)}); err != nil {
 		return err
 	}
-	if _, err := q.TransitionIntent(ctx, db.TransitionIntentParams{ID: in.ID, BrandID: in.BrandID, ToStatus: to, FromStatuses: []string{"scheduled", "uncertain", "failed"}, ExternalRef: text(ref), Now: timestamptz(now)}); err != nil {
+	if err := Transition(ctx, q, db.TransitionIntentParams{ID: in.ID, BrandID: in.BrandID, ToStatus: to, FromStatuses: []string{"scheduled", "uncertain", "failed"}, ExternalRef: text(ref), Now: timestamptz(now)}); err != nil {
 		return err
 	}
 	return audit.Record(ctx, q, event(in.BrandID, in.ID, "publication_intent."+to, map[string]string{"attempt": itoa(int64(attempt)), "outcome": outcome, "operation_id": operationID(in.ID)}))
+}
+
+// ErrStaleTransition is a transition whose from-state no longer held: another worker or a person's retry moved the intent first.
+var ErrStaleTransition = errors.New("publication intent is no longer in the expected status")
+
+// Transition moves an intent only from the statuses given and fails loudly when it was not in one of them, so nothing carries on
+// as if it had moved an intent that someone else already moved (that is how a double send happens).
+func Transition(ctx context.Context, q *db.Queries, p db.TransitionIntentParams) error {
+	n, err := q.TransitionIntent(ctx, p)
+	if err == nil && n == 0 {
+		return ErrStaleTransition
+	}
+	return err
 }
 
 func text(s string) pgtype.Text { return pgtype.Text{String: s, Valid: s != ""} }
@@ -240,7 +253,7 @@ func (p *Publisher) hold(ctx context.Context, q *db.Queries, in db.LockIntentRow
 			return err
 		}
 	}
-	if _, err := q.TransitionIntent(ctx, db.TransitionIntentParams{ID: in.ID, BrandID: in.BrandID, ToStatus: "held", FromStatuses: []string{"scheduled"}, Now: timestamptz(now)}); err != nil {
+	if err := Transition(ctx, q, db.TransitionIntentParams{ID: in.ID, BrandID: in.BrandID, ToStatus: "held", FromStatuses: []string{"scheduled"}, Now: timestamptz(now)}); err != nil {
 		return err
 	}
 	return audit.Record(ctx, q, event(in.BrandID, in.ID, "publication_intent.held", map[string]string{"reasons": join(reasons)}))
@@ -299,7 +312,7 @@ func (p *Publisher) confirm(ctx context.Context, row db.GetIntentRow) (bool, err
 			return nil
 		}
 		again = false
-		if _, err := q.TransitionIntent(rec, db.TransitionIntentParams{ID: in.ID, BrandID: in.BrandID, ToStatus: to, FromStatuses: []string{"sent"}, ExternalPostID: post, Now: timestamptz(p.now())}); err != nil {
+		if err := Transition(rec, q, db.TransitionIntentParams{ID: in.ID, BrandID: in.BrandID, ToStatus: to, FromStatuses: []string{"sent"}, ExternalPostID: post, Now: timestamptz(p.now())}); err != nil {
 			return err
 		}
 		return audit.Record(rec, q, event(in.BrandID, in.ID, "publication_intent."+to, map[string]string{"operation_id": operationID(in.ID), "post_id": post.String}))
@@ -340,13 +353,13 @@ func (p *Publisher) reconcile(ctx context.Context, row db.GetIntentRow, retry bo
 			if st.Published && st.PostID != "" {
 				to, post = "published", text(st.PostID)
 			}
-			if _, err := q.TransitionIntent(rec, db.TransitionIntentParams{ID: in.ID, BrandID: in.BrandID, ToStatus: to, FromStatuses: []string{"uncertain", "failed"}, ExternalRef: text(st.Ref), ExternalPostID: post, Now: timestamptz(now)}); err != nil {
+			if err := Transition(rec, q, db.TransitionIntentParams{ID: in.ID, BrandID: in.BrandID, ToStatus: to, FromStatuses: []string{"uncertain", "failed"}, ExternalRef: text(st.Ref), ExternalPostID: post, Now: timestamptz(now)}); err != nil {
 				return err
 			}
 			resend, polling = false, to == "sent" // an adopted post that is still processing is confirmed later
 			meta["status"] = to
 		case retry:
-			if _, err := q.TransitionIntent(rec, db.TransitionIntentParams{ID: in.ID, BrandID: in.BrandID, ToStatus: "scheduled", FromStatuses: []string{"uncertain", "failed"}, Now: timestamptz(now)}); err != nil {
+			if err := Transition(rec, q, db.TransitionIntentParams{ID: in.ID, BrandID: in.BrandID, ToStatus: "scheduled", FromStatuses: []string{"uncertain", "failed"}, Now: timestamptz(now)}); err != nil {
 				return err
 			}
 			resend = true
@@ -387,7 +400,7 @@ func (s *Service) SweepLive(ctx context.Context, brandID int64) error {
 		err := pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
 			q := db.New(tx)
 			in, err := q.LockIntent(ctx, db.LockIntentParams{ID: l.ID, BrandID: l.BrandID})
-			if err != nil || in.Status != "sent" && in.Status != "published" {
+			if err != nil || in.Status != "sent" && in.Status != "published" && in.Status != "uncertain" { // an uncertain send may be live too
 				return err
 			}
 			reasons, _, err := s.revalidate(ctx, q, in.BrandID, in.PackageVersionID, s.now(), false)
