@@ -10,7 +10,11 @@ import (
 )
 
 func accountJSON(a publication.Account) map[string]any {
-	return map[string]any{"id": a.ID, "channel": a.Channel, "handle": a.Handle, "mode": a.Mode, "createdAt": a.CreatedAt}
+	out := map[string]any{"id": a.ID, "channel": a.Channel, "handle": a.Handle, "mode": a.Mode, "createdAt": a.CreatedAt}
+	if a.TokenExpiresAt != nil {
+		out["tokenExpiresAt"] = *a.TokenExpiresAt
+	}
+	return out
 }
 
 // listAccounts lists the Brand's accounts to every role that may see its packages.
@@ -24,7 +28,7 @@ func (s *server) listAccounts(w http.ResponseWriter, r *http.Request) {
 	for i, a := range list.Accounts {
 		accounts[i] = accountJSON(a)
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"brand": brandJSON{ID: list.Brand.ID, ClientID: list.Brand.ClientID, Name: list.Brand.Name}, "canManage": list.CanManage, "accounts": accounts})
+	writeJSON(w, http.StatusOK, map[string]any{"brand": brandJSON{ID: list.Brand.ID, ClientID: list.Brand.ClientID, Name: list.Brand.Name}, "canManage": list.CanManage, "canConnect": list.CanConnect, "accounts": accounts})
 }
 
 // recordAccount records an account by hand. Account Manager only.

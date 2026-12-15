@@ -1,5 +1,8 @@
 -- name: ListBrandAccounts :many
-SELECT id, channel, handle, mode, created_at FROM brand_accounts WHERE brand_id = @brand_id ORDER BY channel, lower(handle), id;
+SELECT a.id, a.channel, a.handle, a.mode, a.created_at, c.token_expires_at
+FROM brand_accounts a
+LEFT JOIN brand_account_connections c ON c.account_id = a.id AND c.brand_id = a.brand_id
+WHERE a.brand_id = @brand_id ORDER BY a.channel, lower(a.handle), a.id;
 
 -- name: InsertBrandAccount :one
 -- A unique violation (the same channel and handle, whatever the case) is the caller's "already recorded".

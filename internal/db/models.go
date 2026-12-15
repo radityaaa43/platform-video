@@ -82,6 +82,16 @@ type BrandAccount struct {
 	CreatedAt pgtype.Timestamptz
 }
 
+type BrandAccountConnection struct {
+	AccountID       int64
+	BrandID         int64
+	TokenCiphertext []byte
+	TokenExpiresAt  pgtype.Timestamptz
+	ConnectedBy     int64
+	ConnectedAt     pgtype.Timestamptz
+	RenewedAt       pgtype.Timestamptz
+}
+
 type BrandAssignment struct {
 	ID        int64
 	UserID    int64
@@ -232,6 +242,13 @@ type CostLedger struct {
 	Shared          interface{}
 	EstimatedMicros int64
 	ActualMicros    pgtype.Int8
+}
+
+type InstagramConnectionState struct {
+	StateHash []byte
+	BrandID   int64
+	UserID    int64
+	ExpiresAt pgtype.Timestamptz
 }
 
 type Invitation struct {

@@ -422,15 +422,19 @@ func (q *Queries) InsertPackageClaim(ctx context.Context, arg InsertPackageClaim
 }
 
 const listBrandAccounts = `-- name: ListBrandAccounts :many
-SELECT id, channel, handle, mode, created_at FROM brand_accounts WHERE brand_id = $1 ORDER BY channel, lower(handle), id
+SELECT a.id, a.channel, a.handle, a.mode, a.created_at, c.token_expires_at
+FROM brand_accounts a
+LEFT JOIN brand_account_connections c ON c.account_id = a.id AND c.brand_id = a.brand_id
+WHERE a.brand_id = $1 ORDER BY a.channel, lower(a.handle), a.id
 `
 
 type ListBrandAccountsRow struct {
-	ID        int64
-	Channel   string
-	Handle    string
-	Mode      string
-	CreatedAt pgtype.Timestamptz
+	ID             int64
+	Channel        string
+	Handle         string
+	Mode           string
+	CreatedAt      pgtype.Timestamptz
+	TokenExpiresAt pgtype.Timestamptz
 }
 
 func (q *Queries) ListBrandAccounts(ctx context.Context, brandID int64) ([]ListBrandAccountsRow, error) {
@@ -448,6 +452,7 @@ func (q *Queries) ListBrandAccounts(ctx context.Context, brandID int64) ([]ListB
 			&i.Handle,
 			&i.Mode,
 			&i.CreatedAt,
+			&i.TokenExpiresAt,
 		); err != nil {
 			return nil, err
 		}
