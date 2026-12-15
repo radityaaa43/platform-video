@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/radityaaa43/platform-video/internal/api"
 )
 
 // Ticket #30: Approval of a Publication Package by a Brand Approver, and the Deliverable count.
@@ -56,9 +58,9 @@ type approvalFixture struct {
 	emails    []string
 }
 
-func newApprovalFixture(t *testing.T) *approvalFixture {
+func newApprovalFixture(t *testing.T, opts ...func(*api.Config)) *approvalFixture {
 	t.Helper()
-	f := &approvalFixture{packageFixture: newPackageFixture(t)}
+	f := &approvalFixture{packageFixture: newPackageFixture(t, opts...)}
 	for i := 1; i <= 3; i++ {
 		email := fmt.Sprintf("approver%d@mitra.test", i)
 		f.emails = append(f.emails, email)

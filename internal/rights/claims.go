@@ -186,11 +186,16 @@ func (s *Service) ClaimValidity(ctx context.Context, actor access.Actor, brandID
 
 // ClaimValidityIn is ClaimValidity on the caller's queries, so a transaction judges the Claim it writes under.
 func (s *Service) ClaimValidityIn(ctx context.Context, q *db.Queries, actor access.Actor, brandID, claimID, skuID int64, at time.Time) (Validity, error) {
-	if at.IsZero() {
-		at = s.now()
-	}
 	if _, err := authorize(ctx, q, actor, brandID, access.ReadClaims); err != nil {
 		return Validity{}, err
+	}
+	return s.ClaimValidityAt(ctx, q, brandID, claimID, skuID, at)
+}
+
+// ClaimValidityAt is ClaimValidityIn without a person to authorize: the publish worker judges a Claim with it, as the system.
+func (s *Service) ClaimValidityAt(ctx context.Context, q *db.Queries, brandID, claimID, skuID int64, at time.Time) (Validity, error) {
+	if at.IsZero() {
+		at = s.now()
 	}
 	sku, err := q.GetSKU(ctx, db.GetSKUParams{ID: skuID, BrandID: brandID})
 	if errors.Is(err, pgx.ErrNoRows) {

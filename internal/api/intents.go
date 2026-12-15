@@ -1,0 +1,107 @@
+package api
+
+import (
+	"log/slog"
+	"net/http"
+
+	"github.com/radityaaa43/platform-video/internal/publication"
+)
+
+// intentJSON is a Publication Intent with why it was held, the Takedown Tasks it caused and each send attempt. No token is part of it.
+func intentJSON(i publication.Intent) map[string]any {
+	holds := make([]map[string]any, len(i.Holds))
+	for n, h := range i.Holds {
+		holds[n] = map[string]any{"reason": h.Reason, "createdAt": h.CreatedAt}
+	}
+	tasks := make([]map[string]any, len(i.Takedowns))
+	for n, t := range i.Takedowns {
+		tasks[n] = map[string]any{"id": t.ID, "reasons": t.Reasons, "externalPostId": t.ExternalPostID, "status": t.Status, "createdAt": t.CreatedAt}
+		if t.CompletedAt != nil {
+			tasks[n]["completedAt"] = *t.CompletedAt
+		}
+	}
+	attempts := make([]map[string]any, len(i.Attempts))
+	for n, a := range i.Attempts {
+		attempts[n] = map[string]any{"number": a.Number, "operationId": a.OperationID, "startedAt": a.StartedAt}
+		if a.Outcome != "" {
+			attempts[n]["outcome"] = a.Outcome
+		}
+		if a.FinishedAt != nil {
+			attempts[n]["finishedAt"] = *a.FinishedAt
+		}
+	}
+	out := map[string]any{
+		"id": i.ID, "packageId": i.PackageID, "packageVersionId": i.PackageVersionID, "version": i.Version,
+		"account":     map[string]any{"id": i.AccountID, "channel": i.Channel, "handle": i.Handle},
+		"variant":     map[string]any{"id": i.VariantID, "position": i.VariantPosition, "adId": i.AdID, "coreMessage": i.CoreMessage, "campaignId": i.CampaignID, "campaignName": i.CampaignName},
+		"localTime":   i.LocalTime.Time.Format("2006-01-02T15:04"),
+		"timeZone":    i.TimeZone,
+		"scheduledAt": i.ScheduledAt.Time.UTC(), "status": i.Status, "operationId": i.OperationID, "createdAt": i.CreatedAt.Time,
+		"holds": holds, "takedownTasks": tasks, "attempts": attempts,
+	}
+	if i.ExternalPostID.Valid {
+		out["externalPostId"] = i.ExternalPostID.String
+	}
+	if i.PublishedAt.Valid {
+		out["publishedAt"] = i.PublishedAt.Time
+	}
+	return out
+}
+
+// scheduleIntent plans the newest version of a package for its account at a local time.
+func (s *server) scheduleIntent(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		LocalTime string `json:"localTime"`
+		TimeZone  string `json:"timeZone"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	i, err := s.pub.Schedule(r.Context(), actor(r), brandID(r), pathID(r, "packageID"), publication.ScheduleInput{LocalTime: in.LocalTime, TimeZone: in.TimeZone})
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, intentJSON(i))
+}
+
+func (s *server) listIntents(w http.ResponseWriter, r *http.Request) {
+	list, err := s.pub.ListIntents(r.Context(), actor(r), brandID(r))
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	intents := make([]map[string]any, len(list.Intents))
+	for n, i := range list.Intents {
+		intents[n] = intentJSON(i)
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"brand": brandJSON{ID: list.Brand.ID, ClientID: list.Brand.ClientID, Name: list.Brand.Name}, "canSchedule": list.CanSchedule, "intents": intents})
+}
+
+// retryIntent asks the publish worker to settle an uncertain or failed intent; the answer is 202 because the worker does it.
+func (s *server) retryIntent(w http.ResponseWriter, r *http.Request) {
+	i, err := s.pub.Retry(r.Context(), actor(r), brandID(r), pathID(r, "intentID"))
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusAccepted, intentJSON(i))
+}
+
+// completeTakedown records that a person took the material of a Takedown Task down.
+func (s *server) completeTakedown(w http.ResponseWriter, r *http.Request) {
+	i, err := s.pub.CompleteTakedown(r.Context(), actor(r), brandID(r), pathID(r, "taskID"))
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, intentJSON(i))
+}
+
+// sweepLive opens a Takedown Task for live posts that just lost a Claim or a Usage Grant. The revocation has happened already, so
+// a failure here is logged, not answered; the publish worker's own sweep tries again.
+func (s *server) sweepLive(r *http.Request) {
+	if err := s.pub.SweepLive(r.Context(), brandID(r)); err != nil {
+		slog.ErrorContext(r.Context(), "sweeping live posts", "brand_id", brandID(r), "error", err)
+	}
+}

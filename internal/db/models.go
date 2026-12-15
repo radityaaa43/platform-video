@@ -296,6 +296,44 @@ type Product struct {
 	CreatedAt pgtype.Timestamptz
 }
 
+type PublicationAttempt struct {
+	ID          int64
+	BrandID     int64
+	IntentID    int64
+	Attempt     int32
+	OperationID string
+	Outcome     pgtype.Text
+	ExternalRef pgtype.Text
+	StartedAt   pgtype.Timestamptz
+	FinishedAt  pgtype.Timestamptz
+}
+
+type PublicationHold struct {
+	ID        int64
+	BrandID   int64
+	IntentID  int64
+	Reason    string
+	CreatedAt pgtype.Timestamptz
+}
+
+type PublicationIntent struct {
+	ID               int64
+	BrandID          int64
+	PackageID        int64
+	PackageVersionID int64
+	AccountID        int64
+	LocalTime        pgtype.Timestamp
+	TimeZone         string
+	ScheduledAt      pgtype.Timestamptz
+	Status           string
+	ExternalRef      pgtype.Text
+	ExternalPostID   pgtype.Text
+	CreatedBy        int64
+	CreatedAt        pgtype.Timestamptz
+	UpdatedAt        pgtype.Timestamptz
+	PublishedAt      pgtype.Timestamptz
+}
+
 type PublicationPackage struct {
 	ID             int64
 	BrandID        int64
@@ -560,6 +598,18 @@ type TakeReviewAspect struct {
 	ReviewID int64
 	Aspect   string
 	Result   string
+}
+
+type TakedownTask struct {
+	ID             int64
+	BrandID        int64
+	IntentID       int64
+	Reasons        []string
+	ExternalPostID string
+	Status         string
+	CreatedAt      pgtype.Timestamptz
+	CompletedBy    pgtype.Int8
+	CompletedAt    pgtype.Timestamptz
 }
 
 type UsageGrant struct {

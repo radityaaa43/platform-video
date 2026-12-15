@@ -91,6 +91,8 @@ type Service struct {
 	TokenKey    []byte
 	RedirectURI string
 	Now         func() time.Time // nil: time.Now
+
+	queue queue // the insert-only River client that scheduling uses
 }
 
 // Account is a Brand's account on one channel.

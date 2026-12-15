@@ -1,0 +1,366 @@
+package publication
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+	_ "time/tzdata" // zone names must resolve on a server without a zoneinfo database
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/riverqueue/river"
+	"github.com/riverqueue/river/riverdriver/riverpgxv5"
+
+	"github.com/radityaaa43/platform-video/internal/access"
+	"github.com/radityaaa43/platform-video/internal/audit"
+	"github.com/radityaaa43/platform-video/internal/db"
+)
+
+// The reasons a Publication Hold or a Takedown Task gives. "Expired" and "revoked" are one reason each: a Usage Grant that was
+// revoked or has ended is as unusable as one that lapsed, and so is a Claim that expired or no longer covers the SKU.
+const (
+	ReasonUsageGrant = "usage_grant_expired"
+	ReasonClaim      = "claim_revoked"
+	ReasonApproval   = "approval_withdrawn"
+	ReasonQC         = "qc_failed"
+	ReasonAccount    = "account_unavailable" // a hold only: a post that is live does not depend on the token
+)
+
+var (
+	// ErrNotApproved: the package version still waits for Approval, or a Revision Request blocks it.
+	ErrNotApproved = errors.New("publication package is not approved")
+	// ErrAlreadyScheduled: the package version has a live Publication Intent (scheduled, sent, published or uncertain).
+	ErrAlreadyScheduled = errors.New("publication package is already scheduled")
+	// ErrNotRetryable: only an uncertain or failed intent is retried, and only an open Takedown Task is closed.
+	ErrNotRetryable = errors.New("nothing to retry or close")
+)
+
+// queue holds the insert-only River client that scheduling uses; the publish worker has its own (Publisher).
+type queue struct {
+	once   sync.Once
+	client *river.Client[pgx.Tx]
+	err    error
+}
+
+func (s *Service) river() (*river.Client[pgx.Tx], error) {
+	s.queue.once.Do(func() { s.queue.client, s.queue.err = river.NewClient(riverpgxv5.New(s.Pool), &river.Config{}) })
+	return s.queue.client, s.queue.err
+}
+
+// operationID is the key every send of an intent carries: stable for the life of the intent, so the channel can be asked
+// whether a send reached it.
+func operationID(intentID int64) string { return fmt.Sprintf("publication-intent-%d", intentID) }
+
+// Hold is why a Publication Intent was not sent.
+type Hold struct {
+	Reason    string
+	CreatedAt time.Time
+}
+
+// Takedown is a Takedown Task: live material a person has to take down by hand.
+type Takedown struct {
+	ID             int64
+	Reasons        []string
+	ExternalPostID string
+	Status         string // "open" or "done"
+	CreatedAt      time.Time
+	CompletedAt    *time.Time
+}
+
+// Attempt is one send of an intent and what became of it: "accepted", "refused", "unknown" (it may have reached the channel) or
+// "" while the channel has not answered.
+type Attempt struct {
+	Number      int
+	OperationID string
+	Outcome     string
+	StartedAt   time.Time
+	FinishedAt  *time.Time
+}
+
+// Intent is a Publication Intent with its holds, Takedown Tasks and attempts.
+type Intent struct {
+	db.ListIntentsRow
+	OperationID string
+	Holds       []Hold
+	Takedowns   []Takedown
+	Attempts    []Attempt
+}
+
+// Intents is a Brand's Publication Intents and whether the actor may schedule them.
+type Intents struct {
+	Brand       db.GetBrandAccessRow
+	CanSchedule bool
+	Intents     []Intent
+}
+
+// ScheduleInput is when a package goes out: a wall-clock time ("2006-01-02T15:04") in an IANA zone.
+type ScheduleInput struct {
+	LocalTime string
+	TimeZone  string
+}
+
+// at reads the input as the UTC instant it means and the local time to store, or ErrInvalidInput.
+func (in ScheduleInput) at() (time.Time, time.Time, error) {
+	loc, err := time.LoadLocation(strings.TrimSpace(in.TimeZone))
+	if err != nil || strings.TrimSpace(in.TimeZone) == "" || strings.EqualFold(in.TimeZone, "local") {
+		return time.Time{}, time.Time{}, ErrInvalidInput
+	}
+	var local time.Time
+	for _, layout := range []string{"2006-01-02T15:04", "2006-01-02T15:04:05"} {
+		if local, err = time.Parse(layout, in.LocalTime); err == nil {
+			break
+		}
+	}
+	if err != nil {
+		return time.Time{}, time.Time{}, ErrInvalidInput
+	}
+	return time.Date(local.Year(), local.Month(), local.Day(), local.Hour(), local.Minute(), local.Second(), 0, loc).UTC(), local, nil
+}
+
+func timestamptz(t time.Time) pgtype.Timestamptz { return pgtype.Timestamptz{Time: t, Valid: true} }
+
+// Schedule plans the newest version of a package for its account at the given local time. The version must be submitted and
+// approved (or need no Approval), and its account connected through the API. The River job that sends it is queued in the same
+// transaction, to run at the scheduled instant.
+func (s *Service) Schedule(ctx context.Context, actor access.Actor, brandID, packageID int64, in ScheduleInput) (Intent, error) {
+	at, local, err := in.at()
+	if err != nil {
+		return Intent{}, err
+	}
+	if !at.After(s.now()) {
+		return Intent{}, ErrInvalidInput
+	}
+	rc, err := s.river()
+	if err != nil {
+		return Intent{}, err
+	}
+	var id int64
+	err = pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
+		q := db.New(tx)
+		if err := authorize(ctx, q, actor, brandID, access.SchedulePublication); err != nil {
+			return err
+		}
+		if _, err := q.LockPackage(ctx, db.LockPackageParams{ID: packageID, BrandID: brandID}); errors.Is(err, pgx.ErrNoRows) {
+			return access.ErrNotVisible
+		} else if err != nil {
+			return err
+		}
+		newest, err := q.GetNewestPackageVersion(ctx, db.GetNewestPackageVersionParams{PackageID: packageID, BrandID: brandID})
+		if err != nil {
+			return err
+		}
+		c, err := q.GetVersionPublishContext(ctx, db.GetVersionPublishContextParams{VersionID: newest.ID, BrandID: brandID})
+		if err != nil {
+			return err
+		}
+		switch {
+		case c.VersionStatus != "submitted":
+			return ErrNotSubmitted
+		case c.ApprovalRequired && (c.Revised || !c.Approved):
+			return ErrNotApproved
+		case c.Channel != "instagram" || c.Mode != "api" || !c.TokenExpiresAt.Valid || !c.TokenExpiresAt.Time.After(s.now()):
+			return ErrNotConnected
+		}
+		id, err = q.InsertIntent(ctx, db.InsertIntentParams{BrandID: brandID, PackageID: packageID, PackageVersionID: newest.ID, AccountID: c.AccountID,
+			LocalTime: pgtype.Timestamp{Time: local, Valid: true}, TimeZone: in.TimeZone, ScheduledAt: timestamptz(at), CreatedBy: actor.UserID})
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+			return ErrAlreadyScheduled
+		} else if err != nil {
+			return err
+		}
+		if _, err := rc.InsertTx(ctx, tx, Args{IntentID: id}, &river.InsertOpts{ScheduledAt: at}); err != nil {
+			return err
+		}
+		return audit.Record(ctx, q, audit.Event{Actor: actor.UserID, Action: "publication_intent.scheduled", Brand: brandID, SubjectType: "publication_intent", SubjectID: id,
+			Metadata: map[string]string{"package_id": itoa(packageID), "version": itoa(int64(c.Version)), "account_id": itoa(c.AccountID), "local_time": in.LocalTime, "time_zone": in.TimeZone, "scheduled_at": at.Format(time.RFC3339)}})
+	})
+	if err != nil {
+		return Intent{}, err
+	}
+	return s.oneIntent(ctx, brandID, id)
+}
+
+func (s *Service) oneIntent(ctx context.Context, brandID, id int64) (Intent, error) {
+	list, err := s.intents(ctx, db.New(s.Pool), brandID, id)
+	if err != nil {
+		return Intent{}, err
+	}
+	if len(list) == 0 {
+		return Intent{}, access.ErrNotVisible
+	}
+	return list[0], nil
+}
+
+// intents reads the Brand's intents, or one of them, with their holds, tasks and attempts.
+func (s *Service) intents(ctx context.Context, q *db.Queries, brandID, id int64) ([]Intent, error) {
+	rows, err := q.ListIntents(ctx, db.ListIntentsParams{BrandID: brandID, IntentID: pgtype.Int8{Int64: id, Valid: id != 0}})
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]int64, len(rows))
+	for i, r := range rows {
+		ids[i] = r.ID
+	}
+	holds, err := q.ListHolds(ctx, db.ListHoldsParams{BrandID: brandID, IntentIds: ids})
+	if err != nil {
+		return nil, err
+	}
+	tasks, err := q.ListTakedownTasks(ctx, db.ListTakedownTasksParams{BrandID: brandID, IntentIds: ids})
+	if err != nil {
+		return nil, err
+	}
+	attempts, err := q.ListAttempts(ctx, db.ListAttemptsParams{BrandID: brandID, IntentIds: ids})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Intent, len(rows))
+	for i, r := range rows {
+		out[i] = Intent{ListIntentsRow: r, OperationID: operationID(r.ID), Holds: []Hold{}, Takedowns: []Takedown{}, Attempts: []Attempt{}}
+		for _, h := range holds {
+			if h.IntentID == r.ID {
+				out[i].Holds = append(out[i].Holds, Hold{Reason: h.Reason, CreatedAt: h.CreatedAt.Time})
+			}
+		}
+		for _, t := range tasks {
+			if t.IntentID == r.ID {
+				task := Takedown{ID: t.ID, Reasons: t.Reasons, ExternalPostID: t.ExternalPostID, Status: t.Status, CreatedAt: t.CreatedAt.Time}
+				if t.CompletedAt.Valid {
+					task.CompletedAt = &t.CompletedAt.Time
+				}
+				out[i].Takedowns = append(out[i].Takedowns, task)
+			}
+		}
+		for _, a := range attempts {
+			if a.IntentID == r.ID {
+				at := Attempt{Number: int(a.Attempt), OperationID: a.OperationID, Outcome: a.Outcome.String, StartedAt: a.StartedAt.Time}
+				if a.FinishedAt.Valid {
+					at.FinishedAt = &a.FinishedAt.Time
+				}
+				out[i].Attempts = append(out[i].Attempts, at)
+			}
+		}
+	}
+	return out, nil
+}
+
+// ListIntents lists the Brand's Publication Intents to anyone who may see its packages.
+func (s *Service) ListIntents(ctx context.Context, actor access.Actor, brandID int64) (Intents, error) {
+	q := db.New(s.Pool)
+	brand, err := brandAccess(ctx, q, actor, brandID)
+	if err != nil {
+		return Intents{}, err
+	}
+	if err := access.AuthorizeBrand(brand.HeldRoles, access.ReadPublication); err != nil {
+		return Intents{}, err
+	}
+	list, err := s.intents(ctx, q, brandID, 0)
+	return Intents{Brand: brand, CanSchedule: access.AuthorizeBrand(brand.HeldRoles, access.SchedulePublication) == nil, Intents: list}, err
+}
+
+// Retry asks the publish worker to settle an uncertain or failed intent: it first asks the channel whether the post exists and
+// adopts it if so; only when the channel holds nothing does it send again, with the same operation ID, after revalidating.
+func (s *Service) Retry(ctx context.Context, actor access.Actor, brandID, intentID int64) (Intent, error) {
+	rc, err := s.river()
+	if err != nil {
+		return Intent{}, err
+	}
+	err = pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
+		q := db.New(tx)
+		if err := authorize(ctx, q, actor, brandID, access.SchedulePublication); err != nil {
+			return err
+		}
+		in, err := q.LockIntent(ctx, db.LockIntentParams{ID: intentID, BrandID: brandID})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return access.ErrNotVisible
+		} else if err != nil {
+			return err
+		}
+		if !slices.Contains([]string{"uncertain", "failed"}, in.Status) {
+			return ErrNotRetryable
+		}
+		if _, err := rc.InsertTx(ctx, tx, Args{IntentID: intentID, Retry: true}, nil); err != nil {
+			return err
+		}
+		return audit.Record(ctx, q, audit.Event{Actor: actor.UserID, Action: "publication_intent.retry_requested", Brand: brandID, SubjectType: "publication_intent", SubjectID: intentID,
+			Metadata: map[string]string{"status": in.Status}})
+	})
+	if err != nil {
+		return Intent{}, err
+	}
+	return s.oneIntent(ctx, brandID, intentID)
+}
+
+// CompleteTakedown records that a person took the material of an open Takedown Task down. The platform removes nothing itself.
+func (s *Service) CompleteTakedown(ctx context.Context, actor access.Actor, brandID, taskID int64) (Intent, error) {
+	var intentID int64
+	err := pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
+		q := db.New(tx)
+		if err := authorize(ctx, q, actor, brandID, access.SchedulePublication); err != nil {
+			return err
+		}
+		if _, err := q.GetTakedownTask(ctx, db.GetTakedownTaskParams{ID: taskID, BrandID: brandID}); errors.Is(err, pgx.ErrNoRows) {
+			return access.ErrNotVisible
+		} else if err != nil {
+			return err
+		}
+		done, err := q.CompleteTakedownTask(ctx, db.CompleteTakedownTaskParams{ID: taskID, BrandID: brandID, CompletedBy: pgtype.Int8{Int64: actor.UserID, Valid: true}, Now: timestamptz(s.now())})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrNotRetryable
+		} else if err != nil {
+			return err
+		}
+		intentID = done.IntentID
+		return audit.Record(ctx, q, audit.Event{Actor: actor.UserID, Action: "takedown_task.completed", Brand: brandID, SubjectType: "takedown_task", SubjectID: taskID,
+			Metadata: map[string]string{"intent_id": itoa(intentID)}})
+	})
+	if err != nil {
+		return Intent{}, err
+	}
+	return s.oneIntent(ctx, brandID, intentID)
+}
+
+// revalidate says why a package version must not go out, or stay out, at the given time: an empty list means every dependency
+// still holds. It re-reads the Approval, the Final Video QC result, the Approved Claims the video says and the Usage Grants of
+// the Agency Character and Voice it shows, and, for a send, the account. It runs as the system: no person is authorized.
+func (s *Service) revalidate(ctx context.Context, q *db.Queries, brandID, versionID int64, at time.Time, forSend bool) (reasons []string, c db.GetVersionPublishContextRow, err error) {
+	if c, err = q.GetVersionPublishContext(ctx, db.GetVersionPublishContextParams{VersionID: versionID, BrandID: brandID}); err != nil {
+		return nil, c, err
+	}
+	if c.VersionStatus != "submitted" || c.ApprovalRequired && (c.Revised || !c.Approved) {
+		reasons = append(reasons, ReasonApproval)
+	}
+	if !c.FinalQcResult.Valid || c.FinalQcResult.String != "PASS" {
+		reasons = append(reasons, ReasonQC)
+	}
+	pairs, err := q.ListPublishedClaims(ctx, db.ListPublishedClaimsParams{VersionID: versionID, BrandID: brandID, StoryboardVersionID: c.StoryboardVersionID})
+	if err != nil {
+		return nil, c, err
+	}
+	for _, p := range pairs {
+		v, err := s.Rights.ClaimValidityAt(ctx, q, brandID, p.ClaimID, p.SkuID.Int64, at)
+		if err != nil {
+			return nil, c, err
+		}
+		if !v.Valid {
+			reasons = append(reasons, ReasonClaim)
+			break
+		}
+	}
+	lapsed, err := q.CountLapsedAgencyGrants(ctx, db.CountLapsedAgencyGrantsParams{StoryboardVersionID: c.StoryboardVersionID, BrandID: brandID, Now: timestamptz(at)})
+	if err != nil {
+		return nil, c, err
+	}
+	if lapsed > 0 {
+		reasons = append(reasons, ReasonUsageGrant)
+	}
+	if forSend && (c.Mode != "api" || !c.TokenExpiresAt.Valid || !c.TokenExpiresAt.Time.After(at)) {
+		reasons = append(reasons, ReasonAccount)
+	}
+	return reasons, c, nil
+}
