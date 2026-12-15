@@ -44,7 +44,7 @@ export function AppLayout() {
   const { user, inbox, workQueue, brands } = useLoaderData<typeof appLoader>();
   const { revalidate } = useRevalidator();
   const matches = useMatches();
-  const brandMatch = matches.find((m) => ["brand", "overview", "products", "sku", "scenes", "claims", "usage-grants", "characters", "character", "voices", "settings", "campaigns", "campaign", "storyboard"].includes(m.id));
+  const brandMatch = matches.find((m) => ["brand", "overview", "products", "sku", "scenes", "claims", "usage-grants", "publication", "characters", "character", "voices", "settings", "campaigns", "campaign", "storyboard"].includes(m.id));
   const brand = (brandMatch?.loaderData as { brand: { id: number; clientId: number; name: string } } | undefined)?.brand;
   // Only the Brand page loads for a person without a Brand Assignment (an Agency Admin administers every Brand); the library pages need one.
   const people = brandMatch?.id === "brand" ? (brandMatch.loaderData as Awaited<ReturnType<typeof brandLoader>>) : undefined;

@@ -1,0 +1,127 @@
+package api
+
+import (
+	"net/http"
+	"strconv"
+
+	"github.com/radityaaa43/platform-video/internal/publication"
+)
+
+func accountJSON(a publication.Account) map[string]any {
+	return map[string]any{"id": a.ID, "channel": a.Channel, "handle": a.Handle, "mode": a.Mode, "createdAt": a.CreatedAt}
+}
+
+// listAccounts lists the Brand's accounts to every role that may see its packages.
+func (s *server) listAccounts(w http.ResponseWriter, r *http.Request) {
+	list, err := s.pub.ListAccounts(r.Context(), actor(r), brandID(r))
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	accounts := make([]map[string]any, len(list.Accounts))
+	for i, a := range list.Accounts {
+		accounts[i] = accountJSON(a)
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"brand": brandJSON{ID: list.Brand.ID, ClientID: list.Brand.ClientID, Name: list.Brand.Name}, "canManage": list.CanManage, "accounts": accounts})
+}
+
+// recordAccount records an account by hand. Account Manager only.
+func (s *server) recordAccount(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Channel string `json:"channel"`
+		Handle  string `json:"handle"`
+		Mode    string `json:"mode"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	a, err := s.pub.RecordAccount(r.Context(), actor(r), brandID(r), in.Channel, in.Handle, in.Mode)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, accountJSON(a))
+}
+
+// packageJSON is the newest version of a Publication Package. aiDisclosure is always true: no request can change it.
+func packageJSON(p publication.Package) map[string]any {
+	claims := make([]map[string]any, len(p.Claims))
+	for i, c := range p.Claims {
+		claims[i] = map[string]any{"id": c.ID, "version": c.Version, "text": c.Text}
+	}
+	out := map[string]any{
+		"id": p.ID, "videoVersionId": p.VideoVersionID, "videoVersionNumber": p.VideoVersionNumber, "storyboardVersionId": p.StoryboardVersionID, "durationMs": p.DurationMs,
+		"account": map[string]any{"id": p.AccountID, "channel": p.Channel, "handle": p.Handle, "mode": p.Mode},
+		"variant": map[string]any{"id": p.VariantID, "position": p.VariantPosition, "adId": p.AdID, "coreMessage": p.CoreMessage, "campaignId": p.CampaignID, "campaignName": p.CampaignName},
+		"version": p.Version, "status": p.Status, "caption": p.Caption, "captionSource": p.CaptionSource, "claims": claims, "coverMs": p.CoverMs,
+		"aiDisclosure": p.AiDisclosure, "createdAt": p.CreatedAt.Time,
+	}
+	if p.SubmittedAt.Valid {
+		out["submittedAt"] = p.SubmittedAt.Time
+	}
+	return out
+}
+
+// listPackages lists the Brand's packages, narrowed to a Variant's by ?storyboardVersionId=.
+func (s *server) listPackages(w http.ResponseWriter, r *http.Request) {
+	var version int64
+	if v := r.URL.Query().Get("storyboardVersionId"); v != "" {
+		var err error
+		if version, err = strconv.ParseInt(v, 10, 64); err != nil || version < 1 {
+			writeError(w, http.StatusBadRequest, "invalid_input")
+			return
+		}
+	}
+	list, err := s.pub.List(r.Context(), actor(r), brandID(r), version)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	packages := make([]map[string]any, len(list.Packages))
+	for i, p := range list.Packages {
+		packages[i] = packageJSON(p)
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"brand": brandJSON{ID: list.Brand.ID, ClientID: list.Brand.ClientID, Name: list.Brand.Name}, "canManage": list.CanManage, "packages": packages})
+}
+
+// editPackage sets the caption, the Claims it cites and the cover: in place on a draft (200), as the next version when the
+// newest one is submitted (201).
+func (s *server) editPackage(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Caption  string  `json:"caption"`
+		ClaimIDs []int64 `json:"claimIds"`
+		CoverMs  int     `json:"coverMs"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	p, created, err := s.pub.Edit(r.Context(), actor(r), brandID(r), pathID(r, "packageID"), publication.EditInput{Caption: in.Caption, ClaimIDs: in.ClaimIDs, CoverMs: in.CoverMs})
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	status := http.StatusOK
+	if created {
+		status = http.StatusCreated
+	}
+	writeJSON(w, status, packageJSON(p))
+}
+
+func (s *server) submitPackage(w http.ResponseWriter, r *http.Request) {
+	p, err := s.pub.Submit(r.Context(), actor(r), brandID(r), pathID(r, "packageID"))
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, packageJSON(p))
+}
+
+// draftCaption asks the caption Provider for the draft version's caption. One request is one paid call.
+func (s *server) draftCaption(w http.ResponseWriter, r *http.Request) {
+	p, err := s.pub.DraftCaption(r.Context(), actor(r), brandID(r), pathID(r, "packageID"))
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, packageJSON(p))
+}

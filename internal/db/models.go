@@ -72,6 +72,16 @@ type Brand struct {
 	CreatedAt pgtype.Timestamptz
 }
 
+type BrandAccount struct {
+	ID        int64
+	BrandID   int64
+	Channel   string
+	Handle    string
+	Mode      string
+	CreatedBy int64
+	CreatedAt pgtype.Timestamptz
+}
+
 type BrandAssignment struct {
 	ID        int64
 	UserID    int64
@@ -125,6 +135,21 @@ type CampaignSku struct {
 	CampaignID int64
 	BrandID    int64
 	SkuID      int64
+}
+
+type CaptionDraft struct {
+	ID                  int64
+	BrandID             int64
+	PackageVersionID    int64
+	Status              string
+	Provider            string
+	Model               string
+	EstimatedCostMicros int64
+	ActualCostMicros    pgtype.Int8
+	CostSource          pgtype.Text
+	FailureCode         pgtype.Text
+	CreatedBy           int64
+	CreatedAt           pgtype.Timestamptz
 }
 
 type Character struct {
@@ -240,6 +265,37 @@ type Product struct {
 	BrandID   int64
 	Name      string
 	CreatedAt pgtype.Timestamptz
+}
+
+type PublicationPackage struct {
+	ID             int64
+	BrandID        int64
+	VideoVersionID int64
+	AccountID      int64
+	CreatedAt      pgtype.Timestamptz
+}
+
+type PublicationPackageClaim struct {
+	PackageVersionID int64
+	BrandID          int64
+	ClaimID          int64
+	ClaimVersion     int32
+}
+
+type PublicationPackageVersion struct {
+	ID            int64
+	BrandID       int64
+	PackageID     int64
+	Version       int32
+	Status        string
+	Caption       string
+	CaptionSource string
+	CoverMs       int32
+	AiDisclosure  bool
+	CreatedBy     int64
+	CreatedAt     pgtype.Timestamptz
+	SubmittedBy   pgtype.Int8
+	SubmittedAt   pgtype.Timestamptz
 }
 
 type ReferenceFile struct {

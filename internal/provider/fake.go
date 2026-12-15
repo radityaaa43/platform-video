@@ -33,6 +33,7 @@ const (
 	fakeVideoMicrosPerSec   = 100_000 // US$0.10 per second
 	fakeScriptBaseMicros    = 20_000  // US$0.02 per draft
 	fakeScriptVariantMicros = 10_000  // plus US$0.01 per Variant
+	fakeCaptionMicros       = 5_000   // US$0.005 per caption
 )
 
 func (f *Fake) Name() string { return "fake" }
@@ -140,6 +141,31 @@ func (f *Fake) PlanScript(ctx context.Context, r ScriptRequest) (Script, error) 
 			Hook: shot("hook", 3, "talking", "Presenter menyapa kamera", fmt.Sprintf("Hook %d: %s", i, r.CoreMessage)),
 			CTA:  shot("cta", 3, "talking", "Presenter menunjuk ke bawah", fmt.Sprintf("CTA %d: %s", i, r.CTA)),
 		})
+	}
+	return out, nil
+}
+
+func (f *Fake) EstimateCaptionMicros(CaptionRequest) int64 { return fakeCaptionMicros }
+
+// WriteCaption drafts a deterministic caption: the core message, the first offered Claim (cited by ID) and the CTA.
+func (f *Fake) WriteCaption(ctx context.Context, r CaptionRequest) (Caption, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.Mode == FakeReject {
+		return Caption{}, fmt.Errorf("%w: fake rejection", ErrRejected)
+	}
+	f.calls++
+	f.generations++
+	if f.Mode == FakeAmbiguous {
+		return Caption{}, fmt.Errorf("%w: fake timeout after submit", ErrAmbiguous)
+	}
+	out := Caption{Text: r.CoreMessage, Model: "fake-captioner", CostMicros: fakeCaptionMicros, CostSource: "provider"}
+	if len(r.Claims) > 0 {
+		out.Text += ". " + r.Claims[0].Text
+		out.ClaimIDs = []int64{r.Claims[0].ID}
+	}
+	if r.CTA != "" {
+		out.Text += ". " + r.CTA
 	}
 	return out, nil
 }

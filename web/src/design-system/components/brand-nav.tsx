@@ -1,4 +1,4 @@
-import { AudioLinesIcon, BoxesIcon, ClapperboardIcon, FileCheck2Icon, HouseIcon, ImageIcon, ShieldCheckIcon, SlidersHorizontalIcon, UserRoundIcon, type LucideIcon } from "lucide-react";
+import { AudioLinesIcon, BoxesIcon, ClapperboardIcon, FileCheck2Icon, HouseIcon, ImageIcon, SendIcon, ShieldCheckIcon, SlidersHorizontalIcon, UserRoundIcon, type LucideIcon } from "lucide-react";
 import { NavLink, matchPath, useLocation } from "react-router";
 
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@/design-system/ui/sidebar";
@@ -15,6 +15,7 @@ const groups: { label: string; entries: Entry[] }[] = [
     entries: [
       { label: "Ringkasan", to: "", icon: HouseIcon },
       { label: "Campaign", to: "campaigns", icon: ClapperboardIcon, also: ["campaigns/*"] },
+      { label: "Publikasi", to: "publication", icon: SendIcon },
     ],
   },
   {

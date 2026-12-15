@@ -39,6 +39,17 @@ const messages: Record<string, string> = {
   attempt_in_flight: "Shot ini masih punya percobaan yang berjalan. Tunggu sampai selesai, lalu buat ulang.",
   not_regenerable: "Shot ini tidak dibuat lewat generasi. Impor klip berlisensi sebagai Take baru.",
   not_awaiting_limit_extension: "Shot ini tidak sedang menunggu perpanjangan batas. Muat ulang halaman untuk melihat keadaan terbarunya.",
+  account_exists: "Akun ini sudah tercatat di Brand ini untuk channel yang sama. Cek daftar akun.",
+  package_not_draft: "Package ini sudah diajukan dan tidak bisa diubah lagi. Muat ulang halaman, lalu buat versi baru.",
+  caption_not_draft: "Package ini sudah diajukan sebelum draf caption selesai, jadi draf tidak disimpan. Muat ulang halaman, lalu buat versi baru.",
+  caption_in_flight: "Draf caption untuk versi ini masih berjalan. Tunggu sampai selesai, lalu muat ulang halaman.",
+  caption_required: "Isi caption dulu sebelum mengajukan Package.",
+  captioner_unavailable: "Draf caption dengan AI belum tersedia. Tulis caption sendiri.",
+  caption_claim_not_approved: "Caption menyebut klaim yang bukan Approved Claim berlaku untuk semua SKU di video ini. Pilih klaim dari daftar, atau tulis ulang caption.",
+  caption_provider_failed: "Penyedia AI menolak permintaan caption, dan caption Anda tidak berubah. Coba lagi, atau tulis caption sendiri.",
+  caption_outcome_unknown:
+    "Hasil draf caption belum pasti: penyedia mungkin sudah memprosesnya, tetapi caption tidak berubah. Cek biaya di penyedia sebelum mencoba lagi, karena setiap percobaan bisa dikenai biaya.",
+  caption_invalid_caption: "Draf caption AI melanggar aturan caption, jadi tidak disimpan. Coba lagi, atau tulis caption sendiri.",
 };
 
 export function errorMessage(code: string | undefined): string {
@@ -100,7 +111,14 @@ const auditActions: Record<string, string> = {
   "invitation.created": "Undangan dibuat",
   "invitation.issued": "Undangan Agency Admin dibuat",
   "invitation.revoked": "Undangan dibatalkan",
+  "brand_account.recorded": "Akun Brand dicatat",
   "product.created": "Product dibuat",
+  "publication_package.caption_drafted": "Draf caption AI dibuat",
+  "publication_package.caption_failed": "Draf caption AI gagal",
+  "publication_package.created": "Publication Package dibuat",
+  "publication_package.edited": "Publication Package diubah",
+  "publication_package.submitted": "Publication Package diajukan",
+  "publication_package.versioned": "Versi baru Publication Package dibuat",
   "reference.downloaded": "Referensi diunduh",
   "reference.imported": "Referensi diimpor",
   "scene.created": "Scene dibuat",
@@ -145,6 +163,8 @@ const auditAreas: Record<string, string> = {
   characters: "Character",
   voices: "Voice",
   claims: "Approved Claim",
+  accounts: "akun Brand",
+  "publication-packages": "Publication Package",
   "usage-grants": "Usage Grant",
   campaigns: "Campaign",
   storyboards: "Storyboard",
@@ -160,6 +180,16 @@ const characterChecks: Record<string, string> = {
   scene_test: "uji Scene",
   voice_version: "Voice Version",
   lip_sync: "lip-sync",
+};
+
+const channelNames: Record<string, string> = { instagram: "Instagram", tiktok: "TikTok" };
+
+const captionFailures: Record<string, string> = {
+  claims: "Draf caption AI menyebut klaim yang bukan Approved Claim berlaku, jadi tidak disimpan.",
+  provider_failed: "Penyedia AI menolak permintaan draf caption.",
+  outcome_unknown: "Hasil draf caption belum pasti; penyedia mungkin sudah memprosesnya.",
+  invalid_caption: "Draf caption AI melanggar aturan caption, jadi tidak disimpan.",
+  not_draft: "Package sudah diajukan sebelum draf caption selesai, jadi draf tidak disimpan.",
 };
 
 const generationSteps: Record<string, string> = { keyframe: "gambar awal", action: "aksi", talking: "bicara" };
@@ -204,7 +234,14 @@ const auditDetails: Record<string, (m: Metadata, subjectId?: number | null) => s
   "invitation.created": (m) => `Undangan untuk ${m.email} sebagai ${role(m.role)}.`,
   "invitation.issued": () => "Undangan untuk Agency Admin pertama.",
   "invitation.revoked": (m) => `Undangan untuk ${m.email} sebagai ${role(m.role)} dibatalkan.`,
+  "brand_account.recorded": (m) => `Akun ${channelNames[m.channel ?? ""] ?? "Brand"}${quoted(m.handle ? "@" + m.handle : "")} dicatat secara manual.`,
   "product.created": created("Product"),
+  "publication_package.caption_drafted": (m) => `Draf caption versi ${m.version} dibuat AI${m.automatic === "true" ? " setelah video lolos Final Video QC" : " atas permintaan Editor"}.`,
+  "publication_package.caption_failed": (m) => captionFailures[m.code ?? ""] ?? "Draf caption AI tidak disimpan.",
+  "publication_package.created": () => "Package dibuat setelah video lolos Final Video QC.",
+  "publication_package.edited": (m) => `Caption, klaim atau cover versi ${m.version} diubah.`,
+  "publication_package.submitted": (m) => `Versi ${m.version} diajukan dan tidak bisa diubah lagi.`,
+  "publication_package.versioned": (m) => `Perubahan setelah pengajuan disimpan sebagai versi ${m.version}.`,
   "reference.downloaded": (m) => `Referensi SKU versi ${m.version} diunduh.`,
   "reference.imported": (m) => `Referensi${quoted(m.filename)} diimpor sebagai versi ${m.version}.`,
   "scene.created": created("Scene"),

@@ -200,6 +200,10 @@ _Avoid_: manual edit, upload ulang
 A **Video Version** together with caption, cover, **AI Disclosure**, account and target channel. The unit that is approved and scheduled.
 _Avoid_: post, konten, paket upload
 
+**Brand Account**:
+An account of a **Brand** on one channel (Instagram or TikTok), recorded by an **Account Manager**. Its mode is manual until the channel is connected through OAuth. Every **Video Version** that passes Final Video QC gets one draft **Publication Package** per **Brand Account**.
+_Avoid_: profile, channel account
+
 **Approval**:
 A recorded decision on one **Publication Package** according to the **Brand Mandate** in force at that time. The **Brand Approver** sees the script and **Approved Claims** inside the package; scripts are not approved separately. A material change to the package requires a new Approval.
 _Avoid_: sign-off, ACC

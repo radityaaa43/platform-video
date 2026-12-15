@@ -14,6 +14,7 @@ import { Button, buttonVariants } from "@/design-system/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/design-system/ui/tabs";
 import { useIsReadOnly } from "@/lib/brand-roles";
 import { cn } from "@/lib/utils";
+import { PackagesSection } from "@/routes/package-panel";
 import { ProductionSection } from "@/routes/production-jobs";
 import { extendLimit, regenerateShot, type LimitResult } from "@/routes/generation-limit-form";
 import { ShotDialog } from "@/routes/shot-dialog";
@@ -33,7 +34,10 @@ export async function storyboardLoader({ params, request }: LoaderFunctionArgs) 
   if (!variant) throw new Response(null, { status: 404 });
   const version = await api.GET("/brands/{brandId}/storyboard-versions/{versionId}", { params: { path: { brandId: path.brandId, versionId: variant.storyboardVersionId } } });
   if (!version.data) throw new Response(null, { status: version.response.status });
-  return { ...ad.data, variant, version: version.data };
+  // Client Viewer may not see packages (403), so the tab is simply absent for them.
+  const packages = await api.GET("/brands/{brandId}/publication-packages", { params: { path: { brandId: path.brandId }, query: { storyboardVersionId: variant.storyboardVersionId } } });
+  if (!packages.data && packages.response.status !== 403) throw new Response(null, { status: packages.response.status });
+  return { ...ad.data, variant, version: version.data, packages: packages.data?.packages ?? [], canManagePackages: packages.data?.canManage ?? false };
 }
 
 /** "Buat storyboard" posts here; success opens the new storyboard. */
@@ -64,14 +68,14 @@ export async function storyboardAction({ params, request }: ActionFunctionArgs):
   }
 }
 
-const tabLabels = { shot: "Shot", produksi: "Produksi", take: "Take", video: "Video" } as const;
+const tabLabels = { shot: "Shot", produksi: "Produksi", take: "Take", video: "Video", paket: "Paket" } as const;
 type Tab = keyof typeof tabLabels;
 
 const snippet = (s: string) => (s.length > 90 ? `${s.slice(0, 90)}...` : s);
 
 /** One Ad: a switch between its Variants, the timeline of the chosen Variant's draft and its Shots in order. */
 export function StoryboardPage() {
-  const { brand, canManage, campaign, ad, variant, version, character, skus } = useLoaderData<typeof storyboardLoader>();
+  const { brand, canManage, campaign, ad, variant, version, character, skus, packages, canManagePackages } = useLoaderData<typeof storyboardLoader>();
   const fetcher = useFetcher<MoveResult>();
   const busy = fetcher.state !== "idle";
   const shots = version.shots;
@@ -88,7 +92,7 @@ export function StoryboardPage() {
   const label = (s: Shot) => `Shot ${s.position}, ${roleLabels[s.role]}`;
 
   // Each job gets its own view. A tab shows only when its content exists; the URL keeps a tab the person picked (?tab=).
-  const tabs: Tab[] = ["shot", ...(version.production ? (["produksi", "take"] as const) : []), ...(version.video ? (["video"] as const) : [])];
+  const tabs: Tab[] = ["shot", ...(version.production ? (["produksi", "take"] as const) : []), ...(version.video ? (["video"] as const) : []), ...(packages.length ? (["paket"] as const) : [])];
   const [params] = useSearchParams();
   const { hash } = useLocation();
   const navigate = useNavigate();
@@ -258,6 +262,11 @@ export function StoryboardPage() {
         {version.video ? (
           <TabsContent value="video">
             <VideoVersionSection brandId={brand.id} versionId={version.id} video={version.video} production={version.production} shots={shots} />
+          </TabsContent>
+        ) : null}
+        {packages.length ? (
+          <TabsContent value="paket">
+            <PackagesSection brandId={brand.id} packages={packages} canManage={canManagePackages} />
           </TabsContent>
         ) : null}
       </Tabs>

@@ -517,6 +517,137 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/brands/{brandId}/accounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+            };
+            cookie?: never;
+        };
+        /**
+         * The Brand's accounts per channel, to every role that may see its Publication Packages (every role but Client Viewer, who
+         *     gets 403). `canManage` is true for an Account Manager of the Brand.
+         */
+        get: operations["listBrandAccounts"];
+        put?: never;
+        /**
+         * Records a Brand's account on a channel by hand. Only mode "manual" exists until the channels are connected through OAuth
+         *     (anything else is 400 invalid_input). The same channel and handle, in any letter case, is 409 account_exists. A
+         *     Publication Package is made for the account whenever a Video Version passes Final Video QC after this. Account Manager
+         *     only. Records brand_account.recorded. Needs X-CSRF-Token.
+         */
+        post: operations["recordBrandAccount"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/brands/{brandId}/publication-packages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+            };
+            cookie?: never;
+        };
+        /**
+         * The newest version of each Publication Package of the Brand, newest package first (at most 200), to every role that may see
+         *     them (every role but Client Viewer, who gets 403). `storyboardVersionId` narrows the list to one Variant's packages.
+         *     A package is one Video Version for one account on one channel; it is made when the Video Version passes Final Video QC.
+         */
+        get: operations["listPublicationPackages"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/brands/{brandId}/publication-packages/{packageId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                packageId: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Sets the caption, the Approved Claims the caption cites and the cover (a frame of the video, in milliseconds, within its
+         *     duration). While the newest version is a draft it changes in place (200). Once it is submitted nothing about it changes:
+         *     the same request makes the next version, a new draft (201). A caption may cite only Approved Claims valid today for every
+         *     SKU of the video (422 caption_claim_not_approved with the offending claimIds; nothing is saved). The caption is at most 2200
+         *     characters. AI Disclosure is always on and cannot be sent. Editor and Account Manager only. Records
+         *     publication_package.edited or publication_package.versioned. Needs X-CSRF-Token.
+         */
+        put: operations["editPublicationPackage"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/brands/{brandId}/publication-packages/{packageId}/submissions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                packageId: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Submits the package's draft version: from then on it never changes, and a change is the next version. 409
+         *     package_not_draft when the newest version is submitted already, 409 caption_required when it has no caption.
+         *     Editor and Account Manager only. Records publication_package.submitted. Needs X-CSRF-Token.
+         */
+        post: operations["submitPublicationPackage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/brands/{brandId}/publication-packages/{packageId}/caption-drafts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                packageId: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Asks the caption Provider to draft the draft version's caption from the Approved Claims valid for every SKU of the video.
+         *     One request is one paid call: it is never retried here, and its estimated and actual cost are recorded whether or not the
+         *     caption is kept (information only, ADR 0013). A caption that cites anything else is not saved (422
+         *     caption_claim_not_approved with the claimIds). 409 package_not_draft when the newest version is submitted, 409 caption_in_flight while another draft of it is running; 503
+         *     captioner_unavailable when no Provider is configured; 502 caption_provider_failed, caption_outcome_unknown (the Provider
+         *     may have run: check before trying again) or caption_invalid_caption. The same step runs by itself, for the
+         *     reviewer who caused it, when a Video Version passes Final Video QC. Editor and Account Manager only. Records
+         *     publication_package.caption_drafted or publication_package.caption_failed. Needs X-CSRF-Token.
+         */
+        post: operations["draftPackageCaption"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/brands/{brandId}/products": {
         parameters: {
             query?: never;
@@ -1795,6 +1926,79 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        BrandAccount: {
+            /** Format: int64 */
+            id: number;
+            /** @enum {string} */
+            channel: "instagram" | "tiktok";
+            handle: string;
+            /**
+             * @description manual until the channel is connected through OAuth.
+             * @enum {string}
+             */
+            mode: "manual" | "api";
+            /** Format: date-time */
+            createdAt: string;
+        };
+        /**
+         * @description The newest version of a Publication Package: a Video Version with a caption, cover, AI Disclosure, account and channel
+         *     (ADR 0004). A submitted version never changes; a change is the next version.
+         */
+        PublicationPackage: {
+            /** Format: int64 */
+            id: number;
+            /** Format: int64 */
+            videoVersionId: number;
+            videoVersionNumber: number;
+            /** Format: int64 */
+            storyboardVersionId: number;
+            /**
+             * Format: int64
+             * @description The Video Version's duration, the upper bound of coverMs.
+             */
+            durationMs: number;
+            account: {
+                /** Format: int64 */
+                id: number;
+                /** @enum {string} */
+                channel: "instagram" | "tiktok";
+                handle: string;
+                /** @enum {string} */
+                mode: "manual" | "api";
+            };
+            variant: {
+                /** Format: int64 */
+                id: number;
+                position: number;
+                /** Format: int64 */
+                adId: number;
+                coreMessage: string;
+                /** Format: int64 */
+                campaignId: number;
+                campaignName: string;
+            };
+            version: number;
+            /** @enum {string} */
+            status: "draft" | "submitted";
+            caption: string;
+            /** @enum {string} */
+            captionSource: "none" | "ai" | "editor";
+            /** @description The Approved Claims the caption cites, each at the version cited. */
+            claims: {
+                /** Format: int64 */
+                id: number;
+                version: number;
+                text: string;
+            }[];
+            /** @description The frame of the video used as cover. */
+            coverMs: number;
+            /** @description Always true. */
+            aiDisclosure: boolean;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            submittedAt?: string;
+        };
         MandatePerson: {
             /** Format: int64 */
             id: number;
@@ -3273,13 +3477,25 @@ export interface components {
                 };
             };
         };
+        /** @description caption_claim_not_approved. The caption cites these Claim IDs, which are not approved and valid for every SKU of the video. Nothing was saved. */
+        CaptionClaimNotApproved: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": {
+                    error: string;
+                    claimIds: number[];
+                };
+            };
+        };
         /**
          * @description Error code: unauthenticated, bad_credentials, bad_origin, bad_csrf_token, invalid_input,
          *     invitation_not_found, invitation_used, invitation_revoked, invitation_expired, invitation_wrong_email, assignment_not_allowed, email_taken,
          *     already_assigned, user_not_found, cannot_disable_self, mandate_changed,
          *     forbidden, not_found, name_taken, already_revoked, too_many_attempts, internal_error, and for a rejected reference
          *     import: file_too_large, unsupported_type, invalid_image, invalid_video. Library locks: gate_failed,
-         *     version_locked, character_version_not_locked. Storyboards: shot_limit, version_locked, draft_provider_failed, draft_outcome_unknown, draft_invalid_plan, planner_unavailable.
+         *     version_locked, character_version_not_locked. Storyboards: shot_limit, version_locked, draft_provider_failed, draft_outcome_unknown, draft_invalid_plan, planner_unavailable. Publication Packages: account_exists, package_not_draft, caption_in_flight, caption_required, captioner_unavailable, caption_provider_failed, caption_outcome_unknown, caption_invalid_caption.
          */
         Error: {
             headers: {
@@ -4073,6 +4289,207 @@ export interface operations {
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
+        };
+    };
+    listBrandAccounts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The Brand's accounts, by channel then handle. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        brand: components["schemas"]["Brand"];
+                        canManage: boolean;
+                        accounts: components["schemas"]["BrandAccount"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    recordBrandAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    channel: "instagram" | "tiktok";
+                    handle: string;
+                    /** @enum {string} */
+                    mode: "manual";
+                };
+            };
+        };
+        responses: {
+            /** @description The recorded account. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrandAccount"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    listPublicationPackages: {
+        parameters: {
+            query?: {
+                storyboardVersionId?: number;
+            };
+            header?: never;
+            path: {
+                brandId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The packages. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        brand: components["schemas"]["Brand"];
+                        /** @description True for an Editor or Account Manager of the Brand. */
+                        canManage: boolean;
+                        packages: components["schemas"]["PublicationPackage"][];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    editPublicationPackage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                packageId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    caption: string;
+                    claimIds: number[];
+                    coverMs: number;
+                };
+            };
+        };
+        responses: {
+            /** @description The draft was changed in place. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicationPackage"];
+                };
+            };
+            /** @description The newest version was submitted, so the change is the next version, a draft. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicationPackage"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["CaptionClaimNotApproved"];
+        };
+    };
+    submitPublicationPackage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                packageId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The submitted package. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicationPackage"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    draftPackageCaption: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                packageId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The package with its drafted caption. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicationPackage"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["CaptionClaimNotApproved"];
+            502: components["responses"]["Error"];
+            503: components["responses"]["Error"];
         };
     };
     listProducts: {

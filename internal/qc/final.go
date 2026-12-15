@@ -27,6 +27,13 @@ type FinalQueueItem struct {
 	CanReview bool
 }
 
+// Packager makes the Publication Packages of a Video Version that passed Final Video QC, in the transaction that records the
+// PASS, and drafts their captions once it has committed.
+type Packager interface {
+	CreatePackages(ctx context.Context, q *db.Queries, actorID, brandID, videoVersionID int64) ([]int64, error)
+	DraftCaptions(ctx context.Context, actor access.Actor, brandID int64, versionIDs []int64)
+}
+
 // FinalReview is one recorded Final Video QC decision; only a PASS Video Version can be packaged.
 type FinalReview struct {
 	ID             int64
@@ -66,6 +73,7 @@ func (s *Service) RecordFinal(ctx context.Context, actor access.Actor, brandID, 
 		return FinalReview{}, ErrInvalidInput
 	}
 	var out FinalReview
+	var packages []int64
 	err := pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
 		q := db.New(tx)
 		vv, err := q.GetVideoVersionForReview(ctx, db.GetVideoVersionForReviewParams{ID: videoVersionID, BrandID: brandID})
@@ -109,9 +117,17 @@ func (s *Service) RecordFinal(ctx context.Context, actor access.Actor, brandID, 
 			}
 		}
 		out = FinalReview{ID: row.ID, VideoVersionID: videoVersionID, Result: result, MandateVersion: mv.Number, CreatedAt: row.CreatedAt.Time}
+		if result == "PASS" && s.Packages != nil {
+			if packages, err = s.Packages.CreatePackages(ctx, q, actor.UserID, brandID, videoVersionID); err != nil {
+				return err
+			}
+		}
 		return audit.Record(ctx, q, audit.Event{Actor: actor.UserID, Action: "video_version.reviewed", Brand: brandID, SubjectType: "video_version", SubjectID: videoVersionID,
 			Metadata: map[string]string{"result": result, "kind": "human", "origin": vv.Origin, "mandate_version": fmt.Sprint(mv.Number),
 				"failed_aspects": strings.Join(failed, ","), "packageable": fmt.Sprint(result == "PASS")}})
 	})
+	if err == nil && len(packages) > 0 {
+		s.Packages.DraftCaptions(ctx, actor, brandID, packages)
+	}
 	return out, err
 }
