@@ -578,7 +578,12 @@ export interface paths {
             };
             cookie?: never;
         };
-        get?: never;
+        /**
+         * One package with the script of its video (what each Shot says, in order), to every role that may see the Brand's packages
+         *     (every role but Client Viewer). This is what a Brand Approver reads before deciding: video, script, Approved Claims,
+         *     caption, account and channel. No cost is part of it. Another Brand's package is 404.
+         */
+        get: operations["getPublicationPackage"];
         /**
          * Sets the caption, the Approved Claims the caption cites and the cover (a frame of the video, in milliseconds, within its
          *     duration). While the newest version is a draft it changes in place (200). Once it is submitted nothing about it changes:
@@ -613,6 +618,79 @@ export interface paths {
          *     Editor and Account Manager only. Records publication_package.submitted. Needs X-CSRF-Token.
          */
         post: operations["submitPublicationPackage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/brands/{brandId}/publication-packages/{packageId}/video": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                packageId: number;
+            };
+            cookie?: never;
+        };
+        /**
+         * The package's video for the player, streamed through the API with the policy checked on every request (HTTP Range supported).
+         *     Every role that may see the Brand's packages may play it, a Brand Approver included, who has no right to the Video Versions
+         *     behind it. Client Viewer is 403; another Brand's package is 404.
+         */
+        get: operations["streamPackageVideo"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/brands/{brandId}/publication-packages/{packageId}/subtitles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                packageId: number;
+            };
+            cookie?: never;
+        };
+        /** The sidecar WebVTT subtitles of the package's video, under the same rules as the video. 404 for an External Finish, which has no sidecar. */
+        get: operations["getPackageSubtitles"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/brands/{brandId}/publication-packages/{packageId}/approvals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                packageId: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * A Brand Approver approves the package's newest version or requests a revision. Only a person the Brand Mandate in force
+         *     authorizes as Brand Approver, who still holds that Brand role, decides (403 otherwise; 404 for another Brand's package).
+         *     The decision stores the approver, the time and the mandate version the version was submitted under, which also fixes the
+         *     Approval Policy: ANY is satisfied by the first approval, ALL by every authorized Brand Approver. A Revision Request needs a
+         *     comment (400 comment_required without one; at most 1000 characters, else 400 invalid_input) and blocks the version whatever the policy, even one that another approver already approved under ANY. A decision is
+         *     never changed: one per person per version (409 already_decided). 409 package_not_submitted for a draft, 409
+         *     approval_not_required when the mandate waives Approval, 409 package_revision_requested when approving a blocked version.
+         *     Records publication_package.approved or publication_package.revision_requested. Needs X-CSRF-Token.
+         */
+        post: operations["decidePublicationPackage"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1998,6 +2076,46 @@ export interface components {
             createdAt: string;
             /** Format: date-time */
             submittedAt?: string;
+            approval?: components["schemas"]["PackageApproval"];
+        };
+        /** @description Where a submitted version stands. Absent from a package while its newest version is a draft. */
+        PackageApproval: {
+            /**
+             * @description not_required when the mandate the version was submitted under waives Approval; pending until the policy is
+             *     satisfied; approved once it is; revision_requested as soon as one Brand Approver requested a revision.
+             * @enum {string}
+             */
+            state: "not_required" | "pending" | "approved" | "revision_requested";
+            /**
+             * @description The Approval Policy of the mandate version in force at submission.
+             * @enum {string}
+             */
+            policy: "any" | "all";
+            /** @description That mandate version. */
+            mandateVersion: number;
+            /** @description True for a Brand Approver the mandate authorizes who has not decided and whose version no Revision Request blocks. */
+            canDecide: boolean;
+            decisions: {
+                /** @description The Brand Approver's email. */
+                approver: string;
+                /** @enum {string} */
+                decision: "approved" | "revision_requested";
+                comment: string;
+                mandateVersion: number;
+                /** Format: date-time */
+                decidedAt: string;
+            }[];
+        };
+        /** @description A package with the script of its video. */
+        PublicationPackageDetail: components["schemas"]["PublicationPackage"] & {
+            brand: components["schemas"]["Brand"];
+            /** @description What each Shot of the Storyboard Version says, in order; Shots with no dialogue are left out. */
+            script: {
+                position: number;
+                /** @enum {string} */
+                role: "hook" | "product_reveal" | "demonstration" | "result_detail" | "cta";
+                text: string;
+            }[];
         };
         MandatePerson: {
             /** Format: int64 */
@@ -2740,7 +2858,7 @@ export interface components {
             deadline: string;
             /** @description Deliverables promised. */
             deliverableTarget: number;
-            /** @description Deliverables delivered; zero until Publication Packages exist. */
+            /** @description Deliverables delivered. A Variant counts once however many channels it runs on, when one of its packages passed QC and its mandate (approved by its Approval Policy, or submitted under a mandate that waives Approval) and no Revision Request blocks that version. */
             deliverablesDelivered: number;
             defaultCharacter: components["schemas"]["CampaignCharacter"];
             skus: components["schemas"]["CampaignSku"][];
@@ -3495,7 +3613,7 @@ export interface components {
          *     already_assigned, user_not_found, cannot_disable_self, mandate_changed,
          *     forbidden, not_found, name_taken, already_revoked, too_many_attempts, internal_error, and for a rejected reference
          *     import: file_too_large, unsupported_type, invalid_image, invalid_video. Library locks: gate_failed,
-         *     version_locked, character_version_not_locked. Storyboards: shot_limit, version_locked, draft_provider_failed, draft_outcome_unknown, draft_invalid_plan, planner_unavailable. Publication Packages: account_exists, package_not_draft, caption_in_flight, caption_required, captioner_unavailable, caption_provider_failed, caption_outcome_unknown, caption_invalid_caption.
+         *     version_locked, character_version_not_locked. Storyboards: shot_limit, version_locked, draft_provider_failed, draft_outcome_unknown, draft_invalid_plan, planner_unavailable. Publication Packages: account_exists, package_not_draft, caption_in_flight, caption_required, captioner_unavailable, caption_provider_failed, caption_outcome_unknown, caption_invalid_caption. Approval: package_not_submitted, approval_not_required, already_decided, package_revision_requested, comment_required.
          */
         Error: {
             headers: {
@@ -4390,6 +4508,32 @@ export interface operations {
             404: components["responses"]["Error"];
         };
     };
+    getPublicationPackage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                packageId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The package and its script. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicationPackageDetail"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
     editPublicationPackage: {
         parameters: {
             query?: never;
@@ -4456,6 +4600,89 @@ export interface operations {
                     "application/json": components["schemas"]["PublicationPackage"];
                 };
             };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    streamPackageVideo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                packageId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["ReferenceContent"];
+            206: components["responses"]["ReferenceContent"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            416: components["responses"]["RangeNotSatisfiable"];
+        };
+    };
+    getPackageSubtitles: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                packageId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The WebVTT file. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/vtt": string;
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    decidePublicationPackage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                packageId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    decision: "approved" | "revision_requested";
+                    /** @description Required for revision_requested. */
+                    comment?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The decision was recorded; the package shows where its Approval stands. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicationPackage"];
+                };
+            };
+            400: components["responses"]["Error"];
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];

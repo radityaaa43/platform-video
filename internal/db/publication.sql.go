@@ -150,6 +150,45 @@ func (q *Queries) GetNewestPackageVersion(ctx context.Context, arg GetNewestPack
 	return i, err
 }
 
+const getNewestVersionApproval = `-- name: GetNewestVersionApproval :one
+SELECT pv.id, pv.version, pv.status, pv.mandate_id, m.version AS mandate_version, m.approval_and_qc_required, m.approval_policy
+FROM publication_package_versions pv
+LEFT JOIN brand_mandate_versions m ON m.id = pv.mandate_id AND m.brand_id = pv.brand_id
+WHERE pv.package_id = $1 AND pv.brand_id = $2
+ORDER BY pv.version DESC LIMIT 1
+`
+
+type GetNewestVersionApprovalParams struct {
+	PackageID int64
+	BrandID   int64
+}
+
+type GetNewestVersionApprovalRow struct {
+	ID                    int64
+	Version               int32
+	Status                string
+	MandateID             pgtype.Int8
+	MandateVersion        pgtype.Int4
+	ApprovalAndQcRequired pgtype.Bool
+	ApprovalPolicy        pgtype.Text
+}
+
+// The newest version of a package with the mandate version it was submitted under (NULL for a draft).
+func (q *Queries) GetNewestVersionApproval(ctx context.Context, arg GetNewestVersionApprovalParams) (GetNewestVersionApprovalRow, error) {
+	row := q.db.QueryRow(ctx, getNewestVersionApproval, arg.PackageID, arg.BrandID)
+	var i GetNewestVersionApprovalRow
+	err := row.Scan(
+		&i.ID,
+		&i.Version,
+		&i.Status,
+		&i.MandateID,
+		&i.MandateVersion,
+		&i.ApprovalAndQcRequired,
+		&i.ApprovalPolicy,
+	)
+	return i, err
+}
+
 const getPackageCaptionContext = `-- name: GetPackageCaptionContext :one
 SELECT pv.id, pv.package_id, pv.status, a.channel, ca.id AS campaign_id, ca.language, ca.tone, ca.cta, ad.core_message, vv.storyboard_version_id, vv.duration_ms
 FROM publication_package_versions pv
@@ -200,6 +239,31 @@ func (q *Queries) GetPackageCaptionContext(ctx context.Context, arg GetPackageCa
 		&i.StoryboardVersionID,
 		&i.DurationMs,
 	)
+	return i, err
+}
+
+const getPackageVideo = `-- name: GetPackageVideo :one
+SELECT vv.uri, vv.subtitles_uri, vv.size_bytes
+FROM publication_packages p JOIN video_versions vv ON vv.id = p.video_version_id AND vv.brand_id = p.brand_id
+WHERE p.id = $1 AND p.brand_id = $2
+`
+
+type GetPackageVideoParams struct {
+	ID      int64
+	BrandID int64
+}
+
+type GetPackageVideoRow struct {
+	Uri          string
+	SubtitlesUri string
+	SizeBytes    int64
+}
+
+// Where the video of a package is stored, for the people who may see the package.
+func (q *Queries) GetPackageVideo(ctx context.Context, arg GetPackageVideoParams) (GetPackageVideoRow, error) {
+	row := q.db.QueryRow(ctx, getPackageVideo, arg.ID, arg.BrandID)
+	var i GetPackageVideoRow
+	err := row.Scan(&i.Uri, &i.SubtitlesUri, &i.SizeBytes)
 	return i, err
 }
 
@@ -304,6 +368,38 @@ func (q *Queries) InsertNextPackageVersion(ctx context.Context, arg InsertNextPa
 	return i, err
 }
 
+const insertPackageApproval = `-- name: InsertPackageApproval :one
+INSERT INTO package_approvals (brand_id, package_version_id, approver_id, mandate_id, decision, comment, completes)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
+RETURNING id
+`
+
+type InsertPackageApprovalParams struct {
+	BrandID          int64
+	PackageVersionID int64
+	ApproverID       int64
+	MandateID        int64
+	Decision         string
+	Comment          string
+	Completes        bool
+}
+
+// A decision is inserted and never updated. A unique violation is the same person deciding the same version twice.
+func (q *Queries) InsertPackageApproval(ctx context.Context, arg InsertPackageApprovalParams) (int64, error) {
+	row := q.db.QueryRow(ctx, insertPackageApproval,
+		arg.BrandID,
+		arg.PackageVersionID,
+		arg.ApproverID,
+		arg.MandateID,
+		arg.Decision,
+		arg.Comment,
+		arg.Completes,
+	)
+	var id int64
+	err := row.Scan(&id)
+	return id, err
+}
+
 const insertPackageClaim = `-- name: InsertPackageClaim :exec
 INSERT INTO publication_package_claims (package_version_id, brand_id, claim_id, claim_version) VALUES ($1, $2, $3, $4)
 `
@@ -363,6 +459,38 @@ func (q *Queries) ListBrandAccounts(ctx context.Context, brandID int64) ([]ListB
 	return items, nil
 }
 
+const listDecidingApprovers = `-- name: ListDecidingApprovers :many
+SELECT a.user_id
+FROM brand_mandate_authorized a
+JOIN users u ON u.id = a.user_id AND u.disabled_at IS NULL
+JOIN brand_assignments s ON s.user_id = a.user_id AND s.brand_id = $1 AND s.role = 'brand_approver'
+WHERE a.role = 'brand_approver'
+  AND a.mandate_id = (SELECT id FROM brand_mandate_versions WHERE brand_id = $1 ORDER BY version DESC LIMIT 1)
+ORDER BY a.user_id
+`
+
+// The people who may decide today: authorized as Brand Approver by the mandate in force, still active, and still holding the
+// Brand Approver assignment. A person who lost the role stays in an old mandate version but no longer counts.
+func (q *Queries) ListDecidingApprovers(ctx context.Context, brandID int64) ([]int64, error) {
+	rows, err := q.db.Query(ctx, listDecidingApprovers, brandID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []int64
+	for rows.Next() {
+		var user_id int64
+		if err := rows.Scan(&user_id); err != nil {
+			return nil, err
+		}
+		items = append(items, user_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listPackageClaims = `-- name: ListPackageClaims :many
 SELECT c.package_version_id, c.claim_id, c.claim_version, cv.text
 FROM publication_package_claims c
@@ -409,16 +537,75 @@ func (q *Queries) ListPackageClaims(ctx context.Context, arg ListPackageClaimsPa
 	return items, nil
 }
 
+const listPackageDecisions = `-- name: ListPackageDecisions :many
+SELECT d.id, d.package_version_id, d.approver_id, u.email AS approver, m.version AS mandate_version, d.decision, d.comment, d.completes, d.decided_at
+FROM package_approvals d
+JOIN users u ON u.id = d.approver_id
+JOIN brand_mandate_versions m ON m.id = d.mandate_id AND m.brand_id = d.brand_id
+WHERE d.brand_id = $1 AND d.package_version_id = ANY($2::bigint[])
+ORDER BY d.package_version_id, d.decided_at, d.id
+`
+
+type ListPackageDecisionsParams struct {
+	BrandID    int64
+	VersionIds []int64
+}
+
+type ListPackageDecisionsRow struct {
+	ID               int64
+	PackageVersionID int64
+	ApproverID       int64
+	Approver         string
+	MandateVersion   int32
+	Decision         string
+	Comment          string
+	Completes        bool
+	DecidedAt        pgtype.Timestamptz
+}
+
+// Every decision on the given package versions, oldest first.
+func (q *Queries) ListPackageDecisions(ctx context.Context, arg ListPackageDecisionsParams) ([]ListPackageDecisionsRow, error) {
+	rows, err := q.db.Query(ctx, listPackageDecisions, arg.BrandID, arg.VersionIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListPackageDecisionsRow
+	for rows.Next() {
+		var i ListPackageDecisionsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.PackageVersionID,
+			&i.ApproverID,
+			&i.Approver,
+			&i.MandateVersion,
+			&i.Decision,
+			&i.Comment,
+			&i.Completes,
+			&i.DecidedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listPublicationPackages = `-- name: ListPublicationPackages :many
 SELECT p.id, p.video_version_id, vv.version AS video_version_number, vv.duration_ms, vv.storyboard_version_id,
        a.id AS account_id, a.channel, a.handle, a.mode,
        var.id AS variant_id, var.position AS variant_position, ad.id AS ad_id, ad.core_message, ca.id AS campaign_id, ca.name AS campaign_name,
-       pv.id AS version_id, pv.version, pv.status, pv.caption, pv.caption_source, pv.cover_ms, pv.ai_disclosure, pv.created_at, pv.submitted_at
+       pv.id AS version_id, pv.version, pv.status, pv.caption, pv.caption_source, pv.cover_ms, pv.ai_disclosure, pv.created_at, pv.submitted_at,
+       m.version AS mandate_version, m.approval_and_qc_required, m.approval_policy
 FROM publication_packages p
 JOIN LATERAL (
-    SELECT x.id, x.version, x.status, x.caption, x.caption_source, x.cover_ms, x.ai_disclosure, x.created_at, x.submitted_at
+    SELECT x.id, x.version, x.status, x.caption, x.caption_source, x.cover_ms, x.ai_disclosure, x.created_at, x.submitted_at, x.mandate_id
     FROM publication_package_versions x WHERE x.package_id = p.id AND x.brand_id = p.brand_id ORDER BY x.version DESC LIMIT 1
 ) pv ON true
+LEFT JOIN brand_mandate_versions m ON m.id = pv.mandate_id AND m.brand_id = p.brand_id
 JOIN brand_accounts a ON a.id = p.account_id AND a.brand_id = p.brand_id
 JOIN video_versions vv ON vv.id = p.video_version_id AND vv.brand_id = p.brand_id
 JOIN storyboard_versions sv ON sv.id = vv.storyboard_version_id AND sv.brand_id = vv.brand_id
@@ -439,30 +626,33 @@ type ListPublicationPackagesParams struct {
 }
 
 type ListPublicationPackagesRow struct {
-	ID                  int64
-	VideoVersionID      int64
-	VideoVersionNumber  int32
-	DurationMs          int64
-	StoryboardVersionID int64
-	AccountID           int64
-	Channel             string
-	Handle              string
-	Mode                string
-	VariantID           int64
-	VariantPosition     int32
-	AdID                int64
-	CoreMessage         string
-	CampaignID          int64
-	CampaignName        string
-	VersionID           int64
-	Version             int32
-	Status              string
-	Caption             string
-	CaptionSource       string
-	CoverMs             int32
-	AiDisclosure        bool
-	CreatedAt           pgtype.Timestamptz
-	SubmittedAt         pgtype.Timestamptz
+	ID                    int64
+	VideoVersionID        int64
+	VideoVersionNumber    int32
+	DurationMs            int64
+	StoryboardVersionID   int64
+	AccountID             int64
+	Channel               string
+	Handle                string
+	Mode                  string
+	VariantID             int64
+	VariantPosition       int32
+	AdID                  int64
+	CoreMessage           string
+	CampaignID            int64
+	CampaignName          string
+	VersionID             int64
+	Version               int32
+	Status                string
+	Caption               string
+	CaptionSource         string
+	CoverMs               int32
+	AiDisclosure          bool
+	CreatedAt             pgtype.Timestamptz
+	SubmittedAt           pgtype.Timestamptz
+	MandateVersion        pgtype.Int4
+	ApprovalAndQcRequired pgtype.Bool
+	ApprovalPolicy        pgtype.Text
 }
 
 // The newest version of each package of the Brand, newest package first, with the account and the Variant it is of. Narrowed
@@ -502,7 +692,49 @@ func (q *Queries) ListPublicationPackages(ctx context.Context, arg ListPublicati
 			&i.AiDisclosure,
 			&i.CreatedAt,
 			&i.SubmittedAt,
+			&i.MandateVersion,
+			&i.ApprovalAndQcRequired,
+			&i.ApprovalPolicy,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listScriptLines = `-- name: ListScriptLines :many
+SELECT ss.position, s.role, s.dialogue
+FROM storyboard_shots ss JOIN shots s ON s.id = ss.shot_id AND s.brand_id = ss.brand_id
+WHERE ss.storyboard_version_id = $1 AND ss.brand_id = $2 AND btrim(s.dialogue) <> ''
+ORDER BY ss.position
+`
+
+type ListScriptLinesParams struct {
+	VersionID int64
+	BrandID   int64
+}
+
+type ListScriptLinesRow struct {
+	Position int32
+	Role     string
+	Dialogue string
+}
+
+// What is said in a Storyboard Version, in order: the script a Brand Approver reads inside the package.
+func (q *Queries) ListScriptLines(ctx context.Context, arg ListScriptLinesParams) ([]ListScriptLinesRow, error) {
+	rows, err := q.db.Query(ctx, listScriptLines, arg.VersionID, arg.BrandID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListScriptLinesRow
+	for rows.Next() {
+		var i ListScriptLinesRow
+		if err := rows.Scan(&i.Position, &i.Role, &i.Dialogue); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -540,18 +772,25 @@ func (q *Queries) LockPackage(ctx context.Context, arg LockPackageParams) (LockP
 }
 
 const submitPackageVersion = `-- name: SubmitPackageVersion :execrows
-UPDATE publication_package_versions SET status = 'submitted', submitted_by = $1, submitted_at = now()
-WHERE id = $2 AND brand_id = $3 AND status = 'draft'
+UPDATE publication_package_versions SET status = 'submitted', submitted_by = $1, submitted_at = now(), mandate_id = $2
+WHERE id = $3 AND brand_id = $4 AND status = 'draft'
 `
 
 type SubmitPackageVersionParams struct {
 	SubmittedBy pgtype.Int8
+	MandateID   pgtype.Int8
 	ID          int64
 	BrandID     int64
 }
 
+// Records the mandate version in force, which fixes the Approval Policy of this version for good.
 func (q *Queries) SubmitPackageVersion(ctx context.Context, arg SubmitPackageVersionParams) (int64, error) {
-	result, err := q.db.Exec(ctx, submitPackageVersion, arg.SubmittedBy, arg.ID, arg.BrandID)
+	result, err := q.db.Exec(ctx, submitPackageVersion,
+		arg.SubmittedBy,
+		arg.MandateID,
+		arg.ID,
+		arg.BrandID,
+	)
 	if err != nil {
 		return 0, err
 	}

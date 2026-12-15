@@ -16,6 +16,7 @@ import { Input } from "@/design-system/ui/input";
 import { toast } from "@/design-system/ui/sonner";
 import { Textarea } from "@/design-system/ui/textarea";
 import { errorMessage } from "@/messages";
+import { approvalLabel, approvalTone, decisionLabel } from "@/routes/approval-form";
 import { captionSourceLabel, channelLabel, coverSeconds, readPackage, statusLabel, type PackageResult, type PublicationPackage } from "@/routes/publication-form";
 
 type Claim = components["schemas"]["ApprovedClaim"];
@@ -66,7 +67,12 @@ function PackageBlock({ brandId, pack, canManage }: { brandId: number; pack: Pub
   return (
     <Section
       title={`${channelLabel[pack.account.channel]} @${pack.account.handle}`}
-      action={<StatusBadge tone={submitted ? "pass" : "waiting"}>{`${statusLabel[pack.status]}, versi ${pack.version}`}</StatusBadge>}
+      action={
+        <div className="flex flex-wrap justify-end gap-2">
+          <StatusBadge tone={submitted ? "pass" : "waiting"}>{`${statusLabel[pack.status]}, versi ${pack.version}`}</StatusBadge>
+          {pack.approval ? <StatusBadge tone={approvalTone[pack.approval.state]}>{approvalLabel[pack.approval.state]}</StatusBadge> : null}
+        </div>
+      }
     >
       {editing ? (
         <PackageForm brandId={brandId} pack={pack} revising={submitted} onSaved={stopRevising} />
@@ -96,6 +102,20 @@ function PackageFacts({ pack }: { pack: PublicationPackage }) {
         { label: "Cover", value: `Detik ke-${coverSeconds(pack.coverMs)}` },
         { label: "Video Version", value: `Versi ${pack.videoVersionNumber}` },
         { label: "AI Disclosure", value: "Aktif" },
+        ...(pack.approval?.decisions.length
+          ? [
+              {
+                label: "Keputusan Brand Approver",
+                value: (
+                  <ul className="flex flex-col gap-1">
+                    {pack.approval.decisions.map((d) => (
+                      <li key={`${d.approver}-${d.decidedAt}`}>{`${d.approver} ${decisionLabel[d.decision].toLowerCase()}${d.comment ? `: ${d.comment}` : ""}`}</li>
+                    ))}
+                  </ul>
+                ),
+              },
+            ]
+          : []),
       ]}
     />
   );

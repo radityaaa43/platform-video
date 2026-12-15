@@ -22,6 +22,7 @@ import (
 	"github.com/radityaaa43/platform-video/internal/access"
 	"github.com/radityaaa43/platform-video/internal/audit"
 	"github.com/radityaaa43/platform-video/internal/db"
+	"github.com/radityaaa43/platform-video/internal/mandate"
 	"github.com/radityaaa43/platform-video/internal/provider"
 	"github.com/radityaaa43/platform-video/internal/rights"
 )
@@ -30,6 +31,7 @@ const (
 	maxHandle  = 100
 	maxCaption = 2200 // Instagram's limit; TikTok allows more, and one limit keeps a package valid on either
 	maxClaims  = 10
+	maxComment = 1000
 )
 
 var (
@@ -44,6 +46,16 @@ var (
 	ErrDraftInFlight = errors.New("a caption draft of this version is in flight")
 	// ErrCaptionerUnavailable means no caption writer is configured, so "Draf caption dengan AI" cannot run.
 	ErrCaptionerUnavailable = errors.New("no caption writer is configured")
+	// ErrNotSubmitted: the newest version of the package is a draft, which no Brand Approver decides on.
+	ErrNotSubmitted = errors.New("publication package is not submitted")
+	// ErrApprovalNotRequired: the mandate the version was submitted under waives Approval.
+	ErrApprovalNotRequired = errors.New("the mandate waives approval")
+	// ErrCommentRequired: a Revision Request says what to change, so it carries a comment.
+	ErrCommentRequired = errors.New("a revision request needs a comment")
+	// ErrAlreadyDecided: this Brand Approver has decided on this version already; a decision is never changed.
+	ErrAlreadyDecided = errors.New("already decided")
+	// ErrRevisionRequested: a Revision Request blocks the version, so nobody approves it.
+	ErrRevisionRequested = errors.New("a revision was requested")
 )
 
 // CaptionError means a caption was not saved. Code is "claims" (it cites Approved Claims that are not approved and valid
@@ -97,10 +109,30 @@ type Claim struct {
 	Text    string
 }
 
-// Package is the newest version of a Publication Package.
+// Decision is one Brand Approver's decision on a submitted version. It is never changed.
+type Decision struct {
+	Approver       string
+	Decision       string // "approved" or "revision_requested"
+	Comment        string
+	MandateVersion int
+	DecidedAt      time.Time
+}
+
+// Approval is where a submitted version stands. State is "not_required" (the mandate it was submitted under waives
+// Approval), "pending", "approved" or "revision_requested". Policy and MandateVersion are those in force at submission.
+type Approval struct {
+	State          string
+	Policy         string
+	MandateVersion int
+	CanDecide      bool // the actor is authorized now, has not decided, and no Revision Request blocks the version
+	Decisions      []Decision
+}
+
+// Package is the newest version of a Publication Package. Approval is nil while it is a draft.
 type Package struct {
 	db.ListPublicationPackagesRow
-	Claims []Claim
+	Claims   []Claim
+	Approval *Approval
 }
 
 // Packages is a list of packages and whether the actor may change them.
@@ -204,7 +236,7 @@ func (s *Service) CreatePackages(ctx context.Context, q *db.Queries, actorID, br
 
 // load reads the newest version of the Brand's packages, narrowed to one Storyboard Version or one package, with the
 // Claims each cites.
-func load(ctx context.Context, q *db.Queries, brandID int64, storyboardVersionID, packageID int64) ([]Package, error) {
+func load(ctx context.Context, q *db.Queries, actor access.Actor, brandID int64, storyboardVersionID, packageID int64) ([]Package, error) {
 	rows, err := q.ListPublicationPackages(ctx, db.ListPublicationPackagesParams{BrandID: brandID,
 		StoryboardVersionID: pgtype.Int8{Int64: storyboardVersionID, Valid: storyboardVersionID != 0}, PackageID: pgtype.Int8{Int64: packageID, Valid: packageID != 0}})
 	if err != nil {
@@ -218,6 +250,14 @@ func load(ctx context.Context, q *db.Queries, brandID int64, storyboardVersionID
 	if err != nil {
 		return nil, err
 	}
+	decisions, err := q.ListPackageDecisions(ctx, db.ListPackageDecisionsParams{BrandID: brandID, VersionIds: ids})
+	if err != nil {
+		return nil, err
+	}
+	deciding, err := q.ListDecidingApprovers(ctx, brandID)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]Package, len(rows))
 	for i, r := range rows {
 		out[i] = Package{ListPublicationPackagesRow: r, Claims: []Claim{}}
@@ -226,8 +266,39 @@ func load(ctx context.Context, q *db.Queries, brandID int64, storyboardVersionID
 				out[i].Claims = append(out[i].Claims, Claim{ID: c.ClaimID, Version: c.ClaimVersion, Text: c.Text})
 			}
 		}
+		if r.Status == "submitted" {
+			out[i].Approval = approvalOf(r, decisions, actor.UserID, slices.Contains(deciding, actor.UserID))
+		}
 	}
 	return out, nil
+}
+
+// approvalOf reads where a submitted version stands from the decisions on it. The outcome is read from the decision that
+// completed the policy, never recomputed against a mandate that has moved on.
+func approvalOf(r db.ListPublicationPackagesRow, all []db.ListPackageDecisionsRow, actorID int64, authorized bool) *Approval {
+	a := &Approval{Policy: r.ApprovalPolicy.String, MandateVersion: int(r.MandateVersion.Int32), Decisions: []Decision{}}
+	approved, revised, decided := false, false, false
+	for _, d := range all {
+		if d.PackageVersionID != r.VersionID {
+			continue
+		}
+		a.Decisions = append(a.Decisions, Decision{Approver: d.Approver, Decision: d.Decision, Comment: d.Comment, MandateVersion: int(d.MandateVersion), DecidedAt: d.DecidedAt.Time})
+		approved = approved || d.Completes
+		revised = revised || d.Decision == "revision_requested"
+		decided = decided || d.ApproverID == actorID
+	}
+	switch {
+	case !r.ApprovalAndQcRequired.Bool:
+		a.State = "not_required"
+	case revised:
+		a.State = "revision_requested"
+	case approved:
+		a.State = "approved"
+	default:
+		a.State = "pending"
+	}
+	a.CanDecide = authorized && !decided && (a.State == "pending" || a.State == "approved")
+	return a
 }
 
 // List lists the newest version of the Brand's packages, narrowed to the packages of one Storyboard Version (a Variant's)
@@ -241,7 +312,7 @@ func (s *Service) List(ctx context.Context, actor access.Actor, brandID, storybo
 	if err := access.AuthorizeBrand(brand.HeldRoles, access.ReadPublication); err != nil {
 		return Packages{}, err
 	}
-	list, err := load(ctx, q, brandID, storyboardVersionID, 0)
+	list, err := load(ctx, q, actor, brandID, storyboardVersionID, 0)
 	return Packages{Brand: brand, CanManage: access.AuthorizeBrand(brand.HeldRoles, access.ManagePackages) == nil, Packages: list}, err
 }
 
@@ -381,14 +452,14 @@ func (s *Service) Edit(ctx context.Context, actor access.Actor, brandID, package
 			Metadata: map[string]string{"version": itoa(int64(version))}}); err != nil {
 			return err
 		}
-		pkg, err = one(ctx, q, brandID, packageID)
+		pkg, err = one(ctx, q, actor, brandID, packageID)
 		return err
 	})
 	return pkg, created, err
 }
 
-func one(ctx context.Context, q *db.Queries, brandID, packageID int64) (Package, error) {
-	list, err := load(ctx, q, brandID, 0, packageID)
+func one(ctx context.Context, q *db.Queries, actor access.Actor, brandID, packageID int64) (Package, error) {
+	list, err := load(ctx, q, actor, brandID, 0, packageID)
 	if err != nil {
 		return Package{}, err
 	}
@@ -406,6 +477,9 @@ func (s *Service) Submit(ctx context.Context, actor access.Actor, brandID, packa
 		if err := authorize(ctx, q, actor, brandID, access.ManagePackages); err != nil {
 			return err
 		}
+		if _, err := q.LockBrandForMandate(ctx, brandID); err != nil { // before the package lock, as in Decide
+			return err
+		}
 		if _, err := q.LockPackage(ctx, db.LockPackageParams{ID: packageID, BrandID: brandID}); errors.Is(err, pgx.ErrNoRows) {
 			return access.ErrNotVisible
 		} else if err != nil {
@@ -421,16 +495,20 @@ func (s *Service) Submit(ctx context.Context, actor access.Actor, brandID, packa
 		if newest.Caption == "" {
 			return ErrCaptionEmpty
 		}
-		if n, err := q.SubmitPackageVersion(ctx, db.SubmitPackageVersionParams{ID: newest.ID, BrandID: brandID, SubmittedBy: pgtype.Int8{Int64: actor.UserID, Valid: true}}); err != nil {
+		inForce, err := mandate.InForce(ctx, q, brandID)
+		if err != nil {
+			return err
+		}
+		if n, err := q.SubmitPackageVersion(ctx, db.SubmitPackageVersionParams{ID: newest.ID, BrandID: brandID, SubmittedBy: pgtype.Int8{Int64: actor.UserID, Valid: true}, MandateID: pgtype.Int8{Int64: inForce.ID, Valid: true}}); err != nil {
 			return err
 		} else if n != 1 {
 			return ErrNotDraft
 		}
 		if err := audit.Record(ctx, q, audit.Event{Actor: actor.UserID, Action: "publication_package.submitted", Brand: brandID, SubjectType: "publication_package", SubjectID: packageID,
-			Metadata: map[string]string{"version": itoa(int64(newest.Version))}}); err != nil {
+			Metadata: map[string]string{"version": itoa(int64(newest.Version)), "mandateVersion": itoa(int64(inForce.Number))}}); err != nil {
 			return err
 		}
-		out, err = one(ctx, q, brandID, packageID)
+		out, err = one(ctx, q, actor, brandID, packageID)
 		return err
 	})
 	return out, err
@@ -443,7 +521,7 @@ func (s *Service) DraftCaption(ctx context.Context, actor access.Actor, brandID,
 	if err := authorize(ctx, q, actor, brandID, access.ManagePackages); err != nil {
 		return Package{}, err
 	}
-	list, err := load(ctx, q, brandID, 0, packageID)
+	list, err := load(ctx, q, actor, brandID, 0, packageID)
 	if err != nil {
 		return Package{}, err
 	}
@@ -456,7 +534,7 @@ func (s *Service) DraftCaption(ctx context.Context, actor access.Actor, brandID,
 	if err := s.draft(ctx, actor, brandID, list[0].VersionID, false); err != nil {
 		return Package{}, err
 	}
-	return one(ctx, q, brandID, packageID)
+	return one(ctx, q, actor, brandID, packageID)
 }
 
 // DraftCaptions drafts the caption of each given draft version for the actor who caused them: the automatic step after
@@ -597,3 +675,147 @@ func (s *Service) failCaption(ctx context.Context, actor access.Actor, brandID, 
 }
 
 func itoa(n int64) string { return strconv.FormatInt(n, 10) }
+
+// Decide records a Brand Approver's decision on the newest version of a package: "approved", or "revision_requested" with
+// the comment that says what to change. Only a person the mandate in force authorizes, who still holds the Brand Approver
+// assignment, decides, once per version. A Revision Request blocks the version whatever the policy; an approval completes
+// it by the policy of the mandate version the package was submitted under (ANY: the first; ALL: every authorized Brand
+// Approver). The decision stores that mandate version.
+func (s *Service) Decide(ctx context.Context, actor access.Actor, brandID, packageID int64, decision, comment string) (Package, error) {
+	var out Package
+	err := pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
+		q := db.New(tx)
+		if err := authorize(ctx, q, actor, brandID, access.DecidePackages); err != nil {
+			return err
+		}
+		// Brand first, then package, the order Submit takes them: a decision and a mandate change never read each other half done.
+		if _, err := q.LockBrandForMandate(ctx, brandID); err != nil {
+			return err
+		}
+		deciding, err := q.ListDecidingApprovers(ctx, brandID)
+		if err != nil {
+			return err
+		}
+		if !slices.Contains(deciding, actor.UserID) {
+			return access.ErrForbidden
+		}
+		comment = strings.TrimSpace(comment)
+		switch {
+		case decision != "approved" && decision != "revision_requested", utf8.RuneCountInString(comment) > maxComment:
+			return ErrInvalidInput
+		case decision == "revision_requested" && comment == "":
+			return ErrCommentRequired
+		}
+		if _, err := q.LockPackage(ctx, db.LockPackageParams{ID: packageID, BrandID: brandID}); errors.Is(err, pgx.ErrNoRows) {
+			return access.ErrNotVisible
+		} else if err != nil {
+			return err
+		}
+		newest, err := q.GetNewestVersionApproval(ctx, db.GetNewestVersionApprovalParams{PackageID: packageID, BrandID: brandID})
+		if err != nil {
+			return err
+		}
+		switch {
+		case newest.Status != "submitted":
+			return ErrNotSubmitted
+		case !newest.ApprovalAndQcRequired.Bool:
+			return ErrApprovalNotRequired
+		}
+		prior, err := q.ListPackageDecisions(ctx, db.ListPackageDecisionsParams{BrandID: brandID, VersionIds: []int64{newest.ID}})
+		if err != nil {
+			return err
+		}
+		approvedBy, completed, revised := map[int64]bool{}, false, false
+		for _, d := range prior {
+			switch {
+			case d.ApproverID == actor.UserID:
+				return ErrAlreadyDecided
+			case d.Decision == "revision_requested":
+				revised = true
+			default:
+				approvedBy[d.ApproverID] = true
+			}
+			completed = completed || d.Completes
+		}
+		if revised && decision == "approved" {
+			return ErrRevisionRequested
+		}
+		completes := false
+		if decision == "approved" && !completed {
+			approvedBy[actor.UserID] = true
+			completes = newest.ApprovalPolicy.String == "any" || slices.IndexFunc(deciding, func(id int64) bool { return !approvedBy[id] }) < 0
+		}
+		_, err = q.InsertPackageApproval(ctx, db.InsertPackageApprovalParams{BrandID: brandID, PackageVersionID: newest.ID, ApproverID: actor.UserID,
+			MandateID: newest.MandateID.Int64, Decision: decision, Comment: comment, Completes: completes})
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+			return ErrAlreadyDecided
+		} else if err != nil {
+			return err
+		}
+		action := "publication_package.approved"
+		if decision == "revision_requested" {
+			action = "publication_package.revision_requested"
+		}
+		if err := audit.Record(ctx, q, audit.Event{Actor: actor.UserID, Action: action, Brand: brandID, SubjectType: "publication_package", SubjectID: packageID,
+			Metadata: map[string]string{"version": itoa(int64(newest.Version)), "mandateVersion": itoa(int64(newest.MandateVersion.Int32)), "policy": newest.ApprovalPolicy.String, "completes": strconv.FormatBool(completes)}}); err != nil {
+			return err
+		}
+		out, err = one(ctx, q, actor, brandID, packageID)
+		return err
+	})
+	return out, err
+}
+
+// ScriptLine is what one Shot of the video says.
+type ScriptLine struct {
+	Position int
+	Role     string
+	Text     string
+}
+
+// Detail is one package with the script of its video, for the people who read a package before they decide on it.
+type Detail struct {
+	Package
+	Brand  db.GetBrandAccessRow
+	Script []ScriptLine
+}
+
+// Get returns one package with its script to anyone who may see the Brand's packages.
+func (s *Service) Get(ctx context.Context, actor access.Actor, brandID, packageID int64) (Detail, error) {
+	q := db.New(s.Pool)
+	brand, err := brandAccess(ctx, q, actor, brandID)
+	if err != nil {
+		return Detail{}, err
+	}
+	if err := access.AuthorizeBrand(brand.HeldRoles, access.ReadPublication); err != nil {
+		return Detail{}, err
+	}
+	p, err := one(ctx, q, actor, brandID, packageID)
+	if err != nil {
+		return Detail{}, err
+	}
+	lines, err := q.ListScriptLines(ctx, db.ListScriptLinesParams{VersionID: p.StoryboardVersionID, BrandID: brandID})
+	if err != nil {
+		return Detail{}, err
+	}
+	out := Detail{Package: p, Brand: brand, Script: make([]ScriptLine, len(lines))}
+	for i, l := range lines {
+		out.Script[i] = ScriptLine{Position: int(l.Position), Role: l.Role, Text: l.Dialogue}
+	}
+	return out, nil
+}
+
+// Video says where the video of a package is stored, to anyone who may see the package: a Brand Approver reads the video
+// inside the package without any right to the Video Versions behind it.
+func (s *Service) Video(ctx context.Context, actor access.Actor, brandID, packageID int64) (db.GetPackageVideoRow, error) {
+	q := db.New(s.Pool)
+	if err := authorize(ctx, q, actor, brandID, access.ReadPublication); err != nil {
+		return db.GetPackageVideoRow{}, err
+	}
+	v, err := q.GetPackageVideo(ctx, db.GetPackageVideoParams{ID: packageID, BrandID: brandID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return v, access.ErrNotVisible
+	}
+	return v, err
+}

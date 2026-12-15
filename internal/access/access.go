@@ -129,6 +129,7 @@ const (
 	ReadPublication                          // see the Brand's accounts and Publication Packages: every role but Client Viewer
 	ManageAccounts                           // record Brand accounts: Account Manager only
 	ManagePackages                           // edit, submit and AI-draft the caption of a Publication Package: Editor and Account Manager
+	DecidePackages                           // approve a submitted package or request its revision: Brand Approver (the mandate must authorize the person too)
 )
 
 // AuthorizeBrand checks action on a Brand where the actor holds the roles in held. Production material needs a
@@ -165,6 +166,10 @@ func AuthorizeBrand(held []string, action BrandAction) error {
 		}
 	case ReviewTakes:
 		if slices.Contains(held, "qc_reviewer") {
+			return nil
+		}
+	case DecidePackages:
+		if slices.Contains(held, "brand_approver") {
 			return nil
 		}
 	}

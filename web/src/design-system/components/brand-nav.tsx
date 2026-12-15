@@ -1,13 +1,14 @@
-import { AudioLinesIcon, BoxesIcon, ClapperboardIcon, FileCheck2Icon, HouseIcon, ImageIcon, SendIcon, ShieldCheckIcon, SlidersHorizontalIcon, UserRoundIcon, type LucideIcon } from "lucide-react";
+import { AudioLinesIcon, BoxesIcon, ClapperboardIcon, ClipboardCheckIcon, FileCheck2Icon, HouseIcon, ImageIcon, SendIcon, ShieldCheckIcon, SlidersHorizontalIcon, UserRoundIcon, type LucideIcon } from "lucide-react";
 import { NavLink, matchPath, useLocation } from "react-router";
 
+import { useBrandRoles } from "@/lib/brand-roles";
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@/design-system/ui/sidebar";
 
-type Entry = { label: string; to: string; icon: LucideIcon; also?: string[] };
+type Entry = { label: string; to: string; icon: LucideIcon; also?: string[]; notForClientViewer?: boolean };
 
 /**
  * The open Brand's navigation, in the AppShell sidebar under the Brand card: one list of groups. Add an entry or a
- * group here and nowhere else. `to` is the page under `/brands/:brandId/` ("" is the Brand overview itself); `also` names other pages that keep it active.
+ * group here and nowhere else. `to` is the page under `/brands/:brandId/` ("" is the Brand overview itself); `also` names other pages that keep it active; `notForClientViewer` drops the entry for someone who is only a Client Viewer, whose request for that page is refused.
  */
 const groups: { label: string; entries: Entry[] }[] = [
   {
@@ -15,7 +16,8 @@ const groups: { label: string; entries: Entry[] }[] = [
     entries: [
       { label: "Ringkasan", to: "", icon: HouseIcon },
       { label: "Campaign", to: "campaigns", icon: ClapperboardIcon, also: ["campaigns/*"] },
-      { label: "Publikasi", to: "publication", icon: SendIcon },
+      { label: "Persetujuan", to: "approvals", icon: ClipboardCheckIcon, also: ["approvals/*"], notForClientViewer: true },
+      { label: "Publikasi", to: "publication", icon: SendIcon, notForClientViewer: true },
     ],
   },
   {
@@ -42,6 +44,8 @@ const groups: { label: string; entries: Entry[] }[] = [
 
 export function BrandNav({ brandId }: { brandId: number }) {
   const { pathname } = useLocation();
+  const roles = useBrandRoles(brandId);
+  const clientViewerOnly = roles.length > 0 && roles.every((r) => r === "client_viewer");
   const active = (e: Entry) => [e.to, ...(e.also ?? [])].some((p) => matchPath(`/brands/${brandId}${p && `/${p}`}`, pathname));
   return (
     <>
@@ -53,7 +57,7 @@ export function BrandNav({ brandId }: { brandId: number }) {
               {g.label}
             </p>
             <SidebarMenu>
-              {g.entries.map((e) => (
+              {g.entries.filter((e) => !(clientViewerOnly && e.notForClientViewer)).map((e) => (
                 <SidebarMenuItem key={e.to}>
                   <SidebarMenuButton isActive={active(e)} render={<NavLink to={`/brands/${brandId}${e.to && `/${e.to}`}`} />}>
                     <e.icon />

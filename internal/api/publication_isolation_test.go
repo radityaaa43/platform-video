@@ -84,6 +84,26 @@ func TestPublicationIsolationMatrix(t *testing.T) {
 			_, st := who.packages(p.id(b), p.sbs[b])
 			return st
 		}},
+		{"read a package", outcome(http.StatusOK, readers...), func(who *browser, b string) int {
+			_, st := who.packageDetail(p.id(b), edited[b])
+			return st
+		}},
+		{"read another Brand's package through this Brand", outcome(http.StatusNotFound, readers...), func(who *browser, b string) int {
+			return other(who, b, edited, func(w *browser, brand, id int64) int { _, st := w.packageDetail(brand, id); return st })
+		}},
+		{"stream another Brand's package video through this Brand", outcome(http.StatusNotFound, readers...), func(who *browser, b string) int {
+			return other(who, b, edited, func(w *browser, brand, id int64) int {
+				return w.do("GET", fmt.Sprintf("/api/v1/brands/%d/publication-packages/%d/video", brand, id), nil, nil)
+			})
+		}},
+		// No mandate here authorizes anyone as Brand Approver, so nobody decides: every assigned role is refused.
+		{"decide on a package", outcome(http.StatusForbidden, append(slices.Clone(readers), "client_viewer")...), func(who *browser, b string) int {
+			_, st := who.decide(p.id(b), edited[b], "approved", "")
+			return st
+		}},
+		{"decide on another Brand's package through this Brand", outcome(http.StatusForbidden, append(slices.Clone(readers), "client_viewer")...), func(who *browser, b string) int {
+			return other(who, b, edited, func(w *browser, brand, id int64) int { _, st := w.decide(brand, id, "approved", ""); return st })
+		}},
 		{"edit a package", outcome(http.StatusOK, changers...), func(who *browser, b string) int {
 			_, st := who.editPackage(p.id(b), edited[b], edit("Isolasi", nil, 0))
 			return st

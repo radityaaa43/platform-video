@@ -255,8 +255,8 @@ var auditedActions = []string{
 // auditedByVideoTests are recorded by assembly and Final Video QC, which need the render worker and real clips: video_versions_test.go and final_video_qc_test.go drive them.
 var auditedByVideoTests = []string{"video_version.assembled", "video_version.assembly_failed", "video_version.downloaded", "video_version.external_finish_uploaded", "video_version.reassembly_requested", "video_version.reviewed"}
 
-// auditedByPublicationTests are recorded when a Video Version passes Final Video QC, which needs real clips: publication_test.go drives them.
-var auditedByPublicationTests = []string{"brand_account.recorded", "publication_package.created", "publication_package.submitted", "publication_package.caption_drafted", "publication_package.caption_failed"}
+// auditedByPublicationTests are recorded when a Video Version passes Final Video QC, which needs real clips: publication_test.go and approval_test.go drive them.
+var auditedByPublicationTests = []string{"brand_account.recorded", "publication_package.created", "publication_package.submitted", "publication_package.caption_drafted", "publication_package.caption_failed", "publication_package.approved", "publication_package.revision_requested"}
 
 // driveEveryAuditedAction does, through the API, each thing in auditedActions and returns every secret it
 // handed out or received: passwords, Invitation tokens, session cookies and CSRF tokens.
