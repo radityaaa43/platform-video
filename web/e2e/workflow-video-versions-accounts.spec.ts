@@ -50,7 +50,7 @@ async function openPublication(page: Page) {
   await page.goto("/brands");
   await page.getByRole("link", { name: /Brand Katalog/ }).click();
   await expect(page).toHaveURL(/\/brands\/\d+$/);
-  await page.goto(page.url().replace(/products$/, "publication"));
+  await page.goto(`${page.url()}/publication`);
   await expect(page.getByRole("heading", { name: "Publikasi", level: 1 })).toBeVisible();
 }
 
