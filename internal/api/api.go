@@ -104,6 +104,12 @@ func New(cfg Config, ids *identity.Service) http.Handler {
 	if q, ok := cfg.Production.(assembly.Queue); ok {
 		s.video.Queue = q
 	}
+	if q, ok := cfg.Production.(assembly.FinalQCQueue); ok { // Automated QC of an External Finish and of an imported clip
+		s.video.FinalQC = q
+	}
+	if q, ok := cfg.Production.(production.TakeQCQueue); ok {
+		s.prod.AutoQC = q
+	}
 	r := chi.NewRouter()
 	r.Use(securityHeaders, s.sameOrigin)
 	r.Route("/api/v1", func(r chi.Router) {

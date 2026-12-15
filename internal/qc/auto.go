@@ -1,0 +1,219 @@
+package qc
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/radityaaa43/platform-video/internal/access"
+	"github.com/radityaaa43/platform-video/internal/audit"
+	"github.com/radityaaa43/platform-video/internal/db"
+	"github.com/radityaaa43/platform-video/internal/mandate"
+)
+
+// Automated QC (ADR 0011): when the Brand Mandate in force waives Approval and human QC, an Automated QC Provider judges the
+// same critical gate and records the same kind of decision, kind 'automated', with no reviewer. Segregation of Duties is
+// about people, so it is never applied here. The Provider is called outside any transaction (production.Runner); these
+// methods only read what the call needs and record its answer inside the caller's transaction.
+
+// ErrNotAutomated means no Automated QC decision is due: the mandate in force requires human QC, or the Take or Video
+// Version is reviewed already, is not reviewable, or has been superseded.
+var ErrNotAutomated = errors.New("no automated QC decision is due")
+
+// waived reports whether the mandate in force waives Approval and human QC.
+func waived(ctx context.Context, q *db.Queries, brandID int64) (mandate.Version, bool, error) {
+	mv, err := mandate.InForce(ctx, q, brandID)
+	return mv, err == nil && !mv.ApprovalAndQCRequired, err
+}
+
+// AutomatedTakeAspects are the aspects Automated QC must judge for a Take, or nil when no decision is due.
+func (s *Service) AutomatedTakeAspects(ctx context.Context, brandID, takeID int64) ([]string, error) {
+	q := db.New(s.Pool)
+	if _, ok, err := waived(ctx, q, brandID); err != nil || !ok {
+		return nil, err
+	}
+	take, err := q.GetTakeForReview(ctx, db.GetTakeForReviewParams{ID: takeID, BrandID: pgtype.Int8{Int64: brandID, Valid: true}})
+	if errors.Is(err, pgx.ErrNoRows) || err == nil && take.Kind != "video" {
+		return nil, nil
+	} else if err != nil {
+		return nil, err
+	}
+	if _, err := q.GetTakeReviewResult(ctx, db.GetTakeReviewResultParams{TakeID: takeID, BrandID: brandID}); err == nil {
+		return nil, nil
+	} else if !errors.Is(err, pgx.ErrNoRows) {
+		return nil, err
+	}
+	return aspectsOf(take.Talking), nil
+}
+
+// AutoTake is the outcome of an Automated QC decision on a Take. Retry is true when the Shot is left with no Selected Take
+// and no Take still waiting for QC: the next attempt is due, within the Generation Limit.
+type AutoTake struct {
+	Review
+	Retry bool
+}
+
+// RecordAutomatedTake stores Automated QC's decision for a Take in tx: the aspects, kind 'automated' and the Brand Mandate
+// version in force. The first PASS Take of a Shot becomes its Selected Take, which queues assembly once every Shot has
+// one. A FAIL changes nothing else: it already counts toward the Generation Limit as the attempt that made the Take.
+func (s *Service) RecordAutomatedTake(ctx context.Context, tx pgx.Tx, brandID, takeID int64, aspects map[string]string) (AutoTake, error) {
+	q := db.New(tx)
+	take, err := q.GetTakeForReview(ctx, db.GetTakeForReviewParams{ID: takeID, BrandID: pgtype.Int8{Int64: brandID, Valid: true}})
+	if errors.Is(err, pgx.ErrNoRows) || err == nil && take.Kind != "video" {
+		return AutoTake{}, ErrNotAutomated
+	} else if err != nil {
+		return AutoTake{}, err
+	}
+	shotID := take.ShotID.Int64
+	if _, err := q.LockShotForAttempt(ctx, db.LockShotForAttemptParams{ID: shotID, BrandID: brandID}); err != nil { // decisions on one Shot run one at a time
+		return AutoTake{}, err
+	}
+	mv, ok, err := waived(ctx, q, brandID)
+	if err != nil {
+		return AutoTake{}, err
+	} else if !ok {
+		return AutoTake{}, ErrNotAutomated
+	}
+	result, err := validAspects(aspects, take.Talking)
+	if err != nil {
+		return AutoTake{}, err
+	}
+	row, err := q.InsertAutomatedTakeReview(ctx, db.InsertAutomatedTakeReviewParams{TakeID: takeID, BrandID: brandID, Result: result, MandateVersionID: mv.ID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return AutoTake{}, ErrNotAutomated
+	} else if err != nil {
+		return AutoTake{}, err
+	}
+	failed := []string{}
+	for _, a := range Aspects {
+		r, ok := aspects[a]
+		if !ok {
+			continue
+		}
+		if err := q.InsertTakeReviewAspect(ctx, db.InsertTakeReviewAspectParams{ReviewID: row.ID, Aspect: a, Result: r}); err != nil {
+			return AutoTake{}, err
+		}
+		if r == "FAIL" {
+			failed = append(failed, a)
+		}
+	}
+	out := AutoTake{Review: Review{ID: row.ID, TakeID: takeID, Result: result, MandateVersion: mv.Number, CreatedAt: row.CreatedAt.Time}}
+	if err := audit.Record(ctx, q, audit.Event{Action: "take.reviewed", Brand: brandID, SubjectType: "take", SubjectID: takeID,
+		Metadata: map[string]string{"result": result, "kind": "automated", "shot_id": fmt.Sprint(shotID),
+			"mandate_version": fmt.Sprint(mv.Number), "failed_aspects": strings.Join(failed, ",")}}); err != nil {
+		return AutoTake{}, err
+	}
+	if result == "PASS" {
+		if _, err := q.LockBrandSelections(ctx, brandID); err != nil {
+			return AutoTake{}, err
+		}
+		n, err := q.SetAutomatedSelectedTake(ctx, db.SetAutomatedSelectedTakeParams{ShotID: shotID, BrandID: brandID, TakeID: takeID})
+		if err != nil || n == 0 { // a Shot that has a Selected Take keeps it
+			return out, err
+		}
+		if err := audit.Record(ctx, q, audit.Event{Action: "take.selected", Brand: brandID, SubjectType: "take", SubjectID: takeID,
+			Metadata: map[string]string{"shot_id": fmt.Sprint(shotID), "kind": "automated"}}); err != nil {
+			return AutoTake{}, err
+		}
+		return out, s.queueAssembly(ctx, tx, brandID, shotID)
+	}
+	if _, err := q.GetSelectedTakeID(ctx, db.GetSelectedTakeIDParams{ShotID: shotID, BrandID: brandID}); errors.Is(err, pgx.ErrNoRows) {
+		waiting, err := q.CountShotUnreviewedTakes(ctx, db.CountShotUnreviewedTakesParams{ShotID: take.ShotID, BrandID: pgtype.Int8{Int64: brandID, Valid: true}, ExceptID: takeID})
+		out.Retry = err == nil && waiting == 0
+		return out, err
+	} else if err != nil {
+		return AutoTake{}, err
+	}
+	return out, nil
+}
+
+// AutomatedFinalPending says whether Automated QC owes a Final Video QC decision on the Video Version.
+func (s *Service) AutomatedFinalPending(ctx context.Context, brandID, videoVersionID int64) (bool, error) {
+	q := db.New(s.Pool)
+	if _, ok, err := waived(ctx, q, brandID); err != nil || !ok {
+		return false, err
+	}
+	vv, err := q.GetVideoVersionForReview(ctx, db.GetVideoVersionForReviewParams{ID: videoVersionID, BrandID: brandID})
+	if errors.Is(err, pgx.ErrNoRows) || err == nil && vv.Superseded {
+		return false, nil
+	} else if err != nil {
+		return false, err
+	}
+	done, err := q.HasVideoVersionReview(ctx, db.HasVideoVersionReviewParams{VideoVersionID: videoVersionID, BrandID: brandID})
+	return !done, err
+}
+
+// AutoFinal is the outcome of an Automated QC decision on a Video Version. Packages are the draft package versions a PASS
+// made; they belong to Actor, the person who locked the Storyboard Version and so caused the video.
+type AutoFinal struct {
+	FinalReview
+	Packages []int64
+	Actor    access.Actor
+}
+
+// RecordAutomatedFinal stores Automated QC's Final Video QC decision for a Video Version in tx. A PASS makes its Publication
+// Packages in the same transaction, with no Brand Approver involved: whether they need Approval is the mandate's business at
+// submission.
+func (s *Service) RecordAutomatedFinal(ctx context.Context, tx pgx.Tx, brandID, videoVersionID int64, aspects map[string]string) (AutoFinal, error) {
+	q := db.New(tx)
+	vv, err := q.GetVideoVersionForReview(ctx, db.GetVideoVersionForReviewParams{ID: videoVersionID, BrandID: brandID})
+	if errors.Is(err, pgx.ErrNoRows) || err == nil && vv.Superseded {
+		return AutoFinal{}, ErrNotAutomated
+	} else if err != nil {
+		return AutoFinal{}, err
+	}
+	mv, ok, err := waived(ctx, q, brandID)
+	if err != nil {
+		return AutoFinal{}, err
+	} else if !ok {
+		return AutoFinal{}, ErrNotAutomated
+	}
+	result, err := judge(aspects, FinalAspects)
+	if err != nil {
+		return AutoFinal{}, err
+	}
+	row, err := q.InsertAutomatedVideoVersionReview(ctx, db.InsertAutomatedVideoVersionReviewParams{VideoVersionID: videoVersionID, BrandID: brandID, Result: result, MandateVersionID: mv.ID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return AutoFinal{}, ErrNotAutomated
+	} else if err != nil {
+		return AutoFinal{}, err
+	}
+	failed := []string{}
+	for _, a := range FinalAspects {
+		r, ok := aspects[a]
+		if !ok {
+			continue
+		}
+		if err := q.InsertVideoVersionReviewAspect(ctx, db.InsertVideoVersionReviewAspectParams{ReviewID: row.ID, Aspect: a, Result: r}); err != nil {
+			return AutoFinal{}, err
+		}
+		if r == "FAIL" {
+			failed = append(failed, a)
+		}
+	}
+	at, err := q.GetVersionAttribution(ctx, db.GetVersionAttributionParams{ID: vv.StoryboardVersionID, BrandID: brandID})
+	if err != nil {
+		return AutoFinal{}, err
+	}
+	out := AutoFinal{FinalReview: FinalReview{ID: row.ID, VideoVersionID: videoVersionID, Result: result, MandateVersion: mv.Number, CreatedAt: row.CreatedAt.Time},
+		Actor: access.Actor{UserID: at.LockedBy.Int64}}
+	if result == "PASS" && s.Packages != nil {
+		if out.Packages, err = s.Packages.CreatePackages(ctx, q, out.Actor.UserID, brandID, videoVersionID); err != nil {
+			return AutoFinal{}, err
+		}
+	}
+	return out, audit.Record(ctx, q, audit.Event{Action: "video_version.reviewed", Brand: brandID, SubjectType: "video_version", SubjectID: videoVersionID,
+		Metadata: map[string]string{"result": result, "kind": "automated", "origin": vv.Origin, "mandate_version": fmt.Sprint(mv.Number),
+			"failed_aspects": strings.Join(failed, ","), "packageable": fmt.Sprint(result == "PASS")}})
+}
+
+// DraftCaptions drafts the captions of the packages a committed AutoFinal made, as RecordFinal does after a human PASS.
+func (s *Service) DraftCaptions(ctx context.Context, brandID int64, f AutoFinal) {
+	if s.Packages != nil && len(f.Packages) > 0 {
+		s.Packages.DraftCaptions(ctx, f.Actor, brandID, f.Packages)
+	}
+}

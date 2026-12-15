@@ -1,0 +1,305 @@
+package api_test
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/radityaaa43/platform-video/internal/provider"
+	"github.com/radityaaa43/platform-video/internal/publication"
+	"github.com/radityaaa43/platform-video/internal/qc"
+	"github.com/radityaaa43/platform-video/internal/rights"
+)
+
+// Ticket #31: Automated QC when the Brand Mandate waives Approval and human QC (ADR 0011).
+
+// autoFixture is a produced Ad whose Brand mandate waives (or keeps) human QC. The worker has the Fake Automated QC Provider
+// and no person ever reviews anything.
+type autoFixture struct {
+	*productionFixture
+	fake *provider.FakeQC
+	vs   []versionJSON
+	body mandateBody
+}
+
+// newAutoFixture records the next mandate (human QC waived or required, Segregation of Duties on) and wires Automated QC into
+// the worker; start locks the Variants.
+func newAutoFixture(t *testing.T, waived bool) *autoFixture {
+	t.Helper()
+	f := &autoFixture{productionFixture: newIdleProductionFixture(t, nil), fake: &provider.FakeQC{}}
+	cur, st := f.manager.mandate(f.brandID)
+	if st != http.StatusOK {
+		t.Fatalf("mandate: status %d", st)
+	}
+	f.body = defaultMandate(cur.Version.Version)
+	f.body.ApprovalAndQCRequired, f.body.SegregationOfDuties = !waived, true
+	if _, st := f.manager.putMandate(f.brandID, f.body); st != http.StatusOK {
+		t.Fatalf("change mandate: status %d, %s", st, f.manager.body)
+	}
+	f.runner.Reviewer = f.fake
+	f.runner.QC = &qc.Service{Pool: f.e.pool, Storage: f.runner.Storage, Assembly: f.runner,
+		Packages: &publication.Service{Pool: f.e.pool, Rights: &rights.Service{Pool: f.e.pool}}}
+	f.work()
+	for _, ch := range []string{"instagram", "tiktok"} {
+		if _, st := f.manager.recordAccount(f.brandID, ch, "@lumbung.oat"); st != http.StatusCreated {
+			t.Fatalf("account: status %d, %s", st, f.manager.body)
+		}
+	}
+	return f
+}
+
+// fill makes the given number of Variants of one Ad ready to lock; lockAll locks them, which starts production.
+func (f *autoFixture) fill(variants int, routes map[string]string) {
+	f.e.t.Helper()
+	f.vs = f.shotsForProduction(f.ad(f.other, "Pesan", variants), routes)
+}
+
+func (f *autoFixture) lockAll() {
+	f.e.t.Helper()
+	for _, v := range f.vs {
+		f.lock(v)
+	}
+}
+
+func (f *autoFixture) start(variants int) {
+	f.e.t.Helper()
+	f.fill(variants, nil)
+	f.lockAll()
+}
+
+// videoVersions are the Video Versions of a Variant as the Editor's page shows them.
+func (f *autoFixture) videoVersions(v versionJSON) []videoVersionJSON {
+	f.e.t.Helper()
+	var out videoView
+	if _, st := f.other.storyboard(f.brandID, v.ID); st != http.StatusOK {
+		f.e.t.Fatalf("storyboard: status %d", st)
+	}
+	if err := json.Unmarshal([]byte(f.other.body), &out); err != nil {
+		f.e.t.Fatal(err)
+	}
+	if out.Video == nil {
+		return nil
+	}
+	return out.Video.Versions
+}
+
+// failTakes makes Automated QC FAIL contact on the Takes of the Shot for which fail answers true; it is given how many
+// video Takes of the Shot are older than the one judged.
+func (f *autoFixture) failTakes(shotID int64, fail func(earlier int) bool) {
+	f.fake.Failing = func(r provider.QCRequest) []string {
+		var shot int64
+		var earlier int
+		if r.Subject != provider.QCTake || f.e.pool.QueryRow(context.Background(), `SELECT t.shot_id, (SELECT count(*) FROM takes x WHERE x.shot_id = t.shot_id AND x.kind = 'video' AND x.id < t.id)::int
+			FROM takes t WHERE t.id = $1`, r.ID).Scan(&shot, &earlier) != nil || shot != shotID || !fail(earlier) {
+			return nil
+		}
+		return []string{"contact"}
+	}
+}
+
+func (f *autoFixture) waitFor(what string, cond func() bool) {
+	f.e.t.Helper()
+	deadline := time.Now().Add(60 * time.Second)
+	for !cond() {
+		if time.Now().After(deadline) {
+			f.e.t.Fatalf("timed out waiting for %s", what)
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+}
+
+func (f *autoFixture) final(kind, result string) int {
+	return f.e.count(`SELECT count(*) FROM video_version_reviews WHERE brand_id = $1 AND kind = $2 AND result = $3`, f.brandID, kind, result)
+}
+
+func TestAutomatedQCPassesTakesSelectsTheFirstPassAndPackagesWithoutAnyPerson(t *testing.T) {
+	f := newAutoFixture(t, true)
+	f.start(2)
+	f.waitFor("a PASS on both Video Versions", func() bool { return f.final("automated", "PASS") == 2 })
+
+	shots := map[int64]bool{}
+	for _, v := range f.vs {
+		for _, s := range v.Shots {
+			shots[s.ID] = true
+		}
+	}
+	mandateVersion := f.e.count(`SELECT version FROM brand_mandate_versions WHERE brand_id = $1 ORDER BY version DESC LIMIT 1`, f.brandID)
+	takes := f.e.count(`SELECT count(*) FROM takes WHERE brand_id = $1 AND kind = 'video'`, f.brandID)
+	if n := f.e.count(`SELECT count(*) FROM take_reviews r JOIN brand_mandate_versions m ON m.id = r.mandate_version_id
+		WHERE r.brand_id = $1 AND r.kind = 'automated' AND r.reviewer_id IS NULL AND m.version = $2`, f.brandID, mandateVersion); n != takes {
+		t.Errorf("%d automated reviews under mandate version %d for %d video Takes", n, mandateVersion, takes)
+	}
+	if n := f.e.count(`SELECT count(*) FROM take_reviews WHERE kind <> 'automated' OR reviewer_id IS NOT NULL`); n != 0 {
+		t.Errorf("%d human reviews, want none", n)
+	}
+	// The first PASS Take of every Shot is its Selected Take, chosen by nobody; Segregation of Duties (on) is not applied.
+	if n := f.e.count(`SELECT count(*) FROM selected_takes WHERE brand_id = $1 AND selected_by IS NULL AND review_result = 'PASS'`, f.brandID); n != len(shots) {
+		t.Errorf("%d automated selections for %d Shots", n, len(shots))
+	}
+	if n := f.e.count(`SELECT count(*) FROM selected_takes WHERE selected_by IS NOT NULL`); n != 0 {
+		t.Errorf("%d selections by a person, want none", n)
+	}
+	if calls := f.fake.Calls(); len(calls) != takes+2 {
+		t.Errorf("%d QC calls, want one per video Take (%d) and per Video Version (2)", len(calls), takes)
+	}
+	// Final Video QC ran on every aspect, and the packages exist for both accounts of each Variant, made on behalf of the Editor who locked.
+	if n := f.e.count(`SELECT count(*) FROM video_version_review_aspects a JOIN video_version_reviews r ON r.id = a.review_id WHERE r.brand_id = $1 AND r.kind = 'automated'`, f.brandID); n != 14 {
+		t.Errorf("%d final aspects, want 14", n)
+	}
+	if n := f.e.count(`SELECT count(*) FROM publication_package_versions pv JOIN publication_packages p ON p.id = pv.package_id
+		JOIN video_versions vv ON vv.id = p.video_version_id JOIN storyboard_versions sv ON sv.id = vv.storyboard_version_id
+		WHERE pv.brand_id = $1 AND pv.created_by = sv.locked_by`, f.brandID); n != 4 {
+		t.Errorf("%d packages made for the Editor who locked, want 4", n)
+	}
+	for _, v := range f.vs {
+		list, st := f.other.packages(f.brandID, v.ID)
+		vvs := f.videoVersions(v)
+		if st != http.StatusOK || len(list.Packages) != 2 || len(vvs) != 1 {
+			t.Fatalf("variant %d: status %d, %d packages, %d Video Versions", v.ID, st, len(list.Packages), len(vvs))
+		}
+		vv := vvs[0]
+		if vv.QC == nil || vv.QC.Kind != "automated" || vv.QC.Result != "PASS" || vv.QC.Reviewer != "" ||
+			vv.QC.MandateVersion != mandateVersion || !vv.Packageable {
+			t.Errorf("variant %d: %+v", v.ID, vv.QC)
+		}
+	}
+	// The audit trail names no person and says automated.
+	if n := f.e.count(`SELECT count(*) FROM audit_events WHERE brand_id = $1 AND action IN ('take.reviewed', 'video_version.reviewed')
+		AND (metadata->>'kind' <> 'automated' OR actor_user_id IS NOT NULL)`, f.brandID); n != 0 {
+		t.Errorf("%d QC audit events that are not automated", n)
+	}
+}
+
+func TestWithTheWaiverOffNoAutomatedQCRuns(t *testing.T) {
+	f := newAutoFixture(t, false)
+	f.start(1)
+	f.await(f.vs[0].ID, 19)
+	time.Sleep(500 * time.Millisecond) // a job that was going to run has had its chance
+	if n := f.e.count(`SELECT count(*) FROM take_reviews`); n != 0 {
+		t.Errorf("%d reviews, want none", n)
+	}
+	if c := f.fake.Calls(); len(c) != 0 {
+		t.Errorf("%d QC calls, want none", len(c))
+	}
+	if n := f.e.count(`SELECT count(*) FROM takes WHERE kind = 'video'`); n == 0 {
+		t.Error("no video Take was made")
+	}
+}
+
+func TestAnAutomatedFailCountsTowardTheLimitAndStartsTheNextAttempt(t *testing.T) {
+	f := newAutoFixture(t, true)
+	f.fill(1, nil)
+	demo := f.vs[0].Shots[2].ID
+	f.failTakes(demo, func(earlier int) bool { return earlier == 0 }) // the first attempt fails, the next one passes
+	f.lockAll()
+	p := f.await(f.vs[0].ID, 20) // 19 jobs, and the one the FAIL asked for
+	if last := lastJob(p, demo); last.Step != "image_to_video" || last.Status != "succeeded" {
+		t.Fatalf("the next attempt: %+v", last)
+	}
+	takes := f.takeIDs(demo)
+	var first, second string
+	f.e.pool.QueryRow(t.Context(), `SELECT result FROM take_reviews WHERE take_id = $1`, takes[len(takes)-2]).Scan(&first)
+	f.waitFor("the second Take of the Shot to be judged", func() bool {
+		return f.e.count(`SELECT count(*) FROM take_reviews WHERE take_id = $1 AND kind = 'automated' AND result = 'PASS'`, takes[len(takes)-1]) == 1
+	})
+	f.e.pool.QueryRow(t.Context(), `SELECT result FROM take_reviews WHERE take_id = $1`, takes[len(takes)-1]).Scan(&second)
+	if first != "FAIL" || second != "PASS" {
+		t.Errorf("reviews of the two attempts: %q then %q", first, second)
+	}
+	if n := f.e.count(`SELECT count(*) FROM selected_takes WHERE shot_id = $1 AND take_id = $2 AND selected_by IS NULL`, demo, takes[len(takes)-1]); n != 1 {
+		t.Error("the PASS Take of the second attempt is not the Selected Take")
+	}
+	if s := f.shotProduction(f.vs[0].ID, demo); s.Attempts != 2 || s.AwaitingExtension {
+		t.Errorf("the failed attempt counts: %+v", s)
+	}
+	if n := f.e.count(`SELECT count(*) FROM render_jobs j JOIN storyboard_versions sv ON sv.id = $2 WHERE j.shot_id = $1 AND j.requested_by = sv.locked_by`, demo, f.vs[0].ID); n != 4 {
+		t.Errorf("%d jobs of the Shot asked for by the Editor who locked, want 4", n) // 2 stills and 2 clips
+	}
+	f.waitFor("the Video Version to pass", func() bool { return f.final("automated", "PASS") == 1 })
+}
+
+func TestAtTheLimitTheShotWaitsForAnEditorExtension(t *testing.T) {
+	f := newAutoFixture(t, true)
+	f.fill(1, nil)
+	reveal := f.vs[0].Shots[1].ID
+	var allow atomic.Bool
+	f.failTakes(reveal, func(int) bool { return !allow.Load() })
+	f.lockAll()
+	f.await(f.vs[0].ID, 20) // the limit is 2 attempts: both failed
+	f.waitFor("the Shot to wait", func() bool { return f.shotProduction(f.vs[0].ID, reveal).AwaitingExtension })
+	if s := f.shotProduction(f.vs[0].ID, reveal); s.Attempts != 2 {
+		t.Errorf("%+v", s)
+	}
+	if n := f.other.notifications(); n.Unread != 1 || n.Notifications[0].ShotID != reveal {
+		t.Errorf("the Editor is told once: %+v", n)
+	}
+	if n := f.e.count(`SELECT count(*) FROM selected_takes WHERE shot_id = $1`, reveal); n != 0 {
+		t.Error("a failed Take was selected")
+	}
+	time.Sleep(300 * time.Millisecond)
+	if n := f.e.count(`SELECT count(*) FROM video_versions`); n != 0 {
+		t.Errorf("%d Video Versions while a Shot has no PASS Take", n)
+	}
+
+	allow.Store(true)
+	var r regenerationJSON
+	if st := f.other.extendLimit(f.brandID, reveal, "action", 1, &r); st != http.StatusOK || r.Outcome != "started" {
+		t.Fatalf("extend: status %d, %s", st, f.other.body)
+	}
+	f.waitFor("the Video Version to pass", func() bool { return f.final("automated", "PASS") == 1 })
+	takes := f.takeIDs(reveal)
+	if n := f.e.count(`SELECT count(*) FROM selected_takes WHERE shot_id = $1 AND take_id = $2`, reveal, takes[len(takes)-1]); n != 1 {
+		t.Error("the Take of the extended attempt is not the Selected Take")
+	}
+}
+
+func TestAnAutomatedFinalFailMakesNoPackage(t *testing.T) {
+	f := newAutoFixture(t, true)
+	f.fake.Failing = func(r provider.QCRequest) []string {
+		if r.Subject == provider.QCVideoVersion {
+			return []string{"audio"}
+		}
+		return nil
+	}
+	f.start(1)
+	f.waitFor("a FAIL on the Video Version", func() bool { return f.final("automated", "FAIL") == 1 })
+	if n := f.e.count(`SELECT count(*) FROM publication_packages`); n != 0 {
+		t.Errorf("%d packages for a failed Video Version, want none", n)
+	}
+	if vvs := f.videoVersions(f.vs[0]); len(vvs) != 1 || vvs[0].QC == nil || vvs[0].QC.Aspects["audio"] != "FAIL" || vvs[0].Packageable {
+		t.Errorf("the failed Video Version: %+v", vvs)
+	}
+}
+
+func TestAnImportedClipAndAnExternalFinishAreJudgedAutomaticallyToo(t *testing.T) {
+	f := newAutoFixture(t, true)
+	f.fill(1, map[string]string{"demonstration": "real_footage"})
+	demo := f.vs[0].Shots[2].ID
+	f.lockAll()
+	f.await(f.vs[0].ID, 16)
+	var take takeJSON
+	if st := f.other.importFootage(f.brandID, demo, "Lisensi stok #42", "clip.mp4", goodVideo(t), &take); st != http.StatusCreated {
+		t.Fatalf("import: status %d, %s", st, f.other.body)
+	}
+	f.waitFor("the imported clip to be selected and the video to pass", func() bool {
+		return f.e.count(`SELECT count(*) FROM selected_takes WHERE take_id = $1 AND selected_by IS NULL`, take.ID) == 1 && f.final("automated", "PASS") == 1
+	})
+
+	claim, st := f.manager.createClaim(f.brandID, claimBody(claimText, wholeBrand))
+	if st != http.StatusCreated {
+		t.Fatalf("claim: status %d, %s", st, f.manager.body)
+	}
+	var got videoVersionJSON
+	if st := f.other.uploadFinish(f.brandID, f.vs[0].ID, musicAsset, []int64{claim.ID}, goodVideo(t), &got); st != http.StatusCreated {
+		t.Fatalf("upload: status %d, %s", st, f.other.body)
+	}
+	f.waitFor("the External Finish to pass", func() bool {
+		return f.e.count(`SELECT count(*) FROM video_version_reviews WHERE video_version_id = $1 AND kind = 'automated' AND result = 'PASS'`, got.ID) == 1
+	})
+	if n := f.e.count(`SELECT count(*) FROM publication_packages WHERE video_version_id = $1`, got.ID); n != 2 {
+		t.Errorf("%d packages for the External Finish, want 2", n)
+	}
+}

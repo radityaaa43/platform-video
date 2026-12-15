@@ -132,6 +132,11 @@ func (s *Service) UploadExternalFinish(ctx context.Context, actor access.Actor, 
 		if err != nil {
 			return err
 		}
+		if s.FinalQC != nil {
+			if err := s.FinalQC.QueueFinalQC(ctx, tx, brandID, vv.ID); err != nil {
+				return err
+			}
+		}
 		out = VideoVersion{ID: vv.ID, Version: vv.Version, Origin: "external", Checksum: clip.SHA256, SizeBytes: clip.SizeBytes, DurationMs: clip.DurationMs,
 			External: &ext, CreatedAt: vv.CreatedAt.Time}
 		return audit.Record(ctx, qt, audit.Event{Actor: actor.UserID, Action: "video_version.external_finish_uploaded", Brand: brandID, SubjectType: "video_version", SubjectID: vv.ID,

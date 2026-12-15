@@ -248,7 +248,7 @@ func (s *Service) Select(ctx context.Context, actor access.Actor, brandID, shotI
 		if prev == takeID {
 			return nil // already the Selected Take: nothing changes, nothing to audit
 		}
-		if _, err = q.SetSelectedTake(ctx, db.SetSelectedTakeParams{ShotID: shotID, BrandID: brandID, TakeID: takeID, SelectedBy: actor.UserID}); err != nil {
+		if _, err = q.SetSelectedTake(ctx, db.SetSelectedTakeParams{ShotID: shotID, BrandID: brandID, TakeID: takeID, SelectedBy: pgtype.Int8{Int64: actor.UserID, Valid: true}}); err != nil {
 			var pg *pgconn.PgError
 			if errors.As(err, &pg) && pg.Code == "23503" { // the foreign key to the PASS review is the last word
 				return ErrNotPass

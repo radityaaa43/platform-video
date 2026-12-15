@@ -24,6 +24,9 @@ import (
 
 	"github.com/radityaaa43/platform-video/internal/production"
 	"github.com/radityaaa43/platform-video/internal/provider"
+	"github.com/radityaaa43/platform-video/internal/publication"
+	"github.com/radityaaa43/platform-video/internal/qc"
+	"github.com/radityaaa43/platform-video/internal/rights"
 	"github.com/radityaaa43/platform-video/internal/storage"
 )
 
@@ -72,6 +75,15 @@ func run(ctx context.Context, getenv func(string) string) error {
 	if err != nil {
 		return err
 	}
+	// Automated QC for Brands whose mandate waives human QC (ADR 0011). providers already refused every environment but those
+	// that allow fakes, so the Fake QC Provider is the only one here; it never reads the media.
+	var captioner publication.CaptionWriter
+	if env == "development" { // as in the API: no live caption writer exists yet
+		captioner = &provider.Fake{}
+	}
+	runner.Reviewer = &provider.FakeQC{}
+	runner.QC = &qc.Service{Pool: pool, Storage: store, Assembly: runner,
+		Packages: &publication.Service{Pool: pool, Rights: &rights.Service{Pool: pool}, Captioner: captioner}}
 	if err := runner.Start(ctx); err != nil {
 		return err
 	}

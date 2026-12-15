@@ -72,6 +72,13 @@ func (Args) Kind() string { return "assemble" }
 type Assembler struct {
 	Pool    *pgxpool.Pool
 	Storage storage.Storage
+	FinalQC FinalQCQueue // queues Automated QC of each Video Version made; nil queues none
+}
+
+// FinalQCQueue inserts the Automated QC job of a Video Version in tx; production.Runner does. The job decides whether
+// anything is due.
+type FinalQCQueue interface {
+	QueueFinalQC(ctx context.Context, tx pgx.Tx, brandID, videoVersionID int64) error
 }
 
 // Manifest is what a Video Version records of how it was made.
@@ -242,6 +249,11 @@ func (a *Assembler) Assemble(ctx context.Context, brandID, versionID int64) erro
 			SubtitlesUri: subsURI, Checksum: sum, SizeBytes: size, DurationMs: total, Manifest: raw})
 		if err != nil {
 			return err
+		}
+		if a.FinalQC != nil {
+			if err := a.FinalQC.QueueFinalQC(ctx, tx, brandID, vv.ID); err != nil {
+				return err
+			}
 		}
 		return audit.Record(ctx, qt, audit.Event{Action: "video_version.assembled", Brand: brandID, SubjectType: "video_version", SubjectID: vv.ID,
 			Metadata: map[string]string{"storyboard_version_id": fmt.Sprint(versionID), "version": fmt.Sprint(vv.Version), "checksum": sum}})

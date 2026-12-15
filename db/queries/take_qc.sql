@@ -81,3 +81,28 @@ LEFT JOIN take_reviews r ON r.take_id = t.id
 LEFT JOIN selected_takes st ON st.take_id = t.id
 WHERE t.brand_id = @brand_id
   AND t.shot_id IN (SELECT shot_id FROM storyboard_shots WHERE storyboard_version_id = @version_id AND brand_id = @brand_id);
+
+-- name: InsertAutomatedTakeReview :one
+-- Automated QC's decision (ADR 0011): kind 'automated' and no reviewer. Returns pgx.ErrNoRows when the Take was reviewed already.
+INSERT INTO take_reviews (take_id, brand_id, kind, result, mandate_version_id)
+VALUES (@take_id, @brand_id, 'automated', @result, @mandate_version_id)
+ON CONFLICT (take_id) DO NOTHING
+RETURNING id, created_at;
+
+-- name: SetAutomatedSelectedTake :execrows
+-- The first PASS Take of a Shot is its Selected Take, chosen by nobody: a Shot that has one keeps it. 1 when this Take was selected.
+INSERT INTO selected_takes (shot_id, brand_id, take_id)
+VALUES (@shot_id, @brand_id, @take_id)
+ON CONFLICT (shot_id) DO NOTHING;
+
+-- name: CountShotUnreviewedTakes :one
+-- The Shot's video Takes other than @except_id that no QC decision covers yet.
+SELECT count(*)::int FROM takes t
+WHERE t.shot_id = @shot_id AND t.brand_id = @brand_id AND t.kind = 'video' AND t.id <> @except_id
+  AND NOT EXISTS (SELECT 1 FROM take_reviews r WHERE r.take_id = t.id);
+
+-- name: LockBrandSelections :one
+-- Serializes the Selected Takes the Automated QC jobs of one Brand set at the same time: each must see the others' committed
+-- selections, or the last two Shots of a Variant would each find the other missing and nobody would queue its assembly.
+-- NO KEY UPDATE does not block inserts that reference the Brand.
+SELECT id FROM brands WHERE id = $1 FOR NO KEY UPDATE;
