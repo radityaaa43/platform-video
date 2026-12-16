@@ -6,6 +6,7 @@ import { api } from "@/api/client";
 import type { components } from "@/api/schema";
 import { DetailList } from "@/design-system/components/detail-list";
 import { EmptyState } from "@/design-system/components/empty-state";
+import { FoldedGroup } from "@/design-system/components/folded-group";
 import { Section } from "@/design-system/components/section";
 import { StatusBadge } from "@/design-system/components/status-badge";
 import { Alert, AlertDescription } from "@/design-system/ui/alert";
@@ -17,7 +18,7 @@ import { toast } from "@/design-system/ui/sonner";
 import { Textarea } from "@/design-system/ui/textarea";
 import { errorMessage } from "@/messages";
 import { approvalLabel, approvalTone, decisionLabel } from "@/routes/approval-form";
-import { captionSourceLabel, channelLabel, coverSeconds, readPackage, statusLabel, type PackageResult, type PublicationPackage } from "@/routes/publication-form";
+import { captionSourceLabel, channelLabel, coverSeconds, readPackage, splitSuperseded, statusLabel, type PackageResult, type PublicationPackage } from "@/routes/publication-form";
 
 type Claim = components["schemas"]["ApprovedClaim"];
 
@@ -68,18 +69,20 @@ function AutoSubmitNote() {
   );
 }
 
-/** The packages of one Variant, one block per account and channel. Without `canManage` they are read-only. */
+/** The packages of one Variant, one block per account and channel for its current Video Version; older Video Versions are folded away. Without `canManage` they are read-only. */
 export function PackagesSection({ brandId, packages, canManage, autoPublication, autoSubmit }: { brandId: number; packages: PublicationPackage[]; canManage: boolean; autoPublication: boolean; autoSubmit: boolean }) {
   if (packages.length === 0) {
     return <EmptyState title="Belum ada Publication Package" description="Package dibuat otomatis untuk setiap akun Brand setelah Video Version lolos Final Video QC." />;
   }
+  const { current, previous } = splitSuperseded(packages);
+  const blocks = (list: PublicationPackage[]) =>
+    [...list].sort((a, b) => b.videoVersionNumber - a.videoVersionNumber || a.account.channel.localeCompare(b.account.channel) || a.account.handle.localeCompare(b.account.handle)).map((p) => <PackageBlock key={p.id} brandId={brandId} pack={p} canManage={canManage} />);
   return (
     <div className="flex flex-col gap-10">
       {autoPublication ? <AutoPublicationNote /> : null}
       {autoSubmit ? <AutoSubmitNote /> : null}
-      {[...packages].sort((a, b) => a.account.channel.localeCompare(b.account.channel) || a.account.handle.localeCompare(b.account.handle)).map((p) => (
-        <PackageBlock key={p.id} brandId={brandId} pack={p} canManage={canManage} />
-      ))}
+      {blocks(current)}
+      {previous.length > 0 ? <FoldedGroup title={`Versi sebelumnya (${previous.length})`}>{blocks(previous)}</FoldedGroup> : null}
     </div>
   );
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { accountHandle, accountStatus, autoSkipped, coverMsFrom, coverSeconds, invalidSchedule, localWhen, readPackage, readProof, readSchedule, schedulable, showAttempts, type BrandAccount, type PublicationIntent, type PublicationPackage } from "@/routes/publication-form";
+import { accountHandle, accountStatus, autoSkipped, coverMsFrom, coverSeconds, invalidSchedule, localWhen, readPackage, readProof, readiness, readSchedule, schedulable, showAttempts, splitSuperseded, type BrandAccount, type PublicationIntent, type PublicationPackage } from "@/routes/publication-form";
 
 describe("accountHandle", () => {
   it("treats @name and name as one account", () => {
@@ -180,5 +180,28 @@ describe("autoSkipped", () => {
     const live = account(2, { mode: "api", tokenExpiresAt: "2027-02-01T00:00:00Z" });
     const tiktok = account(3, { channel: "tiktok" });
     expect(autoSkipped([pkg(1, 2), pkg(2, 3), pkg(3, 1, { status: "draft" }), pkg(4, 1, { state: "pending" }), pkg(5, 1)], [intent(5)], [account(1, {}), live, tiktok], now)).toEqual([]);
+  });
+});
+
+describe("splitSuperseded", () => {
+  const pkg = (id: number, variantId: number, videoVersionNumber: number) => ({ id, videoVersionNumber, variant: { id: variantId } }) as unknown as PublicationPackage;
+
+  it("keeps each Variant's newest Video Version current and sets the older ones apart", () => {
+    const { current, previous } = splitSuperseded([pkg(1, 1, 1), pkg(2, 1, 2), pkg(3, 1, 2), pkg(4, 2, 1)]);
+    expect(current.map((p) => p.id)).toEqual([2, 3, 4]);
+    expect(previous.map((p) => p.id)).toEqual([1]);
+  });
+});
+
+describe("readiness", () => {
+  const acc = (id: number, channel: "instagram" | "tiktok", mode: "api" | "manual", tokenExpiresAt?: string) => ({ id, channel, handle: `a${id}`, mode, tokenExpiresAt }) as unknown as BrandAccount;
+  const at = new Date("2026-12-14T09:00:00Z");
+
+  it("says per channel whether it sends through the API or waits for a manual upload", () => {
+    expect(readiness([acc(1, "instagram", "api", "2027-01-01T00:00:00Z"), acc(2, "tiktok", "manual")], at)).toBe("Instagram API tersambung, TikTok manual");
+  });
+  it("says so when only some accounts of a channel are connected, or a token has expired", () => {
+    expect(readiness([acc(1, "instagram", "api"), acc(2, "instagram", "manual")], at)).toBe("Instagram sebagian API tersambung");
+    expect(readiness([acc(1, "instagram", "api", "2026-12-01T00:00:00Z")], at)).toBe("Instagram perlu dihubungkan ulang");
   });
 });

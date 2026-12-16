@@ -8,6 +8,7 @@ import { DataList, DataListRow } from "@/design-system/components/data-list";
 import { DetailList } from "@/design-system/components/detail-list";
 import { DurationTimeline } from "@/design-system/components/duration-timeline";
 import { EmptyState } from "@/design-system/components/empty-state";
+import { FoldedGroup } from "@/design-system/components/folded-group";
 import { CostLabel } from "@/design-system/components/cost-label";
 import { EntityCard, EntityGrid } from "@/design-system/components/entity-card";
 import { Monogram, monogramTiles } from "@/design-system/components/monogram";
@@ -478,6 +479,15 @@ function ThemePanel({ theme, label }: { theme: "light" | "dark"; label: string }
         <div className="w-64 rounded-lg bg-sidebar p-2 text-sidebar-foreground">
           <BrandNav brandId={1} />
         </div>
+      </Section>
+
+      <Section title="FoldedGroup">
+        <FoldedGroup title="Versi sebelumnya (2)">
+          <DataList>
+            <DataListRow title="Serum Rose lembap 14 hari" meta="Video Version 2, Instagram @lumbung.oat" trailing={<StatusBadge tone="pass">Diajukan, versi 1</StatusBadge>} />
+            <DataListRow title="Serum Rose lembap 14 hari" meta="Video Version 1, TikTok @lumbung.oat" trailing={<StatusBadge tone="waiting">Draf, versi 1</StatusBadge>} />
+          </DataList>
+        </FoldedGroup>
       </Section>
 
       <Section title="DataList">
