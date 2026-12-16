@@ -1,15 +1,16 @@
-import { useState } from "react";
-import { PlayIcon, XIcon } from "lucide-react";
+import { useRef, useState } from "react";
+import { ColumnsIcon, PlayIcon, XIcon } from "lucide-react";
 import { redirect, useFetcher, type ActionFunctionArgs } from "react-router";
 
 import { api } from "@/api/client";
 import type { components } from "@/api/schema";
-import { DataList, DataListRow } from "@/design-system/components/data-list";
+import { MediaGrid, MediaTile } from "@/design-system/components/media-tile";
 import { Section } from "@/design-system/components/section";
 import { StatusBadge, type Tone } from "@/design-system/components/status-badge";
 import { VideoPlayer } from "@/design-system/components/video-player";
 import { Alert, AlertDescription } from "@/design-system/ui/alert";
 import { Button } from "@/design-system/ui/button";
+import { Toggle } from "@/design-system/ui/toggle";
 import { roleLabels, type Shot } from "@/routes/storyboard-form";
 
 type Take = components["schemas"]["ProductionTake"];
@@ -39,72 +40,144 @@ export async function selectTakeAction({ params, request }: ActionFunctionArgs):
   return response.ok ? {} : { error: refusals[response.status] ?? "Pilihan belum tersimpan. Coba lagi." };
 }
 
-function TakeRow({
+function TakeTile({
   brandId,
   take,
   number,
   canManage,
   playing,
+  comparing,
   onPlay,
+  onCompare,
 }: {
   brandId: number;
   take: Take;
   number: number;
   canManage: boolean;
   playing: boolean;
+  comparing: boolean;
   onPlay: () => void;
+  onCompare: (on: boolean) => void;
 }) {
   const fetcher = useFetcher<{ error?: string }>();
   const qc = qcLabels[take.qc ?? ""];
+  const label = `Take ${number}`;
   return (
-    <>
-      <DataListRow
-        title={`Take ${number}`}
-        meta={`${sourceLabels[take.source]}, ${time.format(new Date(take.createdAt))}`}
-        trailing={
-          <>
-            <Button variant="outline" size="sm" onClick={onPlay} aria-label={`${playing ? "Tutup pemutar" : "Putar"} Take ${number}`}>
-              {playing ? <XIcon data-icon="inline-start" /> : <PlayIcon data-icon="inline-start" />}
-              {playing ? "Tutup" : "Putar"}
+    <MediaTile
+      label={label}
+      poster={take.posterUrl}
+      onPlay={onPlay}
+      selected={take.selected}
+      player={playing ? <VideoPlayer label={label} src={`/api/v1/brands/${brandId}/takes/${take.id}/stream`} poster={take.posterUrl} autoPlay /> : undefined}
+      meta={`${sourceLabels[take.source]}, ${time.format(new Date(take.createdAt))}`}
+      badges={
+        <>
+          {take.selected ? <StatusBadge tone="info">Selected Take</StatusBadge> : null}
+          <StatusBadge tone={qc.tone}>{qc.label}</StatusBadge>
+        </>
+      }
+      actions={
+        <>
+          {canManage && take.qc === "PASS" && !take.selected ? (
+            <Button
+              variant="outline"
+              size="sm"
+              className="max-md:h-11"
+              loading={fetcher.state !== "idle"}
+              onClick={() => void fetcher.submit({ takeId: String(take.id) }, { method: "put", action: `/brands/${brandId}/shots/${take.shotId}/selected-take` })}
+              aria-label={`Pilih ${label} sebagai Selected Take`}
+            >
+              Pilih
             </Button>
-            {take.selected ? <StatusBadge tone="info">Selected Take</StatusBadge> : null}
-            <StatusBadge tone={qc.tone}>{qc.label}</StatusBadge>
-            {canManage && take.qc === "PASS" && !take.selected ? (
-              <Button
-                variant="outline"
-                size="sm"
-                loading={fetcher.state !== "idle"}
-                onClick={() => void fetcher.submit({ takeId: String(take.id) }, { method: "put", action: `/brands/${brandId}/shots/${take.shotId}/selected-take` })}
-                aria-label={`Pilih Take ${number} sebagai Selected Take`}
-              >
-                Pilih
-              </Button>
-            ) : null}
-          </>
-        }
-      />
-      {playing ? (
-        <li className="py-3">
-          <VideoPlayer label={`Take ${number}`} src={`/api/v1/brands/${brandId}/takes/${take.id}/stream`} poster={take.posterUrl} autoPlay className="max-w-52" />
-        </li>
+          ) : null}
+          <Toggle variant="outline" size="sm" className="max-md:h-11" pressed={comparing} onPressedChange={onCompare} aria-label={`Bandingkan ${label}`}>
+            <ColumnsIcon data-icon="inline-start" />
+            Bandingkan
+          </Toggle>
+          {playing ? (
+            <Button variant="outline" size="sm" className="max-md:h-11" onClick={onPlay} aria-label={`Tutup pemutar ${label}`}>
+              <XIcon data-icon="inline-start" />
+              Tutup
+            </Button>
+          ) : null}
+          {fetcher.data?.error ? (
+            <Alert variant="destructive" role="alert">
+              <AlertDescription>{fetcher.data.error}</AlertDescription>
+            </Alert>
+          ) : null}
+        </>
+      }
+    />
+  );
+}
+
+/** The Takes of one Shot as tiles. Up to two can be marked for comparison: they then play side by side, started together. */
+function ShotTakes({
+  brandId,
+  shot,
+  takes,
+  canManage,
+  playing,
+  setPlaying,
+}: {
+  brandId: number;
+  shot: Shot;
+  takes: Take[];
+  canManage: boolean;
+  playing?: number;
+  setPlaying: (id?: number) => void;
+}) {
+  const [compare, setCompare] = useState<number[]>([]); // oldest first: marking a third drops the oldest
+  const panel = useRef<HTMLDivElement>(null);
+  const number = (t: Take) => takes.indexOf(t) + 1;
+  const pair = compare.length === 2 ? compare.map((id) => takes.find((t) => t.id === id)!) : [];
+  return (
+    <div className="flex flex-col gap-3">
+      <h3 className="font-semibold">{`Shot ${shot.position}, ${roleLabels[shot.role]}`}</h3>
+      {pair.length === 2 ? (
+        <div ref={panel} role="group" aria-label={`Perbandingan Shot ${shot.position}`} className="grid grid-cols-2 gap-3 rounded-container border bg-card p-3 sm:max-w-md">
+          {pair.map((t) => (
+            <div key={t.id} className="flex flex-col gap-2">
+              <span className="text-section">{`Take ${number(t)}`}</span>
+              <VideoPlayer label={`Perbandingan Take ${number(t)}`} src={`/api/v1/brands/${brandId}/takes/${t.id}/stream`} poster={t.posterUrl} />
+            </div>
+          ))}
+          <Button
+            variant="outline"
+            size="sm"
+            className="col-span-2 max-md:h-11"
+            onClick={() => panel.current?.querySelectorAll("video").forEach((v) => { v.currentTime = 0; void v.play(); })}
+          >
+            <PlayIcon data-icon="inline-start" />
+            Putar bersama
+          </Button>
+        </div>
       ) : null}
-      {fetcher.data?.error ? (
-        <li>
-          <Alert variant="destructive" role="alert">
-            <AlertDescription>{fetcher.data.error}</AlertDescription>
-          </Alert>
-        </li>
-      ) : null}
-    </>
+      <MediaGrid>
+        {takes.map((t) => (
+          <TakeTile
+            key={t.id}
+            brandId={brandId}
+            take={t}
+            number={number(t)}
+            canManage={canManage}
+            playing={playing === t.id}
+            comparing={compare.includes(t.id)}
+            onPlay={() => setPlaying(playing === t.id ? undefined : t.id)}
+            onCompare={(on) => setCompare((c) => (on ? [...c, t.id].slice(-2) : c.filter((id) => id !== t.id)))}
+          />
+        ))}
+      </MediaGrid>
+    </div>
   );
 }
 
 /**
- * The video Takes of each Shot with their QC result and the Selected Take. An Editor picks the Selected Take among Takes
- * with QC PASS; a Shot shared with another Variant keeps one Selected Take, so every Variant shows the same one.
+ * The video Takes of each Shot as tiles with their poster, QC result and the Selected Take. An Editor picks the Selected Take
+ * among Takes with QC PASS; a Shot shared with another Variant keeps one Selected Take, so every Variant shows the same one.
  */
 export function TakeSelection({ brandId, production, shots, canManage }: { brandId: number; production: Production; shots: Shot[]; canManage: boolean }) {
-  const [playing, setPlaying] = useState<number>(); // one player on the page: playing another Take moves it
+  const [playing, setPlaying] = useState<number>(); // one player in a tile: playing another Take moves it
   const groups = shots
     .map((shot) => ({ shot, takes: production.takes.filter((t) => t.shotId === shot.id && t.kind === "video") }))
     .filter((g) => g.takes.length > 0);
@@ -112,18 +185,11 @@ export function TakeSelection({ brandId, production, shots, canManage }: { brand
   return (
     <Section title="Selected Take">
       <p className="text-meta text-muted-foreground">
-        Hanya Take dengan QC lulus yang bisa dipilih. Shot yang dipakai beberapa Variant memakai Selected Take yang sama di semuanya.
+        Hanya Take dengan QC lulus yang bisa dipilih. Tandai dua Take dengan Bandingkan untuk memutarnya berdampingan. Shot yang dipakai beberapa Variant memakai Selected Take yang sama di semuanya.
       </p>
-      <div className="flex flex-col gap-5">
+      <div className="flex flex-col gap-6">
         {groups.map(({ shot, takes }) => (
-          <div key={shot.id} className="flex flex-col gap-1">
-            <h3 className="font-semibold">{`Shot ${shot.position}, ${roleLabels[shot.role]}`}</h3>
-            <DataList>
-              {takes.map((t, i) => (
-                <TakeRow key={t.id} brandId={brandId} take={t} number={i + 1} canManage={canManage} playing={playing === t.id} onPlay={() => setPlaying(playing === t.id ? undefined : t.id)} />
-              ))}
-            </DataList>
-          </div>
+          <ShotTakes key={shot.id} brandId={brandId} shot={shot} takes={takes} canManage={canManage} playing={playing} setPlaying={setPlaying} />
         ))}
       </div>
     </Section>

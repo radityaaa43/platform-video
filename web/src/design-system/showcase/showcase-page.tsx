@@ -11,6 +11,7 @@ import { EmptyState } from "@/design-system/components/empty-state";
 import { FoldedGroup } from "@/design-system/components/folded-group";
 import { CostLabel } from "@/design-system/components/cost-label";
 import { EntityCard, EntityGrid } from "@/design-system/components/entity-card";
+import { MediaGrid, MediaTile } from "@/design-system/components/media-tile";
 import { Monogram, monogramTiles } from "@/design-system/components/monogram";
 import { PageHeader } from "@/design-system/components/page-header";
 import { GateChecklist } from "@/design-system/components/gate-checklist";
@@ -645,6 +646,15 @@ function ThemePanel({ theme, label }: { theme: "light" | "dark"; label: string }
           <VideoPlayer label="Contoh video dengan poster" src={SAMPLE_VIDEO} poster={SAMPLE_POSTER} />
           <VideoPlayer label="Contoh video tanpa poster" src={SAMPLE_VIDEO} />
         </div>
+      </Section>
+
+      <Section title="MediaTile">
+        <MediaGrid>
+          <MediaTile label="Contoh video" poster={SAMPLE_POSTER} onPlay={() => undefined} meta="Dihasilkan Provider, 14 Des 09.30" badges={<StatusBadge tone="pass">QC lulus</StatusBadge>} actions={<Button variant="outline" size="sm">Pilih</Button>} />
+          <MediaTile label="Contoh terpilih" poster={SAMPLE_POSTER} onPlay={() => undefined} selected badges={<StatusBadge tone="info">Terpilih</StatusBadge>} />
+          <MediaTile label="Contoh tanpa poster" onPlay={() => undefined} badges={<StatusBadge tone="waiting">Belum ditinjau</StatusBadge>} />
+          <MediaTile label="Contoh diputar" onPlay={() => undefined} player={<VideoPlayer label="Contoh diputar" src={SAMPLE_VIDEO} poster={SAMPLE_POSTER} />} />
+        </MediaGrid>
       </Section>
 
       <Section title="EmptyState">
