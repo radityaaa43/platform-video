@@ -96,10 +96,17 @@ function FieldContent({ className, ...props }: React.ComponentProps<"div">) {
   )
 }
 
+/** The asterisk after a required field's name. The control carries aria-required; the mark is only for the eye. */
+function RequiredMark({ className }: { className?: string }) {
+  return <span aria-hidden="true" className={cn("text-destructive", className)}>*</span>
+}
+
 function FieldLabel({
   className,
+  required,
+  children,
   ...props
-}: React.ComponentProps<typeof Label>) {
+}: React.ComponentProps<typeof Label> & { required?: boolean }) {
   return (
     <Label
       data-slot="field-label"
@@ -109,7 +116,10 @@ function FieldLabel({
         className
       )}
       {...props}
-    />
+    >
+      {children}
+      {required ? <RequiredMark className="-ml-1" /> : null}
+    </Label>
   )
 }
 
@@ -233,4 +243,5 @@ export {
   FieldSet,
   FieldContent,
   FieldTitle,
+  RequiredMark,
 }

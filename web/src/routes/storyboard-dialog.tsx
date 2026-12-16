@@ -1,12 +1,12 @@
 import { useState } from "react";
 import { useFetcher } from "react-router";
 
+import { ChoiceCardGroup } from "@/design-system/components/choice-card-group";
 import { Alert, AlertDescription } from "@/design-system/ui/alert";
 import { Button } from "@/design-system/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/design-system/ui/dialog";
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel, FieldLegend, FieldSet } from "@/design-system/ui/field";
 import { Input } from "@/design-system/ui/input";
-import { RadioGroup, RadioGroupItem } from "@/design-system/ui/radio-group";
 import { Textarea } from "@/design-system/ui/textarea";
 import { estimateText, type CreateResult, type StoryboardEstimate } from "@/routes/storyboard-form";
 
@@ -62,27 +62,19 @@ function StoryboardForm({ brandId, campaignId, estimate }: Omit<Props, "trigger"
         </Field>
         <FieldSet>
           <FieldLegend variant="label">Cara memulai</FieldLegend>
-          <RadioGroup name="mode" defaultValue="manual" aria-label="Cara memulai">
-            <Field orientation="horizontal">
-              <RadioGroupItem id="storyboard-mode-manual" value="manual" />
-              <FieldLabel htmlFor="storyboard-mode-manual" className="font-normal">
-                Tulis sendiri
-              </FieldLabel>
-            </Field>
-            <Field orientation="horizontal">
-              <RadioGroupItem id="storyboard-mode-ai" value="ai" />
-              <FieldLabel htmlFor="storyboard-mode-ai" className="font-normal">
-                Draf dengan AI
-              </FieldLabel>
-            </Field>
-          </RadioGroup>
-          <FieldDescription>
-            Tulis sendiri membuat Shot kosong dengan urutan Workflow V2: hook, product reveal, demonstration, result detail, CTA. Draf dengan AI menulis Shot dari brief, Character, SKU, Scene, dan Approved Claim
-            yang berlaku. Hasilnya selalu draf: Anda memeriksanya dan mengunci versinya sebelum produksi, dan setiap draf memanggil penyedia AI satu kali.
-          </FieldDescription>
+          <ChoiceCardGroup
+            name="mode"
+            label="Cara memulai"
+            idPrefix="storyboard-mode"
+            defaultValue="manual"
+            choices={[
+              { value: "manual", title: "Tulis sendiri", description: "Shot kosong dengan urutan Workflow V2: hook, product reveal, demonstration, result detail, CTA." },
+              { value: "ai", title: "Draf dengan AI", description: "AI menulis Shot dari brief, Character, SKU, Scene, dan Approved Claim. Anda memeriksa dan mengunci hasilnya; satu draf memanggil penyedia AI satu kali." },
+            ]}
+          />
         </FieldSet>
         <Field data-invalid={errors.variants ? true : undefined}>
-          <FieldLabel htmlFor="storyboard-variants">Jumlah Variant (X)</FieldLabel>
+          <FieldLabel htmlFor="storyboard-variants">Jumlah Variant</FieldLabel>
           <Input
             id="storyboard-variants"
             name="variants"
@@ -97,10 +89,10 @@ function StoryboardForm({ brandId, campaignId, estimate }: Omit<Props, "trigger"
           />
           {estimate && Number.isInteger(count) && count >= 1 && count <= 10 ? (
             <FieldDescription>
-              Perkiraan biaya {estimateText(estimate, count)} untuk {count} Variant. Hanya informasi: biaya tidak pernah menghalangi pekerjaan, dan Shot yang dibagikan dihitung sekali.
+              Perkiraan biaya {estimateText(estimate, count)} untuk {count} Variant. Hanya informasi; Shot yang dibagikan dihitung sekali.
             </FieldDescription>
           ) : (
-            <FieldDescription>Antara 1 dan 10 Variant.</FieldDescription>
+            <FieldDescription>Jumlah versi Ad yang dibuat, 1 sampai 10.</FieldDescription>
           )}
           {errors.variants ? <FieldError id="storyboard-variants-error">{errors.variants}</FieldError> : null}
         </Field>

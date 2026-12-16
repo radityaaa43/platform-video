@@ -127,9 +127,11 @@ async function createCampaign(manager: Page, name: string) {
   await dialog.getByLabel("Tenggat").fill("2027-12-31");
   await dialog.getByLabel("Tone").fill("Hangat dan jujur");
   await dialog.getByLabel("CTA").fill("Beli sekarang di toko resmi");
+  await dialog.getByRole("button", { name: "Lanjut" }).click();
   await dialog.getByRole("combobox", { name: "Character default" }).click();
   await manager.getByRole("option", { name: "Nadia, versi 1" }).click();
   await dialog.getByRole("checkbox", { name: "Rose Lipstick / Rose 02" }).check();
+  await dialog.getByRole("button", { name: "Lanjut" }).click();
   await dialog.getByRole("button", { name: "Simpan Campaign" }).click();
   await expect(manager.getByText("Campaign tersimpan.")).toBeVisible();
   await expect(manager.getByRole("link", { name: new RegExp(name) })).toBeVisible();
@@ -142,7 +144,7 @@ async function draftWithAI(editor: Page, campaign: string, message: string, vari
   const dialog = editor.getByRole("dialog");
   await dialog.getByRole("radio", { name: "Draf dengan AI" }).check();
   await dialog.getByLabel("Pesan inti").fill(message);
-  await dialog.getByLabel("Jumlah Variant (X)").fill(String(variants));
+  await dialog.getByLabel("Jumlah Variant").fill(String(variants));
   await expectNoAxeViolations(editor);
   await dialog.getByRole("button", { name: "Buat Storyboard" }).click();
   await expect(editor.getByRole("heading", { name: message, level: 1 })).toBeVisible();
