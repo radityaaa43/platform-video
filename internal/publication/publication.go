@@ -153,7 +153,9 @@ type Packages struct {
 	CanManage bool
 	// AutoPublication is whether the mandate in force publishes a package that passed QC and Approval without a Publisher.
 	AutoPublication bool
-	Packages        []Package
+	// AutoSubmit is whether the mandate in force submits a package by itself once its caption is drafted: Approval waived and Auto Publication on.
+	AutoSubmit bool
+	Packages   []Package
 }
 
 // EditInput is the whole of what an Editor may say about a package: its caption, the Approved Claims the caption cites, and
@@ -334,7 +336,7 @@ func (s *Service) List(ctx context.Context, actor access.Actor, brandID, storybo
 		return Packages{}, err
 	}
 	in, err := mandate.InForce(ctx, q, brandID)
-	return Packages{Brand: brand, CanManage: access.AuthorizeBrand(brand.HeldRoles, access.ManagePackages) == nil, AutoPublication: in.AutoPublication, Packages: list}, err
+	return Packages{Brand: brand, CanManage: access.AuthorizeBrand(brand.HeldRoles, access.ManagePackages) == nil, AutoPublication: in.AutoPublication, AutoSubmit: !in.ApprovalAndQCRequired && in.AutoPublication, Packages: list}, err
 }
 
 // valid is the Approved Claims that may be cited for the SKUs of a video: valid today for every one of them. A video whose
@@ -498,46 +500,82 @@ func (s *Service) Submit(ctx context.Context, actor access.Actor, brandID, packa
 		if err := authorize(ctx, q, actor, brandID, access.ManagePackages); err != nil {
 			return err
 		}
-		if _, err := q.LockBrandForMandate(ctx, brandID); err != nil { // before the package lock, as in Decide
+		if err := s.submit(ctx, tx, q, actor.UserID, brandID, packageID, 0); err != nil {
 			return err
 		}
-		if _, err := q.LockPackage(ctx, db.LockPackageParams{ID: packageID, BrandID: brandID}); errors.Is(err, pgx.ErrNoRows) {
-			return access.ErrNotVisible
-		} else if err != nil {
-			return err
-		}
-		newest, err := q.GetNewestPackageVersion(ctx, db.GetNewestPackageVersionParams{PackageID: packageID, BrandID: brandID})
-		if err != nil {
-			return err
-		}
-		if newest.Status != "draft" {
-			return ErrNotDraft
-		}
-		if newest.Caption == "" {
-			return ErrCaptionEmpty
-		}
-		inForce, err := mandate.InForce(ctx, q, brandID)
-		if err != nil {
-			return err
-		}
-		if n, err := q.SubmitPackageVersion(ctx, db.SubmitPackageVersionParams{ID: newest.ID, BrandID: brandID, SubmittedBy: pgtype.Int8{Int64: actor.UserID, Valid: true}, MandateID: pgtype.Int8{Int64: inForce.ID, Valid: true}}); err != nil {
-			return err
-		} else if n != 1 {
-			return ErrNotDraft
-		}
-		if err := audit.Record(ctx, q, audit.Event{Actor: actor.UserID, Action: "publication_package.submitted", Brand: brandID, SubjectType: "publication_package", SubjectID: packageID,
-			Metadata: map[string]string{"version": itoa(int64(newest.Version)), "mandateVersion": itoa(int64(inForce.Number))}}); err != nil {
-			return err
-		}
-		if !inForce.ApprovalAndQCRequired { // submitting is the final passed state when Approval is waived
-			if err := s.autoSchedule(ctx, tx, q, actor.UserID, brandID, packageID, newest.ID); err != nil {
-				return err
-			}
-		}
+		var err error
 		out, err = one(ctx, q, actor, brandID, packageID)
 		return err
 	})
 	return out, err
+}
+
+// errNotAutomatic: the mandate in force does not submit packages by itself.
+var errNotAutomatic = errors.New("the mandate does not submit packages automatically")
+
+// autoSubmit submits the newest version of each package that holds the given draft version, for the actor who caused them,
+// when the mandate in force waives Approval and has Auto Publication on: nobody acts after the Storyboard lock, and the submit
+// triggers the automatic Publication Intent. A version that is no longer a draft, or has no caption yet, is left to the Editor.
+func (s *Service) autoSubmit(ctx context.Context, actor access.Actor, brandID, versionID int64) {
+	q := db.New(s.Pool)
+	cc, err := q.GetPackageCaptionContext(ctx, db.GetPackageCaptionContextParams{ID: versionID, BrandID: brandID})
+	if err == nil {
+		err = pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
+			return s.submit(ctx, tx, db.New(tx), actor.UserID, brandID, cc.PackageID, versionID)
+		})
+	}
+	if err != nil && !errors.Is(err, errNotAutomatic) && !errors.Is(err, ErrNotDraft) && !errors.Is(err, ErrCaptionEmpty) {
+		slog.WarnContext(ctx, "package not submitted automatically", "version", versionID, "error", err)
+	}
+}
+
+// submit is Submit's transaction body. A person's submit (autoVersionID 0) is authorized by the caller. The platform's own submit
+// names the one draft version it may submit, needs the mandate to waive Approval and turn Auto Publication on, is attributed to
+// the actor who caused the package, and says in its audit event that it was automatic. The draft check under the package lock
+// makes it happen at most once.
+func (s *Service) submit(ctx context.Context, tx pgx.Tx, q *db.Queries, actorID, brandID, packageID, autoVersionID int64) error {
+	automatic := autoVersionID != 0
+	if _, err := q.LockBrandForMandate(ctx, brandID); err != nil { // before the package lock, as in Decide
+		return err
+	}
+	if _, err := q.LockPackage(ctx, db.LockPackageParams{ID: packageID, BrandID: brandID}); errors.Is(err, pgx.ErrNoRows) {
+		return access.ErrNotVisible
+	} else if err != nil {
+		return err
+	}
+	newest, err := q.GetNewestPackageVersion(ctx, db.GetNewestPackageVersionParams{PackageID: packageID, BrandID: brandID})
+	if err != nil {
+		return err
+	}
+	if newest.Status != "draft" || automatic && newest.ID != autoVersionID { // an Editor's newer draft is theirs to submit
+		return ErrNotDraft
+	}
+	if newest.Caption == "" {
+		return ErrCaptionEmpty
+	}
+	inForce, err := mandate.InForce(ctx, q, brandID)
+	if err != nil {
+		return err
+	}
+	if automatic && (inForce.ApprovalAndQCRequired || !inForce.AutoPublication) {
+		return errNotAutomatic
+	}
+	if n, err := q.SubmitPackageVersion(ctx, db.SubmitPackageVersionParams{ID: newest.ID, BrandID: brandID, SubmittedBy: pgtype.Int8{Int64: actorID, Valid: true}, MandateID: pgtype.Int8{Int64: inForce.ID, Valid: true}}); err != nil {
+		return err
+	} else if n != 1 {
+		return ErrNotDraft
+	}
+	meta := map[string]string{"version": itoa(int64(newest.Version)), "mandateVersion": itoa(int64(inForce.Number))}
+	if automatic {
+		meta["automatic"] = "true"
+	}
+	if err := audit.Record(ctx, q, audit.Event{Actor: actorID, Action: "publication_package.submitted", Brand: brandID, SubjectType: "publication_package", SubjectID: packageID, Metadata: meta}); err != nil {
+		return err
+	}
+	if !inForce.ApprovalAndQCRequired { // submitting is the final passed state when Approval is waived
+		return s.autoSchedule(ctx, tx, q, actorID, brandID, packageID, newest.ID)
+	}
+	return nil
 }
 
 // DraftCaption asks the caption writer for the newest version of a package, which must be a draft. The call is paid: it is
@@ -565,7 +603,8 @@ func (s *Service) DraftCaption(ctx context.Context, actor access.Actor, brandID,
 
 // DraftCaptions drafts the caption of each given draft version for the actor who caused them: the automatic step after
 // Final Video QC passes. With no caption writer nothing is drafted and the Editor writes the caption by hand. A failure is
-// already on record (the draft row and the audit trail) and never undoes the decision that made the packages.
+// already on record (the draft row and the audit trail) and never undoes the decision that made the packages. Each drafted
+// package is then submitted by itself when the mandate waives Approval and has Auto Publication on.
 func (s *Service) DraftCaptions(ctx context.Context, actor access.Actor, brandID int64, versionIDs []int64) {
 	if s.Captioner == nil {
 		return
@@ -573,7 +612,9 @@ func (s *Service) DraftCaptions(ctx context.Context, actor access.Actor, brandID
 	for _, id := range versionIDs {
 		if err := s.draft(ctx, actor, brandID, id, true); err != nil {
 			slog.WarnContext(ctx, "automatic caption not drafted", "version", id, "error", err)
+			continue
 		}
+		s.autoSubmit(ctx, actor, brandID, id)
 	}
 }
 

@@ -501,16 +501,18 @@ test("flow 2: on a waived Brand with Auto Publication nobody reviews, approves o
   await expect(videoSection(e)).toContainText("Automated QC");
   await inspect(e, "f2-video-version");
 
-  // The only act left is the Editor's submit of the two packages: with Approval waived, a submitted package is already in its final passed state.
+  // Nobody presses "Ajukan": with Approval waived and Auto Publication on, the platform submits each package once its caption is drafted.
   await openTab(e, "Paket");
   const ig = e.getByRole("region", { name: "Instagram @brand.instagram" });
   const tt = e.getByRole("region", { name: "TikTok @lumbung.oat" });
   await expect(e.getByRole("status").filter({ hasText: "Auto Publication aktif" })).toBeVisible();
-  for (const pack of [ig, tt]) {
-    await expect(pack.getByText("Draf, versi 1")).toBeVisible();
-    await pack.getByRole("button", { name: "Ajukan" }).click();
-    await expect(pack.getByText("Diajukan, versi 1")).toBeVisible();
-  }
+  await expect(e.getByRole("status").filter({ hasText: "Package diajukan otomatis" })).toBeVisible();
+  await expect(async () => {
+    await e.reload();
+    await openTab(e, "Paket");
+    for (const pack of [ig, tt]) await expect(pack.getByText("Diajukan, versi 1")).toBeVisible({ timeout: 3000 });
+  }).toPass({ timeout: 60_000, intervals: [2000] });
+  await expect(e.getByRole("button", { name: "Ajukan" })).toHaveCount(0);
   await inspect(e, "f2-packages");
 
   // The publish worker sends Instagram through its fake channel and leaves TikTok for manual upload, all without a Publisher.
