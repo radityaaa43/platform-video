@@ -3,7 +3,7 @@ import { Outlet, redirect, useLoaderData, useMatches, useRevalidator, useRouteLo
 import { api, setCsrfToken } from "@/api/client";
 import { AppShell } from "@/design-system/components/app-shell";
 import { NotificationBell } from "@/design-system/components/notification-bell";
-import { buildCrumbs } from "@/lib/crumbs";
+import { buildCrumbs, buildTitle } from "@/lib/crumbs";
 import { useLastBrand } from "@/lib/last-brand";
 import { brandRoleLabel, roleLabel } from "@/messages";
 import { AssignmentDialog } from "@/routes/assignment-dialog";
@@ -97,6 +97,7 @@ export function AppLayout() {
         />
       }
     >
+      <title>{buildTitle(buildCrumbs(matches), brand?.name)}</title>
       <Outlet />
     </AppShell>
   );

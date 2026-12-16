@@ -5,6 +5,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/des
 export function AuthShell(props: { title: string; description?: string; children: React.ReactNode }) {
   return (
     <main className="flex min-h-svh flex-col items-center justify-center gap-8 p-4">
+      <title>{`${props.title}, Studio`}</title>
       <StudioMark />
       <Card className="w-full max-w-sm">
         <CardHeader>

@@ -1,6 +1,25 @@
 import { describe, expect, it } from "vitest";
 
-import { buildCrumbs, type CrumbHandle } from "./crumbs";
+import { buildCrumbs, buildTitle, type CrumbHandle } from "./crumbs";
+
+describe("buildTitle", () => {
+  const trail = (...labels: string[]) => labels.map((label) => ({ to: "/", label }));
+
+  it("names the page, then its Brand, then Studio", () => {
+    expect(buildTitle(trail("Kopi Pagi", "Product"), "Kopi Pagi")).toBe("Product, Kopi Pagi, Studio");
+    expect(buildTitle(trail("Kopi Pagi", "Campaign", "Ramadan"), "Kopi Pagi")).toBe("Ramadan, Kopi Pagi, Studio");
+  });
+
+  it("falls back to the crumb above when the page is the Brand itself or nothing is Brand-scoped", () => {
+    expect(buildTitle(trail("Brand saya", "Kopi Pagi"), "Kopi Pagi")).toBe("Kopi Pagi, Brand saya, Studio");
+    expect(buildTitle(trail("Client", "Mitra"))).toBe("Mitra, Client, Studio");
+    expect(buildTitle(trail("Dashboard"))).toBe("Dashboard, Studio");
+  });
+
+  it("is just Studio when no route names itself", () => {
+    expect(buildTitle([])).toBe("Studio");
+  });
+});
 
 const named = (label: string | undefined): CrumbHandle => ({ crumb: () => label });
 
