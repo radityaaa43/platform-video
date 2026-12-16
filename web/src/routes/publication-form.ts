@@ -76,7 +76,7 @@ export function publicationSummary(accounts: BrandAccount[], mandate: { autoPubl
   const parts = [];
   if (instagram.length > 0) {
     if (api.length === 0) parts.push("Instagram menunggu unggah manual");
-    else if (api.some((a) => accountStatus(a, now).tone === "fail")) parts.push("Instagram perlu dihubungkan ulang");
+    else if (api.every((a) => accountStatus(a, now).tone === "fail")) parts.push("Instagram perlu dihubungkan ulang");
     else parts.push(mandate.autoPublication ? `${lead} langsung dikirim ke Instagram` : "Publisher menjadwalkan pengiriman ke Instagram");
   }
   if (accounts.some((a) => a.channel === "tiktok")) parts.push("TikTok menunggu unggah manual");

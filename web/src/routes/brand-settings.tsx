@@ -215,7 +215,7 @@ function MandateForm({ mandate, error }: { mandate: Mandate; error: string | und
       ))}
 
       {reduced ? null : (
-        <Section title="Auto Publication">
+        <Section title="Publikasi">
           <DataList>
             <SwitchRow
               id="auto-publication"
