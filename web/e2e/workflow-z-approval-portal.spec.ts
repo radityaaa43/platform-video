@@ -105,6 +105,19 @@ test("the Account Manager authorizes the Brand Approver and the Editor submits b
   for (const p of after.packages) expect(p.approval).toMatchObject({ state: "pending", policy: "any" });
 });
 
+test("the Brand Approver reaches a pending package from the Dashboard in one click", async ({ browser }) => {
+  const p = await newPerson(browser, approverEmail);
+  await p.goto("/dashboard");
+  const work = p.getByRole("region", { name: "Perlu tindakan Anda" });
+  await expect(work.getByRole("listitem")).toHaveCount(2);
+  await expectNoAxeViolations(p);
+  await shot(p, "dashboard-approver-1440");
+  await work.getByRole("link", { name: /Instagram @lumbung\.oat/ }).click();
+  await expect(p).toHaveURL(/\/brands\/\d+\/approvals\/\d+$/);
+  await expect(p.getByRole("heading", { name: message, level: 1 })).toBeVisible();
+  await expect(p.getByRole("button", { name: "Setujui" })).toBeVisible();
+});
+
 test("on a phone the Brand Approver reads the package, is refused a revision without a comment, then requests one", async ({ browser }) => {
   const p = await newPerson(browser, approverEmail, screens[1]);
   await openApprovals(p);
@@ -126,6 +139,8 @@ test("on a phone the Brand Approver reads the package, is refused a revision wit
   await waiting(p).getByRole("link", { name: /TikTok @lumbung\.oat/ }).click();
   await expect(p.getByRole("heading", { name: message, level: 1 })).toBeVisible();
   await expect(p.getByLabel(`Video ${message}`)).toBeVisible();
+  await expect(p.getByRole("button", { name: "Setujui" })).toBeInViewport(); // the sticky decision bar, before any scrolling
+  await expect(p.getByRole("button", { name: "Minta revisi" })).toBeInViewport();
   await expect(p.getByRole("region", { name: "Caption" })).toBeVisible();
   await expect(p.getByRole("region", { name: "Approved Claim yang dikutip" })).toBeVisible();
   await expect(p.getByRole("region", { name: "Script" }).getByRole("listitem").first()).toContainText("Shot 1");
@@ -146,6 +161,8 @@ test("on a phone the Brand Approver reads the package, is refused a revision wit
   await comment.fill("Ganti klaim di caption dengan klaim yang sudah disetujui.");
   await p.getByRole("button", { name: "Minta revisi" }).click();
   await expect(p.getByText("Permintaan revisi tercatat.")).toBeVisible();
+  await expect(p.getByRole("button", { name: "Riwayat" })).toHaveAttribute("aria-expanded", "false"); // the history is folded on a phone
+  await p.getByRole("button", { name: "Riwayat" }).click();
   await expect(p.getByRole("region", { name: "Keputusan" })).toContainText("Meminta revisi");
   await expect(p.getByRole("region", { name: "Keputusan" })).toContainText("Ganti klaim di caption");
   await expect(p.getByRole("button", { name: "Setujui" })).toHaveCount(0);
@@ -163,6 +180,7 @@ test("the Brand Approver approves the Instagram package on a phone", async ({ br
   await expect(p.getByRole("heading", { name: message, level: 1 })).toBeVisible();
   await p.getByRole("button", { name: "Setujui" }).click();
   await expect(p.getByText("Persetujuan Anda tercatat.")).toBeVisible();
+  await p.getByRole("button", { name: "Riwayat" }).click();
   await expect(p.getByRole("region", { name: "Keputusan" })).toContainText("Menyetujui");
   await expect(p.getByRole("button", { name: "Setujui" })).toHaveCount(0);
   const item = approvalNavItem(await openSidebar(p));
@@ -201,6 +219,28 @@ test("a Client Viewer sees the Deliverable count and no approval or publication 
   await expect(brandMenu.getByRole("link", { name: "Campaign" })).toBeVisible();
   await expect(brandMenu.getByRole("link", { name: "Persetujuan" })).toHaveCount(0);
   await expect(brandMenu.getByRole("link", { name: "Publikasi" })).toHaveCount(0);
+  const sidebar = v.locator("[data-sidebar='sidebar']");
+  for (const hidden of ["Pengaturan Brand", "Usage Grant", "Approved Claim", "Persetujuan"]) await expect(sidebar.getByRole("link", { name: hidden })).toHaveCount(0);
+  await expect(sidebar.getByRole("link", { name: "Ringkasan" })).toBeVisible();
+});
+
+test("a Client Viewer's overview shows Deliverables and status only", async ({ browser }) => {
+  const v = await newPerson(browser, viewerEmail);
+  await v.goto(`/brands/${await katalogId(v)}`);
+  await expect(v.getByRole("heading", { name: "Brand Katalog", level: 1 })).toBeVisible();
+  const campaigns = v.getByRole("region", { name: "Campaign", exact: true });
+  await expect(campaigns).toContainText("1 dari 8 Deliverable");
+  await expect(campaigns).toContainText("Berjalan");
+  for (const name of ["Variant dalam produksi", "Siapkan Brand ini", "Character", "Product dan SKU"]) await expect(v.getByRole("region", { name, exact: true })).toHaveCount(0);
+  await expect(v.getByText("Take menunggu QC")).toHaveCount(0);
+  await expect(v.getByText("Draf")).toHaveCount(0);
+  await expectNoHorizontalOverflow(v);
+  await expectNoAxeViolations(v);
+  await shot(v, "viewer-overview-1440");
+  await v.setViewportSize({ width: 390, height: 844 });
+  await expectNoHorizontalOverflow(v);
+  await expectNoAxeViolations(v);
+  await shot(v, "viewer-overview-390");
 });
 
 for (const theme of themes) {

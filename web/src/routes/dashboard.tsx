@@ -15,6 +15,7 @@ import { money } from "@/lib/money";
 import { groupWork, type WorkGroup, type WorkItem } from "@/lib/work-groups";
 import type { appLoader } from "@/routes/app-layout";
 import { formatDeadline } from "@/routes/campaign-form";
+import { channelLabel } from "@/routes/publication-form";
 
 /** Rows shown before "Lihat semua". */
 const GROUP_LIMIT = 5;
@@ -77,7 +78,18 @@ export async function dashboardLoader() {
     .filter((c) => c.deliverablesDelivered < c.deliverableTarget)
     .sort((a, b) => a.deadline.localeCompare(b.deadline))
     .slice(0, DEADLINE_LIMIT);
-  return { costs: clients?.data ?? null, deadlines };
+  // Packages waiting for this person's decision, on the Brands where they are a Brand Approver: each links straight to its page.
+  const approvals = (
+    await Promise.all(
+      (brands.data?.brands ?? [])
+        .filter((b) => b.roles.includes("brand_approver"))
+        .map(async (b) => {
+          const { data } = await api.GET("/brands/{brandId}/publication-packages", { params: { path: { brandId: b.id } } });
+          return (data?.packages ?? []).filter((p) => p.approval?.canDecide && p.approval.state === "pending").map((p) => ({ ...p, brandId: b.id, brandName: b.name }));
+        }),
+    )
+  ).flat();
+  return { costs: clients?.data ?? null, deadlines, approvals };
 }
 
 /** Home for every role: the work that waits for this person, the nearest Campaign deadlines, and for the Agency Admin the cost. */
@@ -85,39 +97,48 @@ export function DashboardPage() {
   // The Client list is for Agency staff; everyone else starts from their Brands.
   const app = useRouteLoaderData<typeof appLoader>("app");
   const staff = Boolean(app?.user.agencyRole);
-  const { costs, deadlines } = useLoaderData<typeof dashboardLoader>();
+  const { costs, deadlines, approvals } = useLoaderData<typeof dashboardLoader>();
   const queue = app?.workQueue;
   const [all, setAll] = useState(false);
   const groups = queue ? groupWork(queue, Boolean(app?.brands.some((b) => b.roles.includes("qc_reviewer")))) : [];
-  const shown = all ? groups : groups.slice(0, GROUP_LIMIT);
+  // Packages waiting for a decision come first: for a Brand Approver they are the whole job.
+  const rows = [
+    ...approvals.map((p) => ({
+      key: `package-${p.id}`,
+      icon: ClipboardCheckIcon,
+      title: p.variant.coreMessage,
+      meta: `${p.brandName}, ${p.variant.campaignName}, ${channelLabel[p.account.channel]} @${p.account.handle}, menunggu keputusan Anda`,
+      to: `/brands/${p.brandId}/approvals/${p.id}`,
+      trailing: undefined as string | undefined,
+    })),
+    ...groups.map((g) => ({ key: g.key, ...describe(g), trailing: g.total > 1 ? `${g.total} hal` : undefined })),
+  ];
+  const shown = all ? rows : rows.slice(0, GROUP_LIMIT);
   return (
     <div className="flex w-full flex-col gap-6">
       <PageHeader title="Dashboard" />
-      {groups.length ? (
+      {rows.length ? (
         <Section
           title="Perlu tindakan Anda"
           action={
-            groups.length > GROUP_LIMIT ? (
+            rows.length > GROUP_LIMIT ? (
               <Button variant="ghost" size="sm" aria-expanded={all} onClick={() => setAll(!all)}>
-                {all ? "Tampilkan lebih sedikit" : `Lihat semua (${groups.length})`}
+                {all ? "Tampilkan lebih sedikit" : `Lihat semua (${rows.length})`}
               </Button>
             ) : undefined
           }
         >
           <DataList>
-            {shown.map((g) => {
-              const d = describe(g);
-              return (
-                <DataListRow
-                  key={g.key}
-                  to={d.to}
-                  leading={<d.icon className="size-5 shrink-0 text-muted-foreground" aria-hidden="true" />}
-                  title={d.title}
-                  meta={d.meta}
-                  trailing={g.total > 1 ? `${g.total} hal` : undefined}
-                />
-              );
-            })}
+            {shown.map((d) => (
+              <DataListRow
+                key={d.key}
+                to={d.to}
+                leading={<d.icon className="size-5 shrink-0 text-muted-foreground" aria-hidden="true" />}
+                title={d.title}
+                meta={d.meta}
+                trailing={d.trailing}
+              />
+            ))}
           </DataList>
         </Section>
       ) : null}
@@ -154,7 +175,7 @@ export function DashboardPage() {
           <AlertTitle>Antrean kerja belum bisa dimuat</AlertTitle>
           <AlertDescription>Muat ulang halaman. Pekerjaan Anda tetap ada.</AlertDescription>
         </Alert>
-      ) : groups.length ? null : (
+      ) : rows.length ? null : (
         <EmptyState
           title="Semua beres"
           description="Tidak ada yang perlu Anda kerjakan sekarang. Pekerjaan yang menunggu Anda tampil di sini."

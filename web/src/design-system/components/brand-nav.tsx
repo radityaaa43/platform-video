@@ -1,7 +1,7 @@
 import { AudioLinesIcon, BoxesIcon, ClapperboardIcon, ClipboardCheckIcon, FileCheck2Icon, HouseIcon, ImageIcon, SendIcon, ShieldCheckIcon, SlidersHorizontalIcon, UserRoundIcon, type LucideIcon } from "lucide-react";
 import { Link, matchPath, useLocation } from "react-router";
 
-import { useBrandRoles } from "@/lib/brand-roles";
+import { useIsClientViewer } from "@/lib/brand-roles";
 import { SidebarMenu, SidebarMenuBadge, SidebarMenuButton, SidebarMenuItem } from "@/design-system/ui/sidebar";
 
 type Entry = { label: string; to: string; icon: LucideIcon; also?: string[]; notForClientViewer?: boolean };
@@ -32,25 +32,26 @@ const groups: { label: string; entries: Entry[] }[] = [
   {
     label: "Klaim & izin",
     entries: [
-      { label: "Approved Claim", to: "claims", icon: FileCheck2Icon },
-      { label: "Usage Grant", to: "usage-grants", icon: ShieldCheckIcon },
+      { label: "Approved Claim", to: "claims", icon: FileCheck2Icon, notForClientViewer: true },
+      { label: "Usage Grant", to: "usage-grants", icon: ShieldCheckIcon, notForClientViewer: true },
     ],
   },
   {
     label: "Kelola",
-    entries: [{ label: "Pengaturan Brand", to: "settings", icon: SlidersHorizontalIcon }],
+    entries: [{ label: "Pengaturan Brand", to: "settings", icon: SlidersHorizontalIcon, notForClientViewer: true }],
   },
 ];
 
 /** `approvalCount`: packages waiting for this person's decision, shown on Persetujuan (nothing at 0). */
 export function BrandNav({ brandId, approvalCount = 0 }: { brandId: number; approvalCount?: number }) {
   const { pathname } = useLocation();
-  const roles = useBrandRoles(brandId);
-  const clientViewerOnly = roles.length > 0 && roles.every((r) => r === "client_viewer");
+  const clientViewerOnly = useIsClientViewer(brandId);
   const active = (e: Entry) => [e.to, ...(e.also ?? [])].some((p) => matchPath(`/brands/${brandId}${p && `/${p}`}`, pathname));
   return (
     <>
       {groups.map((g) => {
+        const entries = g.entries.filter((e) => !(clientViewerOnly && e.notForClientViewer));
+        if (entries.length === 0) return null;
         const id = `brand-nav-${g.label.replace(/\W+/g, "-").toLowerCase()}`;
         return (
           <nav key={g.label} aria-labelledby={id} className="flex flex-col gap-1 pt-2">
@@ -58,7 +59,7 @@ export function BrandNav({ brandId, approvalCount = 0 }: { brandId: number; appr
               {g.label}
             </p>
             <SidebarMenu>
-              {g.entries.filter((e) => !(clientViewerOnly && e.notForClientViewer)).map((e) => (
+              {entries.map((e) => (
                 <SidebarMenuItem key={e.to}>
                   {/* aria-current is set here, not by NavLink, whose prefix match would also mark Ringkasan on every page of the Brand. */}
                   <SidebarMenuButton isActive={active(e)} render={<Link to={`/brands/${brandId}${e.to && `/${e.to}`}`} aria-current={active(e) ? "page" : undefined} />}>
