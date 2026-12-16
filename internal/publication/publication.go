@@ -500,7 +500,7 @@ func (s *Service) Submit(ctx context.Context, actor access.Actor, brandID, packa
 		if err := authorize(ctx, q, actor, brandID, access.ManagePackages); err != nil {
 			return err
 		}
-		if err := s.submit(ctx, tx, q, actor.UserID, brandID, packageID, false); err != nil {
+		if err := s.submit(ctx, tx, q, actor.UserID, brandID, packageID, 0); err != nil {
 			return err
 		}
 		var err error
@@ -521,7 +521,7 @@ func (s *Service) autoSubmit(ctx context.Context, actor access.Actor, brandID, v
 	cc, err := q.GetPackageCaptionContext(ctx, db.GetPackageCaptionContextParams{ID: versionID, BrandID: brandID})
 	if err == nil {
 		err = pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
-			return s.submit(ctx, tx, db.New(tx), actor.UserID, brandID, cc.PackageID, true)
+			return s.submit(ctx, tx, db.New(tx), actor.UserID, brandID, cc.PackageID, versionID)
 		})
 	}
 	if err != nil && !errors.Is(err, errNotAutomatic) && !errors.Is(err, ErrNotDraft) && !errors.Is(err, ErrCaptionEmpty) {
@@ -529,10 +529,12 @@ func (s *Service) autoSubmit(ctx context.Context, actor access.Actor, brandID, v
 	}
 }
 
-// submit is Submit's transaction body, with the actor already authorized. automatic is the platform's own submit: it needs the
-// mandate to waive Approval and turn Auto Publication on, and its audit event says so. The draft check under the package lock
+// submit is Submit's transaction body. A person's submit (autoVersionID 0) is authorized by the caller. The platform's own submit
+// names the one draft version it may submit, needs the mandate to waive Approval and turn Auto Publication on, is attributed to
+// the actor who caused the package, and says in its audit event that it was automatic. The draft check under the package lock
 // makes it happen at most once.
-func (s *Service) submit(ctx context.Context, tx pgx.Tx, q *db.Queries, actorID, brandID, packageID int64, automatic bool) error {
+func (s *Service) submit(ctx context.Context, tx pgx.Tx, q *db.Queries, actorID, brandID, packageID, autoVersionID int64) error {
+	automatic := autoVersionID != 0
 	if _, err := q.LockBrandForMandate(ctx, brandID); err != nil { // before the package lock, as in Decide
 		return err
 	}
@@ -545,7 +547,7 @@ func (s *Service) submit(ctx context.Context, tx pgx.Tx, q *db.Queries, actorID,
 	if err != nil {
 		return err
 	}
-	if newest.Status != "draft" {
+	if newest.Status != "draft" || automatic && newest.ID != autoVersionID { // an Editor's newer draft is theirs to submit
 		return ErrNotDraft
 	}
 	if newest.Caption == "" {
