@@ -103,6 +103,14 @@ func (s *Service) ListUsers(ctx context.Context, actor access.Actor) ([]db.ListU
 	return db.New(s.Pool).ListUsers(ctx)
 }
 
+// ListUserBrandRoles returns every Brand Assignment with its Brand's name, for the same view.
+func (s *Service) ListUserBrandRoles(ctx context.Context, actor access.Actor) ([]db.ListUserBrandRolesRow, error) {
+	if err := access.Authorize(actor, access.ManageUsers); err != nil {
+		return nil, err
+	}
+	return db.New(s.Pool).ListUserBrandRoles(ctx)
+}
+
 // DisableUser disables the account and deletes all its sessions in one transaction, so its next request is 401.
 func (s *Service) DisableUser(ctx context.Context, actor access.Actor, userID int64) error {
 	if err := access.Authorize(actor, access.ManageUsers); err != nil {

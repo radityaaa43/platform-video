@@ -405,6 +405,46 @@ func (q *Queries) ListBrandMembers(ctx context.Context, brandID int64) ([]ListBr
 	return items, nil
 }
 
+const listUserBrandRoles = `-- name: ListUserBrandRoles :many
+SELECT a.user_id, a.brand_id, b.name AS brand_name, a.role
+FROM brand_assignments a
+JOIN brands b ON b.id = a.brand_id
+ORDER BY a.user_id, lower(b.name), a.brand_id, a.role
+`
+
+type ListUserBrandRolesRow struct {
+	UserID    int64
+	BrandID   int64
+	BrandName string
+	Role      string
+}
+
+// Every Brand Assignment with its Brand's name, for the Pengguna list.
+func (q *Queries) ListUserBrandRoles(ctx context.Context) ([]ListUserBrandRolesRow, error) {
+	rows, err := q.db.Query(ctx, listUserBrandRoles)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListUserBrandRolesRow
+	for rows.Next() {
+		var i ListUserBrandRolesRow
+		if err := rows.Scan(
+			&i.UserID,
+			&i.BrandID,
+			&i.BrandName,
+			&i.Role,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listUsers = `-- name: ListUsers :many
 SELECT id, email, agency_role, (disabled_at IS NOT NULL)::boolean AS disabled FROM users ORDER BY email
 `

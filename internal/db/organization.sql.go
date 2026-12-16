@@ -125,7 +125,16 @@ func (q *Queries) ListClientSummaries(ctx context.Context, arg ListClientSummari
 }
 
 const listVisibleBrands = `-- name: ListVisibleBrands :many
-SELECT b.id, b.client_id, b.name
+SELECT b.id, b.client_id, b.name,
+       (SELECT count(*) FROM campaigns c WHERE c.brand_id = b.id)::int AS campaign_count,
+       (SELECT count(*)
+        FROM publication_package_versions pv
+        JOIN brand_mandate_versions m ON m.id = pv.mandate_id AND m.brand_id = pv.brand_id
+        WHERE pv.brand_id = b.id AND pv.status = 'submitted' AND m.approval_and_qc_required
+          AND pv.version = (SELECT max(x.version) FROM publication_package_versions x WHERE x.package_id = pv.package_id AND x.brand_id = pv.brand_id)
+          AND NOT EXISTS (SELECT 1 FROM package_approvals d WHERE d.package_version_id = pv.id AND d.decision = 'revision_requested')
+          AND NOT EXISTS (SELECT 1 FROM package_approvals d WHERE d.package_version_id = pv.id AND d.completes)
+       )::int AS approval_count
 FROM brands b
 WHERE b.client_id = $1::bigint
   AND ($2::boolean OR EXISTS (
@@ -140,11 +149,15 @@ type ListVisibleBrandsParams struct {
 }
 
 type ListVisibleBrandsRow struct {
-	ID       int64
-	ClientID int64
-	Name     string
+	ID            int64
+	ClientID      int64
+	Name          string
+	CampaignCount int32
+	ApprovalCount int32
 }
 
+// campaign_count: the Brand's Campaigns. approval_count: submitted packages whose newest version still waits for its Approval
+// (the mandate requires one, none completes it, no Revision Request on it).
 func (q *Queries) ListVisibleBrands(ctx context.Context, arg ListVisibleBrandsParams) ([]ListVisibleBrandsRow, error) {
 	rows, err := q.db.Query(ctx, listVisibleBrands, arg.ClientID, arg.AllBrands, arg.UserID)
 	if err != nil {
@@ -154,7 +167,13 @@ func (q *Queries) ListVisibleBrands(ctx context.Context, arg ListVisibleBrandsPa
 	var items []ListVisibleBrandsRow
 	for rows.Next() {
 		var i ListVisibleBrandsRow
-		if err := rows.Scan(&i.ID, &i.ClientID, &i.Name); err != nil {
+		if err := rows.Scan(
+			&i.ID,
+			&i.ClientID,
+			&i.Name,
+			&i.CampaignCount,
+			&i.ApprovalCount,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

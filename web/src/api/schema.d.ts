@@ -2643,6 +2643,13 @@ export interface components {
             email: string;
             agencyRole: components["schemas"]["AgencyRole"];
             disabled: boolean;
+            /** @description The account's Brand Assignments by Brand name, then role. */
+            brandRoles: {
+                /** Format: int64 */
+                brandId: number;
+                brandName: string;
+                role: components["schemas"]["BrandRole"];
+            }[];
         };
         AuditEvent: {
             /** Format: int64 */
@@ -3053,6 +3060,10 @@ export interface components {
             /** @description The total of the Brands the user may see cost for. */
             cost: components["schemas"]["CostTotals"];
             brands: (components["schemas"]["Brand"] & {
+                /** @description The Brand's Campaigns. */
+                campaignCount: number;
+                /** @description Submitted Publication Packages whose newest version still waits for its Approval. */
+                approvalCount: number;
                 /** @description The Brand's cost. Omitted for a Brand on which the user holds no role that may see cost. */
                 cost?: components["schemas"]["CostTotals"];
             })[];

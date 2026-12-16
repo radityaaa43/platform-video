@@ -126,6 +126,13 @@ DELETE FROM brand_assignments WHERE user_id = $1 AND brand_id = $2 AND role = $3
 -- name: ListUsers :many
 SELECT id, email, agency_role, (disabled_at IS NOT NULL)::boolean AS disabled FROM users ORDER BY email;
 
+-- name: ListUserBrandRoles :many
+-- Every Brand Assignment with its Brand's name, for the Pengguna list.
+SELECT a.user_id, a.brand_id, b.name AS brand_name, a.role
+FROM brand_assignments a
+JOIN brands b ON b.id = a.brand_id
+ORDER BY a.user_id, lower(b.name), a.brand_id, a.role;
+
 -- name: LockUser :one
 SELECT id, disabled_at FROM users WHERE id = $1 FOR UPDATE;
 
