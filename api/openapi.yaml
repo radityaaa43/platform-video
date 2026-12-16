@@ -3478,9 +3478,17 @@ components:
         coreMessage: { type: string }
         storyboardVersionId: { type: integer, format: int64, description: The latest Storyboard Version. }
         locked: { type: boolean, description: "False for a draft; true once locked, when production runs." }
+    OverviewSku:
+      type: object
+      required: [id, name, productName, referenceVersion]
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string }
+        productName: { type: string }
+        referenceVersion: { type: integer, format: int32, description: "The newest image Reference Version, shown as the thumbnail; 0 when the SKU has no image Reference." }
     BrandOverview:
       type: object
-      required: [brand, canManageCatalog, canManageCampaigns, campaigns, skus, hasLockedCharacter, variantsInProduction, takesWaitingForQc, variants]
+      required: [brand, canManageCatalog, canManageCampaigns, campaigns, skus, hasLockedCharacter, variantsInProduction, takesWaitingForQc, variants, skuList]
       properties:
         brand: { $ref: "#/components/schemas/Brand" }
         canManageCatalog: { type: boolean, description: "The user may create Products, SKUs and Characters in this Brand." }
@@ -3492,8 +3500,12 @@ components:
         takesWaitingForQc: { type: integer, description: Video Takes of the Brand with no review. }
         variants:
           type: array
-          description: Variants in progress (a draft, or in production), newest first, at most 20.
+          description: Variants in production (latest Storyboard Version locked, no Video Version yet), newest first, at most 20. Drafts are not listed.
           items: { $ref: "#/components/schemas/RunningVariant" }
+        skuList:
+          type: array
+          description: The Brand's SKUs by name, at most 6, each with its Product and a thumbnail.
+          items: { $ref: "#/components/schemas/OverviewSku" }
     Campaign:
       type: object
       required: [id, name, goal, audience, channels, targetDurationSeconds, language, tone, cta, deadline, deliverableTarget, deliverablesDelivered, defaultCharacter, skus, createdAt, updatedAt]

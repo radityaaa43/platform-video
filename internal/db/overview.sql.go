@@ -30,6 +30,51 @@ func (q *Queries) GetBrandOverviewCounts(ctx context.Context, brandID int64) (Ge
 	return i, err
 }
 
+const listBrandOverviewSKUs = `-- name: ListBrandOverviewSKUs :many
+SELECT s.id, s.name, p.name AS product_name,
+       COALESCE((SELECT max(r.version) FROM reference_files r WHERE r.sku_id = s.id AND r.kind = 'image'), 0)::int AS reference_version
+FROM skus s
+JOIN products p ON p.id = s.product_id AND p.brand_id = s.brand_id
+WHERE s.brand_id = $1::bigint
+ORDER BY lower(s.name), s.id
+LIMIT 6
+`
+
+type ListBrandOverviewSKUsRow struct {
+	ID               int64
+	Name             string
+	ProductName      string
+	ReferenceVersion int32
+}
+
+// The Brand's SKUs by name for the overview panel, with the Product and the newest image Reference Version as thumbnail
+// (0 when it has none).
+// shortcut: the first 6 only and no paging; the full list is the Product page.
+func (q *Queries) ListBrandOverviewSKUs(ctx context.Context, brandID int64) ([]ListBrandOverviewSKUsRow, error) {
+	rows, err := q.db.Query(ctx, listBrandOverviewSKUs, brandID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListBrandOverviewSKUsRow
+	for rows.Next() {
+		var i ListBrandOverviewSKUsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.ProductName,
+			&i.ReferenceVersion,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listBrandRunningVariants = `-- name: ListBrandRunningVariants :many
 WITH latest AS (
     SELECT DISTINCT ON (sv.variant_id) sv.id, sv.variant_id, sv.locked_at
@@ -39,12 +84,12 @@ WITH latest AS (
 )
 SELECT v.id, v.position, v.ad_id, a.campaign_id, c.name AS campaign_name, a.core_message, l.id AS storyboard_version_id,
        (l.locked_at IS NOT NULL)::boolean AS locked,
-       (count(*) FILTER (WHERE l.locked_at IS NOT NULL) OVER ())::int AS variants_in_production
+       (count(*) OVER ())::int AS variants_in_production
 FROM latest l
 JOIN variants v ON v.id = l.variant_id AND v.brand_id = $1::bigint
 JOIN ads a ON a.id = v.ad_id AND a.brand_id = v.brand_id
 JOIN campaigns c ON c.id = a.campaign_id AND c.brand_id = a.brand_id
-WHERE NOT EXISTS (SELECT 1 FROM video_versions vv WHERE vv.storyboard_version_id = l.id)
+WHERE l.locked_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM video_versions vv WHERE vv.storyboard_version_id = l.id)
 ORDER BY v.id DESC
 LIMIT 20
 `
@@ -61,8 +106,8 @@ type ListBrandRunningVariantsRow struct {
 	VariantsInProduction int32
 }
 
-// The Brand's Variants whose latest Storyboard Version has no Video Version yet, newest first: a draft, or locked and in
-// production. variants_in_production counts the locked ones across all rows, past the limit.
+// The Brand's Variants in production, newest first: the latest Storyboard Version is locked and has no Video Version yet.
+// A draft is no part of it. variants_in_production counts all such rows, past the limit.
 // shortcut: the first 20 only and no paging; page it when a Brand runs more Variants than an overview can list.
 func (q *Queries) ListBrandRunningVariants(ctx context.Context, brandID int64) ([]ListBrandRunningVariantsRow, error) {
 	rows, err := q.db.Query(ctx, listBrandRunningVariants, brandID)

@@ -8,6 +8,7 @@ import { serverEnv } from "../playwright.config";
 // "Nadia" and a Campaign by now; the Agency Admin and the Account Manager of Brand Katalog exist.
 const adminEmail = "admin@agency.test";
 const managerEmail = "manager@katalog.test";
+const editorEmail = "editor@katalog.test"; // left by sku-references.spec.ts
 const password = "correct horse battery";
 
 const themes = ["light", "dark"] as const;
@@ -25,6 +26,23 @@ async function expectNoHorizontalOverflow(page: Page) {
 async function shot(page: Page, name: string) {
   if (process.env.SHOTS_DIR) await page.screenshot({ path: join(process.env.SHOTS_DIR, `t78-${name}.png`), fullPage: true });
 }
+
+/** The figure of the StatTile named `label`, as a number. */
+async function tile(page: Page, label: string): Promise<number> {
+  return Number(await page.locator("dt", { hasText: new RegExp(`^${label}$`) }).locator("xpath=following-sibling::dd[1]").innerText());
+}
+
+/** The panels hold what the tiles count: each tile equals the rows of its list (the lists are short here, below their cap). */
+async function expectPanelsMatchTiles(page: Page) {
+  for (const [panel, label] of [["Campaign", "Campaign"], ["Character", "Character"], ["Product dan SKU", "SKU"], ["Variant dalam produksi", "Variant dalam produksi"]] as const) {
+    const region = page.getByRole("region", { name: panel, exact: true });
+    await expect(region).toBeVisible();
+    await expect(region.getByRole("listitem")).toHaveCount(await tile(page, label));
+  }
+}
+
+/** The page's own header (title and actions); the shell's top bar is the banner landmark, this one is not. */
+const pageHeader = (page: Page) => page.locator("header", { has: page.getByRole("heading", { level: 1 }) });
 
 const csrfTokens = new WeakMap<Page, string>();
 
@@ -77,9 +95,12 @@ test("a Brand link lands on the overview, which guides a new Brand to its first 
         await expect(m).toHaveURL(new RegExp(`/brands/${fresh.id}$`));
         await expect(m.getByRole("heading", { name: "Brand Baru", level: 1 })).toBeVisible();
         await expect(m.getByRole("heading", { name: "Siapkan Brand ini", level: 2 })).toBeVisible();
-        for (const action of ["Buat Character", "Tambah Product", "Buat Campaign"]) await expect(m.getByRole("link", { name: action })).toBeVisible();
-        for (const label of ["Campaign", "Variant dalam produksi", "Take menunggu QC"]) await expect(m.locator("dt", { hasText: label })).toBeVisible();
-        await expect(m.getByText("Belum ada Variant berjalan")).toBeVisible();
+        const checklist = m.getByRole("region", { name: "Siapkan Brand ini" });
+        for (const action of ["Buat Character", "Tambah Product", "Buat Campaign"]) await expect(checklist.getByRole("link", { name: action })).toBeVisible();
+        await expect(pageHeader(m).getByRole("link", { name: "Buat Campaign" })).toHaveCount(0); // the checklist leads until the Brand is set up
+        for (const label of ["Campaign", "Character", "SKU", "Variant dalam produksi", "Take menunggu QC"]) await expect(m.locator("dt", { hasText: new RegExp(`^${label}$`) })).toBeVisible();
+        await expectPanelsMatchTiles(m);
+        await expect(m.getByText("Belum ada Variant dalam produksi")).toBeVisible();
         if (!phone) {
           const first = m.getByRole("navigation", { name: "Produksi" }).getByRole("link").first();
           await expect(first).toHaveText("Ringkasan");
@@ -95,8 +116,15 @@ test("a Brand link lands on the overview, which guides a new Brand to its first 
         await m.getByRole("link", { name: /Brand Katalog/ }).click();
         await expect(m.getByRole("heading", { name: "Brand Katalog", level: 1 })).toBeVisible();
         await expect(m.getByRole("heading", { name: "Siapkan Brand ini" })).toHaveCount(0);
-        await expect(m.getByRole("heading", { name: "Variant berjalan", level: 2 })).toBeVisible();
-        await expect(m.getByRole("link", { name: /Variant \d/ }).first()).toBeVisible();
+        await expectPanelsMatchTiles(m);
+        expect(await tile(m, "Character")).toBeGreaterThan(0);
+        expect(await tile(m, "SKU")).toBeGreaterThan(0);
+        expect(await tile(m, "Campaign")).toBeGreaterThan(0);
+        const campaignRow = m.getByRole("region", { name: "Campaign", exact: true }).getByRole("listitem").first();
+        await expect(campaignRow).toContainText("Tenggat");
+        await expect(campaignRow.getByRole("progressbar")).toBeVisible();
+        await expect(m.getByRole("region", { name: "Character", exact: true }).getByText("Terkunci", { exact: true })).toBeVisible();
+        await expect(pageHeader(m).getByRole("link", { name: "Buat Campaign" })).toBeVisible();
         await expectNoHorizontalOverflow(m);
         await expectNoAxeViolations(m);
         await shot(m, `running-${name}`);
@@ -108,6 +136,26 @@ test("a Brand link lands on the overview, which guides a new Brand to its first 
   const context = await browser.newContext({ baseURL: serverEnv.PUBLIC_URL, locale: "id-ID", viewport: screens[0] });
   const m = await context.newPage();
   await signIn(m, managerEmail);
+
+  await test.step("an Editor sees the three panels but no Campaign action; an Agency Admin sees the panels too", async () => {
+    const e = await (await browser.newContext({ baseURL: serverEnv.PUBLIC_URL, locale: "id-ID", viewport: screens[1] })).newPage();
+    await signIn(e, editorEmail);
+    await e.goto("/brands");
+    await e.getByRole("link", { name: /Brand Katalog/ }).click();
+    await expect(e.getByRole("heading", { name: "Brand Katalog", level: 1 })).toBeVisible();
+    for (const panel of ["Campaign", "Character", "Product dan SKU"]) await expect(e.getByRole("region", { name: panel, exact: true })).toBeVisible();
+    await expect(e.getByRole("link", { name: "Buat Campaign" })).toHaveCount(0);
+    await expectNoHorizontalOverflow(e);
+    await expectNoAxeViolations(e);
+    await shot(e, "editor-390");
+
+    await call(admin, "POST", `/brands/${fresh.id}/assignments`, { email: adminEmail, role: "editor" });
+    await admin.goto(`/brands/${fresh.id}`);
+    for (const panel of ["Campaign", "Character", "Product dan SKU"]) await expect(admin.getByRole("region", { name: panel, exact: true })).toBeVisible();
+    await expect(admin.getByRole("link", { name: "Buat Campaign" })).toHaveCount(0);
+    await expect(admin.getByRole("region", { name: "Siapkan Brand ini" })).toBeVisible();
+    await expectNoAxeViolations(admin);
+  });
 
   await test.step("Brand settings and the Brand access page link to each other", async () => {
     await m.goto(`/clients/${client.id}/brands/${fresh.id}`);
