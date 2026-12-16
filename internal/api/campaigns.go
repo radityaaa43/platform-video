@@ -92,6 +92,13 @@ type runningVariantJSON struct {
 	Locked              bool   `json:"locked"`
 }
 
+type overviewSKUJSON struct {
+	ID               int64  `json:"id"`
+	Name             string `json:"name"`
+	ProductName      string `json:"productName"`
+	ReferenceVersion int32  `json:"referenceVersion"`
+}
+
 func (s *server) brandOverview(w http.ResponseWriter, r *http.Request) {
 	o, err := s.camp.Overview(r.Context(), actor(r), brandID(r))
 	if err != nil {
@@ -101,6 +108,10 @@ func (s *server) brandOverview(w http.ResponseWriter, r *http.Request) {
 	variants := make([]runningVariantJSON, len(o.Variants))
 	for i, v := range o.Variants {
 		variants[i] = runningVariantJSON(v)
+	}
+	skuList := make([]overviewSKUJSON, len(o.SKUList))
+	for i, k := range o.SKUList {
+		skuList[i] = overviewSKUJSON(k)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"brand":                brandJSON{ID: o.Brand.ID, ClientID: o.Brand.ClientID, Name: o.Brand.Name},
@@ -112,6 +123,7 @@ func (s *server) brandOverview(w http.ResponseWriter, r *http.Request) {
 		"variantsInProduction": o.VariantsInProduction,
 		"takesWaitingForQc":    o.TakesWaitingForQC,
 		"variants":             variants,
+		"skuList":              skuList,
 	})
 }
 

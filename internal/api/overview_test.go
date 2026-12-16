@@ -27,6 +27,14 @@ type overviewJSON struct {
 	VariantsInProduction int                   `json:"variantsInProduction"`
 	TakesWaitingForQC    int                   `json:"takesWaitingForQc"`
 	Variants             []overviewVariantJSON `json:"variants"`
+	SKUList              []overviewSKUJSON     `json:"skuList"`
+}
+
+type overviewSKUJSON struct {
+	ID               int64  `json:"id"`
+	Name             string `json:"name"`
+	ProductName      string `json:"productName"`
+	ReferenceVersion int    `json:"referenceVersion"`
 }
 
 func (b *browser) overview(brandID int64) (overviewJSON, int) {
@@ -53,6 +61,17 @@ func TestBrandOverviewReportsWhatASetupStillLacks(t *testing.T) {
 		t.Errorf("Client Viewer: status %d, %+v", st, o)
 	}
 
+	// The SKU panel lists the SKUs with their Product; the newest image Reference Version is the thumbnail.
+	if len(o.SKUList) != o.SKUs || o.SKUList[0].ID != skuID || o.SKUList[0].ProductName == "" || o.SKUList[0].ReferenceVersion != 0 {
+		t.Errorf("SKU list before a reference: %+v", o.SKUList)
+	}
+	if _, st := editor.importRef(brandID, skuID, "front.png", pngFile(t, 320, 256, 1)); st != http.StatusCreated {
+		t.Fatalf("import: status %d", st)
+	}
+	if o, _ := viewer.overview(brandID); o.SKUList[0].ReferenceVersion != 1 {
+		t.Errorf("SKU list after a reference: %+v", o.SKUList)
+	}
+
 	// A draft Character Version does not count: only a locked one can be pinned by a Campaign.
 	version := e.lockedCharacterVersion(editor, brandID)
 	if o, _ := editor.overview(brandID); !o.HasLockedCharacter {
@@ -74,28 +93,18 @@ func TestBrandOverviewReportsWhatASetupStillLacks(t *testing.T) {
 	}
 }
 
-func TestBrandOverviewListsVariantsInProgressAndCountsTakesWaitingForQC(t *testing.T) {
-	f := newQCFixture(t) // an Ad of two locked Variants, their Takes waiting
-	draft := f.ad(f.other, "Pesan lain", 1)
+func TestBrandOverviewListsVariantsInProductionAndCountsTakesWaitingForQC(t *testing.T) {
+	f := newQCFixture(t)           // an Ad of two locked Variants, their Takes waiting
+	f.ad(f.other, "Pesan lain", 1) // a draft: it is no part of the production list
 
 	o, st := f.other.overview(f.brandID)
-	if st != http.StatusOK || o.Campaigns != 1 || o.VariantsInProduction != 2 || o.TakesWaitingForQC != len(f.videos) || len(o.Variants) != 3 {
+	if st != http.StatusOK || o.Campaigns != 1 || o.VariantsInProduction != 2 || o.TakesWaitingForQC != len(f.videos) || len(o.Variants) != o.VariantsInProduction {
 		t.Fatalf("overview: status %d, %d Takes in the queue, %+v", st, len(f.videos), o)
 	}
-	locked := 0
 	for _, v := range o.Variants {
-		if v.CampaignID != f.campaignID || v.CampaignName != "Kampanye" || v.StoryboardVersionID == 0 {
+		if !v.Locked || v.CampaignID != f.campaignID || v.CampaignName != "Kampanye" || v.StoryboardVersionID == 0 {
 			t.Errorf("variant %+v", v)
 		}
-		if v.Locked {
-			locked++
-		}
-		if v.ID == draft.Ad.Variants[0].ID && (v.Locked || v.CoreMessage != "Pesan lain" || v.AdID != draft.Ad.ID) {
-			t.Errorf("draft variant %+v", v)
-		}
-	}
-	if locked != 2 {
-		t.Errorf("%d locked Variants, want 2", locked)
 	}
 
 	// A reviewed Take leaves the count; a Variant with a Video Version leaves the list.
@@ -107,7 +116,7 @@ func TestBrandOverviewListsVariantsInProgressAndCountsTakesWaitingForQC(t *testi
 		t.Fatal(err)
 	}
 	o, _ = f.other.overview(f.brandID)
-	if o.TakesWaitingForQC != len(f.videos)-1 || o.VariantsInProduction != 1 || len(o.Variants) != 2 {
+	if o.TakesWaitingForQC != len(f.videos)-1 || o.VariantsInProduction != 1 || len(o.Variants) != 1 {
 		t.Errorf("after a review and a Video Version: %+v", o)
 	}
 }

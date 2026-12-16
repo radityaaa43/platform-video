@@ -1,4 +1,4 @@
-import { CircleCheckIcon, CircleIcon } from "lucide-react";
+import { CircleCheckIcon, CircleIcon, PackageIcon, PlusIcon } from "lucide-react";
 import { Link, redirect, useLoaderData, type LoaderFunctionArgs } from "react-router";
 
 import { api } from "@/api/client";
@@ -9,19 +9,32 @@ import { PageHeader } from "@/design-system/components/page-header";
 import { Section } from "@/design-system/components/section";
 import { StatGrid, StatTile } from "@/design-system/components/stat-tile";
 import { StatusBadge } from "@/design-system/components/status-badge";
+import { Avatar, AvatarFallback, AvatarImage } from "@/design-system/ui/avatar";
 import { Button } from "@/design-system/ui/button";
+import { Progress } from "@/design-system/ui/progress";
+import { formatDeadline } from "@/routes/campaign-form";
 
 export async function overviewLoader({ params }: LoaderFunctionArgs) {
-  const { data, response } = await api.GET("/brands/{brandId}/overview", { params: { path: { brandId: Number(params.brandId) } } });
-  if (response.status === 401) throw redirect("/login");
-  if (!data) throw new Response(null, { status: response.status });
-  return data;
+  const path = { brandId: Number(params.brandId) };
+  const [overview, campaigns, characters] = await Promise.all([
+    api.GET("/brands/{brandId}/overview", { params: { path } }),
+    api.GET("/brands/{brandId}/campaigns", { params: { path } }),
+    api.GET("/brands/{brandId}/characters", { params: { path } }),
+  ]);
+  const failed = [overview, campaigns, characters].find((r) => !r.data);
+  if (failed?.response.status === 401) throw redirect("/login");
+  if (!overview.data || !campaigns.data || !characters.data) throw new Response(null, { status: failed?.response.status });
+  return { ...overview.data, campaignList: campaigns.data.campaigns, characterList: characters.data.characters };
 }
 
-/** The Brand's home: the setup a first Campaign needs, what is running, and what waits for QC. */
+/** How many rows a panel shows before it points to the full page. */
+const panelRows = 5;
+
+/** The Brand's home: the setup a first Campaign needs, its Campaigns, Characters and SKUs, what is running, and what waits for QC. */
 export function OverviewPage() {
   const o = useLoaderData<typeof overviewLoader>();
   const { brand } = o;
+  const campaigns = [...o.campaignList].sort((a, b) => a.deadline.localeCompare(b.deadline));
   const steps = [
     {
       key: "character",
@@ -29,7 +42,7 @@ export function OverviewPage() {
       title: "Buat Character pertama",
       description: "Character harus terkunci supaya bisa dipakai Campaign. Siapkan portrait utama dan Voice-nya.",
       to: `/brands/${brand.id}/characters`,
-      action: o.canManageCatalog ? "Buat Character" : "Lihat Character",
+      action: o.canManageCatalog ? "Buat Character" : undefined,
     },
     {
       key: "sku",
@@ -37,7 +50,7 @@ export function OverviewPage() {
       title: "Tambah Product dan SKU",
       description: "Setiap SKU punya Product Reference Pack sendiri.",
       to: `/brands/${brand.id}/products`,
-      action: o.canManageCatalog ? "Tambah Product" : "Lihat Product",
+      action: o.canManageCatalog ? "Tambah Product" : undefined,
     },
     {
       key: "campaign",
@@ -45,7 +58,7 @@ export function OverviewPage() {
       title: "Buat Campaign pertama",
       description: "Brief, audiens, channel, durasi target, CTA, Character default, dan SKU. Account Manager yang membuatnya.",
       to: `/brands/${brand.id}/campaigns`,
-      action: o.canManageCampaigns ? "Buat Campaign" : "Lihat Campaign",
+      action: o.canManageCampaigns ? "Buat Campaign" : undefined,
     },
   ];
   const current = steps.find((s) => !s.done);
@@ -55,7 +68,15 @@ export function OverviewPage() {
         back={{ to: "/brands", label: "Brand saya" }}
         leading={<Monogram id={brand.id} name={brand.name} className="size-16 rounded-[0.875rem] text-[1.375rem]" />}
         title={brand.name}
-        description="Ringkasan Brand: persiapan, Variant yang sedang berjalan, dan Take yang menunggu QC."
+        description="Ringkasan Brand: Campaign, Character, Product, Variant dalam produksi, dan Take yang menunggu QC."
+        actions={
+          o.canManageCampaigns ? (
+            <Button className="max-md:h-11" render={<Link to={`/brands/${brand.id}/campaigns`} />}>
+              <PlusIcon data-icon="inline-start" />
+              Buat Campaign
+            </Button>
+          ) : undefined
+        }
       />
       {current ? (
         <Section title="Siapkan Brand ini">
@@ -72,7 +93,7 @@ export function OverviewPage() {
                 }
                 meta={s.description}
                 trailing={
-                  s.done ? null : (
+                  s.done || !s.action ? null : (
                     <Button variant={s === current ? "default" : "outline"} className="max-md:h-11" render={<Link to={s.to} />}>
                       {s.action}
                     </Button>
@@ -84,13 +105,89 @@ export function OverviewPage() {
         </Section>
       ) : null}
       <StatGrid>
-        <StatTile label="Campaign" value={o.campaigns} />
+        <StatTile label="Campaign" value={campaigns.length} />
+        <StatTile label="Character" value={o.characterList.length} />
+        <StatTile label="SKU" value={o.skus} />
         <StatTile label="Variant dalam produksi" value={o.variantsInProduction} />
         <StatTile label="Take menunggu QC" value={o.takesWaitingForQc} />
       </StatGrid>
-      <Section title="Variant berjalan">
+      <Section title="Campaign" action={<SeeAll to={`/brands/${brand.id}/campaigns`} shown={Math.min(campaigns.length, panelRows)} total={campaigns.length} label="Campaign" />}>
+        {campaigns.length === 0 ? (
+          <EmptyState title="Belum ada Campaign" description="Campaign dengan tenggat dan kemajuan Deliverable-nya tampil di sini." />
+        ) : (
+          <DataList>
+            {campaigns.slice(0, panelRows).map((c) => (
+              <DataListRow
+                key={c.id}
+                to={`/brands/${brand.id}/campaigns/${c.id}`}
+                title={c.name}
+                meta={
+                  <>
+                    <span className="block">Tenggat {formatDeadline(c.deadline)}</span>
+                    <Progress value={c.deliverableTarget > 0 ? Math.min(100, Math.round((c.deliverablesDelivered / c.deliverableTarget) * 100)) : 0} aria-label={`Kemajuan Deliverable ${c.name}`} className="mt-1.5 max-w-64" />
+                  </>
+                }
+                trailing={`${c.deliverablesDelivered} dari ${c.deliverableTarget} Deliverable`}
+              />
+            ))}
+          </DataList>
+        )}
+      </Section>
+      <div className="grid gap-6 lg:grid-cols-2">
+        <Section title="Character" action={<SeeAll to={`/brands/${brand.id}/characters`} shown={Math.min(o.characterList.length, panelRows)} total={o.characterList.length} label="Character" />}>
+          {o.characterList.length === 0 ? (
+            <EmptyState title="Belum ada Character" description="Character dengan potret dan status kuncinya tampil di sini." />
+          ) : (
+            <DataList>
+              {o.characterList.slice(0, panelRows).map((c) => {
+                const latest = c.versions[0]!;
+                return (
+                  <DataListRow
+                    key={c.id}
+                    to={`/brands/${brand.id}/characters/${c.id}`}
+                    leading={
+                      <Thumbnail
+                        src={latest.master ? `/api/v1/brands/${brand.id}/characters/${c.id}/versions/${latest.version}/images/${latest.master.id}/preview` : undefined}
+                        alt={`Potret master ${c.name}`}
+                        fallback={c.name.slice(0, 2).toUpperCase()}
+                      />
+                    }
+                    title={c.name}
+                    meta={latest.locked ? `Versi ${latest.version} terkunci` : "Belum terkunci"}
+                    trailing={<StatusBadge tone={latest.locked ? "pass" : "waiting"}>{latest.locked ? "Terkunci" : "Draf"}</StatusBadge>}
+                  />
+                );
+              })}
+            </DataList>
+          )}
+        </Section>
+        <Section title="Product dan SKU" action={<SeeAll to={`/brands/${brand.id}/products`} shown={o.skuList.length} total={o.skus} label="SKU" />}>
+          {o.skuList.length === 0 ? (
+            <EmptyState title="Belum ada SKU" description="SKU dengan gambar referensinya tampil di sini." />
+          ) : (
+            <DataList>
+              {o.skuList.map((k) => (
+                <DataListRow
+                  key={k.id}
+                  to={`/brands/${brand.id}/skus/${k.id}`}
+                  leading={
+                    <Thumbnail
+                      src={k.referenceVersion > 0 ? `/api/v1/brands/${brand.id}/skus/${k.id}/references/${k.referenceVersion}/preview` : undefined}
+                      alt={`Referensi ${k.name}`}
+                      fallback={<PackageIcon className="size-5" aria-hidden="true" />}
+                    />
+                  }
+                  title={k.name}
+                  meta={k.productName}
+                />
+              ))}
+            </DataList>
+          )}
+        </Section>
+      </div>
+      <Section title="Variant dalam produksi">
         {o.variants.length === 0 ? (
-          <EmptyState title="Belum ada Variant berjalan" description="Variant yang masih berupa draf atau sedang diproduksi tampil di sini." />
+          <EmptyState title="Belum ada Variant dalam produksi" description="Variant yang Storyboard-nya sudah dikunci dan belum punya Video Version tampil di sini." />
         ) : (
           <DataList>
             {o.variants.map((v) => (
@@ -99,12 +196,32 @@ export function OverviewPage() {
                 to={`/brands/${brand.id}/campaigns/${v.campaignId}/storyboards/${v.adId}?variant=${v.id}`}
                 title={v.coreMessage}
                 meta={`${v.campaignName}, Variant ${v.position}`}
-                trailing={<StatusBadge tone={v.locked ? "info" : "neutral"}>{v.locked ? "Produksi" : "Draf"}</StatusBadge>}
+                trailing={<StatusBadge tone="info">Produksi</StatusBadge>}
               />
             ))}
           </DataList>
         )}
       </Section>
     </div>
+  );
+}
+
+/** A square portrait or product picture for a list row; the fallback shows while the picture is missing or loading. */
+function Thumbnail({ src, alt, fallback }: { src?: string; alt: string; fallback: React.ReactNode }) {
+  return (
+    <Avatar className="size-12 rounded-lg after:rounded-lg">
+      {src ? <AvatarImage src={src} alt={alt} className="rounded-lg" /> : null}
+      <AvatarFallback className="rounded-lg">{fallback}</AvatarFallback>
+    </Avatar>
+  );
+}
+
+/** Links a panel to its full page when the panel shows fewer rows than there are. */
+function SeeAll({ to, shown, total, label }: { to: string; shown: number; total: number; label: string }) {
+  if (total <= shown) return null;
+  return (
+    <Button variant="ghost" size="sm" className="max-md:h-11" render={<Link to={to} />}>
+      Lihat semua {total} {label}
+    </Button>
   );
 }

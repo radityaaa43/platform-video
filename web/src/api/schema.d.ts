@@ -3234,6 +3234,17 @@ export interface components {
             /** @description False for a draft; true once locked, when production runs. */
             locked: boolean;
         };
+        OverviewSku: {
+            /** Format: int64 */
+            id: number;
+            name: string;
+            productName: string;
+            /**
+             * Format: int32
+             * @description The newest image Reference Version, shown as the thumbnail; 0 when the SKU has no image Reference.
+             */
+            referenceVersion: number;
+        };
         BrandOverview: {
             brand: components["schemas"]["Brand"];
             /** @description The user may create Products, SKUs and Characters in this Brand. */
@@ -3248,8 +3259,10 @@ export interface components {
             variantsInProduction: number;
             /** @description Video Takes of the Brand with no review. */
             takesWaitingForQc: number;
-            /** @description Variants in progress (a draft, or in production), newest first, at most 20. */
+            /** @description Variants in production (latest Storyboard Version locked, no Video Version yet), newest first, at most 20. Drafts are not listed. */
             variants: components["schemas"]["RunningVariant"][];
+            /** @description The Brand's SKUs by name, at most 6, each with its Product and a thumbnail. */
+            skuList: components["schemas"]["OverviewSku"][];
         };
         Campaign: {
             /** Format: int64 */
