@@ -42,6 +42,7 @@ func storePoster(ctx context.Context, st storage.Storage, brandID int64, sum str
 	defer os.RemoveAll(dir)
 	in, out := filepath.Join(dir, "in.mp4"), filepath.Join(dir, "poster.jpg")
 	// FFmpeg needs a seekable file: an MP4's index may sit at the end.
+	// shortcut: the whole video is spooled to a temp file with no size cap of its own (uploads are capped at MaxFileSize, assembled output is bounded by its Shots); cap it if a larger source ever reaches here.
 	f, err := os.Create(in)
 	if err != nil {
 		return "", err
@@ -86,7 +87,10 @@ func OpenPoster(ctx context.Context, st storage.Storage, key string) (io.ReadSee
 	}
 	defer r.Close()
 	b, err := io.ReadAll(io.LimitReader(r, maxPoster))
-	return posterReader{bytes.NewReader(b)}, err
+	if err != nil {
+		return nil, err
+	}
+	return posterReader{bytes.NewReader(b)}, nil
 }
 
 type posterReader struct{ *bytes.Reader }
