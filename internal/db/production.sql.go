@@ -297,9 +297,9 @@ func (q *Queries) InsertCostEntry(ctx context.Context, arg InsertCostEntryParams
 }
 
 const insertImportedTake = `-- name: InsertImportedTake :one
-INSERT INTO takes (kind, uri, checksum, duration_ms, size_bytes, brand_id, shot_id, source, license_note, imported_by)
-VALUES ('video', $1, $2, $3, $4, $5, $6, 'imported', $7, $8)
-RETURNING id, render_job_id, kind, uri, checksum, duration_ms, created_at, brand_id, shot_id, source, license_note, imported_by, size_bytes
+INSERT INTO takes (kind, uri, checksum, duration_ms, size_bytes, brand_id, shot_id, source, license_note, imported_by, poster_uri)
+VALUES ('video', $1, $2, $3, $4, $5, $6, 'imported', $7, $8, $9)
+RETURNING id, render_job_id, kind, uri, checksum, duration_ms, created_at, brand_id, shot_id, source, license_note, imported_by, size_bytes, poster_uri
 `
 
 type InsertImportedTakeParams struct {
@@ -311,6 +311,7 @@ type InsertImportedTakeParams struct {
 	ShotID      pgtype.Int8
 	LicenseNote string
 	ImportedBy  pgtype.Int8
+	PosterUri   string
 }
 
 func (q *Queries) InsertImportedTake(ctx context.Context, arg InsertImportedTakeParams) (Take, error) {
@@ -323,6 +324,7 @@ func (q *Queries) InsertImportedTake(ctx context.Context, arg InsertImportedTake
 		arg.ShotID,
 		arg.LicenseNote,
 		arg.ImportedBy,
+		arg.PosterUri,
 	)
 	var i Take
 	err := row.Scan(
@@ -339,6 +341,7 @@ func (q *Queries) InsertImportedTake(ctx context.Context, arg InsertImportedTake
 		&i.LicenseNote,
 		&i.ImportedBy,
 		&i.SizeBytes,
+		&i.PosterUri,
 	)
 	return i, err
 }
@@ -497,7 +500,7 @@ func (q *Queries) ListVersionRenderJobs(ctx context.Context, arg ListVersionRend
 }
 
 const listVersionTakes = `-- name: ListVersionTakes :many
-SELECT t.id, t.shot_id, t.kind, t.source, COALESCE(t.render_job_id, 0)::bigint AS render_job_id, t.created_at
+SELECT t.id, t.shot_id, t.kind, t.source, COALESCE(t.render_job_id, 0)::bigint AS render_job_id, t.created_at, t.poster_uri
 FROM takes t
 WHERE t.brand_id = $1
   AND t.shot_id IN (SELECT shot_id FROM storyboard_shots WHERE storyboard_version_id = $2 AND brand_id = $1)
@@ -516,6 +519,7 @@ type ListVersionTakesRow struct {
 	Source      string
 	RenderJobID int64
 	CreatedAt   pgtype.Timestamptz
+	PosterUri   string
 }
 
 func (q *Queries) ListVersionTakes(ctx context.Context, arg ListVersionTakesParams) ([]ListVersionTakesRow, error) {
@@ -534,6 +538,7 @@ func (q *Queries) ListVersionTakes(ctx context.Context, arg ListVersionTakesPara
 			&i.Source,
 			&i.RenderJobID,
 			&i.CreatedAt,
+			&i.PosterUri,
 		); err != nil {
 			return nil, err
 		}

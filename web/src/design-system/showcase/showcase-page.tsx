@@ -58,6 +58,10 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/design-system/ui/tab
 import { ToggleGroup, ToggleGroupItem } from "@/design-system/ui/toggle-group";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/design-system/ui/tooltip";
 
+// A 9:16 grey frame stands in for a poster, and an empty source for a video: the showcase needs no media file.
+const SAMPLE_POSTER = "data:image/svg+xml;utf8," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="90" height="160"><rect width="90" height="160" fill="#8b8b8b"/></svg>');
+const SAMPLE_VIDEO = "data:video/mp4;base64,";
+
 const buttonVariants = ["default", "outline", "secondary", "ghost", "destructive", "link"] as const;
 const buttonSizes = ["xs", "sm", "default", "lg"] as const;
 const badgeVariants = ["default", "secondary", "success", "warning", "destructive", "outline"] as const;
@@ -595,6 +599,8 @@ function ThemePanel({ theme, label }: { theme: "light" | "dark"; label: string }
         <div className="grid max-w-md grid-cols-2 gap-3">
           <VideoPlayer label="Contoh video" placeholder="Belum ada video." />
           <VideoPlayer label="Contoh video sedang dirakit" busy placeholder="Merakit video..." />
+          <VideoPlayer label="Contoh video dengan poster" src={SAMPLE_VIDEO} poster={SAMPLE_POSTER} />
+          <VideoPlayer label="Contoh video tanpa poster" src={SAMPLE_VIDEO} />
         </div>
       </Section>
 

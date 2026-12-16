@@ -231,6 +231,12 @@ test("a QC Reviewer works the queue with the keyboard: j and k, arrows, Enter, p
   await expect(pane.locator("video")).toHaveCount(1);
   takeStream = (await pane.locator("video source").getAttribute("src"))!;
   expect(takeStream).toMatch(/\/api\/v1\/brands\/\d+\/takes\/\d+\/stream$/);
+  // The player shows the Take's poster before play.
+  const poster = (await pane.locator("video").getAttribute("poster"))!;
+  expect(poster).toMatch(/\/api\/v1\/brands\/\d+\/takes\/\d+\/poster$/);
+  const posterResponse = await p.request.get(poster);
+  expect(posterResponse.status()).toBe(200);
+  expect(posterResponse.headers()["content-type"]).toBe("image/jpeg");
   const allPass = p.getByRole("button", { name: "Semua lulus" });
   await expect(allPass).toBeDisabled();
   await expect(pane.getByText("Putar Take ini dulu sebelum menandai semua aspek lulus.")).toBeVisible();

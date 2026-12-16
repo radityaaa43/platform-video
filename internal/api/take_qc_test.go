@@ -22,6 +22,7 @@ type qcQueueItemJSON struct {
 	ShotRole  string `json:"shotRole"`
 	CanReview bool   `json:"canReview"`
 	Talking   bool   `json:"talking"`
+	PosterURL string `json:"posterUrl"`
 
 	ShotPosition, VariantPosition, TakeNumber int
 }
@@ -37,11 +38,12 @@ type reviewJSON struct {
 type versionTakesJSON struct {
 	Production struct {
 		Takes []struct {
-			ID       int64  `json:"id"`
-			ShotID   int64  `json:"shotId"`
-			Kind     string `json:"kind"`
-			QC       string `json:"qc"`
-			Selected bool   `json:"selected"`
+			ID        int64  `json:"id"`
+			ShotID    int64  `json:"shotId"`
+			Kind      string `json:"kind"`
+			QC        string `json:"qc"`
+			Selected  bool   `json:"selected"`
+			PosterURL string `json:"posterUrl"`
 		} `json:"takes"`
 	} `json:"production"`
 }
@@ -528,5 +530,59 @@ func TestOnlyAgencyStaffOfTheBrandPlayATake(t *testing.T) {
 	}
 	if st := f.qc.characterBytes(fmt.Sprintf("/api/v1/brands/%d/takes/999999/stream", f.brandID), ""); st != http.StatusNotFound {
 		t.Errorf("unknown id: status %d, want 404", st)
+	}
+}
+
+func TestATakePosterIsServedUnderTheMediaPolicyAndAMissingOneIsAbsent(t *testing.T) {
+	f := newQCFixture(t)
+	take := f.videos[0]
+	path := fmt.Sprintf("/api/v1/brands/%d/takes/%d/poster", f.brandID, take.ID)
+	if take.PosterURL != path {
+		t.Fatalf("queue poster URL %q, want %q", take.PosterURL, path)
+	}
+	if st := f.qc.characterBytes(path, ""); st != http.StatusOK || !strings.HasPrefix(f.qc.header.Get("Content-Type"), "image/jpeg") || !strings.HasPrefix(f.qc.body, "\xff\xd8") {
+		t.Errorf("poster: status %d, type %q", st, f.qc.header.Get("Content-Type"))
+	}
+	if _, st := f.other.storyboard(f.brandID, f.vs[0].ID); st != http.StatusOK {
+		t.Fatalf("storyboard: status %d", st)
+	}
+	var page versionTakesJSON
+	if err := json.Unmarshal([]byte(f.other.body), &page); err != nil {
+		t.Fatal(err)
+	}
+	for _, tk := range page.Production.Takes {
+		if want := fmt.Sprintf("/api/v1/brands/%d/takes/%d/poster", f.brandID, tk.ID); tk.Kind == "video" && tk.PosterURL != want || tk.Kind != "video" && tk.PosterURL != "" {
+			t.Errorf("Take %d (%s): poster URL %q, want %q for a video Take only", tk.ID, tk.Kind, tk.PosterURL, want)
+		}
+	}
+	// The poster follows the media's policy: no Client Viewer, nobody of another Brand.
+	if st := f.viewer.characterBytes(path, ""); st != http.StatusForbidden {
+		t.Errorf("Client Viewer: status %d, want 403", st)
+	}
+	other := f.admin.createBrand(f.admin.createClient("Teh Hutan").ID, "Teh Pagi")
+	stranger := f.e.joined(f.admin, other.ID, "stranger@teh.test", "editor")
+	for _, p := range []string{path, fmt.Sprintf("/api/v1/brands/%d/takes/%d/poster", other.ID, take.ID), fmt.Sprintf("/api/v1/brands/%d/takes/999999/poster", f.brandID)} {
+		if st := stranger.characterBytes(p, ""); st != http.StatusNotFound {
+			t.Errorf("stranger %s: status %d, want 404", p, st)
+		}
+	}
+	// A Take without a poster (an older row, a failed extraction) has no URL and nothing to fetch; its video still plays.
+	if _, err := f.e.pool.Exec(t.Context(), `UPDATE takes SET poster_uri = '' WHERE id = $1`, take.ID); err != nil {
+		t.Fatal(err)
+	}
+	items, _, st := f.qc.qcQueueMore()
+	if st != http.StatusOK {
+		t.Fatalf("queue: status %d", st)
+	}
+	for _, q := range items {
+		if q.ID == take.ID && q.PosterURL != "" {
+			t.Errorf("a Take without a poster has the URL %q", q.PosterURL)
+		}
+	}
+	if st := f.qc.characterBytes(path, ""); st != http.StatusNotFound {
+		t.Errorf("missing poster: status %d, want 404", st)
+	}
+	if st := f.qc.characterBytes(fmt.Sprintf("/api/v1/brands/%d/takes/%d/stream", f.brandID, take.ID), "bytes=0-31"); st != http.StatusPartialContent {
+		t.Errorf("the Take without a poster does not play: status %d", st)
 	}
 }

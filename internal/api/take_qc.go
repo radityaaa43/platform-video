@@ -1,6 +1,8 @@
 package api
 
 import (
+	"fmt"
+	"io"
 	"net/http"
 	"time"
 )
@@ -18,6 +20,9 @@ func (s *server) listQCTakes(w http.ResponseWriter, r *http.Request) {
 			"coreMessage": t.CoreMessage, "shotId": t.ShotID.Int64, "shotRole": t.ShotRole, "framing": t.Framing, "action": t.Action, "dialogue": t.Dialogue,
 			"durationSeconds": t.DurationSeconds, "source": t.Source, "durationMs": t.DurationMs, "createdAt": t.CreatedAt.Time, "canReview": t.CanReview,
 			"shotPosition": t.ShotPosition, "variantPosition": t.VariantPosition, "takeNumber": t.TakeNumber, "talking": t.Talking}
+		if t.PosterUri != "" {
+			out[i]["posterUrl"] = posterURL("takes", t.BrandID.Int64, t.ID)
+		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"takes": out, "more": more})
 }
@@ -64,4 +69,31 @@ func (s *server) serveTake(w http.ResponseWriter, r *http.Request) {
 	defer body.Close()
 	w.Header().Set("Content-Type", "video/mp4")
 	http.ServeContent(w, r, "", time.Time{}, body)
+}
+
+// posterURL is where a Take's or Video Version's poster is served, under the same policy as its video. Only a row that has
+// a poster gets one: the caller leaves the field out of the others.
+func posterURL(area string, brandID, id int64) string {
+	return fmt.Sprintf("/api/v1/brands/%d/%s/%d/poster", brandID, area, id)
+}
+
+// servePoster sends the JPEG that open found for the Take or Video Version, or the failure the policy gave.
+func (s *server) servePoster(w http.ResponseWriter, r *http.Request, body io.ReadSeekCloser, err error) {
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	defer body.Close()
+	w.Header().Set("Content-Type", "image/jpeg")
+	http.ServeContent(w, r, "", time.Time{}, body)
+}
+
+func (s *server) serveTakePoster(w http.ResponseWriter, r *http.Request) {
+	body, err := s.qc.OpenPoster(r.Context(), actor(r), brandID(r), pathID(r, "takeID"))
+	s.servePoster(w, r, body, err)
+}
+
+func (s *server) serveVideoPoster(w http.ResponseWriter, r *http.Request) {
+	body, err := s.video.OpenPoster(r.Context(), actor(r), brandID(r), pathID(r, "videoVersionID"))
+	s.servePoster(w, r, body, err)
 }

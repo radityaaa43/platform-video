@@ -10,7 +10,7 @@
 WITH my_brands AS (
     SELECT DISTINCT brand_id FROM brand_assignments WHERE user_id = @user_id::bigint AND role = ANY(@roles::text[])
 )
-SELECT t.id, t.brand_id, b.name AS brand_name, cl.name AS client_name, t.shot_id, t.source, t.duration_ms, t.created_at,
+SELECT t.id, t.brand_id, b.name AS brand_name, cl.name AS client_name, t.shot_id, t.source, t.duration_ms, t.created_at, t.poster_uri,
        s.role AS shot_role, s.framing, s.action, s.dialogue, s.duration_seconds,
        a.core_message, ca.name AS campaign_name,
        COALESCE(t.imported_by, j.requested_by, 0)::bigint AS creator_id,
@@ -48,7 +48,7 @@ FROM takes t LEFT JOIN render_jobs j ON j.id = t.render_job_id
 WHERE t.id = @id AND t.brand_id = @brand_id AND t.shot_id IS NOT NULL;
 
 -- name: GetTakeMedia :one
-SELECT uri, size_bytes FROM takes WHERE id = @id AND brand_id = @brand_id AND kind = 'video' AND shot_id IS NOT NULL;
+SELECT uri, size_bytes, poster_uri FROM takes WHERE id = @id AND brand_id = @brand_id AND kind = 'video' AND shot_id IS NOT NULL;
 
 -- name: InsertTakeReview :one
 -- Returns pgx.ErrNoRows when the Take was reviewed already.

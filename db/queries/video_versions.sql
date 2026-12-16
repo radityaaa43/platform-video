@@ -37,17 +37,17 @@ SELECT id FROM storyboard_versions WHERE id = @id AND brand_id = @brand_id AND l
 SELECT version, selection_key FROM video_versions WHERE storyboard_version_id = @version_id AND brand_id = @brand_id AND origin = 'assembled' ORDER BY version DESC LIMIT 1;
 
 -- name: InsertVideoVersion :one
-INSERT INTO video_versions (brand_id, storyboard_version_id, version, selection_key, uri, subtitles_uri, checksum, size_bytes, duration_ms, manifest)
-SELECT @brand_id, @version_id, COALESCE(max(version), 0) + 1, @selection_key, @uri, @subtitles_uri, @checksum, @size_bytes, @duration_ms, @manifest
+INSERT INTO video_versions (brand_id, storyboard_version_id, version, selection_key, uri, subtitles_uri, checksum, size_bytes, duration_ms, manifest, poster_uri)
+SELECT @brand_id, @version_id, COALESCE(max(version), 0) + 1, @selection_key, @uri, @subtitles_uri, @checksum, @size_bytes, @duration_ms, @manifest, @poster_uri
 FROM video_versions WHERE storyboard_version_id = @version_id
 RETURNING id, version, created_at;
 
 -- name: ListVideoVersions :many
-SELECT id, version, origin, selection_key, checksum, size_bytes, duration_ms, manifest, created_at
+SELECT id, version, origin, selection_key, checksum, size_bytes, duration_ms, manifest, created_at, poster_uri
 FROM video_versions WHERE storyboard_version_id = @version_id AND brand_id = @brand_id ORDER BY version DESC;
 
 -- name: GetVideoVersion :one
-SELECT id, uri, subtitles_uri, checksum, version, size_bytes, origin FROM video_versions WHERE id = @id AND brand_id = @brand_id;
+SELECT id, uri, subtitles_uri, poster_uri, checksum, version, size_bytes, origin FROM video_versions WHERE id = @id AND brand_id = @brand_id;
 
 -- name: UpsertAssemblyFailure :exec
 INSERT INTO video_assembly_failures (storyboard_version_id, brand_id, selection_key, code, take_id)
@@ -73,7 +73,7 @@ WHERE ss.storyboard_version_id = @version_id AND ss.brand_id = @brand_id AND s.s
 
 -- name: InsertExternalFinish :one
 -- Numbered with the assembled versions of the Storyboard Version; the caller holds LockVersionForAssembly.
-INSERT INTO video_versions (brand_id, storyboard_version_id, version, selection_key, uri, subtitles_uri, checksum, size_bytes, duration_ms, manifest, origin, created_by)
-SELECT @brand_id, @version_id, COALESCE(max(version), 0) + 1, '', @uri, '', @checksum, @size_bytes, @duration_ms, @manifest, 'external', @created_by
+INSERT INTO video_versions (brand_id, storyboard_version_id, version, selection_key, uri, subtitles_uri, checksum, size_bytes, duration_ms, manifest, origin, created_by, poster_uri)
+SELECT @brand_id, @version_id, COALESCE(max(version), 0) + 1, '', @uri, '', @checksum, @size_bytes, @duration_ms, @manifest, 'external', @created_by, @poster_uri
 FROM video_versions WHERE storyboard_version_id = @version_id
 RETURNING id, version, created_at;

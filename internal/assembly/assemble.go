@@ -26,6 +26,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/radityaaa43/platform-video/internal/audit"
+	"github.com/radityaaa43/platform-video/internal/catalog"
 	"github.com/radityaaa43/platform-video/internal/db"
 	"github.com/radityaaa43/platform-video/internal/storage"
 )
@@ -211,6 +212,11 @@ func (a *Assembler) Assemble(ctx context.Context, brandID, versionID int64) erro
 	if err != nil {
 		return err
 	}
+	var poster string
+	if f, err := os.Open(out); err == nil {
+		poster = catalog.StorePoster(work, a.Storage, brandID, sum, f)
+		f.Close()
+	}
 	vttSum := sha256.Sum256(vtt)
 	manifest, total := manifestOf(segs, cues, hex.EncodeToString(vttSum[:]))
 	raw, err := json.Marshal(manifest)
@@ -246,7 +252,7 @@ func (a *Assembler) Assemble(ctx context.Context, brandID, versionID int64) erro
 			return err
 		}
 		vv, err := qt.InsertVideoVersion(ctx, db.InsertVideoVersionParams{BrandID: brandID, VersionID: versionID, SelectionKey: key, Uri: uri,
-			SubtitlesUri: subsURI, Checksum: sum, SizeBytes: size, DurationMs: total, Manifest: raw})
+			SubtitlesUri: subsURI, Checksum: sum, SizeBytes: size, DurationMs: total, Manifest: raw, PosterUri: poster})
 		if err != nil {
 			return err
 		}

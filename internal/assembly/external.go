@@ -128,7 +128,7 @@ func (s *Service) UploadExternalFinish(ctx context.Context, actor access.Actor, 
 			return err
 		}
 		vv, err := qt.InsertExternalFinish(ctx, db.InsertExternalFinishParams{BrandID: brandID, VersionID: versionID, Uri: clip.Key, Checksum: clip.SHA256,
-			SizeBytes: clip.SizeBytes, DurationMs: clip.DurationMs, Manifest: raw, CreatedBy: pgtype.Int8{Int64: actor.UserID, Valid: true}})
+			SizeBytes: clip.SizeBytes, DurationMs: clip.DurationMs, Manifest: raw, CreatedBy: pgtype.Int8{Int64: actor.UserID, Valid: true}, PosterUri: clip.Poster})
 		if err != nil {
 			return err
 		}
@@ -138,7 +138,7 @@ func (s *Service) UploadExternalFinish(ctx context.Context, actor access.Actor, 
 			}
 		}
 		out = VideoVersion{ID: vv.ID, Version: vv.Version, Origin: "external", Checksum: clip.SHA256, SizeBytes: clip.SizeBytes, DurationMs: clip.DurationMs,
-			External: &ext, CreatedAt: vv.CreatedAt.Time}
+			External: &ext, CreatedAt: vv.CreatedAt.Time, HasPoster: clip.Poster != ""}
 		return audit.Record(ctx, qt, audit.Event{Actor: actor.UserID, Action: "video_version.external_finish_uploaded", Brand: brandID, SubjectType: "video_version", SubjectID: vv.ID,
 			Metadata: map[string]string{"storyboard_version_id": fmt.Sprint(versionID), "version": fmt.Sprint(vv.Version), "checksum": clip.SHA256, "filename": cleanName(filename),
 				"assets": fmt.Sprint(len(assets)), "claims": fmt.Sprint(len(declared))}})

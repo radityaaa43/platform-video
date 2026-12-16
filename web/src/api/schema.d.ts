@@ -453,6 +453,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/brands/{brandId}/takes/{takeId}/poster": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                takeId: number;
+            };
+            cookie?: never;
+        };
+        /**
+         * The poster of a video Take: one JPEG frame the worker extracts when the Take is produced, shown by the player before
+         *     play. Same policy as the stream: Agency staff roles only, a Client Viewer is 403 and another Brand's Take is 404. A Take
+         *     without a poster (made before posters existed, or whose extraction failed) is 404; its `posterUrl` is then absent.
+         */
+        get: operations["getTakePoster"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/brands/{brandId}/video-versions/{videoVersionId}/stream": {
         parameters: {
             query?: never;
@@ -469,6 +493,30 @@ export interface paths {
          *     Publisher); another Brand's Video Version is 404. There are no signed URLs: a revoked assignment is refused on the next request.
          */
         get: operations["streamVideoVersion"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/brands/{brandId}/video-versions/{videoVersionId}/poster": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                videoVersionId: number;
+            };
+            cookie?: never;
+        };
+        /**
+         * The poster of a Video Version: one JPEG frame the worker extracts when it is made, shown by the player before play.
+         *     Same policy as the stream. A Video Version without a poster (made before posters existed, or whose extraction
+         *     failed) is 404; its `posterUrl` is then absent.
+         */
+        get: operations["getVideoVersionPoster"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3468,6 +3516,8 @@ export interface components {
             qc?: "PASS" | "FAIL";
             /** @description True for the Shot's Selected Take. A shared Shot has the same one in every Variant. */
             selected?: boolean;
+            /** @description The Take's poster (a JPEG frame), under the same policy as its stream. Absent when it has none: an audio Take, an older Take, or a failed extraction. */
+            posterUrl?: string;
         };
         /** @description A video Take waiting for QC, with the Shot it answers and where it belongs. */
         QCTake: {
@@ -3508,6 +3558,8 @@ export interface components {
             takeNumber: number;
             /** @description True for a Take of a Talking Shot, the only kind lip-sync applies to; a PASS needs no lip-sync for any other Take. */
             talking: boolean;
+            /** @description The Take's poster (a JPEG frame), under the same policy as its stream. Absent when it has none. */
+            posterUrl?: string;
         };
         TakeReview: {
             /** Format: int64 */
@@ -3808,6 +3860,8 @@ export interface components {
             createdAt: string;
             /** @description False when Segregation of Duties forbids this reviewer: they uploaded the External Finish. */
             canReview: boolean;
+            /** @description The Video Version's poster (a JPEG frame), under the same policy as its stream. Absent when it has none. */
+            posterUrl?: string;
             external?: components["schemas"]["ExternalFinish"];
         };
         /**
@@ -3832,6 +3886,8 @@ export interface components {
             external?: components["schemas"]["ExternalFinish"];
             qc?: components["schemas"]["FinalVideoQC"];
             packageable: boolean;
+            /** @description The Video Version's poster (a JPEG frame), under the same policy as its stream. Absent when it has none: an older Video Version, or a failed extraction. */
+            posterUrl?: string;
         };
         /**
          * @description The Video Versions of a locked version, newest first. Present only for roles that may see video (Agency staff).
@@ -4695,6 +4751,24 @@ export interface operations {
             416: components["responses"]["RangeNotSatisfiable"];
         };
     };
+    getTakePoster: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                takeId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["ReferenceContent"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
     streamVideoVersion: {
         parameters: {
             query?: never;
@@ -4713,6 +4787,24 @@ export interface operations {
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
             416: components["responses"]["RangeNotSatisfiable"];
+        };
+    };
+    getVideoVersionPoster: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                videoVersionId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["ReferenceContent"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
         };
     };
     downloadVideoVersion: {

@@ -95,7 +95,7 @@ function Detail({ video, fetcher }: { video: QCVideoVersion; fetcher: FetcherWit
         </p>
       </div>
       <div className="grid gap-5 md:grid-cols-[13rem_minmax(0,1fr)]">
-        <VideoPlayer label={title(video)} src={`${base}/stream`} captions={video.origin === "assembled" ? `${base}/subtitles` : undefined} className="max-md:max-w-52" />
+        <VideoPlayer label={title(video)} src={`${base}/stream`} poster={video.posterUrl} captions={video.origin === "assembled" ? `${base}/subtitles` : undefined} className="max-md:max-w-52" />
         <DetailList
           items={[
             { label: "Pesan inti", value: video.coreMessage },

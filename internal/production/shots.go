@@ -340,7 +340,7 @@ func (s *Service) ImportFootage(ctx context.Context, actor access.Actor, brandID
 		qt := db.New(tx)
 		out, err = qt.InsertImportedTake(ctx, db.InsertImportedTakeParams{Uri: clip.Key, Checksum: clip.SHA256, DurationMs: clip.DurationMs, SizeBytes: clip.SizeBytes,
 			BrandID: pgtype.Int8{Int64: brandID, Valid: true}, ShotID: pgtype.Int8{Int64: shotID, Valid: true}, LicenseNote: license,
-			ImportedBy: pgtype.Int8{Int64: actor.UserID, Valid: true}})
+			ImportedBy: pgtype.Int8{Int64: actor.UserID, Valid: true}, PosterUri: clip.Poster})
 		if err != nil {
 			return err
 		}

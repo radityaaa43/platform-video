@@ -221,7 +221,7 @@ func versionJSON(v storyboard.VersionView) map[string]any {
 		out["lockGaps"] = lockGapsJSON(v.LockGaps)
 	}
 	if p := v.Production; p != nil {
-		out["production"] = productionJSON(p)
+		out["production"] = productionJSON(v.Brand.ID, p)
 	}
 	if d := v.Draft; d != nil {
 		out["draft"] = map[string]any{"provider": d.Provider, "model": d.Model, "currency": "USD", "estimatedMicros": d.EstimatedMicros, "actualMicros": d.ActualMicros}
@@ -252,7 +252,7 @@ func versionJSON(v storyboard.VersionView) map[string]any {
 	return out
 }
 
-func productionJSON(p *storyboard.Production) map[string]any {
+func productionJSON(brandID int64, p *storyboard.Production) map[string]any {
 	jobs := make([]map[string]any, len(p.RenderJobs))
 	for i, j := range p.RenderJobs {
 		jobs[i] = map[string]any{"id": j.ID, "shotId": j.ShotID, "variantId": j.VariantID, "step": j.Step, "status": j.Status, "provider": j.Provider,
@@ -272,6 +272,9 @@ func productionJSON(p *storyboard.Production) map[string]any {
 		}
 		if t.RenderJobID != 0 {
 			takes[i]["renderJobId"] = t.RenderJobID
+		}
+		if t.HasPoster {
+			takes[i]["posterUrl"] = posterURL("takes", brandID, t.ID)
 		}
 	}
 	shots := make([]map[string]any, len(p.Shots))

@@ -116,7 +116,7 @@ function Detail({ take, fetcher }: { take: QCTake; fetcher: FetcherWithComponent
         </p>
       </div>
       <div className="grid gap-5 md:grid-cols-[13rem_minmax(0,1fr)]">
-        <VideoPlayer label={takeTitle(take)} src={`/api/v1/brands/${take.brandId}/takes/${take.id}/stream`} onPlay={() => setPlayed(true)} className="max-md:max-w-52" />
+        <VideoPlayer label={takeTitle(take)} src={`/api/v1/brands/${take.brandId}/takes/${take.id}/stream`} poster={take.posterUrl} onPlay={() => setPlayed(true)} className="max-md:max-w-52" />
         <DetailList
           items={[
             { label: "Pesan inti", value: take.coreMessage },

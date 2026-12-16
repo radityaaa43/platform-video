@@ -52,6 +52,7 @@ type VideoVersion struct {
 	External   *ExternalFinish
 	QC         *FinalQC
 	CreatedAt  time.Time
+	HasPoster  bool
 }
 
 // Failure is why the assembly of the current Selected Takes gave up: a code, and the Take at fault when there is one.
@@ -105,7 +106,7 @@ func (s *Service) List(ctx context.Context, actor access.Actor, brandID, version
 	}
 	latestAssembled := -1 // rows are newest first; an External Finish selects no Takes, so it does not say what was last assembled
 	for i, r := range rows {
-		v := VideoVersion{ID: r.ID, Version: r.Version, Origin: r.Origin, Checksum: r.Checksum, SizeBytes: r.SizeBytes, DurationMs: r.DurationMs, CreatedAt: r.CreatedAt.Time, QC: reviews[r.ID]}
+		v := VideoVersion{ID: r.ID, Version: r.Version, Origin: r.Origin, Checksum: r.Checksum, SizeBytes: r.SizeBytes, DurationMs: r.DurationMs, CreatedAt: r.CreatedAt.Time, QC: reviews[r.ID], HasPoster: r.PosterUri != ""}
 		if r.Origin == "external" {
 			v.External = new(ExternalFinish)
 			if err := json.Unmarshal(r.Manifest, v.External); err != nil {
@@ -226,6 +227,22 @@ func (s *Service) Open(ctx context.Context, actor access.Actor, brandID, id int6
 		}
 	}
 	return catalog.NewObjectReader(ctx, s.Storage, vv.Uri, vv.SizeBytes), vv.SizeBytes, nil
+}
+
+// OpenPoster opens a Video Version's poster under the policy of Open. A Video Version without one (made before posters,
+// or whose extraction failed) is not found, as is another Brand's.
+func (s *Service) OpenPoster(ctx context.Context, actor access.Actor, brandID, id int64) (io.ReadSeekCloser, error) {
+	q := db.New(s.Pool)
+	if _, err := authorize(ctx, q, actor, brandID); err != nil {
+		return nil, err
+	}
+	vv, err := q.GetVideoVersion(ctx, db.GetVideoVersionParams{ID: id, BrandID: brandID})
+	if errors.Is(err, pgx.ErrNoRows) || err == nil && vv.PosterUri == "" {
+		return nil, access.ErrNotVisible
+	} else if err != nil {
+		return nil, err
+	}
+	return catalog.OpenPoster(ctx, s.Storage, vv.PosterUri)
 }
 
 // reader opens a small stored object whose size the database does not keep: the subtitles.

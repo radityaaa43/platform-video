@@ -48,8 +48,8 @@ INSERT INTO render_job_attempts (render_job_id, action, outcome, error, started_
 VALUES ($1, $2, $3, $4, $5, $6);
 
 -- name: InsertTake :one
-INSERT INTO takes (render_job_id, kind, uri, checksum, duration_ms, brand_id, shot_id, size_bytes)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+INSERT INTO takes (render_job_id, kind, uri, checksum, duration_ms, brand_id, shot_id, size_bytes, poster_uri)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
 RETURNING *;
 
 -- name: GetTake :one

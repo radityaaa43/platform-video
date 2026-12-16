@@ -21,6 +21,9 @@ func (s *server) listFinalQC(w http.ResponseWriter, r *http.Request) {
 		item := map[string]any{"id": v.ID, "brandId": v.BrandID, "brandName": v.BrandName, "clientName": v.ClientName, "campaignName": v.CampaignName,
 			"coreMessage": v.CoreMessage, "storyboardVersionId": v.StoryboardVersionID, "variantPosition": v.VariantPosition, "version": v.Version,
 			"origin": v.Origin, "durationMs": v.DurationMs, "sizeBytes": v.SizeBytes, "createdAt": v.CreatedAt.Time, "canReview": v.CanReview}
+		if v.PosterUri != "" {
+			item["posterUrl"] = posterURL("video-versions", v.BrandID, v.ID)
+		}
 		if v.Origin == "external" {
 			var ext assembly.ExternalFinish
 			if err := json.Unmarshal(v.Manifest, &ext); err != nil {
@@ -65,7 +68,7 @@ func (s *server) uploadExternalFinish(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return nil, err
 		}
-		return videoVersionJSON(vv), nil
+		return videoVersionJSON(brandID(r), vv), nil
 	})
 }
 
@@ -83,13 +86,16 @@ func externalJSON(e *assembly.ExternalFinish) map[string]any {
 
 // videoVersionJSON is a Video Version as the Variant page lists it: the manifest of an assembled one, the declarations of
 // an External Finish, its Final Video QC decision, and whether it may go into a Publication Package.
-func videoVersionJSON(v assembly.VideoVersion) map[string]any {
+func videoVersionJSON(brandID int64, v assembly.VideoVersion) map[string]any {
 	out := map[string]any{"id": v.ID, "version": v.Version, "origin": v.Origin, "checksum": v.Checksum, "sizeBytes": v.SizeBytes, "durationMs": v.DurationMs,
 		"createdAt": v.CreatedAt, "packageable": v.Packageable()}
 	if v.External != nil {
 		out["external"] = externalJSON(v.External)
 	} else {
 		out["manifest"] = v.Manifest
+	}
+	if v.HasPoster {
+		out["posterUrl"] = posterURL("video-versions", brandID, v.ID)
 	}
 	if c := v.QC; c != nil {
 		qc := map[string]any{"id": c.ID, "kind": c.Kind, "result": c.Result, "mandateVersion": c.MandateVersion, "notes": c.Notes, "aspects": c.Aspects, "createdAt": c.CreatedAt}
