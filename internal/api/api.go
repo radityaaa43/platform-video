@@ -464,11 +464,13 @@ func (s *server) getClient(w http.ResponseWriter, r *http.Request) {
 	}
 	type brandCard struct {
 		brandJSON
-		Cost *cost.Totals `json:"cost,omitempty"` // left out for a Brand whose cost the actor may not see
+		CampaignCount int32        `json:"campaignCount"`
+		ApprovalCount int32        `json:"approvalCount"`  // submitted packages still waiting for their Approval
+		Cost          *cost.Totals `json:"cost,omitempty"` // left out for a Brand whose cost the actor may not see
 	}
 	brands := []brandCard{}
 	for _, b := range c.Brands {
-		card := brandCard{brandJSON: brandJSON{ID: b.ID, ClientID: b.ClientID, Name: b.Name}}
+		card := brandCard{brandJSON: brandJSON{ID: b.ID, ClientID: b.ClientID, Name: b.Name}, CampaignCount: b.CampaignCount, ApprovalCount: b.ApprovalCount}
 		if t, ok := brandTotals[b.ID]; ok {
 			card.Cost = &t
 		}
@@ -840,15 +842,33 @@ func (s *server) listUsers(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	assignments, err := s.ids.ListUserBrandRoles(r.Context(), actor(r))
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	type brandRole struct {
+		BrandID   int64  `json:"brandId"`
+		BrandName string `json:"brandName"`
+		Role      string `json:"role"`
+	}
 	type user struct {
-		ID         int64  `json:"id"`
-		Email      string `json:"email"`
-		AgencyRole string `json:"agencyRole"`
-		Disabled   bool   `json:"disabled"`
+		ID         int64       `json:"id"`
+		Email      string      `json:"email"`
+		AgencyRole string      `json:"agencyRole"`
+		Disabled   bool        `json:"disabled"`
+		BrandRoles []brandRole `json:"brandRoles"`
 	}
 	users := []user{}
+	byID := map[int64]int{}
 	for _, u := range rows {
-		users = append(users, user{ID: u.ID, Email: u.Email, AgencyRole: u.AgencyRole.String, Disabled: u.Disabled})
+		byID[u.ID] = len(users)
+		users = append(users, user{ID: u.ID, Email: u.Email, AgencyRole: u.AgencyRole.String, Disabled: u.Disabled, BrandRoles: []brandRole{}})
+	}
+	for _, a := range assignments {
+		if i, ok := byID[a.UserID]; ok {
+			users[i].BrandRoles = append(users[i].BrandRoles, brandRole{BrandID: a.BrandID, BrandName: a.BrandName, Role: a.Role})
+		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"users": users})
 }

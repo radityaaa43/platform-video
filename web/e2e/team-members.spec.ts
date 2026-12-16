@@ -26,6 +26,12 @@ async function openHeaderMenuItem(page: Page, name: string) {
   await page.getByRole("menuitem", { name }).click();
 }
 
+/** Disabling lives in the row menu and still asks for confirmation in a dialog. */
+async function disableFromMenu(page: Page, email: string) {
+  await page.getByRole("button", { name: `Aksi untuk ${email}` }).click();
+  await page.getByRole("menuitem", { name: "Nonaktifkan" }).click();
+}
+
 async function openBrand(page: Page) {
   await page.getByRole("link", { name: /^Mitra Undangan/ }).click();
   await page.getByRole("link", { name: /Brand Undangan/ }).click();
@@ -113,8 +119,8 @@ test("disabling a user ends their session and sign-in at once", async ({ page, b
   await test.step("the Pengguna page lists accounts and asks before disabling", async () => {
     await page.getByRole("link", { name: "Pengguna" }).click();
     await expect(page.getByRole("heading", { name: "Pengguna", level: 1 })).toBeVisible();
-    await expect(page.getByRole("button", { name: `Nonaktifkan ${adminEmail}` })).toHaveCount(0); // not oneself
-    await page.getByRole("button", { name: `Nonaktifkan ${leaverEmail}` }).click();
+    await expect(page.getByRole("button", { name: `Aksi untuk ${adminEmail}` })).toHaveCount(0); // not oneself
+    await disableFromMenu(page, leaverEmail);
     const dialog = page.getByRole("dialog");
     await expect(dialog.getByRole("heading", { name: `Nonaktifkan ${leaverEmail}?` })).toBeVisible();
     await expectNoAxeViolations(page);
@@ -125,7 +131,7 @@ test("disabling a user ends their session and sign-in at once", async ({ page, b
   });
 
   await test.step("after confirming, the person's next request is refused and they cannot sign in", async () => {
-    await page.getByRole("button", { name: `Nonaktifkan ${leaverEmail}` }).click();
+    await disableFromMenu(page, leaverEmail);
     await page.getByRole("dialog").getByRole("button", { name: "Nonaktifkan akun" }).click();
     await expect(page.getByRole("dialog")).toBeHidden();
     const row = page.getByRole("listitem").filter({ hasText: leaverEmail });

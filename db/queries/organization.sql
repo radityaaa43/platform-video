@@ -12,7 +12,18 @@ ORDER BY c.name, c.id;
 SELECT id, name FROM clients WHERE id = $1;
 
 -- name: ListVisibleBrands :many
-SELECT b.id, b.client_id, b.name
+-- campaign_count: the Brand's Campaigns. approval_count: submitted packages whose newest version still waits for its Approval
+-- (the mandate requires one, none completes it, no Revision Request on it).
+SELECT b.id, b.client_id, b.name,
+       (SELECT count(*) FROM campaigns c WHERE c.brand_id = b.id)::int AS campaign_count,
+       (SELECT count(*)
+        FROM publication_package_versions pv
+        JOIN brand_mandate_versions m ON m.id = pv.mandate_id AND m.brand_id = pv.brand_id
+        WHERE pv.brand_id = b.id AND pv.status = 'submitted' AND m.approval_and_qc_required
+          AND pv.version = (SELECT max(x.version) FROM publication_package_versions x WHERE x.package_id = pv.package_id AND x.brand_id = pv.brand_id)
+          AND NOT EXISTS (SELECT 1 FROM package_approvals d WHERE d.package_version_id = pv.id AND d.decision = 'revision_requested')
+          AND NOT EXISTS (SELECT 1 FROM package_approvals d WHERE d.package_version_id = pv.id AND d.completes)
+       )::int AS approval_count
 FROM brands b
 WHERE b.client_id = @client_id::bigint
   AND (@all_brands::boolean OR EXISTS (

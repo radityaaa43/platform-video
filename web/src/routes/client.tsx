@@ -4,10 +4,11 @@ import { redirect, useRouteLoaderData, type ActionFunctionArgs, type LoaderFunct
 import { api } from "@/api/client";
 import { CostLabel, hasCost } from "@/design-system/components/cost-label";
 import { EmptyState } from "@/design-system/components/empty-state";
-import { EntityCard, EntityGrid } from "@/design-system/components/entity-card";
+import { DataList, DataListRow } from "@/design-system/components/data-list";
 import { Monogram, monogramTiles } from "@/design-system/components/monogram";
 import { PageHeader } from "@/design-system/components/page-header";
 import { Section } from "@/design-system/components/section";
+import { StatusBadge } from "@/design-system/components/status-badge";
 import { Button } from "@/design-system/ui/button";
 import { toast } from "@/design-system/ui/sonner";
 import type { appLoader } from "@/routes/app-layout";
@@ -108,17 +109,28 @@ export function ClientPage() {
             }
           />
         ) : (
-          <EntityGrid>
+          <DataList>
             {client.brands.map((b) => (
-              <EntityCard
+              <DataListRow
                 key={b.id}
                 to={`/clients/${client.id}/brands/${b.id}`}
-                name={b.name}
-                mark={<Monogram id={b.id} name={b.name} tile={tiles.get(b.id)} className="size-16 rounded-[1rem] text-xl" />}
-                meta={hasCost(b.cost) ? <CostLabel totals={b.cost} /> : undefined}
+                leading={<Monogram id={b.id} name={b.name} tile={tiles.get(b.id)} />}
+                title={b.name}
+                meta={
+                  <>
+                    {`${b.campaignCount} Campaign`}
+                    {hasCost(b.cost) ? (
+                      <>
+                        {" · "}
+                        <CostLabel totals={b.cost} />
+                      </>
+                    ) : null}
+                  </>
+                }
+                trailing={b.approvalCount > 0 ? <StatusBadge tone="waiting">{`${b.approvalCount} menunggu persetujuan`}</StatusBadge> : undefined}
               />
             ))}
-          </EntityGrid>
+          </DataList>
         )}
       </Section>
     </div>

@@ -28,6 +28,13 @@ describe("monogramTiles", () => {
     expect(tiles.get(1)).not.toBe(tiles.get(7));
   });
 
+  it("gives six Brands with the same initials six different tiles, however their ids fall", () => {
+    // ids 1, 7, 13 ... all map to tile 1.
+    const ids = [1, 7, 13, 19, 25, 31];
+    const tiles = monogramTiles(ids.map((id) => ({ id, name: "Batik Kopi" })));
+    expect(new Set(ids.map((id) => tiles.get(id))).size).toBe(6);
+  });
+
   it("keeps the id's own tile when nothing collides", () => {
     const tiles = monogramTiles([
       { id: 1, name: "Brand Katalog" },

@@ -2879,12 +2879,22 @@ components:
         role: { $ref: "#/components/schemas/BrandRole" }
     AgencyUser:
       type: object
-      required: [id, email, agencyRole, disabled]
+      required: [id, email, agencyRole, disabled, brandRoles]
       properties:
         id: { type: integer, format: int64 }
         email: { type: string }
         agencyRole: { $ref: "#/components/schemas/AgencyRole" }
         disabled: { type: boolean }
+        brandRoles:
+          type: array
+          description: The account's Brand Assignments by Brand name, then role.
+          items:
+            type: object
+            required: [brandId, brandName, role]
+            properties:
+              brandId: { type: integer, format: int64 }
+              brandName: { type: string }
+              role: { $ref: "#/components/schemas/BrandRole" }
     AuditEvent:
       type: object
       required: [id, createdAt, action, actorId, actorEmail, brandId, brandName, subjectType, subjectId, metadata]
@@ -3274,7 +3284,10 @@ components:
             allOf:
               - { $ref: "#/components/schemas/Brand" }
               - type: object
+                required: [campaignCount, approvalCount]
                 properties:
+                  campaignCount: { type: integer, description: The Brand's Campaigns. }
+                  approvalCount: { type: integer, description: Submitted Publication Packages whose newest version still waits for its Approval. }
                   cost:
                     description: The Brand's cost. Omitted for a Brand on which the user holds no role that may see cost.
                     allOf: [{ $ref: "#/components/schemas/CostTotals" }]
