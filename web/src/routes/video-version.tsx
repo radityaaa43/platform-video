@@ -117,7 +117,7 @@ export function VideoVersionSection({ brandId, versionId, video, production, sho
                 {video.versions.length > 1 ? (
                   <ToggleGroup aria-label="Versi video" value={[String(current.id)]} onValueChange={(v) => setPicked(v[0] ? Number(v[0]) : null)} variant="outline" size="sm">
                     {video.versions.map((v) => (
-                      <ToggleGroupItem key={v.id} value={String(v.id)}>
+                      <ToggleGroupItem key={v.id} value={String(v.id)} className="max-md:h-11 max-md:min-w-11">
                         Versi {v.version}
                         {v.origin === "external" ? " (External Finish)" : ""}
                       </ToggleGroupItem>

@@ -8,6 +8,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/design-system/ui/alert";
 import { Button } from "@/design-system/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/design-system/ui/dialog";
 import { money } from "@/lib/money";
+import { lockConditions } from "@/routes/variant-stage";
 import { roleLabels, type GateGap, type LockResult, type Shot, type StoryboardPlan } from "@/routes/storyboard-form";
 
 const dateTime = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short" });
@@ -47,13 +48,18 @@ export function LockPanel({ versionId, version, locked, lockedAt, lockedBy, edit
   const [open, setOpen] = useState(false);
   // The lock action revalidates the page, so a refused lock (a race) brings the server's fresh list here as lockGaps too.
   const gaps = lockGaps;
+  const conditions = lockConditions(gaps);
+  const unmet = conditions.filter((c) => !c.done).length;
+  // The checklist stays neutral until a lock was tried and refused: by a click on the Lock button while it was unmet, or by the server.
+  const [attempted, setAttempted] = useState(false);
+  const refused = Boolean(fetcher.data && !("ok" in fetcher.data));
   const failure = fetcher.data && "error" in fetcher.data ? fetcher.data.error : undefined;
 
   if (locked) {
     return (
       <Alert>
         <LockIcon aria-hidden="true" />
-        <AlertTitle>Dikunci pada {dateTime.format(new Date(lockedAt!))}</AlertTitle>
+        <AlertTitle>Versi {version} dikunci pada {dateTime.format(new Date(lockedAt!))}</AlertTitle>
         <AlertDescription>
           Oleh <span className="break-all">{lockedBy}</span>. Versi yang terkunci tidak bisa diubah lagi. Mengubah Shot yang sudah dipakai membuat fork di versi lain.
         </AlertDescription>
@@ -63,57 +69,63 @@ export function LockPanel({ versionId, version, locked, lockedAt, lockedBy, edit
   if (!editable) return null;
 
   return (
-    <Section title="Kunci versi">
-      <p className="max-w-[70ch] text-muted-foreground">
-        Mengunci menetapkan Shot dan urutannya sebagai Storyboard Version {version}, lalu produksinya berjalan otomatis tanpa langkah lanjutan. Setelah terkunci, versi ini tidak bisa diubah lagi. Versi hanya bisa dikunci jika semua syarat penguncian terpenuhi.
-      </p>
-      {gaps.length > 0 ? (
+    <div id="kunci-versi" className="scroll-mt-20">
+      <Section title="Kunci versi">
+        <p className="max-w-[70ch] text-muted-foreground">
+          Mengunci menetapkan Shot dan urutannya sebagai Storyboard Version {version}, lalu produksinya berjalan otomatis tanpa langkah lanjutan. Setelah terkunci, versi ini tidak bisa diubah lagi. Versi hanya bisa dikunci jika semua syarat penguncian terpenuhi.
+        </p>
         <GateChecklist
-          title="Belum bisa dikunci"
-          items={gaps.map((g, i) => ({ key: `${g.check}-${g.shotId ?? "all"}-${i}`, text: g.message, to: g.shotId ? `#shot-${g.shotId}` : undefined, toLabel: "Ke Shot" }))}
+          title="Syarat penguncian"
+          failed={gaps.length > 0 && (attempted || refused)}
+          items={conditions.map((c) => ({
+            key: c.check,
+            text: c.label,
+            done: c.done,
+            details: c.gaps.map((g, i) => ({ key: `${g.shotId ?? "all"}-${i}`, text: g.message, to: g.shotId ? `#shot-${g.shotId}` : undefined, toLabel: "Ke Shot" })),
+          }))}
         />
-      ) : null}
-      {failure ? (
-        <Alert variant="destructive" role="alert">
-          <AlertDescription>{failure}</AlertDescription>
-        </Alert>
-      ) : null}
-      <Dialog open={open} onOpenChange={setOpen}>
-        <div>
-          <DialogTrigger
-            render={
-              <Button loading={fetcher.state !== "idle"} disabled={gaps.length > 0} aria-describedby={gaps.length > 0 ? "lock-blocked" : undefined} className="max-md:h-11">
-                <LockIcon data-icon="inline-start" />
-                Kunci Storyboard Version
-              </Button>
-            }
-          />
-          {gaps.length > 0 ? (
-            <p id="lock-blocked" className="mt-2 text-meta text-muted-foreground">
-              Selesaikan {gaps.length} syarat penguncian di atas dulu.
-            </p>
-          ) : null}
-        </div>
-        <DialogContent className="max-h-[calc(100svh-2rem)] overflow-y-auto sm:max-w-lg">
-          <DialogHeader>
-            <DialogTitle>Kunci Storyboard Version {version}?</DialogTitle>
-            <DialogDescription>Setelah dikunci, versi ini tidak bisa diubah lagi. Berikut yang akan berjalan.</DialogDescription>
-          </DialogHeader>
-          <PlanSummary plan={plan} shots={shots} />
-          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-            <DialogClose render={<Button variant="outline" className="max-md:h-11" />}>Batal</DialogClose>
-            <Button
-              className="max-md:h-11"
-              onClick={() => {
-                void fetcher.submit({ intent: "lock", versionId: String(versionId) }, { method: "post" });
-                setOpen(false);
-              }}
-            >
-              Kunci versi
-            </Button>
+        {failure ? (
+          <Alert variant="destructive" role="alert">
+            <AlertDescription>{failure}</AlertDescription>
+          </Alert>
+        ) : null}
+        <Dialog open={open} onOpenChange={(next) => (next && gaps.length > 0 ? setAttempted(true) : setOpen(next))}>
+          <div>
+            <DialogTrigger
+              render={
+                <Button loading={fetcher.state !== "idle"} aria-describedby={gaps.length > 0 ? "lock-blocked" : undefined} className="max-md:h-11">
+                  <LockIcon data-icon="inline-start" />
+                  Kunci Storyboard Version
+                </Button>
+              }
+            />
+            {gaps.length > 0 ? (
+              <p id="lock-blocked" className="mt-2 text-meta text-muted-foreground">
+                Selesaikan {unmet} syarat penguncian di atas dulu.
+              </p>
+            ) : null}
           </div>
-        </DialogContent>
-      </Dialog>
-    </Section>
+          <DialogContent className="max-h-[calc(100svh-2rem)] overflow-y-auto sm:max-w-lg">
+            <DialogHeader>
+              <DialogTitle>Kunci Storyboard Version {version}?</DialogTitle>
+              <DialogDescription>Setelah dikunci, versi ini tidak bisa diubah lagi. Berikut yang akan berjalan.</DialogDescription>
+            </DialogHeader>
+            <PlanSummary plan={plan} shots={shots} />
+            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <DialogClose render={<Button variant="outline" className="max-md:h-11" />}>Batal</DialogClose>
+              <Button
+                className="max-md:h-11"
+                onClick={() => {
+                  void fetcher.submit({ intent: "lock", versionId: String(versionId) }, { method: "post" });
+                  setOpen(false);
+                }}
+              >
+                Kunci versi
+              </Button>
+            </div>
+          </DialogContent>
+        </Dialog>
+      </Section>
+    </div>
   );
 }

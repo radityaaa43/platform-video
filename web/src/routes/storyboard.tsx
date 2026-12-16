@@ -8,6 +8,7 @@ import { DurationTimeline } from "@/design-system/components/duration-timeline";
 import { PageHeader } from "@/design-system/components/page-header";
 import { ReorderRow } from "@/design-system/components/reorder-row";
 import { Section } from "@/design-system/components/section";
+import { StageStrip } from "@/design-system/components/stage-strip";
 import { StatusBadge } from "@/design-system/components/status-badge";
 import { Alert, AlertDescription, AlertTitle } from "@/design-system/ui/alert";
 import { Button, buttonVariants } from "@/design-system/ui/button";
@@ -21,6 +22,7 @@ import { ShotDialog } from "@/routes/shot-dialog";
 import { LockPanel } from "@/routes/storyboard-lock";
 import { TakeSelection } from "@/routes/take-selection";
 import { VideoVersionSection } from "@/routes/video-version";
+import { lockConditions, variantStage, type StageKey } from "@/routes/variant-stage";
 import { audioLabels, createStoryboard, draftCostText, duplicateShot, lockStoryboard, reorderShots, roleLabels, routeLabels, saveShot, type CreateResult, type LockResult, type MoveResult, type Shot, type ShotResult } from "@/routes/storyboard-form";
 
 const POLL_MS = 2000;
@@ -110,19 +112,41 @@ export function StoryboardPage() {
   const { hash } = useLocation();
   const navigate = useNavigate();
   const asked = params.get("tab");
-  // Without a pick the view follows the state: a Video Version ready, else production running, else the draft. A link to
-  // #shot-<id> (the bell's) means the Shot, which the Produksi view lists too, so it never lands on Video.
+  // A link to #shot-<id> (the bell's) means the Shot, which the Produksi view lists too, so it never lands on Video.
   const toShot = hash.startsWith("#shot-");
-  let fallback: Tab = "shot";
-  if (version.production && locked) fallback = "produksi"; // a draft can list the jobs of Shots it shares, but is still authored in Shot
-  if (version.video?.versions.length && !toShot) fallback = "video";
+  const { stages, open: stage, next } = variantStage({
+    locked,
+    staff: !readOnly,
+    canManage,
+    canManagePackages,
+    unmet: version.lockGaps ? lockConditions(version.lockGaps).filter((c) => !c.done).length : undefined,
+    shots,
+    production: version.production,
+    video: version.video,
+    packages,
+  });
+  // Without a pick the page opens on the current stage (a tab that does not exist for this role falls back to Video, then Shot).
+  let fallback: Tab = [stage, "video", "shot"].find((t): t is Tab => tabs.includes(t as Tab)) ?? "shot";
+  if (toShot) fallback = version.production && locked ? "produksi" : "shot"; // a draft can list the jobs of Shots it shares, but is still authored in Shot
   // Only Shot and Produksi hold the Shot, so a #shot-<id> link overrides a ?tab= that does not.
   const picked = tabs.find((t) => t === asked && (!toShot || t === "shot" || t === "produksi"));
   const tab = picked ?? fallback;
   const open = (next: Tab) => void navigate({ search: `?${new URLSearchParams({ ...Object.fromEntries(params), tab: next })}` }, { replace: true });
+  const toTab = (key: StageKey) => `?${new URLSearchParams({ ...Object.fromEntries(params), tab: key })}`;
+  const target = next.action?.target;
+  // Only a step that leads somewhere else gets a button: the person is already looking at its tab otherwise.
+  const nextAction =
+    next.action && (target === "lock" || target === "publication" || target !== tab) ? (
+      <Link
+        to={target === "publication" ? `/brands/${brand.id}/publication` : target === "lock" ? { search: toTab("shot"), hash: "#kunci-versi" } : toTab(target!)}
+        className={cn(buttonVariants(), "max-md:h-11")}
+      >
+        {next.action.label}
+      </Link>
+    ) : undefined;
   // The router does not scroll to a #shot-<id> link, and its Shot may sit in a tab that has just opened.
   useEffect(() => {
-    if (hash.startsWith("#shot-")) document.getElementById(hash.slice(1))?.scrollIntoView();
+    if (hash) document.getElementById(hash.slice(1))?.scrollIntoView();
   }, [hash, tab]);
 
   return (
@@ -130,7 +154,7 @@ export function StoryboardPage() {
       <PageHeader
         back={{ to: `/brands/${brand.id}/campaigns/${campaign.id}`, label: campaign.name }}
         title={ad.coreMessage}
-        actions={<StatusBadge tone={locked ? "pass" : "waiting"}>{locked ? `Versi ${version.version} terkunci` : `Versi ${version.version}, draf`}</StatusBadge>}
+        actions={locked ? undefined : <StatusBadge tone="waiting">{`Versi ${version.version}, draf`}</StatusBadge>}
         description={`Storyboard, ${ad.variants.length} Variant, target ${campaign.targetDurationSeconds} detik.`}
       />
 
@@ -148,6 +172,8 @@ export function StoryboardPage() {
         ))}
       </nav>
 
+      <StageStrip stages={stages ?? undefined} label="Tahap Variant" next={{ ...next, action: nextAction }} />
+
       {version.draftedByAi ? (
         <Alert role="status">
           <AlertTitle>Draf dari AI</AlertTitle>
@@ -163,7 +189,7 @@ export function StoryboardPage() {
         {tabs.length > 1 ? (
           <TabsList variant="line" aria-label="Tampilan Variant" className="w-full justify-start gap-5 border-b px-0 group-data-horizontal/tabs:h-auto">
             {tabs.map((t) => (
-              <TabsTrigger key={t} value={t} className="flex-none px-0 max-md:h-11">
+              <TabsTrigger key={t} value={t} className="flex-none px-0 max-md:h-11 max-md:min-w-11">
                 {tabLabels[t]}
               </TabsTrigger>
             ))}
@@ -194,7 +220,7 @@ export function StoryboardPage() {
                   title={
                     <span className="flex flex-wrap items-center gap-2">
                       {roleLabels[s.role]}
-                      {readOnly ? null : <StatusBadge tone={s.usedBy > 1 ? "info" : "neutral"}>{s.usedBy > 1 ? `Dibagikan ke ${s.usedBy} Variant` : "Milik Variant ini"}</StatusBadge>}
+                      {readOnly || s.usedBy <= 1 ? null : <StatusBadge tone="info">{`Dibagikan ke ${s.usedBy} Variant`}</StatusBadge>}
                       {s.parentShotId ? <StatusBadge tone="neutral">Fork</StatusBadge> : null}
                     </span>
                   }
@@ -254,7 +280,7 @@ export function StoryboardPage() {
             </DataList>
           </Section>
 
-          {!locked ? <LockPanel versionId={version.id} version={version.version} locked={false} editable={canManage} plan={version.plan} shots={shots} lockGaps={version.lockGaps} /> : null}
+          {!locked ? <LockPanel key={version.id} versionId={version.id} version={version.version} locked={false} editable={canManage} plan={version.plan} shots={shots} lockGaps={version.lockGaps} /> : null}
 
           <Section title="Dipakai semua Variant">
             <p className="text-meta text-muted-foreground">

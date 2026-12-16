@@ -138,7 +138,7 @@ test("an Editor creates a storyboard, edits, reorders and duplicates Shots, and 
   // Duplicate: the copy follows the original and belongs to this Variant alone.
   await e.getByRole("button", { name: "Duplikat Shot 3, Demonstration" }).click();
   await expect.poll(() => order(e)).toEqual(["Product reveal", "Hook", "Demonstration", "Demonstration", "Result detail", "CTA"]);
-  await expect(e.getByText("Milik Variant ini")).toHaveCount(3);
+  await expect(e.getByText("Milik Variant ini")).toHaveCount(0); // a Shot only its Variant uses carries no badge
   await expectNoAxeViolations(e);
 });
 
