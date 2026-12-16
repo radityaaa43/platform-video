@@ -62,7 +62,8 @@ step "web: TypeScript strict, ESLint, Vitest, Vite build"
 
 step "go test"
 export TEST_DATABASE_URL="${TEST_DATABASE_URL:-postgres://platform:platform@127.0.0.1:5432/platform_test?sslmode=disable}"
-go test ${GOTESTFLAGS:-} ./...
+# Local default: internal/api takes over the 10 min go test default when several agents share one PostgreSQL; CI sets its own flags.
+go test ${GOTESTFLAGS:--timeout 45m} ./...
 
 step "Playwright and axe (web/e2e against the Go API serving web/dist)"
 # CI sets PLAYWRIGHT_INSTALL_FLAGS=--with-deps to add the system libraries Chromium needs.
