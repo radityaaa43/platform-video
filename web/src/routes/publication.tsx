@@ -284,10 +284,8 @@ const manualWhen = (iso: string) => manualFormat.format(new Date(iso));
 /** A button that opens the form recording the proof that an upload-ready package was posted by hand. */
 function ProofDialog({ intent }: { intent: PublicationIntent }) {
   const [open, setOpen] = useState(false);
-  const onDone = useCallback((message: string) => {
-    setOpen(false);
-    toast(message);
-  }, []);
+  // No toast: the intent is published as soon as the proof is saved, so this dialog unmounts with its row's buttons; the row says it.
+  const onDone = useCallback(() => setOpen(false), []);
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger

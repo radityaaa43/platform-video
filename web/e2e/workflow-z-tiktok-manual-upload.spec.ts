@@ -144,7 +144,6 @@ test("the Account Manager records the manual proof and only then is the post liv
   await dialog.getByLabel("Tautan postingan").fill(postLink);
   await dialog.getByRole("button", { name: "Catat bukti" }).click();
   await expect(dialog).toHaveCount(0);
-  await expect(p.getByText("Bukti unggah dicatat.")).toBeVisible();
   const row = tiktokRow(p);
   await expect(row.getByText("Tayang", { exact: true })).toBeVisible();
   await expect(row).toContainText(`Bukti unggah manual: ${postLink}`);
