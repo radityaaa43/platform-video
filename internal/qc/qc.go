@@ -133,6 +133,22 @@ func (s *Service) Open(ctx context.Context, actor access.Actor, brandID, id int6
 	return catalog.NewObjectReader(ctx, s.Storage, m.Uri, m.SizeBytes), nil
 }
 
+// OpenPoster opens a video Take's poster under the policy of Open. A Take without one (made before posters, or whose
+// extraction failed) is not found, as is another Brand's.
+func (s *Service) OpenPoster(ctx context.Context, actor access.Actor, brandID, id int64) (io.ReadSeekCloser, error) {
+	q := db.New(s.Pool)
+	if err := authorize(ctx, q, actor, brandID, access.ReadVideo); err != nil {
+		return nil, err
+	}
+	m, err := q.GetTakeMedia(ctx, db.GetTakeMediaParams{ID: id, BrandID: pgtype.Int8{Int64: brandID, Valid: true}})
+	if errors.Is(err, pgx.ErrNoRows) || err == nil && m.PosterUri == "" {
+		return nil, access.ErrNotVisible
+	} else if err != nil {
+		return nil, err
+	}
+	return catalog.OpenPoster(ctx, s.Storage, m.PosterUri)
+}
+
 // validAspects checks the reviewer's answers and returns the review result: one FAIL fails the Take, and a PASS needs
 // every aspect that applies to the Take to have been judged.
 func validAspects(aspects map[string]string, talking bool) (string, error) {

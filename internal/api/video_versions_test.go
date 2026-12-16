@@ -1,6 +1,7 @@
 package api_test
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -24,6 +25,7 @@ type videoVersionJSON struct {
 	DurationMs int64  `json:"durationMs"`
 	Manifest   assembly.Manifest
 	Origin     string `json:"origin"`
+	PosterURL  string `json:"posterUrl"`
 	// Packageable is true only after a Final Video QC PASS.
 	Packageable bool `json:"packageable"`
 	QC          *struct {
@@ -408,5 +410,47 @@ func TestAnAssemblyThatKeepsFailingIsShownWithItsReasonAndAnEditorCanReassemble(
 		if n := f.e.count(`SELECT count(*) FROM audit_events WHERE action = $1 AND brand_id = $2`, action, f.brandID); n != 1 {
 			t.Errorf("%d %s audit events, want 1", n, action)
 		}
+	}
+}
+
+func TestAVideoVersionPosterIsServedUnderTheMediaPolicyAndAMissingOneIsAbsent(t *testing.T) {
+	f := newQCFixture(t)
+	v := f.vs[0]
+	for i, ids := range f.takesOf(v) {
+		f.pass(ids[0])
+		if st := f.other.selectTake(f.brandID, v.Shots[i].ID, ids[0]); st != http.StatusOK {
+			t.Fatalf("select: status %d, %s", st, f.other.body)
+		}
+	}
+	vv := f.waitForVideoVersions(v.ID, 1)[0]
+	path := fmt.Sprintf("/api/v1/brands/%d/video-versions/%d/poster", f.brandID, vv.ID)
+	if vv.PosterURL != path {
+		t.Fatalf("poster URL %q, want %q", vv.PosterURL, path)
+	}
+	if st, img := f.get(f.other, path); st != http.StatusOK || !strings.HasPrefix(f.other.header.Get("Content-Type"), "image/jpeg") || !bytes.HasPrefix(img, []byte{0xff, 0xd8}) {
+		t.Errorf("poster: status %d, type %q", st, f.other.header.Get("Content-Type"))
+	}
+	if st, _ := f.get(f.viewer, path); st != http.StatusForbidden {
+		t.Errorf("Client Viewer: status %d, want 403", st)
+	}
+	other := f.admin.createBrand(f.admin.createClient("Teh Hutan").ID, "Teh Pagi")
+	stranger := f.e.joined(f.admin, other.ID, "stranger@teh.test", "editor")
+	for _, p := range []string{path, fmt.Sprintf("/api/v1/brands/%d/video-versions/%d/poster", other.ID, vv.ID), fmt.Sprintf("/api/v1/brands/%d/video-versions/999999/poster", f.brandID)} {
+		if st, _ := f.get(stranger, p); st != http.StatusNotFound {
+			t.Errorf("stranger %s: status %d, want 404", p, st)
+		}
+	}
+	// An older Video Version, or one whose extraction failed, has no URL and nothing to fetch; its video still plays.
+	if _, err := f.e.pool.Exec(t.Context(), `UPDATE video_versions SET poster_uri = '' WHERE id = $1`, vv.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.video(f.other, v.ID); got.Video == nil || len(got.Video.Versions) != 1 || got.Video.Versions[0].PosterURL != "" {
+		t.Errorf("a Video Version without a poster: %+v", got.Video)
+	}
+	if st, _ := f.get(f.other, path); st != http.StatusNotFound {
+		t.Errorf("missing poster: status %d, want 404", st)
+	}
+	if st, _ := f.get(f.other, fmt.Sprintf("/api/v1/brands/%d/video-versions/%d/stream", f.brandID, vv.ID)); st != http.StatusOK {
+		t.Errorf("the Video Version without a poster does not play: status %d", st)
 	}
 }

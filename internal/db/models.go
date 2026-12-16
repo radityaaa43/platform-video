@@ -581,6 +581,7 @@ type Take struct {
 	LicenseNote string
 	ImportedBy  pgtype.Int8
 	SizeBytes   int64
+	PosterUri   string
 }
 
 type TakeQcCheck struct {
@@ -678,6 +679,7 @@ type VideoVersion struct {
 	CreatedAt           pgtype.Timestamptz
 	Origin              string
 	CreatedBy           pgtype.Int8
+	PosterUri           string
 }
 
 type VideoVersionReview struct {

@@ -23,7 +23,7 @@ func (s *server) videoJSON(r *http.Request, out map[string]any) error {
 	}
 	versions := make([]map[string]any, len(view.Versions))
 	for i, v := range view.Versions {
-		versions[i] = videoVersionJSON(v)
+		versions[i] = videoVersionJSON(brandID(r), v)
 	}
 	video := map[string]any{"versions": versions, "assembling": view.Assembling, "pending": view.Pending, "canRetry": view.CanRetry, "canFinish": view.CanFinish}
 	if f := view.Failure; f != nil {

@@ -535,6 +535,21 @@ paths:
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
         "416": { $ref: "#/components/responses/RangeNotSatisfiable" }
+  /brands/{brandId}/takes/{takeId}/poster:
+    parameters:
+      - { name: brandId, in: path, required: true, schema: { type: integer, format: int64 } }
+      - { name: takeId, in: path, required: true, schema: { type: integer, format: int64 } }
+    get:
+      operationId: getTakePoster
+      summary: |
+        The poster of a video Take: one JPEG frame the worker extracts when the Take is produced, shown by the player before
+        play. Same policy as the stream: Agency staff roles only, a Client Viewer is 403 and another Brand's Take is 404. A Take
+        without a poster (made before posters existed, or whose extraction failed) is 404; its `posterUrl` is then absent.
+      responses:
+        "200": { $ref: "#/components/responses/ReferenceContent" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
   /brands/{brandId}/video-versions/{videoVersionId}/stream:
     parameters:
       - { name: brandId, in: path, required: true, schema: { type: integer, format: int64 } }
@@ -552,6 +567,21 @@ paths:
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
         "416": { $ref: "#/components/responses/RangeNotSatisfiable" }
+  /brands/{brandId}/video-versions/{videoVersionId}/poster:
+    parameters:
+      - { name: brandId, in: path, required: true, schema: { type: integer, format: int64 } }
+      - { name: videoVersionId, in: path, required: true, schema: { type: integer, format: int64 } }
+    get:
+      operationId: getVideoVersionPoster
+      summary: |
+        The poster of a Video Version: one JPEG frame the worker extracts when it is made, shown by the player before play.
+        Same policy as the stream. A Video Version without a poster (made before posters existed, or whose extraction
+        failed) is 404; its `posterUrl` is then absent.
+      responses:
+        "200": { $ref: "#/components/responses/ReferenceContent" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
   /brands/{brandId}/video-versions/{videoVersionId}/download:
     parameters:
       - { name: brandId, in: path, required: true, schema: { type: integer, format: int64 } }
@@ -3720,6 +3750,7 @@ components:
         createdAt: { type: string, format: date-time }
         qc: { type: string, enum: [PASS, FAIL], description: "The result of its Take QC; absent until it is reviewed." }
         selected: { type: boolean, description: "True for the Shot's Selected Take. A shared Shot has the same one in every Variant." }
+        posterUrl: { type: string, description: "The Take's poster (a JPEG frame), under the same policy as its stream. Absent when it has none: an audio Take, an older Take, or a failed extraction." }
     QCTake:
       type: object
       required: [id, brandId, brandName, clientName, shotId, shotRole, framing, action, dialogue, durationSeconds, campaignName, coreMessage, source, durationMs, createdAt, canReview, shotPosition, variantPosition, takeNumber, talking]
@@ -3745,6 +3776,7 @@ components:
         variantPosition: { type: integer, description: "The Variant's number in its Ad." }
         takeNumber: { type: integer, description: "The Take's number among the video Takes of its Shot, oldest first." }
         talking: { type: boolean, description: "True for a Take of a Talking Shot, the only kind lip-sync applies to; a PASS needs no lip-sync for any other Take." }
+        posterUrl: { type: string, description: "The Take's poster (a JPEG frame), under the same policy as its stream. Absent when it has none." }
     TakeReview:
       type: object
       required: [id, takeId, kind, result, mandateVersion]
@@ -3988,6 +4020,7 @@ components:
         sizeBytes: { type: integer, format: int64 }
         createdAt: { type: string, format: date-time }
         canReview: { type: boolean, description: "False when Segregation of Duties forbids this reviewer: they uploaded the External Finish." }
+        posterUrl: { type: string, description: "The Video Version's poster (a JPEG frame), under the same policy as its stream. Absent when it has none." }
         external: { $ref: "#/components/schemas/ExternalFinish" }
     VideoVersion:
       type: object
@@ -4008,6 +4041,7 @@ components:
         external: { $ref: "#/components/schemas/ExternalFinish" }
         qc: { $ref: "#/components/schemas/FinalVideoQC" }
         packageable: { type: boolean }
+        posterUrl: { type: string, description: "The Video Version's poster (a JPEG frame), under the same policy as its stream. Absent when it has none: an older Video Version, or a failed extraction." }
     StoryboardVideo:
       type: object
       required: [versions, assembling, pending, canRetry, canFinish]

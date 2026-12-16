@@ -150,7 +150,7 @@ WITH my_brands AS (
     SELECT DISTINCT brand_id FROM brand_assignments WHERE user_id = $1::bigint AND role = ANY($2::text[])
 )
 SELECT v.id, v.brand_id, b.name AS brand_name, cl.name AS client_name, ca.name AS campaign_name, a.core_message,
-       v.storyboard_version_id, v.version, v.origin, v.duration_ms, v.size_bytes, v.manifest, v.created_at,
+       v.storyboard_version_id, v.version, v.origin, v.duration_ms, v.size_bytes, v.manifest, v.created_at, v.poster_uri,
        COALESCE(v.created_by, 0)::bigint AS creator_id, sv.variant_id, var.position AS variant_position,
        m.segregation_of_duties
 FROM video_versions v
@@ -190,6 +190,7 @@ type ListFinalQCQueueRow struct {
 	SizeBytes           int64
 	Manifest            []byte
 	CreatedAt           pgtype.Timestamptz
+	PosterUri           string
 	CreatorID           int64
 	VariantID           int64
 	VariantPosition     int32
@@ -224,6 +225,7 @@ func (q *Queries) ListFinalQCQueue(ctx context.Context, arg ListFinalQCQueuePara
 			&i.SizeBytes,
 			&i.Manifest,
 			&i.CreatedAt,
+			&i.PosterUri,
 			&i.CreatorID,
 			&i.VariantID,
 			&i.VariantPosition,

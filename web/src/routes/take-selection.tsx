@@ -85,7 +85,7 @@ function TakeRow({
       />
       {playing ? (
         <li className="py-3">
-          <VideoPlayer label={`Take ${number}`} src={`/api/v1/brands/${brandId}/takes/${take.id}/stream`} autoPlay className="max-w-52" />
+          <VideoPlayer label={`Take ${number}`} src={`/api/v1/brands/${brandId}/takes/${take.id}/stream`} poster={take.posterUrl} autoPlay className="max-w-52" />
         </li>
       ) : null}
       {fetcher.data?.error ? (

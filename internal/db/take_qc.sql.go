@@ -80,7 +80,7 @@ func (q *Queries) GetTakeForReview(ctx context.Context, arg GetTakeForReviewPara
 }
 
 const getTakeMedia = `-- name: GetTakeMedia :one
-SELECT uri, size_bytes FROM takes WHERE id = $1 AND brand_id = $2 AND kind = 'video' AND shot_id IS NOT NULL
+SELECT uri, size_bytes, poster_uri FROM takes WHERE id = $1 AND brand_id = $2 AND kind = 'video' AND shot_id IS NOT NULL
 `
 
 type GetTakeMediaParams struct {
@@ -91,12 +91,13 @@ type GetTakeMediaParams struct {
 type GetTakeMediaRow struct {
 	Uri       string
 	SizeBytes int64
+	PosterUri string
 }
 
 func (q *Queries) GetTakeMedia(ctx context.Context, arg GetTakeMediaParams) (GetTakeMediaRow, error) {
 	row := q.db.QueryRow(ctx, getTakeMedia, arg.ID, arg.BrandID)
 	var i GetTakeMediaRow
-	err := row.Scan(&i.Uri, &i.SizeBytes)
+	err := row.Scan(&i.Uri, &i.SizeBytes, &i.PosterUri)
 	return i, err
 }
 
@@ -203,7 +204,7 @@ const listTakeQCQueue = `-- name: ListTakeQCQueue :many
 WITH my_brands AS (
     SELECT DISTINCT brand_id FROM brand_assignments WHERE user_id = $1::bigint AND role = ANY($2::text[])
 )
-SELECT t.id, t.brand_id, b.name AS brand_name, cl.name AS client_name, t.shot_id, t.source, t.duration_ms, t.created_at,
+SELECT t.id, t.brand_id, b.name AS brand_name, cl.name AS client_name, t.shot_id, t.source, t.duration_ms, t.created_at, t.poster_uri,
        s.role AS shot_role, s.framing, s.action, s.dialogue, s.duration_seconds,
        a.core_message, ca.name AS campaign_name,
        COALESCE(t.imported_by, j.requested_by, 0)::bigint AS creator_id,
@@ -250,6 +251,7 @@ type ListTakeQCQueueRow struct {
 	Source              string
 	DurationMs          int64
 	CreatedAt           pgtype.Timestamptz
+	PosterUri           string
 	ShotRole            string
 	Framing             string
 	Action              string
@@ -291,6 +293,7 @@ func (q *Queries) ListTakeQCQueue(ctx context.Context, arg ListTakeQCQueueParams
 			&i.Source,
 			&i.DurationMs,
 			&i.CreatedAt,
+			&i.PosterUri,
 			&i.ShotRole,
 			&i.Framing,
 			&i.Action,

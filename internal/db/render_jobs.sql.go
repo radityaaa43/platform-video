@@ -249,7 +249,7 @@ func (q *Queries) GetRenderJobByOperation(ctx context.Context, operationID strin
 }
 
 const getTake = `-- name: GetTake :one
-SELECT id, render_job_id, kind, uri, checksum, duration_ms, created_at, brand_id, shot_id, source, license_note, imported_by, size_bytes FROM takes WHERE id = $1
+SELECT id, render_job_id, kind, uri, checksum, duration_ms, created_at, brand_id, shot_id, source, license_note, imported_by, size_bytes, poster_uri FROM takes WHERE id = $1
 `
 
 func (q *Queries) GetTake(ctx context.Context, id int64) (Take, error) {
@@ -269,12 +269,13 @@ func (q *Queries) GetTake(ctx context.Context, id int64) (Take, error) {
 		&i.LicenseNote,
 		&i.ImportedBy,
 		&i.SizeBytes,
+		&i.PosterUri,
 	)
 	return i, err
 }
 
 const getTakeByRenderJob = `-- name: GetTakeByRenderJob :one
-SELECT id, render_job_id, kind, uri, checksum, duration_ms, created_at, brand_id, shot_id, source, license_note, imported_by, size_bytes FROM takes WHERE render_job_id = $1::bigint
+SELECT id, render_job_id, kind, uri, checksum, duration_ms, created_at, brand_id, shot_id, source, license_note, imported_by, size_bytes, poster_uri FROM takes WHERE render_job_id = $1::bigint
 `
 
 func (q *Queries) GetTakeByRenderJob(ctx context.Context, renderJobID int64) (Take, error) {
@@ -294,6 +295,7 @@ func (q *Queries) GetTakeByRenderJob(ctx context.Context, renderJobID int64) (Ta
 		&i.LicenseNote,
 		&i.ImportedBy,
 		&i.SizeBytes,
+		&i.PosterUri,
 	)
 	return i, err
 }
@@ -325,9 +327,9 @@ func (q *Queries) InsertRenderJobAttempt(ctx context.Context, arg InsertRenderJo
 }
 
 const insertTake = `-- name: InsertTake :one
-INSERT INTO takes (render_job_id, kind, uri, checksum, duration_ms, brand_id, shot_id, size_bytes)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-RETURNING id, render_job_id, kind, uri, checksum, duration_ms, created_at, brand_id, shot_id, source, license_note, imported_by, size_bytes
+INSERT INTO takes (render_job_id, kind, uri, checksum, duration_ms, brand_id, shot_id, size_bytes, poster_uri)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+RETURNING id, render_job_id, kind, uri, checksum, duration_ms, created_at, brand_id, shot_id, source, license_note, imported_by, size_bytes, poster_uri
 `
 
 type InsertTakeParams struct {
@@ -339,6 +341,7 @@ type InsertTakeParams struct {
 	BrandID     pgtype.Int8
 	ShotID      pgtype.Int8
 	SizeBytes   int64
+	PosterUri   string
 }
 
 func (q *Queries) InsertTake(ctx context.Context, arg InsertTakeParams) (Take, error) {
@@ -351,6 +354,7 @@ func (q *Queries) InsertTake(ctx context.Context, arg InsertTakeParams) (Take, e
 		arg.BrandID,
 		arg.ShotID,
 		arg.SizeBytes,
+		arg.PosterUri,
 	)
 	var i Take
 	err := row.Scan(
@@ -367,6 +371,7 @@ func (q *Queries) InsertTake(ctx context.Context, arg InsertTakeParams) (Take, e
 		&i.LicenseNote,
 		&i.ImportedBy,
 		&i.SizeBytes,
+		&i.PosterUri,
 	)
 	return i, err
 }

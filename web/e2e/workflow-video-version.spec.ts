@@ -138,6 +138,7 @@ test("the last Selected Take starts the assembly by itself; the Video Version pl
   await expect(player).toBeVisible({ timeout: 120_000 });
   await expect(section(e).getByText("Versi 1, terbaru")).toBeVisible();
   await expect(player.locator("source")).toHaveAttribute("src", /\/video-versions\/\d+\/stream$/);
+  await expect(player).toHaveAttribute("poster", /\/video-versions\/\d+\/poster$/);
   await expect(player.locator("track")).toHaveAttribute("src", /\/video-versions\/\d+\/subtitles$/);
   await expect(section(e).getByText("1080×1920, 30 fps, MP4 H.264")).toBeVisible();
   await expect(section(e).getByRole("listitem")).toHaveCount(shots.length);

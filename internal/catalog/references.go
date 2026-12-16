@@ -105,6 +105,7 @@ func (s *Service) ImportReference(ctx context.Context, actor access.Actor, brand
 // Clip is a video that passed inspection and sits at its object key.
 type Clip struct {
 	Key, SHA256   string
+	Poster        string // the object key of its poster, "" when none could be made
 	DurationMs    int64
 	SizeBytes     int64
 	Width, Height int32
@@ -114,7 +115,15 @@ type Clip struct {
 // "video-versions" for an External Finish). The caller has already authorized the upload.
 func (s *Service) StageClip(ctx context.Context, brandID int64, area string, file io.Reader) (Clip, error) {
 	up, err := s.stageUpload(ctx, brandID, area, file, "video")
-	return Clip{Key: up.objectKey, SHA256: up.sha256, DurationMs: int64(up.durationMs.Int32), SizeBytes: up.size, Width: up.width, Height: up.height}, err
+	if err != nil {
+		return Clip{}, err
+	}
+	clip := Clip{Key: up.objectKey, SHA256: up.sha256, DurationMs: int64(up.durationMs.Int32), SizeBytes: up.size, Width: up.width, Height: up.height}
+	if r, err := s.Storage.Open(ctx, up.objectKey, 0, -1); err == nil {
+		defer r.Close()
+		clip.Poster = StorePoster(ctx, s.Storage, brandID, up.sha256, r)
+	}
+	return clip, nil
 }
 
 // stagedUpload is an upload that passed inspection and sits at its final object key.

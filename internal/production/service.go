@@ -257,6 +257,10 @@ func (s *Service) Complete(ctx context.Context, jobID int64, kind, ext string, d
 	if err != nil {
 		return job, err
 	}
+	var poster string // a Take kept in Storage gets one; a failed extraction leaves it empty
+	if kind == "video" && s.Storage != nil && job.BrandID.Valid {
+		poster = catalog.StorePoster(ctx, s.Storage, job.BrandID.Int64, sum, bytes.NewReader(data))
+	}
 	err = pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
 		qt := q.WithTx(tx)
 		n, err := qt.CompleteRenderJob(ctx, db.CompleteRenderJobParams{ID: jobID,
@@ -269,7 +273,7 @@ func (s *Service) Complete(ctx context.Context, jobID int64, kind, ext string, d
 			return err
 		}
 		take, err := qt.InsertTake(ctx, db.InsertTakeParams{RenderJobID: pgtype.Int8{Int64: jobID, Valid: true}, Kind: kind, Uri: uri,
-			Checksum: sum, DurationMs: durationMs, SizeBytes: int64(len(data)), BrandID: job.BrandID, ShotID: job.ShotID})
+			Checksum: sum, DurationMs: durationMs, SizeBytes: int64(len(data)), BrandID: job.BrandID, ShotID: job.ShotID, PosterUri: poster})
 		if err != nil {
 			return err
 		}

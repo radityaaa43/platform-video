@@ -90,7 +90,7 @@ func (q *Queries) GetVersionLock(ctx context.Context, arg GetVersionLockParams) 
 }
 
 const getVideoVersion = `-- name: GetVideoVersion :one
-SELECT id, uri, subtitles_uri, checksum, version, size_bytes, origin FROM video_versions WHERE id = $1 AND brand_id = $2
+SELECT id, uri, subtitles_uri, poster_uri, checksum, version, size_bytes, origin FROM video_versions WHERE id = $1 AND brand_id = $2
 `
 
 type GetVideoVersionParams struct {
@@ -102,6 +102,7 @@ type GetVideoVersionRow struct {
 	ID           int64
 	Uri          string
 	SubtitlesUri string
+	PosterUri    string
 	Checksum     string
 	Version      int32
 	SizeBytes    int64
@@ -115,6 +116,7 @@ func (q *Queries) GetVideoVersion(ctx context.Context, arg GetVideoVersionParams
 		&i.ID,
 		&i.Uri,
 		&i.SubtitlesUri,
+		&i.PosterUri,
 		&i.Checksum,
 		&i.Version,
 		&i.SizeBytes,
@@ -124,8 +126,8 @@ func (q *Queries) GetVideoVersion(ctx context.Context, arg GetVideoVersionParams
 }
 
 const insertExternalFinish = `-- name: InsertExternalFinish :one
-INSERT INTO video_versions (brand_id, storyboard_version_id, version, selection_key, uri, subtitles_uri, checksum, size_bytes, duration_ms, manifest, origin, created_by)
-SELECT $1, $2, COALESCE(max(version), 0) + 1, '', $3, '', $4, $5, $6, $7, 'external', $8
+INSERT INTO video_versions (brand_id, storyboard_version_id, version, selection_key, uri, subtitles_uri, checksum, size_bytes, duration_ms, manifest, origin, created_by, poster_uri)
+SELECT $1, $2, COALESCE(max(version), 0) + 1, '', $3, '', $4, $5, $6, $7, 'external', $8, $9
 FROM video_versions WHERE storyboard_version_id = $2
 RETURNING id, version, created_at
 `
@@ -139,6 +141,7 @@ type InsertExternalFinishParams struct {
 	DurationMs int64
 	Manifest   []byte
 	CreatedBy  pgtype.Int8
+	PosterUri  string
 }
 
 type InsertExternalFinishRow struct {
@@ -158,6 +161,7 @@ func (q *Queries) InsertExternalFinish(ctx context.Context, arg InsertExternalFi
 		arg.DurationMs,
 		arg.Manifest,
 		arg.CreatedBy,
+		arg.PosterUri,
 	)
 	var i InsertExternalFinishRow
 	err := row.Scan(&i.ID, &i.Version, &i.CreatedAt)
@@ -165,8 +169,8 @@ func (q *Queries) InsertExternalFinish(ctx context.Context, arg InsertExternalFi
 }
 
 const insertVideoVersion = `-- name: InsertVideoVersion :one
-INSERT INTO video_versions (brand_id, storyboard_version_id, version, selection_key, uri, subtitles_uri, checksum, size_bytes, duration_ms, manifest)
-SELECT $1, $2, COALESCE(max(version), 0) + 1, $3, $4, $5, $6, $7, $8, $9
+INSERT INTO video_versions (brand_id, storyboard_version_id, version, selection_key, uri, subtitles_uri, checksum, size_bytes, duration_ms, manifest, poster_uri)
+SELECT $1, $2, COALESCE(max(version), 0) + 1, $3, $4, $5, $6, $7, $8, $9, $10
 FROM video_versions WHERE storyboard_version_id = $2
 RETURNING id, version, created_at
 `
@@ -181,6 +185,7 @@ type InsertVideoVersionParams struct {
 	SizeBytes    int64
 	DurationMs   int64
 	Manifest     []byte
+	PosterUri    string
 }
 
 type InsertVideoVersionRow struct {
@@ -200,6 +205,7 @@ func (q *Queries) InsertVideoVersion(ctx context.Context, arg InsertVideoVersion
 		arg.SizeBytes,
 		arg.DurationMs,
 		arg.Manifest,
+		arg.PosterUri,
 	)
 	var i InsertVideoVersionRow
 	err := row.Scan(&i.ID, &i.Version, &i.CreatedAt)
@@ -349,7 +355,7 @@ func (q *Queries) ListVersionSKUIDs(ctx context.Context, arg ListVersionSKUIDsPa
 }
 
 const listVideoVersions = `-- name: ListVideoVersions :many
-SELECT id, version, origin, selection_key, checksum, size_bytes, duration_ms, manifest, created_at
+SELECT id, version, origin, selection_key, checksum, size_bytes, duration_ms, manifest, created_at, poster_uri
 FROM video_versions WHERE storyboard_version_id = $1 AND brand_id = $2 ORDER BY version DESC
 `
 
@@ -368,6 +374,7 @@ type ListVideoVersionsRow struct {
 	DurationMs   int64
 	Manifest     []byte
 	CreatedAt    pgtype.Timestamptz
+	PosterUri    string
 }
 
 func (q *Queries) ListVideoVersions(ctx context.Context, arg ListVideoVersionsParams) ([]ListVideoVersionsRow, error) {
@@ -389,6 +396,7 @@ func (q *Queries) ListVideoVersions(ctx context.Context, arg ListVideoVersionsPa
 			&i.DurationMs,
 			&i.Manifest,
 			&i.CreatedAt,
+			&i.PosterUri,
 		); err != nil {
 			return nil, err
 		}

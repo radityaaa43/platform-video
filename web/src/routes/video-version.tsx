@@ -104,6 +104,7 @@ export function VideoVersionSection({ brandId, versionId, video, production, sho
         <VideoPlayer
           label={current ? `Video Version ${current.version}` : "Video Version"}
           src={current ? `${base}/stream` : undefined}
+          poster={current?.posterUrl}
           captions={current?.manifest ? `${base}/subtitles` : undefined}
           busy={video.assembling}
           placeholder={video.assembling ? "Merakit video..." : video.failure ? "Video belum tersedia." : "Belum ada Video Version."}

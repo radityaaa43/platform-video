@@ -8,7 +8,7 @@ WITH my_brands AS (
     SELECT DISTINCT brand_id FROM brand_assignments WHERE user_id = @user_id::bigint AND role = ANY(@roles::text[])
 )
 SELECT v.id, v.brand_id, b.name AS brand_name, cl.name AS client_name, ca.name AS campaign_name, a.core_message,
-       v.storyboard_version_id, v.version, v.origin, v.duration_ms, v.size_bytes, v.manifest, v.created_at,
+       v.storyboard_version_id, v.version, v.origin, v.duration_ms, v.size_bytes, v.manifest, v.created_at, v.poster_uri,
        COALESCE(v.created_by, 0)::bigint AS creator_id, sv.variant_id, var.position AS variant_position,
        m.segregation_of_duties
 FROM video_versions v

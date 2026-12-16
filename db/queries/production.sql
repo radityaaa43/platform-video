@@ -57,15 +57,15 @@ WHERE j.brand_id = @brand_id
 ORDER BY j.shot_id, j.id;
 
 -- name: ListVersionTakes :many
-SELECT t.id, t.shot_id, t.kind, t.source, COALESCE(t.render_job_id, 0)::bigint AS render_job_id, t.created_at
+SELECT t.id, t.shot_id, t.kind, t.source, COALESCE(t.render_job_id, 0)::bigint AS render_job_id, t.created_at, t.poster_uri
 FROM takes t
 WHERE t.brand_id = @brand_id
   AND t.shot_id IN (SELECT shot_id FROM storyboard_shots WHERE storyboard_version_id = @version_id AND brand_id = @brand_id)
 ORDER BY t.shot_id, t.id;
 
 -- name: InsertImportedTake :one
-INSERT INTO takes (kind, uri, checksum, duration_ms, size_bytes, brand_id, shot_id, source, license_note, imported_by)
-VALUES ('video', @uri, @checksum, @duration_ms, @size_bytes, @brand_id, @shot_id, 'imported', @license_note, @imported_by)
+INSERT INTO takes (kind, uri, checksum, duration_ms, size_bytes, brand_id, shot_id, source, license_note, imported_by, poster_uri)
+VALUES ('video', @uri, @checksum, @duration_ms, @size_bytes, @brand_id, @shot_id, 'imported', @license_note, @imported_by, @poster_uri)
 RETURNING *;
 
 -- name: ShotIsInLockedVersion :one
