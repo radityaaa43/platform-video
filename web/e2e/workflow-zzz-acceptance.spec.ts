@@ -159,7 +159,7 @@ async function openStoryboard(page: Page, campaign: string, message: string) {
 }
 
 const variantLink = (page: Page, n: number) => page.getByRole("navigation", { name: "Variant" }).getByRole("link", { name: new RegExp(`Variant ${n}`) });
-const lockGaps = (page: Page) => page.getByRole("alert").filter({ hasText: "Belum bisa dikunci" });
+const lockGaps = (page: Page) => page.getByRole("group", { name: "Syarat penguncian" }).or(page.getByRole("alert", { name: "Syarat penguncian" }));
 const lockButton = (page: Page) => page.getByRole("button", { name: "Kunci Storyboard Version" });
 
 async function openVariant(page: Page, n: number) {
@@ -212,24 +212,25 @@ test("flow 1: the lock gate names what is missing in Indonesian, then the Editor
   const e = await newPerson(browser, editorEmail);
   await openStoryboard(e, flow1.campaign, flow1.message);
 
-  // The Fake planner drafts 20 seconds against a 30 second target: the gate says so and the button waits with the reason.
+  // The Fake planner drafts 20 seconds against a 30 second target: the list says so, and a try at the lock turns it red.
   await expect(lockGaps(e).getByText("Total durasi 20 detik belum sama dengan target 30 detik.")).toBeVisible();
-  await expect(lockButton(e)).toBeDisabled();
+  await expect(lockGaps(e)).toContainText("5 dari 6 selesai");
   await expect(lockButton(e)).toHaveAccessibleDescription(/Selesaikan 1 syarat penguncian di atas/);
   await expectNoAxeViolations(e);
 
   // Variant 2 may not reuse Variant 1's Hook. The shared Demonstration Shot, lengthened once, fixes both Variants' total.
   await editShotByKeyboard(e, "Shot 3, Demonstration", { seconds: 16 });
   await expect(e.getByText("Total 30 dari target 30 detik")).toBeVisible();
-  await expect(lockButton(e)).toBeEnabled();
+  await expect(lockGaps(e)).toContainText("6 dari 6 selesai");
   await openVariant(e, 2);
   await editShotByKeyboard(e, "Shot 1, Hook", { seconds: 3, dialogue: `Hook 1: ${flow1.message}` });
   await expect(lockGaps(e).getByText("Hook sama dengan Hook Variant 1. Tulis Hook yang berbeda.")).toBeVisible();
-  await expect(lockButton(e)).toBeDisabled();
+  await lockButton(e).click();
+  await expect(e.getByRole("alert", { name: "Syarat penguncian" })).toBeVisible();
   await expectNoAxeViolations(e);
   await shot(e, "f1-lock-gate-1440");
   await editShotByKeyboard(e, "Shot 1, Hook", { seconds: 3, dialogue: `Hook 2: ${flow1.message}` });
-  await expect(lockGaps(e)).toHaveCount(0);
+  await expect(lockGaps(e)).toContainText("6 dari 6 selesai");
 
   await lock(e);
   await openVariant(e, 1);
@@ -490,7 +491,7 @@ test("flow 2: on a waived Brand with Auto Publication nobody reviews, approves o
   await draftWithAI(e, flow2.campaign, flow2.message, 1);
   await expect(lockGaps(e).getByText("Total durasi 20 detik belum sama dengan target 30 detik.")).toBeVisible();
   await editShotByKeyboard(e, "Shot 3, Demonstration", { seconds: 16 });
-  await expect(lockGaps(e)).toHaveCount(0);
+  await expect(lockGaps(e)).toContainText("6 dari 6 selesai");
   await lock(e);
   await inspect(e, "f2-locked");
   // The page keeps polling through production, assembly and Automated QC, so the Editor never reloads to see the Video Version.

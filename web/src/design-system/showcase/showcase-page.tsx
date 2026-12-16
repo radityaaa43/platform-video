@@ -21,6 +21,7 @@ import { ReorderRow } from "@/design-system/components/reorder-row";
 import { AspectList } from "@/design-system/components/aspect-list";
 import { SelectableList } from "@/design-system/components/selectable-list";
 import { Section } from "@/design-system/components/section";
+import { StageStrip } from "@/design-system/components/stage-strip";
 import { StatGrid, StatTile } from "@/design-system/components/stat-tile";
 import { NavigationProgress } from "@/design-system/components/navigation-progress";
 import { AppShellSkeleton } from "@/design-system/components/app-shell-skeleton";
@@ -601,13 +602,40 @@ function ThemePanel({ theme, label }: { theme: "light" | "dark"; label: string }
       </Section>
 
       <Section title="GateChecklist">
-        <GateChecklist
-          title="Belum bisa dikunci"
-          items={[
-            { key: 1, text: "Total durasi 20 detik belum sama dengan target 30 detik." },
-            { key: 2, text: "Shot 3, Demonstration: tujuan belum ditulis.", to: "#shot-3", toLabel: "Ke Shot 3" },
-          ]}
-        />
+        <div className="grid gap-4 md:grid-cols-2">
+          <GateChecklist
+            title="Syarat penguncian"
+            items={[
+              { key: 1, text: "Total durasi sama dengan target", done: true },
+              { key: 2, text: "Setiap Shot punya aksi atau dialog", done: false, details: [{ key: "a", text: "Shot 3, Demonstration: tujuan belum ditulis.", to: "#shot-3", toLabel: "Ke Shot 3" }] },
+            ]}
+          />
+          <GateChecklist
+            failed
+            title="Syarat penguncian"
+            items={[
+              { key: 1, text: "Total durasi sama dengan target", done: false, details: [{ key: "a", text: "Total durasi 20 detik belum sama dengan target 30 detik." }] },
+              { key: 2, text: "Setiap Shot punya aksi atau dialog", done: true },
+            ]}
+          />
+        </div>
+      </Section>
+
+      <Section title="StageStrip">
+        <div className="grid gap-4 md:grid-cols-2">
+          <StageStrip
+            label="Tahap contoh"
+            stages={[
+              { key: "a", label: "Shot", state: "done" },
+              { key: "b", label: "Produksi", state: "done" },
+              { key: "c", label: "Take", state: "current" },
+              { key: "d", label: "Video", state: "upcoming" },
+              { key: "e", label: "Paket", state: "upcoming" },
+            ]}
+            next={{ title: "Pilih Selected Take untuk 2 Shot", detail: "Hanya Take dengan QC lulus yang bisa dipilih.", action: <Button className="max-md:h-11">Pilih Take</Button> }}
+          />
+          <StageStrip next={{ title: "Menunggu Editor mengunci", detail: "Versi ini masih draf." }} />
+        </div>
       </Section>
 
       <Section title="VideoPlayer">
