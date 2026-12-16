@@ -125,6 +125,7 @@ test("the Variant page shows its own Shots' cost and the shared Shots once", asy
   await expect(e.getByRole("heading", { name: "Campaign", level: 1 })).toBeVisible();
   await e.getByRole("link", { name: /Peluncuran Serum Rose/ }).click();
   await e.getByRole("link", { name: /Serum Rose lembap 14 hari/ }).click();
+  await e.getByRole("tab", { name: "Produksi", exact: true }).click(); // the page opens on the current stage, which production has moved past
   const production = e.getByRole("region", { name: "Produksi" });
   await expect(production.getByText(/Biaya Shot milik Variant ini: aktual US\$/)).toBeVisible();
   await expect(production.getByText(/Shot bersama US\$.*dicatat sekali di Ad/)).toBeVisible();

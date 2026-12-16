@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils";
 type Stage = { key: string; label: string; state: "done" | "current" | "upcoming" };
 
 const stateText = { done: "Selesai", current: "Sekarang", upcoming: "Belum" } as const;
-const bar = { done: "bg-success", current: "bg-primary", upcoming: "bg-border" } as const;
+const bar = { done: "bg-success", current: "bg-primary", upcoming: "bg-border-strong" } as const;
 
 /** Where one object stands on its journey, stage by stage, and the one next step. The strip only reports; the page's own tabs navigate. */
 export function StageStrip({
@@ -21,14 +21,14 @@ export function StageStrip({
   next: { title: string; detail: string; action?: React.ReactNode };
 }) {
   return (
-    <section aria-label="Langkah berikutnya" className="flex flex-col gap-4 rounded-lg bg-muted px-4 py-3.5">
+    <section aria-label="Langkah berikutnya" className="flex flex-col gap-4 rounded-lg bg-muted px-3 py-3.5 sm:px-4">
       {stages ? (
-        <ol aria-label={label} className="grid grid-cols-5 gap-2 sm:gap-3">
+        <ol aria-label={label} className="grid auto-cols-fr grid-flow-col gap-1.5 sm:gap-3">
           {stages.map((s) => (
             <li key={s.key} aria-current={s.state === "current" ? "step" : undefined} className="flex min-w-0 flex-col gap-1.5">
               <span aria-hidden="true" className={cn("h-1 rounded-full", bar[s.state])} />
-              <span className={cn("truncate text-sm font-medium", s.state === "upcoming" ? "text-muted-foreground" : "text-foreground")}>{s.label}</span>
-              <span className="flex items-center gap-1 text-meta text-muted-foreground">
+              <span className={cn("text-xs font-medium sm:text-sm", s.state === "upcoming" ? "text-muted-foreground" : "text-foreground")}>{s.label}</span>
+              <span className="flex items-center gap-1 text-xs text-muted-foreground sm:text-meta">
                 {s.state === "done" ? <CheckIcon aria-hidden="true" className="size-3.5 shrink-0" /> : null}
                 {stateText[s.state]}
               </span>

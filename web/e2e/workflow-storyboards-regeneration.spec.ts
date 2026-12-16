@@ -49,6 +49,7 @@ async function openStoryboard(page: Page) {
   await page.getByRole("link", { name: /Peluncuran Serum Rose/ }).click();
   await page.getByRole("link", { name: new RegExp(message) }).click();
   await expect(page.getByRole("heading", { name: message, level: 1 })).toBeVisible();
+  await page.getByRole("tab", { name: "Produksi", exact: true }).click(); // the page opens on the current stage, which production has moved past
 }
 
 const production = (page: Page) => page.getByRole("region", { name: "Produksi" });

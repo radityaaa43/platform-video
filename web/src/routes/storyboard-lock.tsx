@@ -52,7 +52,8 @@ export function LockPanel({ versionId, version, locked, lockedAt, lockedBy, edit
   const unmet = conditions.filter((c) => !c.done).length;
   // The checklist stays neutral until a lock was tried and refused: by a click on the Lock button while it was unmet, or by the server.
   const [attempted, setAttempted] = useState(false);
-  const refused = Boolean(fetcher.data && !("ok" in fetcher.data));
+  const refused = Boolean(fetcher.data && "gaps" in fetcher.data);
+  if (attempted && gaps.length === 0) setAttempted(false); // fixed since: a later gap starts neutral again
   const failure = fetcher.data && "error" in fetcher.data ? fetcher.data.error : undefined;
 
   if (locked) {

@@ -186,6 +186,7 @@ test("locking starts production by itself and the Variant page shows each Render
   const e = await newPerson(browser, editorEmail);
   await openStoryboard(e);
   // Variant 1 was locked above: its fake keyframes and action videos finish with no further action.
+  await e.getByRole("tab", { name: "Produksi", exact: true }).click(); // the page opens on the current stage, which production has moved past
   const production = e.getByRole("region", { name: "Produksi" });
   await expect(production.getByText("19 dari 19 Render Job selesai")).toBeVisible({ timeout: 60_000 });
   await expect(production.getByRole("progressbar", { name: "Kemajuan produksi" })).toHaveAttribute("aria-valuenow", "100");
@@ -227,6 +228,7 @@ test("a Client Viewer reads a locked Storyboard Version with no control and no c
 for (const theme of themes) {
   for (const screen of screens) {
     test(`the lock pages are accessible and fit the screen, ${theme} theme, ${screen.width} px`, async ({ browser }) => {
+      test.setTimeout(90_000); // production may still be running when the page opens
       const page = await newPerson(browser, editorEmail, screen, theme);
       await openCampaign(page);
       await expectNoHorizontalOverflow(page);
@@ -240,10 +242,6 @@ for (const theme of themes) {
       await expectNoHorizontalOverflow(page);
       await expectNoAxeViolations(page);
       await shot(page, `locked-${theme}-${screen.width}`);
-      await expect(page.getByRole("region", { name: "Produksi" }).getByText("19 dari 19 Render Job selesai")).toBeVisible({ timeout: 60_000 });
-      await shot(page, `production-${theme}-${screen.width}`, "t22");
-      await shot(page, `production-${theme}-${screen.width}`, "t23");
-
       // The page opens on the current stage and names the next step.
       const strip = page.getByRole("region", { name: "Langkah berikutnya" });
       await expect(strip.getByRole("list", { name: "Tahap Variant" }).getByRole("listitem")).toHaveCount(5);
@@ -274,6 +272,12 @@ for (const theme of themes) {
       await expect(page.getByRole("alert", { name: "Syarat penguncian" })).toBeVisible(); // red only after a refused try
       await expectNoAxeViolations(page);
       await shot(page, `gaps-refused-${theme}-${screen.width}`, "t113");
+
+      await openVariant(page, 1);
+      await page.getByRole("tab", { name: "Produksi", exact: true }).click();
+      await expect(page.getByRole("region", { name: "Produksi" }).getByText("19 dari 19 Render Job selesai")).toBeVisible({ timeout: 60_000 });
+      await shot(page, `production-${theme}-${screen.width}`, "t22");
+      await shot(page, `production-${theme}-${screen.width}`, "t23");
     });
   }
 }

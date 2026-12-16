@@ -60,25 +60,32 @@ const openVariant = async (page: Page, n: number) => {
 const tablist = (page: Page) => page.getByRole("tablist", { name: "Tampilan Variant" });
 const tab = (page: Page, name: string) => tablist(page).getByRole("tab", { name, exact: true });
 
-test("the default tab follows the version state", async ({ browser }) => {
+/** The page opens on the tab of the stage the strip marks as current. */
+async function expectOpensOnCurrentStage(page: Page) {
+  const strip = page.getByRole("list", { name: "Tahap Variant" });
+  const current = (await strip.locator("li[aria-current=step] span").nth(1).innerText()).trim();
+  await expect(tab(page, current)).toHaveAttribute("aria-selected", "true");
+  return current;
+}
+
+test("the default tab is the current stage of the version", async ({ browser }) => {
   const e = await newPerson(browser);
   await openStoryboard(e);
 
-  // Variant 1 has a Video Version: it opens on Video.
-  await expect(tab(e, "Video")).toHaveAttribute("aria-selected", "true");
-  await expect(e.getByRole("region", { name: "Video Version" })).toBeVisible();
+  // Variant 1 has a Video Version: its stage is Video or later (Paket), never Shot or Produksi.
+  expect(["Video", "Paket"]).toContain(await expectOpensOnCurrentStage(e));
   await expect(e.getByRole("region", { name: "Linimasa" })).toHaveCount(0);
 
-  // Variant 2 is locked and producing, with no video yet: Produksi.
+  // Variant 2 is locked and produced with no video yet: a stage before Video.
   await openVariant(e, 2);
-  await expect(tab(e, "Produksi")).toHaveAttribute("aria-selected", "true");
-  await expect(e.getByRole("region", { name: "Produksi" })).toBeVisible();
+  expect(["Produksi", "Take"]).toContain(await expectOpensOnCurrentStage(e));
 
-  // Variant 3 is a draft: it opens on Shot, its authoring view.
+  // Variant 3 is a draft: it opens on Shot, its authoring view, and the next step is the lock.
   await openVariant(e, 3);
-  await expect(tab(e, "Shot")).toHaveAttribute("aria-selected", "true");
+  expect(await expectOpensOnCurrentStage(e)).toBe("Shot");
   await expect(e.getByRole("region", { name: "Linimasa" })).toBeVisible();
   await expect(e.getByRole("region", { name: "Kunci versi" })).toBeVisible();
+  await expect(e.getByRole("region", { name: "Langkah berikutnya" })).toContainText(/Selesaikan \d syarat penguncian/);
 });
 
 test("tabs switch by pointer and keyboard, keep their place on reload, and drop nothing", async ({ browser }) => {
