@@ -151,7 +151,9 @@ type Package struct {
 type Packages struct {
 	Brand     db.GetBrandAccessRow
 	CanManage bool
-	Packages  []Package
+	// AutoPublication is whether the mandate in force publishes a package that passed QC and Approval without a Publisher.
+	AutoPublication bool
+	Packages        []Package
 }
 
 // EditInput is the whole of what an Editor may say about a package: its caption, the Approved Claims the caption cites, and
@@ -328,7 +330,11 @@ func (s *Service) List(ctx context.Context, actor access.Actor, brandID, storybo
 		return Packages{}, err
 	}
 	list, err := load(ctx, q, actor, brandID, storyboardVersionID, 0)
-	return Packages{Brand: brand, CanManage: access.AuthorizeBrand(brand.HeldRoles, access.ManagePackages) == nil, Packages: list}, err
+	if err != nil {
+		return Packages{}, err
+	}
+	in, err := mandate.InForce(ctx, q, brandID)
+	return Packages{Brand: brand, CanManage: access.AuthorizeBrand(brand.HeldRoles, access.ManagePackages) == nil, AutoPublication: in.AutoPublication, Packages: list}, err
 }
 
 // valid is the Approved Claims that may be cited for the SKUs of a video: valid today for every one of them. A video whose
@@ -522,6 +528,11 @@ func (s *Service) Submit(ctx context.Context, actor access.Actor, brandID, packa
 		if err := audit.Record(ctx, q, audit.Event{Actor: actor.UserID, Action: "publication_package.submitted", Brand: brandID, SubjectType: "publication_package", SubjectID: packageID,
 			Metadata: map[string]string{"version": itoa(int64(newest.Version)), "mandateVersion": itoa(int64(inForce.Number))}}); err != nil {
 			return err
+		}
+		if !inForce.ApprovalAndQCRequired { // submitting is the final passed state when Approval is waived
+			if err := s.autoSchedule(ctx, tx, q, actor.UserID, brandID, packageID, newest.ID); err != nil {
+				return err
+			}
 		}
 		out, err = one(ctx, q, actor, brandID, packageID)
 		return err
@@ -775,6 +786,11 @@ func (s *Service) Decide(ctx context.Context, actor access.Actor, brandID, packa
 		if err := audit.Record(ctx, q, audit.Event{Actor: actor.UserID, Action: action, Brand: brandID, SubjectType: "publication_package", SubjectID: packageID,
 			Metadata: map[string]string{"version": itoa(int64(newest.Version)), "mandateVersion": itoa(int64(newest.MandateVersion.Int32)), "policy": newest.ApprovalPolicy.String, "completes": strconv.FormatBool(completes)}}); err != nil {
 			return err
+		}
+		if completes {
+			if err := s.autoSchedule(ctx, tx, q, actor.UserID, brandID, packageID, newest.ID); err != nil {
+				return err
+			}
 		}
 		out, err = one(ctx, q, actor, brandID, packageID)
 		return err

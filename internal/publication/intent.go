@@ -19,6 +19,7 @@ import (
 	"github.com/radityaaa43/platform-video/internal/access"
 	"github.com/radityaaa43/platform-video/internal/audit"
 	"github.com/radityaaa43/platform-video/internal/db"
+	"github.com/radityaaa43/platform-video/internal/mandate"
 )
 
 // The reasons a Publication Hold or a Takedown Task gives. "Expired" and "revoked" are one reason each: a Usage Grant that was
@@ -28,7 +29,7 @@ const (
 	ReasonClaim      = "claim_revoked"
 	ReasonApproval   = "approval_withdrawn"
 	ReasonQC         = "qc_failed"
-	ReasonAccount    = "account_unavailable" // a hold only: a post that is live does not depend on the token
+	ReasonAccount    = "account_unavailable" // a hold reason (a live post does not depend on the token), and why Auto Publication skipped an account
 )
 
 var (
@@ -97,7 +98,9 @@ type Intent struct {
 type Intents struct {
 	Brand       db.GetBrandAccessRow
 	CanSchedule bool
-	Intents     []Intent
+	// AutoPublication is whether the mandate in force schedules the packages that pass QC and Approval without a Publisher.
+	AutoPublication bool
+	Intents         []Intent
 }
 
 // ErrNotUploadReady: the intent is not an upload-ready package (still scheduled, held, or already published), so there is nothing to
@@ -172,7 +175,7 @@ func (s *Service) Schedule(ctx context.Context, actor access.Actor, brandID, pac
 			return ErrNotSubmitted
 		case c.ApprovalRequired && (c.Revised || !c.Approved):
 			return ErrNotApproved
-		case !(c.Channel == "instagram" && c.Mode == "api" && c.TokenExpiresAt.Valid && c.TokenExpiresAt.Time.After(s.now()) || c.Channel == "tiktok" && c.Mode == "manual"):
+		case !s.deliverable(c):
 			return ErrNotConnected
 		}
 		id, err = q.InsertIntent(ctx, db.InsertIntentParams{BrandID: brandID, PackageID: packageID, PackageVersionID: newest.ID, AccountID: c.AccountID,
@@ -193,6 +196,52 @@ func (s *Service) Schedule(ctx context.Context, actor access.Actor, brandID, pac
 		return Intent{}, err
 	}
 	return s.oneIntent(ctx, brandID, id)
+}
+
+// deliverable says whether the account of a package version can be sent to: an Instagram account connected through the API with a
+// token still valid, or a manual TikTok account, whose package is handed over upload-ready.
+func (s *Service) deliverable(c db.GetVersionPublishContextRow) bool {
+	return c.Channel == "instagram" && c.Mode == "api" && c.TokenExpiresAt.Valid && c.TokenExpiresAt.Time.After(s.now()) || c.Channel == "tiktok" && c.Mode == "manual"
+}
+
+// autoSchedule is Auto Publication (ADR-0012). Called in the transaction that gives a package version its final passed state
+// (a submit under a mandate that waives Approval, or the decision that completes Approval), with the Brand locked, it makes the
+// Publication Intent a Publisher would have made, to be sent now, and queues the same River job. It does nothing when the mandate
+// in force has Auto Publication off, when Approval is still owed, or when the version has an automatic or live intent already. An
+// account that cannot be sent to gets no intent, only an audit event, so a Publisher schedules it once the account is connected.
+func (s *Service) autoSchedule(ctx context.Context, tx pgx.Tx, q *db.Queries, actorID, brandID, packageID, versionID int64) error {
+	inForce, err := mandate.InForce(ctx, q, brandID)
+	if err != nil || !inForce.AutoPublication {
+		return err
+	}
+	c, err := q.GetVersionPublishContext(ctx, db.GetVersionPublishContextParams{VersionID: versionID, BrandID: brandID})
+	if err != nil {
+		return err
+	}
+	if c.VersionStatus != "submitted" || c.ApprovalRequired && (c.Revised || !c.Approved) {
+		return nil
+	}
+	if !s.deliverable(c) {
+		return audit.Record(ctx, q, audit.Event{Actor: actorID, Action: "publication_intent.auto_skipped", Brand: brandID, SubjectType: "publication_package", SubjectID: packageID,
+			Metadata: map[string]string{"version": itoa(int64(c.Version)), "account_id": itoa(c.AccountID), "reason": ReasonAccount}})
+	}
+	rc, err := s.river()
+	if err != nil {
+		return err
+	}
+	at := s.now().UTC()
+	id, err := q.InsertAutomaticIntent(ctx, db.InsertAutomaticIntentParams{BrandID: brandID, PackageID: packageID, PackageVersionID: versionID, AccountID: c.AccountID,
+		LocalTime: pgtype.Timestamp{Time: at, Valid: true}, TimeZone: "UTC", ScheduledAt: timestamptz(at), CreatedBy: actorID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	} else if err != nil {
+		return err
+	}
+	if _, err := rc.InsertTx(ctx, tx, Args{IntentID: id}, &river.InsertOpts{ScheduledAt: at}); err != nil {
+		return err
+	}
+	return audit.Record(ctx, q, audit.Event{Actor: actorID, Action: "publication_intent.scheduled", Brand: brandID, SubjectType: "publication_intent", SubjectID: id,
+		Metadata: map[string]string{"package_id": itoa(packageID), "version": itoa(int64(c.Version)), "account_id": itoa(c.AccountID), "automatic": "true", "scheduled_at": at.Format(time.RFC3339)}})
 }
 
 func (s *Service) oneIntent(ctx context.Context, brandID, id int64) (Intent, error) {
@@ -278,7 +327,11 @@ func (s *Service) ListIntents(ctx context.Context, actor access.Actor, brandID i
 		return Intents{}, err
 	}
 	list, err := s.intents(ctx, q, brandID, 0)
-	return Intents{Brand: brand, CanSchedule: access.AuthorizeBrand(brand.HeldRoles, access.SchedulePublication) == nil, Intents: list}, err
+	if err != nil {
+		return Intents{}, err
+	}
+	in, err := mandate.InForce(ctx, q, brandID)
+	return Intents{Brand: brand, CanSchedule: access.AuthorizeBrand(brand.HeldRoles, access.SchedulePublication) == nil, AutoPublication: in.AutoPublication, Intents: list}, err
 }
 
 // Retry asks the publish worker to settle an uncertain or failed intent: it first asks the channel whether the post exists and

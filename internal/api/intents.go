@@ -39,7 +39,7 @@ func intentJSON(i publication.Intent) map[string]any {
 		"localTime":   i.LocalTime.Time.Format("2006-01-02T15:04"),
 		"timeZone":    i.TimeZone,
 		"scheduledAt": i.ScheduledAt.Time.UTC(), "status": i.Status, "operationId": i.OperationID, "createdAt": i.CreatedAt.Time,
-		"holds": holds, "takedownTasks": tasks, "attempts": attempts,
+		"holds": holds, "takedownTasks": tasks, "attempts": attempts, "automatic": i.Automatic,
 	}
 	if i.ExternalPostID.Valid {
 		out["externalPostId"] = i.ExternalPostID.String
@@ -80,7 +80,7 @@ func (s *server) listIntents(w http.ResponseWriter, r *http.Request) {
 	for n, i := range list.Intents {
 		intents[n] = intentJSON(i)
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"brand": brandJSON{ID: list.Brand.ID, ClientID: list.Brand.ClientID, Name: list.Brand.Name}, "canSchedule": list.CanSchedule, "intents": intents})
+	writeJSON(w, http.StatusOK, map[string]any{"brand": brandJSON{ID: list.Brand.ID, ClientID: list.Brand.ClientID, Name: list.Brand.Name}, "canSchedule": list.CanSchedule, "autoPublication": list.AutoPublication, "intents": intents})
 }
 
 // retryIntent asks the publish worker to settle an uncertain or failed intent; the answer is 202 because the worker does it.

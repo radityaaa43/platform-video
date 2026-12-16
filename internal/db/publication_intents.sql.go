@@ -301,6 +301,42 @@ func (q *Queries) InsertAttempt(ctx context.Context, arg InsertAttemptParams) (I
 	return i, err
 }
 
+const insertAutomaticIntent = `-- name: InsertAutomaticIntent :one
+INSERT INTO publication_intents (brand_id, package_id, package_version_id, account_id, local_time, time_zone, scheduled_at, created_by, automatic)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, true)
+ON CONFLICT DO NOTHING
+RETURNING id
+`
+
+type InsertAutomaticIntentParams struct {
+	BrandID          int64
+	PackageID        int64
+	PackageVersionID int64
+	AccountID        int64
+	LocalTime        pgtype.Timestamp
+	TimeZone         string
+	ScheduledAt      pgtype.Timestamptz
+	CreatedBy        int64
+}
+
+// Auto Publication's intent (ADR-0012). No row comes back when the version already has an automatic intent, or a live one a
+// Publisher made: nothing is scheduled twice.
+func (q *Queries) InsertAutomaticIntent(ctx context.Context, arg InsertAutomaticIntentParams) (int64, error) {
+	row := q.db.QueryRow(ctx, insertAutomaticIntent,
+		arg.BrandID,
+		arg.PackageID,
+		arg.PackageVersionID,
+		arg.AccountID,
+		arg.LocalTime,
+		arg.TimeZone,
+		arg.ScheduledAt,
+		arg.CreatedBy,
+	)
+	var id int64
+	err := row.Scan(&id)
+	return id, err
+}
+
 const insertHold = `-- name: InsertHold :exec
 INSERT INTO publication_holds (brand_id, intent_id, reason) VALUES ($1, $2, $3) ON CONFLICT (intent_id, reason) DO NOTHING
 `
@@ -485,7 +521,7 @@ func (q *Queries) ListHolds(ctx context.Context, arg ListHoldsParams) ([]ListHol
 
 const listIntents = `-- name: ListIntents :many
 SELECT i.id, i.package_id, i.package_version_id, pv.version, i.account_id, a.channel, a.handle, i.local_time, i.time_zone, i.scheduled_at,
-       i.status, i.external_post_id, i.created_at, i.published_at,
+       i.status, i.external_post_id, i.created_at, i.published_at, i.automatic,
        var.id AS variant_id, var.position AS variant_position, ad.id AS ad_id, ad.core_message, ca.id AS campaign_id, ca.name AS campaign_name
 FROM publication_intents i
 JOIN publication_package_versions pv ON pv.id = i.package_version_id AND pv.brand_id = i.brand_id
@@ -521,6 +557,7 @@ type ListIntentsRow struct {
 	ExternalPostID   pgtype.Text
 	CreatedAt        pgtype.Timestamptz
 	PublishedAt      pgtype.Timestamptz
+	Automatic        bool
 	VariantID        int64
 	VariantPosition  int32
 	AdID             int64
@@ -555,6 +592,7 @@ func (q *Queries) ListIntents(ctx context.Context, arg ListIntentsParams) ([]Lis
 			&i.ExternalPostID,
 			&i.CreatedAt,
 			&i.PublishedAt,
+			&i.Automatic,
 			&i.VariantID,
 			&i.VariantPosition,
 			&i.AdID,

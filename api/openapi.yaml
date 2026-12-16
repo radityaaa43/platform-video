@@ -741,10 +741,11 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [brand, canManage, packages]
+                required: [brand, canManage, autoPublication, packages]
                 properties:
                   brand: { $ref: "#/components/schemas/Brand" }
                   canManage: { type: boolean, description: "True for an Editor or Account Manager of the Brand." }
+                  autoPublication: { type: boolean, description: "The mandate in force has Auto Publication on: a package that passed QC and any required Approval gets its Publication Intent without a Publisher." }
                   packages:
                     type: array
                     items: { $ref: "#/components/schemas/PublicationPackage" }
@@ -976,10 +977,11 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [brand, canSchedule, intents]
+                required: [brand, canSchedule, autoPublication, intents]
                 properties:
                   brand: { $ref: "#/components/schemas/Brand" }
                   canSchedule: { type: boolean, description: "The user may schedule, retry and close Takedown Tasks in this Brand." }
+                  autoPublication: { type: boolean, description: "The mandate in force has Auto Publication on." }
                   intents:
                     type: array
                     items: { $ref: "#/components/schemas/PublicationIntent" }
@@ -2553,9 +2555,10 @@ components:
         to upload it and record proof; shown as "Siap diunggah manual"), sent (the channel accepted it), published (live;
         externalPostId is set; for a manual channel only after manualProof is recorded), failed (the channel refused it or could not
         process it) or uncertain (the outcome of a send is unknown and is reconciled before any retry).
-      required: [id, packageId, packageVersionId, version, account, variant, localTime, timeZone, scheduledAt, status, operationId, createdAt, holds, takedownTasks, attempts]
+      required: [id, packageId, packageVersionId, version, account, variant, localTime, timeZone, scheduledAt, status, operationId, createdAt, automatic, holds, takedownTasks, attempts]
       properties:
         id: { type: integer, format: int64 }
+        automatic: { type: boolean, description: "Made by Auto Publication when the package passed QC and Approval, with no Publisher; it is sent at once (timeZone UTC)." }
         packageId: { type: integer, format: int64 }
         packageVersionId: { type: integer, format: int64 }
         version: { type: integer }

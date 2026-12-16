@@ -2278,6 +2278,8 @@ export interface components {
         PublicationIntent: {
             /** Format: int64 */
             id: number;
+            /** @description Made by Auto Publication when the package passed QC and Approval, with no Publisher; it is sent at once (timeZone UTC). */
+            automatic: boolean;
             /** Format: int64 */
             packageId: number;
             /** Format: int64 */
@@ -4960,6 +4962,8 @@ export interface operations {
                         brand: components["schemas"]["Brand"];
                         /** @description True for an Editor or Account Manager of the Brand. */
                         canManage: boolean;
+                        /** @description The mandate in force has Auto Publication on: a package that passed QC and any required Approval gets its Publication Intent without a Publisher. */
+                        autoPublication: boolean;
                         packages: components["schemas"]["PublicationPackage"][];
                     };
                 };
@@ -5245,6 +5249,8 @@ export interface operations {
                         brand: components["schemas"]["Brand"];
                         /** @description The user may schedule, retry and close Takedown Tasks in this Brand. */
                         canSchedule: boolean;
+                        /** @description The mandate in force has Auto Publication on. */
+                        autoPublication: boolean;
                         intents: components["schemas"]["PublicationIntent"][];
                     };
                 };

@@ -45,13 +45,26 @@ export async function packageAction({ params, request }: ActionFunctionArgs): Pr
   return submitted.error ? { error: errorMessage(submitted.error.error) } : { ok: true, message: "Package diajukan." };
 }
 
+/** What Auto Publication does with a package, shown wherever packages are followed while the Brand Mandate has it on. */
+export function AutoPublicationNote() {
+  return (
+    <Alert role="status">
+      <AlertDescription>
+        Auto Publication aktif. Package yang lolos QC, dan Approval bila diwajibkan, langsung dijadwalkan dan dikirim tanpa Publisher, setelah hak dan klaim diperiksa ulang. Instagram dikirim lewat API; TikTok menjadi paket siap
+        unggah yang diunggah Publisher sendiri.
+      </AlertDescription>
+    </Alert>
+  );
+}
+
 /** The packages of one Variant, one block per account and channel. Without `canManage` they are read-only. */
-export function PackagesSection({ brandId, packages, canManage }: { brandId: number; packages: PublicationPackage[]; canManage: boolean }) {
+export function PackagesSection({ brandId, packages, canManage, autoPublication }: { brandId: number; packages: PublicationPackage[]; canManage: boolean; autoPublication: boolean }) {
   if (packages.length === 0) {
     return <EmptyState title="Belum ada Publication Package" description="Package dibuat otomatis untuk setiap akun Brand setelah Video Version lolos Final Video QC." />;
   }
   return (
     <div className="flex flex-col gap-10">
+      {autoPublication ? <AutoPublicationNote /> : null}
       {[...packages].sort((a, b) => a.account.channel.localeCompare(b.account.channel) || a.account.handle.localeCompare(b.account.handle)).map((p) => (
         <PackageBlock key={p.id} brandId={brandId} pack={p} canManage={canManage} />
       ))}
