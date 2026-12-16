@@ -14,6 +14,8 @@ import { Monogram, monogramTiles } from "@/design-system/components/monogram";
 import { PageHeader } from "@/design-system/components/page-header";
 import { GateChecklist } from "@/design-system/components/gate-checklist";
 import { NotificationBell } from "@/design-system/components/notification-bell";
+import { ChoiceCardGroup } from "@/design-system/components/choice-card-group";
+import { Stepper } from "@/design-system/components/stepper";
 import { ReorderRow } from "@/design-system/components/reorder-row";
 import { AspectList } from "@/design-system/components/aspect-list";
 import { SelectableList } from "@/design-system/components/selectable-list";
@@ -124,8 +126,10 @@ function ThemePanel({ theme, label }: { theme: "light" | "dark"; label: string }
       <Section title="Input and Field">
         <FieldGroup>
           <Field>
-            <FieldLabel htmlFor={`${uid}-name`}>Nama</FieldLabel>
-            <Input id={`${uid}-name`} defaultValue="Kopi Lereng Nusantara" />
+            <FieldLabel htmlFor={`${uid}-name`} required>
+              Nama
+            </FieldLabel>
+            <Input id={`${uid}-name`} defaultValue="Kopi Lereng Nusantara" aria-required="true" />
             <FieldDescription>Teks bantuan di bawah kolom.</FieldDescription>
           </Field>
           <Field data-invalid="true">
@@ -159,6 +163,24 @@ function ThemePanel({ theme, label }: { theme: "light" | "dark"; label: string }
             </Field>
           ))}
         </RadioGroup>
+      </Section>
+
+      <Section title="Stepper and ChoiceCardGroup">
+        <div className="flex flex-col gap-6">
+          {[0, 1, 2].map((current) => (
+            <Stepper key={current} label={`Contoh langkah ${current + 1}`} steps={[{ id: "a", label: "Brief" }, { id: "b", label: "Character dan SKU" }, { id: "c", label: "Tinjau" }]} current={current} />
+          ))}
+          <ChoiceCardGroup
+            name={`${uid}-mode`}
+            label="Cara memulai"
+            idPrefix={`${uid}-mode`}
+            defaultValue="manual"
+            choices={[
+              { value: "manual", title: "Tulis sendiri", description: "Mulai dari Shot kosong." },
+              { value: "ai", title: "Draf dengan AI", description: "AI menulis drafnya, Anda memeriksanya." },
+            ]}
+          />
+        </div>
       </Section>
 
       <Section title="Switch">

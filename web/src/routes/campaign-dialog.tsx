@@ -1,17 +1,19 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useFetcher } from "react-router";
 
+import { DetailList } from "@/design-system/components/detail-list";
+import { Stepper } from "@/design-system/components/stepper";
 import { Alert, AlertDescription } from "@/design-system/ui/alert";
 import { Button } from "@/design-system/ui/button";
 import { Checkbox } from "@/design-system/ui/checkbox";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/design-system/ui/dialog";
-import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel, FieldLegend, FieldSet } from "@/design-system/ui/field";
+import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel, FieldLegend, FieldSet, RequiredMark } from "@/design-system/ui/field";
 import { Input } from "@/design-system/ui/input";
 import { RadioGroup, RadioGroupItem } from "@/design-system/ui/radio-group";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/design-system/ui/select";
 import { toast } from "@/design-system/ui/sonner";
 import { Textarea } from "@/design-system/ui/textarea";
-import { channelLabels, characterLabel, languageLabels, type Campaign, type CampaignField, type CampaignOptions, type CampaignResult } from "@/routes/campaign-form";
+import { channelLabels, channelsText, characterLabel, formatDeadline, languageLabels, readCampaign, type Campaign, type CampaignField, type CampaignOptions, type CampaignResult } from "@/routes/campaign-form";
 
 type Props = {
   title: string;
@@ -46,15 +48,54 @@ export function CampaignDialog({ trigger, ...form }: Props) {
   );
 }
 
+const steps = [
+  { id: "brief", label: "Brief" },
+  { id: "character-sku", label: "Character dan SKU" },
+  { id: "review", label: "Tinjau" },
+];
+const last = steps.length - 1;
+// The form fields each step asks for, so "Lanjut" checks only what the person has just filled in.
+const stepFields: CampaignField[][] = [
+  ["name", "goal", "audience", "channels", "targetDurationSeconds", "deliverableTarget", "deadline", "language", "tone", "cta"],
+  ["defaultCharacterVersionId", "skuIds"],
+  [],
+];
+type Errors = Partial<Record<CampaignField | "form", string>>;
+
 // Mounted only while the dialog is open, so each opening starts with a fresh fetcher and the right starting values.
+// All three steps stay in the form (the other two are hidden), so one submit posts the whole brief.
 function CampaignForm({ submitLabel, options, from, onDone }: Omit<Props, "trigger" | "title" | "description" | "savedMessage"> & { onDone: () => void }) {
   const fetcher = useFetcher<CampaignResult>();
   const submitting = fetcher.state !== "idle";
-  const errors = fetcher.data && "errors" in fetcher.data ? fetcher.data.errors : {};
   const done = fetcher.state === "idle" && fetcher.data && "ok" in fetcher.data;
   useEffect(() => {
     if (done) onDone();
   }, [done, onDone]);
+
+  const formRef = useRef<HTMLFormElement>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const moved = useRef(false);
+  const [step, setStep] = useState(0);
+  const [errors, setErrors] = useState<Errors>({});
+  const [review, setReview] = useState<FormData | null>(null);
+
+  // A server answer with field errors shows them and takes the person to the first step that has one.
+  const [answer, setAnswer] = useState(fetcher.data);
+  if (fetcher.data !== answer) {
+    setAnswer(fetcher.data);
+    if (fetcher.data && "errors" in fetcher.data) {
+      setErrors(fetcher.data.errors);
+      const at = stepFields.findIndex((fields) => fields.some((f) => fetcher.data && "errors" in fetcher.data && fetcher.data.errors[f]));
+      if (at >= 0) setStep(at);
+    }
+  }
+  // A new step is announced by moving focus to its heading; an error moves it to the first field that needs attention.
+  useEffect(() => {
+    if (moved.current) headingRef.current?.focus();
+  }, [step]);
+  useEffect(() => {
+    formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+  }, [errors]);
 
   // A pinned Character the Brand no longer has a Usage Grant for is not offered, but the form must still show it.
   const characters = [...options.characters];
@@ -66,31 +107,91 @@ function CampaignForm({ submitLabel, options, from, onDone }: Omit<Props, "trigg
   const message = (f: CampaignField) => (errors[f] ? <FieldError id={`campaign-${f}-error`}>{errors[f]}</FieldError> : null);
   const chosenSkus = new Set(from?.skus.map((k) => k.id));
 
+  const go = (to: number) => {
+    moved.current = true;
+    setStep(to);
+  };
+  const next = () => {
+    const data = new FormData(formRef.current!);
+    const read = readCampaign(data);
+    const found = "errors" in read ? Object.fromEntries(Object.entries(read.errors).filter(([f]) => stepFields[step]!.includes(f as CampaignField))) : {};
+    setErrors(found);
+    if (Object.keys(found).length > 0) return;
+    if (step + 1 === last) setReview(data);
+    go(step + 1);
+  };
+
+  const skuName = (id: number) => {
+    const k = [...options.skus, ...(from?.skus ?? [])].find((o) => o.id === id);
+    return k ? `${k.productName} / ${k.name}` : `SKU ${id}`;
+  };
+  const value = (name: string) => String(review?.get(name) ?? "");
+  const summary = [
+    { label: "Nama Campaign", value: value("name") },
+    { label: "Tujuan", value: value("goal") },
+    { label: "Audiens", value: value("audience") },
+    { label: "Channel", value: channelsText(review?.getAll("channel").map(String) ?? []) },
+    { label: "Durasi target", value: `${value("targetDurationSeconds")} detik` },
+    { label: "Jumlah Deliverable", value: value("deliverableTarget") },
+    { label: "Tenggat", value: /^\d{4}-\d{2}-\d{2}$/.test(value("deadline")) ? formatDeadline(value("deadline")) : value("deadline") },
+    { label: "Bahasa video", value: languageLabels[value("language")] ?? value("language") },
+    { label: "Tone", value: value("tone") },
+    { label: "CTA", value: value("cta") },
+    { label: "Character default", value: items.find((i) => i.value === version)?.label ?? "" },
+    { label: "SKU", value: (review?.getAll("skuId").map((id) => skuName(Number(id))) ?? []).join(", ") },
+  ];
+
   return (
-    <fetcher.Form method="post" noValidate className="flex flex-col gap-6">
+    <fetcher.Form
+      ref={formRef}
+      method="post"
+      noValidate
+      className="flex flex-col gap-6"
+      onSubmit={(e) => {
+        // Enter in a field moves on to the next step; only the last step posts.
+        if (step === last) return;
+        e.preventDefault();
+        next();
+      }}
+    >
+      <Stepper steps={steps} current={step} label="Langkah membuat Campaign" />
+      <h3 ref={headingRef} tabIndex={-1} className="text-section outline-none">
+        Langkah {step + 1} dari {steps.length}: {steps[step]!.label}
+      </h3>
       {errors.form ? (
         <Alert variant="destructive" role="alert">
           <AlertDescription>{errors.form}</AlertDescription>
         </Alert>
       ) : null}
-      <FieldGroup>
+      <FieldGroup hidden={step !== 0}>
+        <p className="text-meta text-muted-foreground">
+          Kolom bertanda <span className="text-destructive">*</span> wajib diisi.
+        </p>
         <Field data-invalid={errors.name ? true : undefined}>
-          <FieldLabel htmlFor="campaign-name">Nama Campaign</FieldLabel>
-          <Input id="campaign-name" name="name" defaultValue={from?.name} maxLength={100} autoComplete="off" autoFocus className="max-md:h-11" {...bad("name")} />
+          <FieldLabel htmlFor="campaign-name" required>
+            Nama Campaign
+          </FieldLabel>
+          <Input id="campaign-name" name="name" defaultValue={from?.name} maxLength={100} autoComplete="off" autoFocus aria-required="true" className="max-md:h-11" {...bad("name")} />
           {message("name")}
         </Field>
         <Field data-invalid={errors.goal ? true : undefined}>
-          <FieldLabel htmlFor="campaign-goal">Tujuan</FieldLabel>
-          <Textarea id="campaign-goal" name="goal" defaultValue={from?.goal} maxLength={1000} {...bad("goal")} />
+          <FieldLabel htmlFor="campaign-goal" required>
+            Tujuan
+          </FieldLabel>
+          <Textarea id="campaign-goal" name="goal" defaultValue={from?.goal} maxLength={1000} aria-required="true" {...bad("goal")} />
           {message("goal")}
         </Field>
         <Field data-invalid={errors.audience ? true : undefined}>
-          <FieldLabel htmlFor="campaign-audience">Audiens</FieldLabel>
-          <Textarea id="campaign-audience" name="audience" defaultValue={from?.audience} maxLength={1000} {...bad("audience")} />
+          <FieldLabel htmlFor="campaign-audience" required>
+            Audiens
+          </FieldLabel>
+          <Textarea id="campaign-audience" name="audience" defaultValue={from?.audience} maxLength={1000} aria-required="true" {...bad("audience")} />
           {message("audience")}
         </Field>
         <FieldSet data-invalid={errors.channels ? true : undefined}>
-          <FieldLegend variant="label">Channel</FieldLegend>
+          <FieldLegend variant="label">
+            Channel <RequiredMark />
+          </FieldLegend>
           {Object.entries(channelLabels).map(([value, label]) => (
             <Field key={value} orientation="horizontal">
               <Checkbox id={`campaign-channel-${value}`} name="channel" value={value} defaultChecked={from?.channels.includes(value as "instagram" | "tiktok")} {...bad("channels")} />
@@ -103,18 +204,24 @@ function CampaignForm({ submitLabel, options, from, onDone }: Omit<Props, "trigg
         </FieldSet>
         <div className="grid gap-6 sm:grid-cols-2">
           <Field data-invalid={errors.targetDurationSeconds ? true : undefined}>
-            <FieldLabel htmlFor="campaign-duration">Durasi target (detik)</FieldLabel>
-            <Input id="campaign-duration" name="targetDurationSeconds" type="number" inputMode="numeric" min={5} max={180} defaultValue={from?.targetDurationSeconds ?? 30} className="max-md:h-11" {...bad("targetDurationSeconds")} />
+            <FieldLabel htmlFor="campaign-duration" required>
+              Durasi target (detik)
+            </FieldLabel>
+            <Input id="campaign-duration" name="targetDurationSeconds" type="number" inputMode="numeric" min={5} max={180} defaultValue={from?.targetDurationSeconds ?? 30} aria-required="true" className="max-md:h-11" {...bad("targetDurationSeconds")} />
             {message("targetDurationSeconds")}
           </Field>
           <Field data-invalid={errors.deliverableTarget ? true : undefined}>
-            <FieldLabel htmlFor="campaign-deliverables">Jumlah Deliverable</FieldLabel>
-            <Input id="campaign-deliverables" name="deliverableTarget" type="number" inputMode="numeric" min={1} max={1000} defaultValue={from?.deliverableTarget} className="max-md:h-11" {...bad("deliverableTarget")} />
+            <FieldLabel htmlFor="campaign-deliverables" required>
+              Jumlah Deliverable
+            </FieldLabel>
+            <Input id="campaign-deliverables" name="deliverableTarget" type="number" inputMode="numeric" min={1} max={1000} defaultValue={from?.deliverableTarget} aria-required="true" className="max-md:h-11" {...bad("deliverableTarget")} />
             {message("deliverableTarget")}
           </Field>
           <Field data-invalid={errors.deadline ? true : undefined}>
-            <FieldLabel htmlFor="campaign-deadline">Tenggat</FieldLabel>
-            <Input id="campaign-deadline" name="deadline" type="date" defaultValue={from?.deadline} className="max-md:h-11" {...bad("deadline")} />
+            <FieldLabel htmlFor="campaign-deadline" required>
+              Tenggat
+            </FieldLabel>
+            <Input id="campaign-deadline" name="deadline" type="date" defaultValue={from?.deadline} aria-required="true" className="max-md:h-11" {...bad("deadline")} />
             {message("deadline")}
           </Field>
           <FieldSet data-invalid={errors.language ? true : undefined}>
@@ -132,21 +239,32 @@ function CampaignForm({ submitLabel, options, from, onDone }: Omit<Props, "trigg
             {message("language")}
           </FieldSet>
           <Field data-invalid={errors.tone ? true : undefined}>
-            <FieldLabel htmlFor="campaign-tone">Tone</FieldLabel>
-            <Input id="campaign-tone" name="tone" defaultValue={from?.tone} maxLength={300} autoComplete="off" className="max-md:h-11" {...bad("tone")} />
+            <FieldLabel htmlFor="campaign-tone" required>
+              Tone
+            </FieldLabel>
+            <Input id="campaign-tone" name="tone" defaultValue={from?.tone} maxLength={300} autoComplete="off" aria-required="true" className="max-md:h-11" {...bad("tone")} />
             {message("tone")}
           </Field>
           <Field data-invalid={errors.cta ? true : undefined}>
-            <FieldLabel htmlFor="campaign-cta">CTA</FieldLabel>
-            <Input id="campaign-cta" name="cta" defaultValue={from?.cta} maxLength={300} autoComplete="off" className="max-md:h-11" {...bad("cta")} />
+            <FieldLabel htmlFor="campaign-cta" required>
+              CTA
+            </FieldLabel>
+            <Input id="campaign-cta" name="cta" defaultValue={from?.cta} maxLength={300} autoComplete="off" aria-required="true" className="max-md:h-11" {...bad("cta")} />
             {message("cta")}
           </Field>
         </div>
+      </FieldGroup>
+      <FieldGroup hidden={step !== 1}>
+        <p className="text-meta text-muted-foreground">
+          Kolom bertanda <span className="text-destructive">*</span> wajib diisi.
+        </p>
         <Field data-invalid={errors.defaultCharacterVersionId ? true : undefined}>
-          <FieldLabel htmlFor="campaign-character">Character default</FieldLabel>
+          <FieldLabel htmlFor="campaign-character" required>
+            Character default
+          </FieldLabel>
           <input type="hidden" name="defaultCharacterVersionId" value={version ?? ""} />
           <Select items={items} value={version} onValueChange={setVersion}>
-            <SelectTrigger id="campaign-character" className="w-full max-md:h-11" {...bad("defaultCharacterVersionId")}>
+            <SelectTrigger id="campaign-character" className="w-full max-md:h-11" aria-required="true" {...bad("defaultCharacterVersionId")}>
               <SelectValue placeholder="Pilih Character" />
             </SelectTrigger>
             <SelectContent>
@@ -167,7 +285,9 @@ function CampaignForm({ submitLabel, options, from, onDone }: Omit<Props, "trigg
           {message("defaultCharacterVersionId")}
         </Field>
         <FieldSet data-invalid={errors.skuIds ? true : undefined}>
-          <FieldLegend variant="label">SKU</FieldLegend>
+          <FieldLegend variant="label">
+            SKU <RequiredMark />
+          </FieldLegend>
           {options.skus.length === 0 ? <FieldDescription>Belum ada SKU di Brand ini. Tambahkan SKU di halaman Product.</FieldDescription> : null}
           {options.skus.map((k) => (
             <Field key={k.id} orientation="horizontal">
@@ -180,11 +300,29 @@ function CampaignForm({ submitLabel, options, from, onDone }: Omit<Props, "trigg
           {message("skuIds")}
         </FieldSet>
       </FieldGroup>
+      {step === last ? (
+        <div className="flex flex-col gap-4">
+          <p className="text-meta text-muted-foreground">{from ? "Periksa brief ini. Pilih Kembali untuk mengubah sesuatu; perubahan tersimpan setelah Anda menyimpannya." : "Periksa brief ini. Pilih Kembali untuk mengubah sesuatu; Campaign baru tersimpan setelah Anda menyimpannya."}</p>
+          <DetailList items={summary} />
+        </div>
+      ) : null}
       <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-        <DialogClose render={<Button variant="outline" className="max-md:h-11" />}>Batal</DialogClose>
-        <Button type="submit" loading={submitting} className="max-md:h-11">
-          {submitLabel}
-        </Button>
+        {step === 0 ? (
+          <DialogClose render={<Button variant="outline" className="max-md:h-11" />}>Batal</DialogClose>
+        ) : (
+          <Button type="button" variant="outline" className="max-md:h-11" onClick={() => go(step - 1)}>
+            Kembali
+          </Button>
+        )}
+        {step < last ? (
+          <Button key="next" type="submit" className="max-md:h-11">
+            Lanjut
+          </Button>
+        ) : (
+          <Button key="save" type="submit" loading={submitting} className="max-md:h-11">
+            {submitLabel}
+          </Button>
+        )}
       </div>
     </fetcher.Form>
   );

@@ -56,7 +56,7 @@ test("an Editor drafts a storyboard with AI, retries after a Provider failure, a
   const dialog = e.getByRole("dialog");
   await dialog.getByRole("radio", { name: "Draf dengan AI" }).check();
   await dialog.getByLabel("Pesan inti").fill(message);
-  await dialog.getByLabel("Jumlah Variant (X)").fill("2");
+  await dialog.getByLabel("Jumlah Variant").fill("2");
 
   // The Provider fails once: the dialog says so in Indonesian and offers a retry; nothing is retried by itself.
   let calls = 0;

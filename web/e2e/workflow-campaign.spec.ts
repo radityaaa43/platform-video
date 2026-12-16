@@ -57,6 +57,8 @@ async function fillBrief(dialog: Locator) {
   await dialog.getByLabel("Tenggat").fill("2027-01-31");
   await dialog.getByLabel("Tone").fill("Hangat dan jujur");
   await dialog.getByLabel("CTA").fill("Beli sekarang di toko resmi");
+}
+async function fillCharacterAndSku(dialog: Locator) {
   await dialog.getByRole("combobox", { name: "Character default" }).click();
   await dialog.page().getByRole("option", { name: "Nadia, versi 1" }).click();
   await dialog.getByRole("checkbox", { name: "Rose Lipstick / Rose 02" }).check();
@@ -73,23 +75,46 @@ test("an Account Manager creates a Campaign with the brief, sees it, and edits i
   const dialog = m.getByRole("dialog");
   await expectNoAxeViolations(m);
 
-  // Required fields are checked with Indonesian messages before anything is saved.
+  // Three steps; each field of a step is checked, with its own Indonesian message, before the next step opens.
+  await expect(dialog.getByRole("heading", { name: "Langkah 1 dari 3: Brief" })).toBeVisible();
+  await expect(dialog.getByRole("listitem").filter({ hasText: "Brief" })).toHaveAttribute("aria-current", "step");
   await dialog.getByLabel("Durasi target (detik)").fill("");
-  await dialog.getByRole("button", { name: "Simpan Campaign" }).click();
+  await dialog.getByRole("button", { name: "Lanjut" }).click();
   for (const message of [
     "Isi nama Campaign, paling banyak 100 karakter.",
     "Isi tujuan Campaign, paling banyak 1.000 karakter.",
     "Pilih sedikitnya satu channel.",
     "Isi durasi target antara 5 dan 180 detik.",
-    "Pilih Character yang sudah terkunci.",
-    "Pilih sedikitnya satu SKU, paling banyak 50.",
   ]) {
     await expect(dialog.getByText(message)).toBeVisible();
   }
+  await expect(dialog.getByLabel("Nama Campaign")).toBeFocused();
+  await expect(dialog.getByLabel("Nama Campaign")).toHaveAttribute("aria-invalid", "true");
+  await expect(dialog.getByRole("heading", { name: "Langkah 1 dari 3: Brief" })).toBeVisible();
   await expectNoAxeViolations(m);
 
   await dialog.getByLabel("Durasi target (detik)").fill("30");
   await fillBrief(dialog);
+  await dialog.getByRole("button", { name: "Lanjut" }).click();
+  await expect(dialog.getByRole("heading", { name: "Langkah 2 dari 3: Character dan SKU" })).toBeFocused();
+  await expect(dialog.getByLabel("Nama Campaign")).toBeHidden();
+  await dialog.getByRole("button", { name: "Lanjut" }).click();
+  for (const message of ["Pilih Character yang sudah terkunci.", "Pilih sedikitnya satu SKU, paling banyak 50."]) {
+    await expect(dialog.getByText(message)).toBeVisible();
+  }
+  await expectNoAxeViolations(m);
+
+  await fillCharacterAndSku(dialog);
+  await dialog.getByRole("button", { name: "Lanjut" }).click();
+  await expect(dialog.getByRole("heading", { name: "Langkah 3 dari 3: Tinjau" })).toBeFocused();
+  const review = dialog.getByRole("definition");
+  for (const fact of ["Peluncuran Serum Rose", "Instagram, TikTok", "31 Januari 2027", "Nadia, versi 1", "Rose Lipstick / Rose 02"]) {
+    await expect(review.filter({ hasText: fact })).toBeVisible();
+  }
+  await expectNoAxeViolations(m);
+  await dialog.getByRole("button", { name: "Kembali" }).click();
+  await expect(dialog.getByRole("heading", { name: "Langkah 2 dari 3: Character dan SKU" })).toBeFocused();
+  await dialog.getByRole("button", { name: "Lanjut" }).click();
   await dialog.getByRole("button", { name: "Simpan Campaign" }).click();
   await expect(m.getByText("Campaign tersimpan.")).toBeVisible();
 
@@ -110,6 +135,8 @@ test("an Account Manager creates a Campaign with the brief, sees it, and edits i
   await m.getByRole("button", { name: "Ubah brief" }).click();
   await m.getByRole("dialog").getByLabel("Tujuan").fill("Perkenalkan serum Rose ke pembeli baru");
   await m.getByRole("dialog").getByLabel("Jumlah Deliverable").fill("8");
+  await m.getByRole("dialog").getByRole("button", { name: "Lanjut" }).click();
+  await m.getByRole("dialog").getByRole("button", { name: "Lanjut" }).click();
   await m.getByRole("dialog").getByRole("button", { name: "Simpan perubahan" }).click();
   await expect(m.getByText("Perubahan tersimpan.")).toBeVisible();
   await expect(m.getByRole("dialog")).toHaveCount(0);
@@ -143,6 +170,17 @@ for (const theme of themes) {
       await page.getByRole("button", { name: "Buat Campaign" }).click();
       await expectNoAxeViolations(page);
       await shot(page, `form-${theme}-${screen.width}`);
+      await expectNoHorizontalOverflow(page);
+      const dialog = page.getByRole("dialog");
+      await fillBrief(dialog);
+      await dialog.getByRole("button", { name: "Lanjut" }).click();
+      await expectNoAxeViolations(page);
+      await shot(page, `form-step2-${theme}-${screen.width}`);
+      await fillCharacterAndSku(dialog);
+      await dialog.getByRole("button", { name: "Lanjut" }).click();
+      await expectNoAxeViolations(page);
+      await expectNoHorizontalOverflow(page);
+      await shot(page, `form-step3-${theme}-${screen.width}`);
       await page.keyboard.press("Escape");
 
       await page.getByRole("link", { name: /Peluncuran Serum Rose/ }).click();

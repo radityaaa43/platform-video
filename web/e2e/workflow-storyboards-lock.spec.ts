@@ -97,7 +97,7 @@ test("an Editor locks a Variant only when the Step 06 gate holds, reads it as lo
   await e.getByRole("button", { name: "Buat Storyboard" }).first().click();
   const create = e.getByRole("dialog");
   await create.getByLabel("Pesan inti").fill(message);
-  await create.getByLabel("Jumlah Variant (X)").fill("3");
+  await create.getByLabel("Jumlah Variant").fill("3");
   await create.getByRole("button", { name: "Buat Storyboard" }).click();
   await expect(e.getByRole("heading", { name: message, level: 1 })).toBeVisible();
   await expect(e.getByText("Versi 1, draf")).toBeVisible();

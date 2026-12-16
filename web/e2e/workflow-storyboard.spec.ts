@@ -72,13 +72,19 @@ test("an Editor creates a storyboard, edits, reorders and duplicates Shots, and 
   await expect(dialog.getByRole("radio", { name: "Tulis sendiri" })).toBeChecked();
   await expect(dialog.getByRole("radio", { name: /Draf dengan AI/ })).toBeEnabled();
   await expect(dialog.getByText(/Perkiraan biaya US\$/)).toBeVisible(); // information only, for staff
+  // The two choice cards are one radio group: the arrow keys move the choice.
+  await dialog.getByRole("radio", { name: "Tulis sendiri" }).focus();
+  await e.keyboard.press("ArrowRight");
+  await expect(dialog.getByRole("radio", { name: /Draf dengan AI/ })).toBeChecked();
+  await e.keyboard.press("ArrowLeft");
+  await expect(dialog.getByRole("radio", { name: "Tulis sendiri" })).toBeChecked();
 
   await dialog.getByRole("button", { name: "Buat Storyboard" }).click();
   await expect(dialog.getByText("Tulis pesan inti untuk Ad ini.")).toBeVisible();
   await expectNoAxeViolations(e);
 
   await dialog.getByLabel("Pesan inti").fill(message);
-  await dialog.getByLabel("Jumlah Variant (X)").fill("3");
+  await dialog.getByLabel("Jumlah Variant").fill("3");
   await dialog.getByRole("button", { name: "Buat Storyboard" }).click();
 
   await expect(e.getByRole("heading", { name: message, level: 1 })).toBeVisible();
