@@ -17,6 +17,7 @@ import { RadioGroup, RadioGroupItem } from "@/design-system/ui/radio-group";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/design-system/ui/select";
 import { toast } from "@/design-system/ui/sonner";
 import { errorMessage, holdReason } from "@/messages";
+import { AutoPublicationNote } from "@/routes/package-panel";
 import { RevokeDialog } from "@/routes/revoke-dialog";
 import {
   accountHandle,
@@ -54,6 +55,7 @@ export async function publicationLoader({ params }: LoaderFunctionArgs) {
     canManage: accounts.data.canManage,
     canConnect: accounts.data.canConnect,
     canSchedule: intents.data.canSchedule,
+    autoPublication: intents.data.autoPublication,
     accounts: accounts.data.accounts,
     packages: packages.data.packages,
     intents: intents.data.intents,
@@ -124,7 +126,7 @@ const packageLink = (brandId: number, p: PublicationPackage) => `/brands/${brand
 
 /** A Brand's accounts and the Publication Packages made for them. Without `canManage` no account can be recorded. */
 export function PublicationPage() {
-  const { brand, canManage, canConnect, canSchedule, accounts, packages, intents } = useLoaderData<typeof publicationLoader>();
+  const { brand, canManage, canConnect, canSchedule, autoPublication, accounts, packages, intents } = useLoaderData<typeof publicationLoader>();
   const [search] = useSearchParams();
   const outcome = instagramOutcome[search.get("instagram") ?? ""];
   const connected = outcome && !outcome.error ? outcome.text : undefined;
@@ -139,6 +141,8 @@ export function PublicationPage() {
         title="Publikasi"
         description="Akun media sosial Brand per channel dan Publication Package yang dibuat untuk setiap akun setelah video lolos Final Video QC."
       />
+
+      {autoPublication ? <AutoPublicationNote /> : null}
 
       <Section title="Publication Package">
         {packages.length === 0 ? (
@@ -226,6 +230,7 @@ function IntentRow({ brandId, intent, canSchedule }: { brandId: number; intent: 
           <span className="block">
             {channelLabel[intent.account.channel]} @{intent.account.handle}, versi {intent.version}, {localWhen(intent)}
           </span>
+          {intent.automatic ? <span className="block">Dijadwalkan otomatis oleh Auto Publication, tanpa Publisher.</span> : null}
           {note ? <span className="block">{note}</span> : null}
           {intent.manualProof ? (
             <span className="block">

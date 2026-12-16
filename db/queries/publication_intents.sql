@@ -67,6 +67,14 @@ INSERT INTO publication_intents (brand_id, package_id, package_version_id, accou
 VALUES (@brand_id, @package_id, @package_version_id, @account_id, @local_time, @time_zone, @scheduled_at, @created_by)
 RETURNING id;
 
+-- name: InsertAutomaticIntent :one
+-- Auto Publication's intent (ADR-0012). No row comes back when the version already has an automatic intent, or a live one a
+-- Publisher made: nothing is scheduled twice.
+INSERT INTO publication_intents (brand_id, package_id, package_version_id, account_id, local_time, time_zone, scheduled_at, created_by, automatic)
+VALUES (@brand_id, @package_id, @package_version_id, @account_id, @local_time, @time_zone, @scheduled_at, @created_by, true)
+ON CONFLICT DO NOTHING
+RETURNING id;
+
 -- name: GetIntent :one
 -- With the channel of its account, which says which adapter works the intent.
 SELECT i.id, i.brand_id, i.package_id, i.package_version_id, i.account_id, i.scheduled_at, i.status, i.external_ref, i.external_post_id, a.channel
@@ -145,7 +153,7 @@ ORDER BY i.id;
 -- The Brand's intents, newest first, with the account and the Variant each is of; narrowed to one intent when asked.
 -- shortcut: the first 200, no paging; page it when a Brand outgrows that.
 SELECT i.id, i.package_id, i.package_version_id, pv.version, i.account_id, a.channel, a.handle, i.local_time, i.time_zone, i.scheduled_at,
-       i.status, i.external_post_id, i.created_at, i.published_at,
+       i.status, i.external_post_id, i.created_at, i.published_at, i.automatic,
        var.id AS variant_id, var.position AS variant_position, ad.id AS ad_id, ad.core_message, ca.id AS campaign_id, ca.name AS campaign_name
 FROM publication_intents i
 JOIN publication_package_versions pv ON pv.id = i.package_version_id AND pv.brand_id = i.brand_id

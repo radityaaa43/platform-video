@@ -47,6 +47,7 @@ type intentJSON struct {
 	ExternalPostID   string     `json:"externalPostId"`
 	PublishedAt      string     `json:"publishedAt"`
 	ManualProof      *proofJSON `json:"manualProof"`
+	Automatic        bool       `json:"automatic"`
 	Account          struct {
 		ID      int64  `json:"id"`
 		Channel string `json:"channel"`

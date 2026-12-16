@@ -71,8 +71,9 @@ func (p packageJSON) claimIDs() []int64 {
 }
 
 type packagesJSON struct {
-	CanManage bool          `json:"canManage"`
-	Packages  []packageJSON `json:"packages"`
+	CanManage       bool          `json:"canManage"`
+	AutoPublication bool          `json:"autoPublication"`
+	Packages        []packageJSON `json:"packages"`
 }
 
 func (b *browser) recordAccount(brandID int64, channel, handle string) (accountJSON, int) {

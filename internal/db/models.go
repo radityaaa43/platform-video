@@ -342,6 +342,7 @@ type PublicationIntent struct {
 	CreatedAt        pgtype.Timestamptz
 	UpdatedAt        pgtype.Timestamptz
 	PublishedAt      pgtype.Timestamptz
+	Automatic        bool
 }
 
 type PublicationPackage struct {
