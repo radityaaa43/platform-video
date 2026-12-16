@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { accountHandle, accountStatus, coverMsFrom, coverSeconds, invalidSchedule, localWhen, readPackage, readProof, readSchedule, schedulable, type PublicationIntent, type PublicationPackage } from "@/routes/publication-form";
+import { accountHandle, accountStatus, autoSkipped, coverMsFrom, coverSeconds, invalidSchedule, localWhen, readPackage, readProof, readSchedule, schedulable, showAttempts, type BrandAccount, type PublicationIntent, type PublicationPackage } from "@/routes/publication-form";
 
 describe("accountHandle", () => {
   it("treats @name and name as one account", () => {
@@ -133,6 +133,52 @@ describe("readProof", () => {
 
 describe("localWhen", () => {
   it("shows the wall-clock time the Publisher chose with its zone", () => {
-    expect(localWhen({ localTime: "2026-12-15T10:00", timeZone: "Asia/Jakarta" })).toMatch(/15 Des 2026.*10[.:]00 WIB/);
+    expect(localWhen({ localTime: "2026-12-15T10:00", timeZone: "Asia/Jakarta", scheduledAt: "2026-12-15T03:00:00Z" })).toMatch(/15 Des 2026.*10[.:]00 WIB/);
+  });
+  it("shows an automatic intent, stored in UTC, in WIB like a manual one", () => {
+    expect(localWhen({ localTime: "2026-12-15T03:00", timeZone: "UTC", scheduledAt: "2026-12-15T03:00:00Z" })).toMatch(/15 Des 2026.*10[.:]00 WIB/);
+  });
+});
+
+describe("showAttempts", () => {
+  const at = (outcome?: string) => ({ number: 1, operationId: "op", startedAt: "2026-12-15T03:00:00Z", outcome });
+  const intent = (channel: "instagram" | "tiktok", attempts: ReturnType<typeof at>[]) => ({ account: { channel }, attempts }) as unknown as PublicationIntent;
+
+  it("stays quiet for one accepted send, and for a send still in flight", () => {
+    expect(showAttempts(intent("instagram", [at("accepted")]))).toBe(false);
+    expect(showAttempts(intent("instagram", [at()]))).toBe(false);
+    expect(showAttempts(intent("instagram", []))).toBe(false);
+  });
+  it("speaks when there was more than one attempt or an API send that failed", () => {
+    expect(showAttempts(intent("instagram", [at("unknown"), at("accepted")]))).toBe(true);
+    expect(showAttempts(intent("instagram", [at("refused")]))).toBe(true);
+    expect(showAttempts(intent("instagram", [at("unknown")]))).toBe(true);
+  });
+  it("never shows on a TikTok row, which is handed over by hand", () => {
+    expect(showAttempts(intent("tiktok", [at("accepted")]))).toBe(false);
+    expect(showAttempts(intent("tiktok", [at("refused"), at("accepted")]))).toBe(false);
+  });
+});
+
+describe("autoSkipped", () => {
+  const now = new Date("2026-12-15T09:00:00Z");
+  const account = (id: number, over: Partial<BrandAccount>) => ({ id, channel: "instagram", handle: `a${id}`, mode: "manual", createdAt: "2026-12-01T00:00:00Z", ...over }) as BrandAccount;
+  const pkg = (id: number, accountId: number, over: Partial<PublicationPackage> & { state?: string } = {}) =>
+    ({ id, version: 1, status: "submitted", account: { id: accountId, channel: "instagram", handle: `a${accountId}`, mode: "manual" }, approval: { state: over.state ?? "approved" }, ...over }) as unknown as PublicationPackage;
+  const intent = (packageId: number) => ({ packageId, version: 1, status: "held" }) as PublicationIntent;
+
+  it("lists an approved package on a manual Instagram account, with what to do", () => {
+    const [s] = autoSkipped([pkg(1, 1)], [], [account(1, {})], now);
+    expect(s!.pack.id).toBe(1);
+    expect(s!.todo).toMatch(/Hubungkan/);
+  });
+  it("lists a package on a connected account whose token has expired", () => {
+    const expired = account(2, { mode: "api", tokenExpiresAt: "2026-12-01T00:00:00Z" });
+    expect(autoSkipped([pkg(1, 2)], [], [expired], now)).toHaveLength(1);
+  });
+  it("leaves out what Auto Publication can send or a Publisher already handles", () => {
+    const live = account(2, { mode: "api", tokenExpiresAt: "2027-02-01T00:00:00Z" });
+    const tiktok = account(3, { channel: "tiktok" });
+    expect(autoSkipped([pkg(1, 2), pkg(2, 3), pkg(3, 1, { status: "draft" }), pkg(4, 1, { state: "pending" }), pkg(5, 1)], [intent(5)], [account(1, {}), live, tiktok], now)).toEqual([]);
   });
 });

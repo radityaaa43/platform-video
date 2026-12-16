@@ -22,6 +22,7 @@ import { RevokeDialog } from "@/routes/revoke-dialog";
 import {
   accountHandle,
   accountStatus,
+  autoSkipped,
   channelLabel,
   instagramOutcome,
   intentStatusLabel,
@@ -33,6 +34,7 @@ import {
   readProof,
   readSchedule,
   schedulable,
+  showAttempts,
   statusLabel,
   timeZones,
   type BrandAccount,
@@ -133,6 +135,7 @@ export function PublicationPage() {
   useEffect(() => {
     if (connected) toast(connected); // a one-line confirmation is a toast; a refusal stays inline
   }, [connected]);
+  const skipped = autoPublication ? autoSkipped(packages, intents, accounts) : [];
   const channels = (["instagram", "tiktok"] as const).filter((c) => packages.some((p) => p.account.channel === c));
   return (
     <div className="flex w-full flex-col gap-10">
@@ -153,6 +156,28 @@ export function PublicationPage() {
           ))
         )}
       </Section>
+
+      {skipped.length > 0 ? (
+        <Section title="Dilewati Auto Publication">
+          <DataList>
+            {skipped.map(({ pack, account, todo }) => (
+              <DataListRow
+                key={pack.id}
+                title={pack.variant.coreMessage}
+                meta={
+                  <>
+                    <span className="block">
+                      {channelLabel[account.channel]} @{account.handle}, versi {pack.version}
+                    </span>
+                    <span className="block">{todo}</span>
+                  </>
+                }
+                trailing={<StatusBadge tone="waiting">Tidak dikirim otomatis</StatusBadge>}
+              />
+            ))}
+          </DataList>
+        </Section>
+      ) : null}
 
       <Section title="Jadwal publikasi" action={canSchedule ? <ScheduleDialog packages={schedulable(packages, intents)} /> : undefined}>
         {intents.length === 0 ? (
@@ -177,7 +202,7 @@ export function PublicationPage() {
         title="Akun media sosial"
         action={
           canManage || canConnect ? (
-            <div className="flex flex-wrap justify-end gap-2">
+            <div className="flex flex-wrap gap-2">
               {canConnect ? <ConnectButton /> : null}
               {canManage ? <AccountDialog /> : null}
             </div>
@@ -240,7 +265,7 @@ function IntentRow({ brandId, intent, canSchedule }: { brandId: number; intent: 
           {intent.holds.length > 0 ? (
             <span className="block font-medium text-foreground">Publication Hold: {intent.holds.map((h) => holdReason(h.reason)).join(", ")}.</span>
           ) : null}
-          {intent.attempts.length > 0 ? <span className="block">Percobaan kirim: {intent.attempts.length}</span> : null}
+          {showAttempts(intent) ? <span className="block">Percobaan kirim: {intent.attempts.length}</span> : null}
           {intent.takedownTasks.map((t) => (
             <TakedownTask key={t.id} task={t} channel={channelLabel[intent.account.channel] ?? intent.account.channel} canSchedule={canSchedule} />
           ))}

@@ -296,11 +296,24 @@ test("the Publikasi page shows the Auto Publication flow: Instagram goes out by 
   );
   await expect(autoRow(p, "TikTok")).toContainText("Belum ada yang tayang");
   await expect(p.getByRole("button", { name: "Jadwalkan" })).toHaveCount(0); // nothing is left for a Publisher to schedule
+  // One zone for every time: the automatic rows, stored in UTC, read in WIB like the manual ones.
+  for (const channel of ["Instagram", "TikTok"]) {
+    await expect(autoRow(p, channel)).toContainText("WIB");
+    await expect(autoRow(p, channel)).not.toContainText("UTC");
+  }
+  // "Percobaan kirim" only when it says something: one accepted send, and a manual TikTok upload, are quiet.
+  await expect(schedule(p).getByText("Percobaan kirim")).toHaveCount(0);
+  // The account Auto Publication could not send to is on the page, with what to do.
+  const skipped = p.getByRole("region", { name: "Dilewati Auto Publication" });
+  await expect(skipped.getByRole("listitem").filter({ hasText: "Instagram @lumbung.oat" })).toContainText("Hubungkan akun ini, lalu jadwalkan package-nya.");
   await expectNoAxeViolations(p);
   await shot(p, "publikasi-1440");
   await p.setViewportSize(screens[1]);
   await expectNoHorizontalOverflow(p);
   await expectNoAxeViolations(p);
+  // The accounts header keeps its title on one line; its buttons wrap below it instead of squeezing it.
+  const header = await p.getByRole("heading", { name: "Akun media sosial" }).boundingBox();
+  expect(header!.height).toBeLessThan(30);
   await shot(p, "publikasi-390");
 });
 

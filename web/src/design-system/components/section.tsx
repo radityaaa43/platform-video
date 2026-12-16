@@ -7,7 +7,7 @@ export function Section({ title, action, children, className }: { title: string;
   const id = useId();
   return (
     <section aria-labelledby={id} className={cn("flex flex-col gap-3", className)}>
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
         <h2 id={id} className="text-section">
           {title}
         </h2>
