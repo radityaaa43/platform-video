@@ -237,7 +237,7 @@ function IntentRow({ brandId, intent, canSchedule }: { brandId: number; intent: 
           ) : null}
           {intent.attempts.length > 0 ? <span className="block">Percobaan kirim: {intent.attempts.length}</span> : null}
           {intent.takedownTasks.map((t) => (
-            <TakedownTask key={t.id} task={t} channel={channelLabel[intent.account.channel]} canSchedule={canSchedule} />
+            <TakedownTask key={t.id} task={t} channel={channelLabel[intent.account.channel] ?? intent.account.channel} canSchedule={canSchedule} />
           ))}
           {error ? (
             <span role="alert" className="block text-destructive">
