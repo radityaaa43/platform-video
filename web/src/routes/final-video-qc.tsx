@@ -6,6 +6,7 @@ import { api } from "@/api/client";
 import type { components } from "@/api/schema";
 import { DataList, DataListRow } from "@/design-system/components/data-list";
 import { DetailList } from "@/design-system/components/detail-list";
+import { FoldedGroup } from "@/design-system/components/folded-group";
 import { StatusBadge } from "@/design-system/components/status-badge";
 import { Alert, AlertDescription, AlertTitle } from "@/design-system/ui/alert";
 import { Button } from "@/design-system/ui/button";
@@ -135,6 +136,16 @@ function FinishForm({ brandId, versionId, onDone }: { brandId: number; versionId
   );
 }
 
+const judged = (qc: NonNullable<VideoVersion["qc"]>) => finalAspects.filter((a) => qc.aspects[a.key]);
+
+/** The whole review in one line: "7 aspek lulus oleh qc@..." or, with failures, which aspects failed. */
+function summary(qc: NonNullable<VideoVersion["qc"]>): string {
+  const all = judged(qc);
+  const failed = all.filter((a) => qc.aspects[a.key] === "FAIL");
+  const by = `oleh ${qc.reviewer ?? "Automated QC"}`;
+  return failed.length ? `Gagal: ${failed.map((a) => a.label).join(", ")}. ${all.length - failed.length} dari ${all.length} aspek lulus, ${by}` : `${all.length} aspek lulus ${by}`;
+}
+
 /**
  * Where a Video Version stands in Final Video QC, and what it declares when it is an External Finish. A Video Version with no
  * review, or with one FAIL, is not packageable. An Editor can upload an External Finish; it gets its own Final Video QC.
@@ -159,18 +170,19 @@ export function FinalQCPanel({ brandId, versionId, current, canFinish }: { brand
       </div>
       {qc ? (
         <>
+          <FoldedGroup title={summary(qc)}>
+            <DataList>
+              {judged(qc).map((a) => (
+                <DataListRow key={a.key} title={a.label} trailing={<StatusBadge tone={qc.aspects[a.key] === "PASS" ? "pass" : "fail"}>{qc.aspects[a.key] === "PASS" ? "Lulus" : "Gagal"}</StatusBadge>} />
+              ))}
+            </DataList>
+          </FoldedGroup>
           <DetailList
             items={[
-              { label: "Peninjau", value: qc.reviewer ?? "Automated QC" },
               { label: "Brand Mandate", value: `Versi ${qc.mandateVersion}` },
               ...(qc.notes ? [{ label: "Catatan", value: qc.notes }] : []),
             ]}
           />
-          <DataList>
-            {finalAspects.filter((a) => qc.aspects[a.key]).map((a) => (
-              <DataListRow key={a.key} title={a.label} trailing={<StatusBadge tone={qc.aspects[a.key] === "PASS" ? "pass" : "fail"}>{qc.aspects[a.key] === "PASS" ? "Lulus" : "Gagal"}</StatusBadge>} />
-            ))}
-          </DataList>
           {!current?.packageable ? <p className="text-meta text-muted-foreground">Satu aspek yang gagal menahan Video Version ini: belum bisa masuk Publication Package.</p> : null}
         </>
       ) : current ? (

@@ -7,12 +7,14 @@ import { api } from "@/api/client";
 import type { components } from "@/api/schema";
 import { DataList, DataListRow } from "@/design-system/components/data-list";
 import { DetailList } from "@/design-system/components/detail-list";
+import { FoldedGroup } from "@/design-system/components/folded-group";
 import { Section } from "@/design-system/components/section";
 import { StatusBadge } from "@/design-system/components/status-badge";
 import { VideoPlayer } from "@/design-system/components/video-player";
 import { Alert, AlertAction, AlertDescription } from "@/design-system/ui/alert";
 import { Button, buttonVariants } from "@/design-system/ui/button";
 import { ToggleGroup, ToggleGroupItem } from "@/design-system/ui/toggle-group";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/design-system/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { FinalQCPanel } from "@/routes/final-video-qc";
 import { roleLabels, type Shot } from "@/routes/storyboard-form";
@@ -100,7 +102,7 @@ export function VideoVersionSection({ brandId, versionId, video, production, sho
         ) : null
       }
     >
-      <div className="grid gap-5 md:grid-cols-[13rem_minmax(0,1fr)]">
+      <div className="grid gap-5 md:grid-cols-[18rem_minmax(0,1fr)]">
         <VideoPlayer
           label={current ? `Video Version ${current.version}` : "Video Version"}
           src={current ? `${base}/stream` : undefined}
@@ -117,10 +119,13 @@ export function VideoVersionSection({ brandId, versionId, video, production, sho
                 {video.versions.length > 1 ? (
                   <ToggleGroup aria-label="Versi video" value={[String(current.id)]} onValueChange={(v) => setPicked(v[0] ? Number(v[0]) : null)} variant="outline" size="sm">
                     {video.versions.map((v) => (
-                      <ToggleGroupItem key={v.id} value={String(v.id)} className="max-md:h-11 max-md:min-w-11">
-                        Versi {v.version}
-                        {v.origin === "external" ? " (External Finish)" : ""}
-                      </ToggleGroupItem>
+                      <Tooltip key={v.id}>
+                        <TooltipTrigger render={<ToggleGroupItem value={String(v.id)} className="max-md:h-11 max-md:min-w-11" />}>
+                          Versi {v.version}
+                          {v.origin === "external" ? ", External Finish" : ""}
+                        </TooltipTrigger>
+                        <TooltipContent>{v.origin === "external" ? "Diunggah dari video yang di-finishing di luar platform." : "Dirakit otomatis dari Selected Take."}</TooltipContent>
+                      </Tooltip>
                     ))}
                   </ToggleGroup>
                 ) : (
@@ -133,13 +138,21 @@ export function VideoVersionSection({ brandId, versionId, video, production, sho
               </div>
               <DetailList
                 items={[
-                  ...(current.manifest ? [{ label: "Format", value: `${current.manifest.format.width}×${current.manifest.format.height}, ${current.manifest.format.fps} fps, MP4 H.264` }] : []),
                   { label: "Durasi", value: `${clock(current.durationMs)} (${seconds.format(current.durationMs / 1000)} detik)` },
-                  ...(current.manifest ? [{ label: "Subtitel", value: `${current.manifest.subtitles.cues} baris, WebVTT, tertanam dan terpisah` }, { label: "AI Disclosure", value: "Penanda tertanam di metadata video" }] : []),
-                  { label: "Ukuran", value: `${(current.sizeBytes / 1_000_000).toFixed(1)} MB, dibuat ${when.format(new Date(current.createdAt))}` },
-                  { label: "Checksum SHA-256", value: <span className="font-mono text-meta" title={current.checksum}>{current.checksum.slice(0, 16)}…</span> },
+                  { label: "Dibuat", value: when.format(new Date(current.createdAt)) },
                 ]}
               />
+              <FinalQCPanel brandId={brandId} versionId={versionId} current={current} canFinish={video.canFinish} />
+              <FoldedGroup title="Detail teknis">
+                <DetailList
+                  items={[
+                    ...(current.manifest ? [{ label: "Format", value: `${current.manifest.format.width}×${current.manifest.format.height}, ${current.manifest.format.fps} fps, MP4 H.264` }] : []),
+                    ...(current.manifest ? [{ label: "Subtitel", value: `${current.manifest.subtitles.cues} baris, WebVTT, tertanam dan terpisah` }, { label: "AI Disclosure", value: "Penanda tertanam di metadata video" }] : []),
+                    { label: "Ukuran", value: `${(current.sizeBytes / 1_000_000).toFixed(1)} MB` },
+                    { label: "Checksum SHA-256", value: <span className="font-mono text-meta" title={current.checksum}>{current.checksum.slice(0, 16)}…</span> },
+                  ]}
+                />
+              </FoldedGroup>
               <DataList>
                 {(current.manifest?.shots ?? []).map((s) => {
                   const n = take(s.shotId, s.selectedTakeId) + 1;
@@ -159,7 +172,7 @@ export function VideoVersionSection({ brandId, versionId, video, production, sho
               Video Version dirakit otomatis begitu setiap Shot punya Selected Take. Setiap pergantian Selected Take membuat versi baru, dan versi lama tetap ada.
             </p>
           )}
-          <FinalQCPanel brandId={brandId} versionId={versionId} current={current} canFinish={video.canFinish} />
+          {current ? null : <FinalQCPanel brandId={brandId} versionId={versionId} current={current} canFinish={video.canFinish} />}
         </div>
       </div>
     </Section>
