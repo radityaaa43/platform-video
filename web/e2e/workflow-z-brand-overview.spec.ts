@@ -120,7 +120,7 @@ test("a Brand link lands on the overview, which guides a new Brand to its first 
         const campaignRow = m.getByRole("region", { name: "Campaign", exact: true }).getByRole("listitem").first();
         await expect(campaignRow).toContainText("Tenggat");
         await expect(campaignRow.getByRole("progressbar")).toBeVisible();
-        await expect(m.getByRole("region", { name: "Character", exact: true }).getByText("Terkunci")).toBeVisible();
+        await expect(m.getByRole("region", { name: "Character", exact: true }).getByText("Terkunci", { exact: true })).toBeVisible();
         await expect(m.getByRole("banner").getByRole("link", { name: "Buat Campaign" })).toBeVisible();
         await expectNoHorizontalOverflow(m);
         await expectNoAxeViolations(m);

@@ -150,12 +150,12 @@ export function OverviewPage() {
                     leading={
                       <Thumbnail
                         src={latest.master ? `/api/v1/brands/${brand.id}/characters/${c.id}/versions/${latest.version}/images/${latest.master.id}/preview` : undefined}
-                        alt={`Potret master ${c.name}`}
+                        alt="" // the name beside it says who it is
                         fallback={c.name.slice(0, 2).toUpperCase()}
                       />
                     }
                     title={c.name}
-                    meta={latest.locked ? `Versi ${latest.version} terkunci` : "Belum terkunci"}
+                    meta={`Versi ${latest.version}`}
                     trailing={<StatusBadge tone={latest.locked ? "pass" : "waiting"}>{latest.locked ? "Terkunci" : "Draf"}</StatusBadge>}
                   />
                 );
@@ -175,7 +175,7 @@ export function OverviewPage() {
                   leading={
                     <Thumbnail
                       src={k.referenceVersion > 0 ? `/api/v1/brands/${brand.id}/skus/${k.id}/references/${k.referenceVersion}/preview` : undefined}
-                      alt={`Referensi ${k.name}`}
+                      alt=""
                       fallback={<PackageIcon className="size-5" aria-hidden="true" />}
                     />
                   }
