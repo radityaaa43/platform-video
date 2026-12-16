@@ -55,9 +55,11 @@ for (const theme of themes) {
       const packages = p.getByRole("region", { name: "Publication Package", exact: true });
       const older = packages.getByRole("button", { name: /Versi sebelumnya \(\d+\)/ });
       await expect(older).toHaveAttribute("aria-expanded", "false");
-      await expect(packages.getByText(/Video Version 1,/)).toHaveCount(0);
+      // Which Video Versions got packages depends on earlier specs, so count rows instead of naming a version.
+      const rows = packages.getByText(/Video Version \d+,/);
+      const shown = await rows.count();
       await older.click();
-      await expect(packages.getByText(/Video Version 1,/).first()).toBeVisible();
+      await expect.poll(() => rows.count()).toBeGreaterThan(shown);
       await expectNoHorizontalOverflow(p);
       await expectNoAxeViolations(p);
       await shot(p, `publication-${theme}-${screen.width}`);
