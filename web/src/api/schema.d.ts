@@ -838,8 +838,8 @@ export interface paths {
          * Schedules the package's newest version for its account at a local time, stored with its IANA zone and as the UTC instant
          *     the publish worker acts on (400 invalid_input for a time that is not in the future, a zone that is not an IANA name or a
          *     local time that is not "YYYY-MM-DDTHH:MM"). The version must be submitted (409 package_not_submitted) and approved, or
-         *     need no Approval (409 package_not_approved), and its account must be an Instagram account connected through the API
-         *     (409 not_connected). A version has one live intent at a time (409 already_scheduled); one that is held or failed leaves
+         *     need no Approval (409 package_not_approved), and its account must be an Instagram account connected through the API or a
+         *     manual TikTok account (409 not_connected); a due TikTok intent becomes upload_ready, not sent. A version has one live intent at a time (409 already_scheduled); one that is held or failed leaves
          *     room for a new intent. The worker revalidates just before sending. Account Manager and Publisher only. Records
          *     publication_intent.scheduled. Needs X-CSRF-Token.
          */
@@ -891,6 +891,56 @@ export interface paths {
          *     X-CSRF-Token.
          */
         post: operations["retryPublicationIntent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/brands/{brandId}/publication-intents/{intentId}/upload-package": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                intentId: number;
+            };
+            cookie?: never;
+        };
+        /**
+         * The upload-ready package of an intent on a manual channel (TikTok until the Direct Post audit passes) as a zip: video.mp4,
+         *     caption.txt and instructions.txt (cover frame, AI label and the reminder to record proof). 409 not_upload_ready for an
+         *     intent in any other status; 409 revalidation_failed when rights, claims, Approval or QC no longer hold. Account Manager and
+         *     Publisher only.
+         */
+        get: operations["downloadUploadPackage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/brands/{brandId}/publication-intents/{intentId}/upload-proofs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                intentId: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Records the proof that a person uploaded an upload-ready package: the TikTok post link (https, on tiktok.com) and the time
+         *     it was posted (not in the future). The intent becomes published, with the link as its externalPostId and the time as its
+         *     publishedAt. 409 not_upload_ready for an intent in any other status, a second proof included. Account Manager and Publisher
+         *     only. Records manual_upload_proof.recorded. Needs X-CSRF-Token.
+         */
+        post: operations["recordUploadProof"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2220,8 +2270,10 @@ export interface components {
         };
         /**
          * @description One version of a Publication Package scheduled for its account. Status: scheduled (waits for its time), held (revalidation
-         *     failed: see holds), sent (the channel accepted it), published (live; externalPostId is set), failed (the channel refused
-         *     it or could not process it) or uncertain (the outcome of a send is unknown and is reconciled before any retry).
+         *     failed: see holds), upload_ready (a manual channel, TikTok until the Direct Post audit passes: the package waits for a person
+         *     to upload it and record proof; shown as "Siap diunggah manual"), sent (the channel accepted it), published (live;
+         *     externalPostId is set; for a manual channel only after manualProof is recorded), failed (the channel refused it or could not
+         *     process it) or uncertain (the outcome of a send is unknown and is reconciled before any retry).
          */
         PublicationIntent: {
             /** Format: int64 */
@@ -2262,15 +2314,26 @@ export interface components {
              */
             scheduledAt: string;
             /** @enum {string} */
-            status: "scheduled" | "held" | "sent" | "published" | "failed" | "uncertain";
+            status: "scheduled" | "held" | "upload_ready" | "sent" | "published" | "failed" | "uncertain";
             /** @description The key every send of this intent carries, so the channel can be asked whether a send reached it. */
             operationId: string;
             /** @description The channel's ID of the post, stored before the intent counts as published. */
             externalPostId?: string;
             /** Format: date-time */
             createdAt: string;
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description When the post went live; for a manual post the time the person gave in the proof.
+             */
             publishedAt?: string;
+            /** @description The evidence of a post made by hand. Present only on a manual post that was proven; an API post never has one. */
+            manualProof?: {
+                postLink: string;
+                /** Format: date-time */
+                postedAt: string;
+                /** Format: date-time */
+                recordedAt: string;
+            };
             /** @description Why the intent was not sent. */
             holds: {
                 /** @enum {string} */
@@ -5212,6 +5275,71 @@ export interface operations {
                     "application/json": components["schemas"]["PublicationIntent"];
                 };
             };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    downloadUploadPackage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                intentId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The package. */
+            200: {
+                headers: {
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/zip": string;
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    recordUploadProof: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                intentId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @example https://www.tiktok.com/@merek/video/7300000000000000001 */
+                    postLink: string;
+                    /** Format: date-time */
+                    postedAt: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The intent, published, with its manual proof. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicationIntent"];
+                };
+            };
+            400: components["responses"]["Error"];
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];

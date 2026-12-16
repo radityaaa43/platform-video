@@ -35,16 +35,18 @@ func (c *workerClock) now() time.Time  { c.mu.Lock(); defer c.mu.Unlock(); retur
 func (c *workerClock) set(t time.Time) { c.mu.Lock(); c.t = t; c.mu.Unlock() }
 
 type intentJSON struct {
-	ID               int64  `json:"id"`
-	PackageID        int64  `json:"packageId"`
-	PackageVersionID int64  `json:"packageVersionId"`
-	Version          int    `json:"version"`
-	LocalTime        string `json:"localTime"`
-	TimeZone         string `json:"timeZone"`
-	ScheduledAt      string `json:"scheduledAt"`
-	Status           string `json:"status"`
-	OperationID      string `json:"operationId"`
-	ExternalPostID   string `json:"externalPostId"`
+	ID               int64      `json:"id"`
+	PackageID        int64      `json:"packageId"`
+	PackageVersionID int64      `json:"packageVersionId"`
+	Version          int        `json:"version"`
+	LocalTime        string     `json:"localTime"`
+	TimeZone         string     `json:"timeZone"`
+	ScheduledAt      string     `json:"scheduledAt"`
+	Status           string     `json:"status"`
+	OperationID      string     `json:"operationId"`
+	ExternalPostID   string     `json:"externalPostId"`
+	PublishedAt      string     `json:"publishedAt"`
+	ManualProof      *proofJSON `json:"manualProof"`
 	Account          struct {
 		ID      int64  `json:"id"`
 		Channel string `json:"channel"`

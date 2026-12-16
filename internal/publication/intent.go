@@ -34,7 +34,7 @@ const (
 var (
 	// ErrNotApproved: the package version still waits for Approval, or a Revision Request blocks it.
 	ErrNotApproved = errors.New("publication package is not approved")
-	// ErrAlreadyScheduled: the package version has a live Publication Intent (scheduled, sent, published or uncertain).
+	// ErrAlreadyScheduled: the package version has a live Publication Intent (scheduled, upload_ready, sent, published or uncertain).
 	ErrAlreadyScheduled = errors.New("publication package is already scheduled")
 	// ErrNotRetryable: only an uncertain or failed intent is retried, and only an open Takedown Task is closed.
 	ErrNotRetryable = errors.New("nothing to retry or close")
@@ -89,6 +89,8 @@ type Intent struct {
 	Holds       []Hold
 	Takedowns   []Takedown
 	Attempts    []Attempt
+	// ManualProof is the evidence of a post a person made by hand; nil for a post that went through an API.
+	ManualProof *ManualProof
 }
 
 // Intents is a Brand's Publication Intents and whether the actor may schedule them.
@@ -97,6 +99,13 @@ type Intents struct {
 	CanSchedule bool
 	Intents     []Intent
 }
+
+// ErrNotUploadReady: the intent is not an upload-ready package (still scheduled, held, or already published), so there is nothing to
+// download and no proof to record.
+var ErrNotUploadReady = errors.New("publication intent is not upload-ready")
+
+// ErrRevalidationFailed: rights, claims, Approval or QC no longer hold, so the package is not handed over.
+var ErrRevalidationFailed = errors.New("publication package no longer passes revalidation")
 
 // ScheduleInput is when a package goes out: a wall-clock time ("2006-01-02T15:04") in an IANA zone.
 type ScheduleInput struct {
@@ -163,7 +172,7 @@ func (s *Service) Schedule(ctx context.Context, actor access.Actor, brandID, pac
 			return ErrNotSubmitted
 		case c.ApprovalRequired && (c.Revised || !c.Approved):
 			return ErrNotApproved
-		case c.Channel != "instagram" || c.Mode != "api" || !c.TokenExpiresAt.Valid || !c.TokenExpiresAt.Time.After(s.now()):
+		case !(c.Channel == "instagram" && c.Mode == "api" && c.TokenExpiresAt.Valid && c.TokenExpiresAt.Time.After(s.now()) || c.Channel == "tiktok" && c.Mode == "manual"):
 			return ErrNotConnected
 		}
 		id, err = q.InsertIntent(ctx, db.InsertIntentParams{BrandID: brandID, PackageID: packageID, PackageVersionID: newest.ID, AccountID: c.AccountID,
@@ -219,6 +228,10 @@ func (s *Service) intents(ctx context.Context, q *db.Queries, brandID, id int64)
 	if err != nil {
 		return nil, err
 	}
+	proofs, err := q.ListManualProofs(ctx, db.ListManualProofsParams{BrandID: brandID, IntentIds: ids})
+	if err != nil {
+		return nil, err
+	}
 	out := make([]Intent, len(rows))
 	for i, r := range rows {
 		out[i] = Intent{ListIntentsRow: r, OperationID: operationID(r.ID), Holds: []Hold{}, Takedowns: []Takedown{}, Attempts: []Attempt{}}
@@ -234,6 +247,11 @@ func (s *Service) intents(ctx context.Context, q *db.Queries, brandID, id int64)
 					task.CompletedAt = &t.CompletedAt.Time
 				}
 				out[i].Takedowns = append(out[i].Takedowns, task)
+			}
+		}
+		for _, m := range proofs {
+			if m.IntentID == r.ID {
+				out[i].ManualProof = &ManualProof{PostLink: m.PostLink, PostedAt: m.PostedAt.Time, RecordedAt: m.RecordedAt.Time}
 			}
 		}
 		for _, a := range attempts {
@@ -359,7 +377,7 @@ func (s *Service) revalidate(ctx context.Context, q *db.Queries, brandID, versio
 	if lapsed > 0 {
 		reasons = append(reasons, ReasonUsageGrant)
 	}
-	if forSend && (c.Mode != "api" || !c.TokenExpiresAt.Valid || !c.TokenExpiresAt.Time.After(at)) {
+	if forSend && c.Mode == "api" && (!c.TokenExpiresAt.Valid || !c.TokenExpiresAt.Time.After(at)) { // a manual account has no token
 		reasons = append(reasons, ReasonAccount)
 	}
 	return reasons, c, nil

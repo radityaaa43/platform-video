@@ -936,8 +936,8 @@ paths:
         Schedules the package's newest version for its account at a local time, stored with its IANA zone and as the UTC instant
         the publish worker acts on (400 invalid_input for a time that is not in the future, a zone that is not an IANA name or a
         local time that is not "YYYY-MM-DDTHH:MM"). The version must be submitted (409 package_not_submitted) and approved, or
-        need no Approval (409 package_not_approved), and its account must be an Instagram account connected through the API
-        (409 not_connected). A version has one live intent at a time (409 already_scheduled); one that is held or failed leaves
+        need no Approval (409 package_not_approved), and its account must be an Instagram account connected through the API or a
+        manual TikTok account (409 not_connected); a due TikTok intent becomes upload_ready, not sent. A version has one live intent at a time (409 already_scheduled); one that is held or failed leaves
         room for a new intent. The worker revalidates just before sending. Account Manager and Publisher only. Records
         publication_intent.scheduled. Needs X-CSRF-Token.
       requestBody:
@@ -1003,6 +1003,60 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/PublicationIntent" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /brands/{brandId}/publication-intents/{intentId}/upload-package:
+    parameters:
+      - { name: brandId, in: path, required: true, schema: { type: integer, format: int64 } }
+      - { name: intentId, in: path, required: true, schema: { type: integer, format: int64 } }
+    get:
+      operationId: downloadUploadPackage
+      summary: |
+        The upload-ready package of an intent on a manual channel (TikTok until the Direct Post audit passes) as a zip: video.mp4,
+        caption.txt and instructions.txt (cover frame, AI label and the reminder to record proof). 409 not_upload_ready for an
+        intent in any other status; 409 revalidation_failed when rights, claims, Approval or QC no longer hold. Account Manager and
+        Publisher only.
+      responses:
+        "200":
+          description: The package.
+          headers:
+            Content-Disposition: { schema: { type: string } }
+          content:
+            application/zip: { schema: { type: string, format: binary } }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /brands/{brandId}/publication-intents/{intentId}/upload-proofs:
+    parameters:
+      - { name: brandId, in: path, required: true, schema: { type: integer, format: int64 } }
+      - { name: intentId, in: path, required: true, schema: { type: integer, format: int64 } }
+    post:
+      operationId: recordUploadProof
+      summary: |
+        Records the proof that a person uploaded an upload-ready package: the TikTok post link (https, on tiktok.com) and the time
+        it was posted (not in the future). The intent becomes published, with the link as its externalPostId and the time as its
+        publishedAt. 409 not_upload_ready for an intent in any other status, a second proof included. Account Manager and Publisher
+        only. Records manual_upload_proof.recorded. Needs X-CSRF-Token.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [postLink, postedAt]
+              properties:
+                postLink: { type: string, example: "https://www.tiktok.com/@merek/video/7300000000000000001" }
+                postedAt: { type: string, format: date-time }
+      responses:
+        "201":
+          description: The intent, published, with its manual proof.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PublicationIntent" }
+        "400": { $ref: "#/components/responses/Error" }
         "401": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
@@ -2495,8 +2549,10 @@ components:
       type: object
       description: |
         One version of a Publication Package scheduled for its account. Status: scheduled (waits for its time), held (revalidation
-        failed: see holds), sent (the channel accepted it), published (live; externalPostId is set), failed (the channel refused
-        it or could not process it) or uncertain (the outcome of a send is unknown and is reconciled before any retry).
+        failed: see holds), upload_ready (a manual channel, TikTok until the Direct Post audit passes: the package waits for a person
+        to upload it and record proof; shown as "Siap diunggah manual"), sent (the channel accepted it), published (live;
+        externalPostId is set; for a manual channel only after manualProof is recorded), failed (the channel refused it or could not
+        process it) or uncertain (the outcome of a send is unknown and is reconciled before any retry).
       required: [id, packageId, packageVersionId, version, account, variant, localTime, timeZone, scheduledAt, status, operationId, createdAt, holds, takedownTasks, attempts]
       properties:
         id: { type: integer, format: int64 }
@@ -2523,11 +2579,19 @@ components:
         localTime: { type: string, example: "2026-12-15T10:00", description: "The wall-clock time the Publisher chose, in timeZone." }
         timeZone: { type: string, example: Asia/Jakarta }
         scheduledAt: { type: string, format: date-time, description: "The same moment in UTC." }
-        status: { type: string, enum: [scheduled, held, sent, published, failed, uncertain] }
+        status: { type: string, enum: [scheduled, held, upload_ready, sent, published, failed, uncertain] }
         operationId: { type: string, description: "The key every send of this intent carries, so the channel can be asked whether a send reached it." }
         externalPostId: { type: string, description: "The channel's ID of the post, stored before the intent counts as published." }
         createdAt: { type: string, format: date-time }
-        publishedAt: { type: string, format: date-time }
+        publishedAt: { type: string, format: date-time, description: "When the post went live; for a manual post the time the person gave in the proof." }
+        manualProof:
+          type: object
+          description: The evidence of a post made by hand. Present only on a manual post that was proven; an API post never has one.
+          required: [postLink, postedAt, recordedAt]
+          properties:
+            postLink: { type: string }
+            postedAt: { type: string, format: date-time }
+            recordedAt: { type: string, format: date-time }
         holds:
           type: array
           description: Why the intent was not sent.

@@ -265,6 +265,16 @@ type Invitation struct {
 	Role       pgtype.Text
 }
 
+type ManualUploadProof struct {
+	ID         int64
+	BrandID    int64
+	IntentID   int64
+	PostLink   string
+	PostedAt   pgtype.Timestamptz
+	RecordedBy int64
+	RecordedAt pgtype.Timestamptz
+}
+
 type Notification struct {
 	ID        int64
 	UserID    int64

@@ -112,7 +112,9 @@ func (q *Queries) FinishAttempt(ctx context.Context, arg FinishAttemptParams) (i
 }
 
 const getIntent = `-- name: GetIntent :one
-SELECT id, brand_id, package_id, package_version_id, account_id, scheduled_at, status, external_ref, external_post_id FROM publication_intents WHERE id = $1
+SELECT i.id, i.brand_id, i.package_id, i.package_version_id, i.account_id, i.scheduled_at, i.status, i.external_ref, i.external_post_id, a.channel
+FROM publication_intents i JOIN brand_accounts a ON a.id = i.account_id AND a.brand_id = i.brand_id
+WHERE i.id = $1
 `
 
 type GetIntentRow struct {
@@ -125,8 +127,10 @@ type GetIntentRow struct {
 	Status           string
 	ExternalRef      pgtype.Text
 	ExternalPostID   pgtype.Text
+	Channel          string
 }
 
+// With the channel of its account, which says which adapter works the intent.
 func (q *Queries) GetIntent(ctx context.Context, id int64) (GetIntentRow, error) {
 	row := q.db.QueryRow(ctx, getIntent, id)
 	var i GetIntentRow
@@ -140,6 +144,7 @@ func (q *Queries) GetIntent(ctx context.Context, id int64) (GetIntentRow, error)
 		&i.Status,
 		&i.ExternalRef,
 		&i.ExternalPostID,
+		&i.Channel,
 	)
 	return i, err
 }
@@ -345,6 +350,31 @@ func (q *Queries) InsertIntent(ctx context.Context, arg InsertIntentParams) (int
 	return id, err
 }
 
+const insertManualProof = `-- name: InsertManualProof :exec
+INSERT INTO manual_upload_proofs (brand_id, intent_id, post_link, posted_at, recorded_by)
+VALUES ($1, $2, $3, $4, $5)
+`
+
+type InsertManualProofParams struct {
+	BrandID    int64
+	IntentID   int64
+	PostLink   string
+	PostedAt   pgtype.Timestamptz
+	RecordedBy int64
+}
+
+// The evidence of a post a person made by hand. One per intent: a second one is a unique violation.
+func (q *Queries) InsertManualProof(ctx context.Context, arg InsertManualProofParams) error {
+	_, err := q.db.Exec(ctx, insertManualProof,
+		arg.BrandID,
+		arg.IntentID,
+		arg.PostLink,
+		arg.PostedAt,
+		arg.RecordedBy,
+	)
+	return err
+}
+
 const insertTakedownTask = `-- name: InsertTakedownTask :one
 INSERT INTO takedown_tasks (brand_id, intent_id, reasons, external_post_id)
 VALUES ($1, $2, $3::text[], $4)
@@ -544,7 +574,7 @@ func (q *Queries) ListIntents(ctx context.Context, arg ListIntentsParams) ([]Lis
 
 const listLiveIntents = `-- name: ListLiveIntents :many
 SELECT i.id, i.brand_id FROM publication_intents i
-WHERE i.status IN ('sent', 'published', 'uncertain') AND ($1::bigint = 0 OR i.brand_id = $1::bigint)
+WHERE i.status IN ('upload_ready', 'sent', 'published', 'uncertain') AND ($1::bigint = 0 OR i.brand_id = $1::bigint)
   AND NOT EXISTS (SELECT 1 FROM takedown_tasks t WHERE t.intent_id = i.id)
 ORDER BY i.id
 `
@@ -554,7 +584,7 @@ type ListLiveIntentsRow struct {
 	BrandID int64
 }
 
-// The intents whose post is on its way, live or possibly live (uncertain) and that have no Takedown Task yet: the ones whose rights and claims the sweep
+// The intents whose post is on its way, live or possibly live (uncertain), or whose package waits for an upload (upload_ready), and that have no Takedown Task yet: the ones whose rights and claims the sweep
 // checks again. brand_id 0 means every Brand.
 func (q *Queries) ListLiveIntents(ctx context.Context, brandID int64) ([]ListLiveIntentsRow, error) {
 	rows, err := q.db.Query(ctx, listLiveIntents, brandID)
@@ -566,6 +596,48 @@ func (q *Queries) ListLiveIntents(ctx context.Context, brandID int64) ([]ListLiv
 	for rows.Next() {
 		var i ListLiveIntentsRow
 		if err := rows.Scan(&i.ID, &i.BrandID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listManualProofs = `-- name: ListManualProofs :many
+SELECT intent_id, post_link, posted_at, recorded_at FROM manual_upload_proofs
+WHERE brand_id = $1 AND intent_id = ANY($2::bigint[]) ORDER BY intent_id
+`
+
+type ListManualProofsParams struct {
+	BrandID   int64
+	IntentIds []int64
+}
+
+type ListManualProofsRow struct {
+	IntentID   int64
+	PostLink   string
+	PostedAt   pgtype.Timestamptz
+	RecordedAt pgtype.Timestamptz
+}
+
+func (q *Queries) ListManualProofs(ctx context.Context, arg ListManualProofsParams) ([]ListManualProofsRow, error) {
+	rows, err := q.db.Query(ctx, listManualProofs, arg.BrandID, arg.IntentIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListManualProofsRow
+	for rows.Next() {
+		var i ListManualProofsRow
+		if err := rows.Scan(
+			&i.IntentID,
+			&i.PostLink,
+			&i.PostedAt,
+			&i.RecordedAt,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -711,6 +783,36 @@ func (q *Queries) LockIntent(ctx context.Context, arg LockIntentParams) (LockInt
 		&i.ExternalPostID,
 	)
 	return i, err
+}
+
+const publishIntentWithProof = `-- name: PublishIntentWithProof :execrows
+UPDATE publication_intents
+SET status = 'published', external_post_id = $1, published_at = $2, updated_at = $3
+WHERE id = $4 AND brand_id = $5 AND status = 'upload_ready'
+`
+
+type PublishIntentWithProofParams struct {
+	PostLink pgtype.Text
+	PostedAt pgtype.Timestamptz
+	Now      pgtype.Timestamptz
+	ID       int64
+	BrandID  int64
+}
+
+// An upload-ready intent becomes published, with the proof's link as its post and the time the person posted it. No row moves
+// for an intent in any other status.
+func (q *Queries) PublishIntentWithProof(ctx context.Context, arg PublishIntentWithProofParams) (int64, error) {
+	result, err := q.db.Exec(ctx, publishIntentWithProof,
+		arg.PostLink,
+		arg.PostedAt,
+		arg.Now,
+		arg.ID,
+		arg.BrandID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const transitionIntent = `-- name: TransitionIntent :execrows

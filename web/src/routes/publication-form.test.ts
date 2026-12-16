@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { accountHandle, accountStatus, coverMsFrom, coverSeconds, invalidSchedule, localWhen, readPackage, readSchedule, schedulable, type PublicationIntent, type PublicationPackage } from "@/routes/publication-form";
+import { accountHandle, accountStatus, coverMsFrom, coverSeconds, invalidSchedule, localWhen, readPackage, readProof, readSchedule, schedulable, type PublicationIntent, type PublicationPackage } from "@/routes/publication-form";
 
 describe("accountHandle", () => {
   it("treats @name and name as one account", () => {
@@ -94,13 +94,40 @@ describe("schedulable", () => {
   it("offers an approved package on a connected Instagram account", () => {
     expect(schedulable([pkg(1), pkg(2, { state: "not_required" })], []).map((p) => p.id)).toEqual([1, 2]);
   });
-  it("leaves out drafts, pending approval, manual and TikTok accounts", () => {
+  it("leaves out drafts, pending approval and a manual Instagram account", () => {
     const manual = pkg(4, { account: { id: 2, channel: "instagram", handle: "b", mode: "manual" } });
+    expect(schedulable([pkg(1, { status: "draft" }), pkg(2, { state: "pending" }), pkg(3, { state: "revision_requested" }), manual], [])).toEqual([]);
+  });
+  it("offers an approved package on a manual TikTok account, until its intent is upload-ready or proven", () => {
     const tiktok = pkg(5, { account: { id: 3, channel: "tiktok", handle: "c", mode: "manual" } });
-    expect(schedulable([pkg(1, { status: "draft" }), pkg(2, { state: "pending" }), pkg(3, { state: "revision_requested" }), manual, tiktok], [])).toEqual([]);
+    expect(schedulable([tiktok], []).map((p) => p.id)).toEqual([5]);
+    expect(schedulable([tiktok], [intent(5, "upload_ready")])).toEqual([]);
   });
   it("leaves out a package version with a live intent but not one that was held or failed", () => {
     expect(schedulable([pkg(1), pkg(2), pkg(3), pkg(4)], [intent(1, "scheduled"), intent(2, "uncertain"), intent(3, "held"), intent(4, "failed")]).map((p) => p.id)).toEqual([3, 4]);
+  });
+});
+
+describe("readProof", () => {
+  const now = new Date("2026-12-14T10:00:00Z");
+  const form = (postLink: string, postedAt: string) => {
+    const f = new FormData();
+    f.append("postLink", postLink);
+    f.append("postedAt", postedAt);
+    return f;
+  };
+  it("reads a TikTok link and the time as an instant", () => {
+    expect(readProof(form(" https://www.tiktok.com/@a/video/1 ", "2026-12-14T15:45"), new Date("2026-12-15T00:00:00Z"))).toEqual({
+      postLink: "https://www.tiktok.com/@a/video/1",
+      postedAt: new Date("2026-12-14T15:45").toISOString(),
+    });
+    expect(readProof(form("https://vm.tiktok.com/abc", "2026-12-14T10:00:00Z"), now)).toHaveProperty("postLink");
+  });
+  it("refuses another site, a plain http link, a look-alike host, no time and a time in the future", () => {
+    const cases: [string, string][] = [["https://example.com/a", "2026-12-14T09:00:00Z"], ["http://www.tiktok.com/a", "2026-12-14T09:00:00Z"], ["https://nottiktok.com/a", "2026-12-14T09:00:00Z"], ["tiktok.com", "2026-12-14T09:00:00Z"], ["https://www.tiktok.com/a", ""], ["https://www.tiktok.com/a", "2026-12-14T11:00:00Z"]];
+    for (const [link, at] of cases) {
+      expect(readProof(form(link, at), now), `${link} ${at}`).toHaveProperty("error");
+    }
   });
 });
 
