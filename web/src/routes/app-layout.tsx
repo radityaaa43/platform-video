@@ -3,7 +3,7 @@ import { Outlet, redirect, useLoaderData, useMatches, useRevalidator, useRouteLo
 import { api, setCsrfToken } from "@/api/client";
 import { AppShell } from "@/design-system/components/app-shell";
 import { NotificationBell } from "@/design-system/components/notification-bell";
-import { buildCrumbs } from "@/lib/crumbs";
+import { buildCrumbs, buildTitle } from "@/lib/crumbs";
 import { useLastBrand } from "@/lib/last-brand";
 import { brandRoleLabel, roleLabel } from "@/messages";
 import { AssignmentDialog } from "@/routes/assignment-dialog";
@@ -56,6 +56,7 @@ export function AppLayout() {
   const assigned = !people || people.members.some((m) => m.email === user.email);
   const lastBrand = useLastBrand(user.email, brand && { id: brand.id, assigned });
   const client = useRouteLoaderData<typeof clientLoader>("client");
+  const crumbs = buildCrumbs(matches);
   const roleText = (id: number) => brands.find((b) => b.id === id)?.roles.map((r) => brandRoleLabel[r]).join(", ");
   return (
     <AppShell
@@ -81,7 +82,7 @@ export function AppLayout() {
       qcCount={workQueue?.filter((i) => i.kind === "take_qc" || i.kind === "final_video_qc").reduce((n, i) => n + i.count, 0)}
       qcMore={workQueue?.some((i) => i.more)}
       approvalCount={approvalCount}
-      crumbs={buildCrumbs(matches)}
+      crumbs={crumbs}
       notifications={
         <NotificationBell
           unread={inbox.unread}
@@ -97,6 +98,7 @@ export function AppLayout() {
         />
       }
     >
+      <title>{buildTitle(crumbs, brand?.name)}</title>
       <Outlet />
     </AppShell>
   );
