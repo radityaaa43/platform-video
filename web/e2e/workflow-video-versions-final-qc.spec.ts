@@ -105,8 +105,9 @@ test("the Variant page shows the failed Final Video QC and that the Video Versio
   await expect(s.getByRole("heading", { name: "Final Video QC" })).toBeVisible();
   await expect(s.getByText("Gagal", { exact: true }).first()).toBeVisible();
   await expect(s.getByText("Belum bisa dikemas", { exact: true })).toBeVisible();
+  // The summary line names what failed; every aspect result is one click away.
+  await s.getByRole("button", { name: "Gagal: Ajakan bertindak. 6 dari 7 aspek lulus, oleh qc@katalog.test" }).click();
   await expect(s.getByRole("listitem").filter({ hasText: /^Ajakan bertindak\s*Gagal$/ })).toHaveCount(1);
-  await expect(s.getByText("qc@katalog.test")).toBeVisible();
   await expectNoAxeViolations(e);
   await expectNoHorizontalOverflow(e);
   await shot(e, "variant-failed", s);
@@ -169,7 +170,7 @@ test("an Editor uploads an External Finish with an extra asset and an Approved C
 
   const s = section(e);
   await expect(s.getByText("Versi 3, terbaru")).toBeVisible();
-  await expect(s.getByRole("button", { name: /Versi 3 \(External Finish\)/ })).toBeVisible();
+  await expect(s.getByRole("button", { name: "Versi 3, External Finish" })).toBeVisible();
   await expect(s.getByText("Belum ditinjau")).toBeVisible();
   await expect(s.getByText("Belum bisa dikemas", { exact: true })).toBeVisible();
   await expect(s.getByText("320×256")).toBeVisible();
@@ -217,6 +218,11 @@ test("the QC Reviewer passes the External Finish by keyboard and it becomes pack
   const s = section(e);
   await expect(s.getByText("Bisa dikemas")).toBeVisible();
   await expect(s.getByText("Klaim sesuai deklarasi")).toBeVisible();
+  // A pass is one summary line; every aspect stays one click away.
+  const aspect = s.getByRole("listitem").filter({ hasText: /^Ajakan bertindak\s*Lulus$/ });
+  await expect(aspect).toHaveCount(0);
+  await s.getByRole("button", { name: "7 aspek lulus oleh qc@katalog.test" }).click();
+  await expect(aspect).toHaveCount(1);
   await expect(s.getByText("Belum bisa dikemas", { exact: true })).toHaveCount(0);
   await expectNoAxeViolations(e);
   await shot(e, "variant-external-passed", s);
@@ -231,6 +237,21 @@ for (const theme of themes) {
       const page = await newPerson(browser, editorEmail, screen, theme);
       await openStoryboard(page);
       await expect(section(page).getByRole("heading", { name: "Final Video QC" })).toBeVisible();
+      if (screen.width === 1440) {
+        // The first screen holds the status and the primary action, and at least the upper half of the player (the Variant header and stage strip above it take about 600 px).
+        const fits = async (part: Locator, share: number) => {
+          const box = (await part.boundingBox())!;
+          expect(box.y + box.height * share).toBeLessThanOrEqual(screen.height);
+        };
+        await fits(section(page).locator("video"), 0.5);
+        await fits(section(page).getByText("Bisa dikemas"), 1);
+        await fits(section(page).getByRole("link", { name: "Unduh MP4" }), 1);
+      }
+      await expectNoHorizontalOverflow(page);
+      await expectNoAxeViolations(page);
+      await section(page).getByRole("button", { name: "7 aspek lulus oleh qc@katalog.test" }).click();
+      await section(page).getByRole("button", { name: "Detail teknis" }).click();
+      await expect(section(page).getByText("Checksum SHA-256")).toBeVisible();
       await expectNoHorizontalOverflow(page);
       await expectNoAxeViolations(page);
       await shot(page, `final-qc-panel-${theme}-${screen.width}`, section(page));

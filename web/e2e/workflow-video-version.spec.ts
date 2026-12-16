@@ -140,6 +140,7 @@ test("the last Selected Take starts the assembly by itself; the Video Version pl
   await expect(player.locator("source")).toHaveAttribute("src", /\/video-versions\/\d+\/stream$/);
   await expect(player).toHaveAttribute("poster", /\/video-versions\/\d+\/poster$/);
   await expect(player.locator("track")).toHaveAttribute("src", /\/video-versions\/\d+\/subtitles$/);
+  await section(e).getByRole("button", { name: "Detail teknis" }).click(); // format, size and checksum sit behind it
   await expect(section(e).getByText("1080×1920, 30 fps, MP4 H.264")).toBeVisible();
   await expect(section(e).getByRole("listitem")).toHaveCount(shots.length);
   await expect(section(e).getByText(/target 6/).first()).toBeVisible();
