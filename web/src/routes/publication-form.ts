@@ -141,9 +141,35 @@ export function readSchedule(form: FormData, now: Date = new Date()): { packageI
 const zoneOffset: Record<string, string> = { "Asia/Jakarta": "+07:00", "Asia/Makassar": "+08:00", "Asia/Jayapura": "+09:00" };
 
 const whenFormat = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" });
+const wibFormat = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" });
 
-/** The wall-clock time a Publisher chose, e.g. "15 Des 2026 10.00 WIB". */
-export function localWhen(i: Pick<PublicationIntent, "localTime" | "timeZone">): string {
-  const zone = timeZones.find((z) => z.value === i.timeZone)?.label.split(" ")[0] ?? i.timeZone;
-  return `${whenFormat.format(new Date(`${i.localTime}:00Z`))} ${zone}`;
+/**
+ * When an intent goes out, e.g. "15 Des 2026 10.00 WIB": the wall-clock time a Publisher chose, in the zone they chose. An automatic
+ * intent is stored in UTC, which no Publisher chose, so it shows the same instant in WIB, the zone the schedule form starts with.
+ */
+export function localWhen(i: Pick<PublicationIntent, "localTime" | "timeZone" | "scheduledAt">): string {
+  const zone = timeZones.find((z) => z.value === i.timeZone);
+  if (!zone) return `${wibFormat.format(new Date(i.scheduledAt))} WIB`;
+  return `${whenFormat.format(new Date(`${i.localTime}:00Z`))} ${zone.label.split(" ")[0]}`;
+}
+
+/** Whether a row says how many times it was sent: only when that is news, i.e. a retry or an API send that did not simply succeed. A manual TikTok upload is never "sent". */
+export const showAttempts = (i: PublicationIntent) =>
+  i.account.channel !== "tiktok" && (i.attempts.length > 1 || i.attempts.some((a) => a.outcome !== undefined && a.outcome !== "accepted"));
+
+/**
+ * Packages Auto Publication could not send, with what a person does about each: approved, no intent for that version, and on an
+ * Instagram account that is not connected through the API or whose token has expired. They leave this list once the account is
+ * connected, when `schedulable` offers them to a Publisher.
+ */
+export function autoSkipped(packages: PublicationPackage[], intents: PublicationIntent[], accounts: BrandAccount[], now: Date = new Date()): { pack: PublicationPackage; account: BrandAccount; todo: string }[] {
+  return packages.flatMap((pack) => {
+    const account = accounts.find((a) => a.id === pack.account.id);
+    if (!account || account.channel !== "instagram" || pack.status !== "submitted") return [];
+    if (pack.approval?.state !== "approved" && pack.approval?.state !== "not_required") return [];
+    if (intents.some((i) => i.packageId === pack.id && i.version === pack.version)) return [];
+    const expired = account.mode === "api" && accountStatus(account, now).tone === "fail";
+    if (account.mode === "api" && !expired) return [];
+    return [{ pack, account, todo: expired ? "Token akun sudah kedaluwarsa. Hubungkan ulang akun ini, lalu jadwalkan package-nya." : "Akun ini belum tersambung lewat API. Hubungkan akun ini, lalu jadwalkan package-nya." }];
+  });
 }
