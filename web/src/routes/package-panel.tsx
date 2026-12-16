@@ -50,7 +50,7 @@ export function AutoPublicationNote() {
   return (
     <Alert role="status">
       <AlertDescription>
-        Auto Publication aktif. Package yang lolos QC dan Approval yang diwajibkan dijadwalkan dan dikirim tanpa Publisher, setelah hak dan klaim diperiksa ulang. Instagram dikirim lewat API; TikTok menjadi paket siap
+        Auto Publication aktif. Package yang lolos QC, dan Approval bila diwajibkan, langsung dijadwalkan dan dikirim tanpa Publisher, setelah hak dan klaim diperiksa ulang. Instagram dikirim lewat API; TikTok menjadi paket siap
         unggah yang diunggah Publisher sendiri.
       </AlertDescription>
     </Alert>

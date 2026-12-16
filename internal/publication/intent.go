@@ -29,7 +29,7 @@ const (
 	ReasonClaim      = "claim_revoked"
 	ReasonApproval   = "approval_withdrawn"
 	ReasonQC         = "qc_failed"
-	ReasonAccount    = "account_unavailable" // a hold only: a post that is live does not depend on the token
+	ReasonAccount    = "account_unavailable" // a hold reason (a live post does not depend on the token), and why Auto Publication skipped an account
 )
 
 var (
