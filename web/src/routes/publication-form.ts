@@ -67,6 +67,22 @@ export function readiness(accounts: BrandAccount[], now: Date = new Date()): str
     .join(", ");
 }
 
+/** Where a video that passes goes, in a sentence: "Video yang lolos QC dan Approval langsung dikirim ke Instagram; TikTok menunggu unggah manual." */
+export function publicationSummary(accounts: BrandAccount[], mandate: { autoPublication: boolean; approvalAndQcRequired: boolean }, now: Date = new Date()): string {
+  if (accounts.length === 0) return "Belum ada akun media sosial, jadi video yang lolos belum punya tujuan publikasi.";
+  const lead = mandate.approvalAndQcRequired ? "Video yang lolos QC dan Approval" : "Video yang lolos Automated QC";
+  const instagram = accounts.filter((a) => a.channel === "instagram");
+  const api = instagram.filter((a) => a.mode === "api");
+  const parts = [];
+  if (instagram.length > 0) {
+    if (api.length === 0) parts.push("Instagram menunggu unggah manual");
+    else if (api.every((a) => accountStatus(a, now).tone === "fail")) parts.push("Instagram perlu dihubungkan ulang");
+    else parts.push(mandate.autoPublication ? `${lead} langsung dikirim ke Instagram` : "Publisher menjadwalkan pengiriman ke Instagram");
+  }
+  if (accounts.some((a) => a.channel === "tiktok")) parts.push("TikTok menunggu unggah manual");
+  return `${parts.join("; ")}.`;
+}
+
 export const instagramOutcome: Record<string, { error: boolean; text: string }> = {
   connected: { error: false, text: "Akun Instagram tersambung lewat API." },
   denied: { error: true, text: "Anda membatalkan koneksi di Instagram. Tidak ada akun yang berubah." },

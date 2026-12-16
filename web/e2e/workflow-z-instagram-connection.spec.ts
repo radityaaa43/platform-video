@@ -42,12 +42,12 @@ async function newPerson(browser: Browser, email: string, viewport: { width: num
   return page;
 }
 
-async function openPublication(page: Page) {
+async function openSettings(page: Page) {
   await page.goto("/brands");
   await page.getByRole("link", { name: /Brand Katalog/ }).click();
   await expect(page).toHaveURL(/\/brands\/\d+$/);
-  await page.goto(`${page.url()}/publication`);
-  await expect(page.getByRole("heading", { name: "Publikasi", level: 1 })).toBeVisible();
+  await page.goto(`${page.url()}/settings`);
+  await expect(page.getByRole("heading", { name: "Pengaturan Brand", level: 1 })).toBeVisible();
 }
 
 const accounts = (page: Page) => page.getByRole("region", { name: "Akun media sosial" });
@@ -55,18 +55,19 @@ const row = (page: Page, handle: string) => accounts(page).getByRole("listitem")
 
 test("the Account Manager connects Instagram through its login, renews the token and revokes it", async ({ browser }) => {
   const p = await newPerson(browser, managerEmail);
-  await openPublication(p);
+  await openSettings(p);
   await expect(accounts(p).getByRole("listitem")).toHaveCount(2);
   await expect(row(p, "@lumbung.oat").first()).toBeVisible();
   await expect(accounts(p).getByText("Manual sampai audit TikTok lolos")).toBeVisible();
 
   await p.getByRole("button", { name: "Hubungkan Instagram" }).click();
-  // Instagram's login (the fake) sends the person back to the Publikasi page with the outcome in the address.
-  await expect(p).toHaveURL(/\/brands\/\d+\/publication\?instagram=connected$/);
+  // Instagram's login (the fake) sends the person back to the Brand settings with the outcome in the address.
+  await expect(p).toHaveURL(/\/brands\/\d+\/settings\?instagram=connected$/);
   await expect(p.getByText("Akun Instagram tersambung lewat API.")).toBeVisible();
   await expect(accounts(p).getByRole("listitem")).toHaveCount(3);
   await expect(row(p, account).getByText("Tersambung, lewat API")).toBeVisible();
   await expect(row(p, account).getByText(/Token berlaku sampai/)).toBeVisible();
+  await expect(p.getByText("Publisher menjadwalkan pengiriman ke Instagram; TikTok menunggu unggah manual.")).toBeVisible();
   await expectNoAxeViolations(p);
   await shot(p, "connected-1440");
 
@@ -89,7 +90,7 @@ test("the Account Manager connects Instagram through its login, renews the token
 
 test("an Editor sees how each account is connected but has no way to change it", async ({ browser }) => {
   const p = await newPerson(browser, editorEmail);
-  await openPublication(p);
+  await openSettings(p);
   await expect(accounts(p).getByRole("listitem")).toHaveCount(3);
   await expect(accounts(p).getByText("Manual sampai audit TikTok lolos")).toBeVisible();
   await expect(p.getByRole("button", { name: "Hubungkan Instagram" })).toHaveCount(0);
@@ -99,7 +100,7 @@ test("an Editor sees how each account is connected but has no way to change it",
 
 test("declining at Instagram connects nothing and says so", async ({ browser }) => {
   const p = await newPerson(browser, managerEmail);
-  await openPublication(p);
+  await openSettings(p);
   // The fake approves at once, so decline by returning to the callback the way Instagram does when a person says no.
   const link = await p.evaluate(async () => {
     const csrf = (await (await fetch("/api/v1/session")).json()).csrfToken as string;
@@ -109,7 +110,7 @@ test("declining at Instagram connects nothing and says so", async ({ browser }) 
   });
   const state = new URL(link).searchParams.get("state");
   await p.goto(`/api/v1/oauth/instagram/callback?error=access_denied&state=${state}`);
-  await expect(p).toHaveURL(/\/publication\?instagram=denied$/);
+  await expect(p).toHaveURL(/\/settings\?instagram=denied$/);
   await expect(p.getByRole("alert").filter({ hasText: "Anda membatalkan koneksi di Instagram" })).toBeVisible();
   await expect(accounts(p).getByRole("listitem")).toHaveCount(3);
   await expectNoAxeViolations(p);
@@ -118,7 +119,7 @@ test("declining at Instagram connects nothing and says so", async ({ browser }) 
 for (const screen of screens) {
   test(`the Akun media sosial section fits the screen, ${screen.width} px`, async ({ browser }) => {
     const p = await newPerson(browser, managerEmail, screen);
-    await openPublication(p);
+    await openSettings(p);
     await p.getByRole("button", { name: "Hubungkan Instagram" }).click();
     await expect(row(p, account).getByText("Tersambung, lewat API")).toBeVisible();
     await expectNoHorizontalOverflow(p);

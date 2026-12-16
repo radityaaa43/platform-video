@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { accountHandle, accountStatus, autoSkipped, coverMsFrom, coverSeconds, invalidSchedule, localWhen, readPackage, readProof, readiness, readSchedule, schedulable, showAttempts, splitSuperseded, type BrandAccount, type PublicationIntent, type PublicationPackage } from "@/routes/publication-form";
+import { accountHandle, accountStatus, autoSkipped, coverMsFrom, coverSeconds, invalidSchedule, localWhen, readPackage, readProof, readiness, publicationSummary, readSchedule, schedulable, showAttempts, splitSuperseded, type BrandAccount, type PublicationIntent, type PublicationPackage } from "@/routes/publication-form";
 
 describe("accountHandle", () => {
   it("treats @name and name as one account", () => {
@@ -203,5 +203,25 @@ describe("readiness", () => {
   it("says so when only some accounts of a channel are connected, or a token has expired", () => {
     expect(readiness([acc(1, "instagram", "api"), acc(2, "instagram", "manual")], at)).toBe("Instagram sebagian API tersambung");
     expect(readiness([acc(1, "instagram", "api", "2026-12-01T00:00:00Z")], at)).toBe("Instagram perlu dihubungkan ulang");
+  });
+});
+
+describe("publicationSummary", () => {
+  const acc = (id: number, channel: "instagram" | "tiktok", mode: "api" | "manual", tokenExpiresAt?: string) => ({ id, channel, handle: `a${id}`, mode, tokenExpiresAt }) as unknown as BrandAccount;
+  const at = new Date("2026-12-14T09:00:00Z");
+  const live = acc(1, "instagram", "api", "2027-01-01T00:00:00Z");
+  const tiktok = acc(2, "tiktok", "manual");
+
+  it("says where a video that passes goes: sent at once to Instagram, TikTok waits for a manual upload", () => {
+    expect(publicationSummary([live, tiktok], { autoPublication: true, approvalAndQcRequired: true }, at)).toBe("Video yang lolos QC dan Approval langsung dikirim ke Instagram; TikTok menunggu unggah manual.");
+  });
+  it("leaves the sending to a Publisher while Auto Publication is off, and names Automated QC when no human QC is required", () => {
+    expect(publicationSummary([live], { autoPublication: false, approvalAndQcRequired: true }, at)).toBe("Publisher menjadwalkan pengiriman ke Instagram.");
+    expect(publicationSummary([live], { autoPublication: true, approvalAndQcRequired: false }, at)).toBe("Video yang lolos Automated QC langsung dikirim ke Instagram.");
+  });
+  it("asks for a reconnect on an expired token, a manual upload on an unconnected account, and an account when there is none", () => {
+    expect(publicationSummary([acc(1, "instagram", "api", "2026-12-01T00:00:00Z")], { autoPublication: true, approvalAndQcRequired: true }, at)).toBe("Instagram perlu dihubungkan ulang.");
+    expect(publicationSummary([acc(1, "instagram", "manual")], { autoPublication: true, approvalAndQcRequired: true }, at)).toBe("Instagram menunggu unggah manual.");
+    expect(publicationSummary([], { autoPublication: true, approvalAndQcRequired: true }, at)).toBe("Belum ada akun media sosial, jadi video yang lolos belum punya tujuan publikasi.");
   });
 });

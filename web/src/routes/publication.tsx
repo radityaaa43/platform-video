@@ -1,6 +1,6 @@
-import { CalendarClockIcon, DownloadIcon, Link2Icon, PlusIcon } from "lucide-react";
+import { CalendarClockIcon, DownloadIcon } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
-import { Form, redirect, redirectDocument, useFetcher, useLoaderData, useNavigation, useSearchParams, type ActionFunctionArgs, type LoaderFunctionArgs } from "react-router";
+import { Link, redirect, useFetcher, useLoaderData, type ActionFunctionArgs, type LoaderFunctionArgs } from "react-router";
 
 import { api } from "@/api/client";
 import { DataList, DataListRow } from "@/design-system/components/data-list";
@@ -9,29 +9,21 @@ import { FoldedGroup } from "@/design-system/components/folded-group";
 import { PageHeader } from "@/design-system/components/page-header";
 import { Section } from "@/design-system/components/section";
 import { StatusBadge } from "@/design-system/components/status-badge";
-import { Alert, AlertDescription } from "@/design-system/ui/alert";
 import { Button, buttonVariants } from "@/design-system/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/design-system/ui/dialog";
-import { Field, FieldError, FieldGroup, FieldLabel, FieldLegend, FieldSet } from "@/design-system/ui/field";
+import { Field, FieldError, FieldGroup, FieldLabel } from "@/design-system/ui/field";
 import { Input } from "@/design-system/ui/input";
-import { RadioGroup, RadioGroupItem } from "@/design-system/ui/radio-group";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/design-system/ui/select";
 import { toast } from "@/design-system/ui/sonner";
 import { errorMessage, holdReason } from "@/messages";
 import { AutoPublicationNote } from "@/routes/package-panel";
-import { RevokeDialog } from "@/routes/revoke-dialog";
 import {
-  accountHandle,
-  accountStatus,
   autoSkipped,
   channelLabel,
-  instagramOutcome,
   intentStatusLabel,
   intentStatusNote,
   intentStatusTone,
-  invalidHandle,
   localWhen,
-  maxHandle,
   readiness,
   readProof,
   readSchedule,
@@ -40,7 +32,6 @@ import {
   splitSuperseded,
   statusLabel,
   timeZones,
-  type BrandAccount,
   type PackageResult,
   type PublicationIntent,
   type PublicationPackage,
@@ -57,8 +48,6 @@ export async function publicationLoader({ params }: LoaderFunctionArgs) {
   if (!accounts.data || !packages.data || !intents.data) throw new Response(null, { status: [accounts, packages, intents].find((r) => !r.data)!.response.status });
   return {
     brand: accounts.data.brand,
-    canManage: accounts.data.canManage,
-    canConnect: accounts.data.canConnect,
     canSchedule: intents.data.canSchedule,
     autoPublication: intents.data.autoPublication,
     accounts: accounts.data.accounts,
@@ -68,20 +57,13 @@ export async function publicationLoader({ params }: LoaderFunctionArgs) {
 }
 
 /**
- * The form's `intent` says which request this is: "connect" (Hubungkan Instagram: leaves for Instagram's login), "renew" or
- * "revoke" (an account's token), "schedule", "retry", "proof" or "takedown" (a Publication Intent), or none, "Catat akun": an account
- * recorded by hand.
+ * The form's `intent` says which request this is: "schedule", "retry", "proof" or "takedown" (a Publication Intent). The accounts are
+ * managed on the Brand settings page.
  */
 export async function publicationAction({ params, request }: ActionFunctionArgs): Promise<PackageResult> {
   const form = await request.formData();
   const brandId = Number(params.brandId);
   const intent = form.get("intent");
-  if (intent === "connect") {
-    const { data, error, response } = await api.POST("/brands/{brandId}/instagram-connections", { params: { path: { brandId } } });
-    if (response.status === 401) throw redirect("/login");
-    if (!data) return { error: errorMessage(error?.error) };
-    throw redirectDocument(data.authorizationUrl); // another origin, or the fake's: a full navigation, never a client route
-  }
   if (intent === "schedule") {
     const schedule = readSchedule(form);
     if ("error" in schedule) return schedule;
@@ -108,36 +90,15 @@ export async function publicationAction({ params, request }: ActionFunctionArgs)
     if (error) return { error: errorMessage(error.error) };
     return { ok: true, message: intent === "retry" ? "Permintaan coba ulang dikirim. Studio mencocokkan hasil sebelumnya dengan Instagram lebih dulu." : "Postingan ditandai sudah diturunkan." };
   }
-  if (intent === "renew" || intent === "revoke") {
-    const path = { brandId, accountId: Number(form.get("accountId")) };
-    const { error, response } =
-      intent === "renew"
-        ? await api.POST("/brands/{brandId}/accounts/{accountId}/connection/renewals", { params: { path } })
-        : await api.DELETE("/brands/{brandId}/accounts/{accountId}/connection", { params: { path } });
-    if (response.status === 401) throw redirect("/login");
-    if (error) return { error: errorMessage(error.error) };
-    return { ok: true, message: intent === "renew" ? "Token diperbarui." : "Akses dicabut. Akun kembali manual." };
-  }
-  const channel = (["instagram", "tiktok"] as const).find((c) => c === form.get("channel"));
-  const handle = accountHandle(String(form.get("handle") ?? ""));
-  if (!channel || !handle || [...handle].length > maxHandle) return { error: invalidHandle };
-  const { error, response } = await api.POST("/brands/{brandId}/accounts", { params: { path: { brandId } }, body: { channel, handle, mode: "manual" } });
-  if (response.status === 401) throw redirect("/login");
-  return error ? { error: errorMessage(error.error) } : { ok: true, message: "Akun dicatat. Video Version berikutnya yang lolos Final Video QC mendapat package untuk akun ini." };
+  return { error: errorMessage(undefined) };
 }
 
 /** The Variant page's package tab for a package. */
 const packageLink = (brandId: number, p: PublicationPackage) => `/brands/${brandId}/campaigns/${p.variant.campaignId}/storyboards/${p.variant.adId}?variant=${p.variant.id}&tab=paket`;
 
-/** A Brand's accounts and the Publication Packages made for them. Without `canManage` no account can be recorded. */
+/** A Brand's accounts at a glance and the Publication Packages made for them; the accounts themselves are managed in the Brand settings. */
 export function PublicationPage() {
-  const { brand, canManage, canConnect, canSchedule, autoPublication, accounts, packages, intents } = useLoaderData<typeof publicationLoader>();
-  const [search] = useSearchParams();
-  const outcome = instagramOutcome[search.get("instagram") ?? ""];
-  const connected = outcome && !outcome.error ? outcome.text : undefined;
-  useEffect(() => {
-    if (connected) toast(connected); // a one-line confirmation is a toast; a refusal stays inline
-  }, [connected]);
+  const { brand, canSchedule, autoPublication, accounts, packages, intents } = useLoaderData<typeof publicationLoader>();
   const skipped = autoPublication ? autoSkipped(packages, intents, accounts) : [];
   const { current, previous } = splitSuperseded(packages);
   const channels = (["instagram", "tiktok"] as const).filter((c) => packages.some((p) => p.account.channel === c));
@@ -154,35 +115,18 @@ export function PublicationPage() {
       <Section
         title="Akun media sosial"
         action={
-          canManage || canConnect ? (
-            <div className="flex flex-wrap gap-2">
-              {canConnect ? <ConnectButton /> : null}
-              {canManage ? <AccountDialog /> : null}
-            </div>
-          ) : undefined
+          <Link to={`/brands/${brand.id}/settings`} className={buttonVariants({ variant: "outline", className: "max-md:h-11" })}>
+            Kelola di Pengaturan Brand
+          </Link>
         }
       >
-        {outcome?.error ? (
-          <Alert variant="destructive" role="alert">
-            <AlertDescription>{outcome.text}</AlertDescription>
-          </Alert>
-        ) : null}
-        {accounts.length > 0 ? <p className="text-meta text-muted-foreground">{readiness(accounts)}.</p> : null}
-        {accounts.length === 0 ? (
+        {accounts.length > 0 ? (
+          <p className="text-meta text-muted-foreground">{readiness(accounts)}.</p>
+        ) : (
           <EmptyState
             title="Belum ada akun"
-            description={
-              canManage || canConnect
-                ? "Hubungkan akun Instagram Brand ini lewat login resmi Instagram, atau catat akun Instagram atau TikTok secara manual. Setiap video yang lolos Final Video QC mendapat satu package per akun."
-                : "Account Manager atau Publisher menghubungkan akun Brand di sini."
-            }
+            description="Hubungkan atau catat akun Instagram dan TikTok Brand ini di Pengaturan Brand. Setiap video yang lolos Final Video QC mendapat satu package per akun."
           />
-        ) : (
-          <DataList>
-            {accounts.map((a) => (
-              <AccountRow key={a.id} account={a} canConnect={canConnect} />
-            ))}
-          </DataList>
         )}
       </Section>
 
@@ -538,152 +482,5 @@ function PackageRow({ brandId, pack: p, withChannel }: { brandId: number; pack: 
       meta={`${p.variant.campaignName}, Variant ${p.variant.position}, Video Version ${p.videoVersionNumber}, ${withChannel ? `${channelLabel[p.account.channel]} ` : ""}@${p.account.handle}`}
       trailing={<StatusBadge tone={p.status === "submitted" ? "pass" : "waiting"}>{`${statusLabel[p.status]}, versi ${p.version}`}</StatusBadge>}
     />
-  );
-}
-
-/** Leaves for Instagram's own login; Instagram sends the person back to this page with the outcome in the address. */
-function ConnectButton() {
-  const navigation = useNavigation();
-  return (
-    <Form method="post">
-      <input type="hidden" name="intent" value="connect" />
-      <Button type="submit" variant="outline" loading={navigation.state !== "idle" && navigation.formData?.get("intent") === "connect"} className="max-md:h-11">
-        <Link2Icon data-icon="inline-start" />
-        Hubungkan Instagram
-      </Button>
-    </Form>
-  );
-}
-
-/** One account with its status and, for a connected one, the token's expiry and the people's actions: renew and revoke. */
-function AccountRow({ account, canConnect }: { account: BrandAccount; canConnect: boolean }) {
-  const status = accountStatus(account);
-  const fetcher = useFetcher<PackageResult>();
-  const result = fetcher.state === "idle" ? fetcher.data : undefined;
-  const error = result && "error" in result ? result.error : undefined;
-  const done = result && "ok" in result ? result.message : undefined;
-  useEffect(() => {
-    if (done) toast(done);
-  }, [done]);
-  return (
-    <DataListRow
-      title={`@${account.handle}`}
-      meta={
-        <>
-          {channelLabel[account.channel]}
-          {status.note ? <span className="block">{status.note}</span> : null}
-          {error ? (
-            <span role="alert" className="block text-destructive">
-              {error}
-            </span>
-          ) : null}
-        </>
-      }
-      trailing={
-        <>
-          <StatusBadge tone={status.tone}>{status.label}</StatusBadge>
-          {canConnect && account.mode === "api" ? (
-            <>
-              <fetcher.Form method="post">
-                <input type="hidden" name="intent" value="renew" />
-                <input type="hidden" name="accountId" value={account.id} />
-                <Button type="submit" variant="outline" size="sm" loading={fetcher.state !== "idle"} aria-label={`Perbarui token @${account.handle}`} className="max-md:h-11">
-                  Perbarui
-                </Button>
-              </fetcher.Form>
-              <RevokeDialog
-                title="Cabut akses akun"
-                description={`Token @${account.handle} dihapus dari Studio dan akun kembali manual: video tidak lagi dikirim lewat API sampai akun dihubungkan lagi. Untuk mengakhiri izin di Instagram juga, hapus aplikasi ini di pengaturan Instagram.`}
-                confirmLabel="Cabut akses"
-                hidden={{ intent: "revoke", accountId: String(account.id) }}
-                trigger={
-                  <Button variant="destructive" size="sm" aria-label={`Cabut akses @${account.handle}`} className="max-md:h-11">
-                    Cabut
-                  </Button>
-                }
-              />
-            </>
-          ) : null}
-        </>
-      }
-    />
-  );
-}
-
-/** A button that opens the form recording an account of the Brand. */
-function AccountDialog() {
-  const [open, setOpen] = useState(false);
-  const onDone = useCallback((message: string) => {
-    setOpen(false);
-    toast(message);
-  }, []);
-  return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger
-        render={
-          <Button className="max-md:h-11">
-            <PlusIcon data-icon="inline-start" />
-            Catat akun
-          </Button>
-        }
-      />
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Catat akun Brand</DialogTitle>
-          <DialogDescription>Akun dicatat manual: video diunggah sendiri ke channel, lalu statusnya dicatat di Studio.</DialogDescription>
-        </DialogHeader>
-        <AccountForm onDone={onDone} />
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-// Mounted only while the dialog is open, so each opening starts with a fresh fetcher and an empty form.
-function AccountForm({ onDone }: { onDone: (message: string) => void }) {
-  const fetcher = useFetcher<PackageResult>();
-  const submitting = fetcher.state !== "idle";
-  const result = fetcher.state === "idle" ? fetcher.data : undefined;
-  const error = result && "error" in result ? result.error : undefined;
-  const done = result && "ok" in result ? result : undefined;
-  useEffect(() => {
-    if (done) onDone(done.message);
-  }, [done, onDone]);
-  return (
-    <fetcher.Form method="post" noValidate className="flex flex-col gap-6">
-      <FieldGroup>
-        <FieldSet>
-          <FieldLegend variant="label">Channel</FieldLegend>
-          <RadioGroup name="channel" defaultValue="instagram" aria-label="Channel">
-            {Object.entries(channelLabel).map(([value, label]) => (
-              <Field key={value} orientation="horizontal">
-                <RadioGroupItem id={`account-channel-${value}`} value={value} />
-                <FieldLabel htmlFor={`account-channel-${value}`} className="font-normal">
-                  {label}
-                </FieldLabel>
-              </Field>
-            ))}
-          </RadioGroup>
-        </FieldSet>
-        <Field data-invalid={error ? true : undefined}>
-          <FieldLabel htmlFor="account-handle">Nama akun</FieldLabel>
-          <Input
-            id="account-handle"
-            name="handle"
-            autoComplete="off"
-            placeholder="lumbung.oat"
-            autoFocus
-            className="max-md:h-11"
-            {...(error ? { "aria-invalid": true, "aria-describedby": "account-handle-error" } : {})}
-          />
-          {error ? <FieldError id="account-handle-error">{error}</FieldError> : null}
-        </Field>
-      </FieldGroup>
-      <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-        <DialogClose render={<Button variant="outline" className="max-md:h-11" />}>Batal</DialogClose>
-        <Button type="submit" loading={submitting} className="max-md:h-11">
-          Catat akun
-        </Button>
-      </div>
-    </fetcher.Form>
   );
 }

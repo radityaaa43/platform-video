@@ -91,6 +91,7 @@ test("an Account Manager versions the Brand Mandate that other roles only read",
     await openSettings(m);
     await expect(m.getByText("Versi 1", { exact: true })).toBeVisible();
     await expect(m.getByText("Pengaturan awal Brand")).toBeVisible();
+    await expect(m.getByRole("note")).toContainText("Belum ada akun media sosial");
     await expect(approvalSwitch(m)).toBeChecked();
     await expect(m.getByRole("radio", { name: /Salah satu Brand Approver/ })).toBeChecked();
     await expect(m.getByRole("switch", { name: "Segregation of Duties" })).not.toBeChecked();

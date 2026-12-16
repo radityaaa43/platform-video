@@ -138,7 +138,7 @@ func TestAnAccountManagerConnectsInstagramThroughOAuth(t *testing.T) {
 	brandID, admin, manager, publisher, editor, viewer := e.brandPeople()
 
 	st, location := manager.connect(brandID)
-	if want := fmt.Sprintf("/brands/%d/publication?instagram=connected", brandID); st != http.StatusSeeOther || location != want {
+	if want := fmt.Sprintf("/brands/%d/settings?instagram=connected", brandID); st != http.StatusSeeOther || location != want {
 		t.Fatalf("callback: status %d, Location %q, want %q", st, location, want)
 	}
 	accounts, canConnect := manager.connectedAccounts(brandID)
@@ -251,7 +251,7 @@ func TestDecliningOrAnUnusableAccountNameConnectsNothing(t *testing.T) {
 	u, _ := url.Parse(manager.approve(login))
 	q := u.Query()
 	st, location := manager.noFollow(e.srv.URL + u.Path + "?error=access_denied&state=" + url.QueryEscape(q.Get("state")))
-	if want := fmt.Sprintf("/brands/%d/publication?instagram=denied", brandID); st != http.StatusSeeOther || location != want {
+	if want := fmt.Sprintf("/brands/%d/settings?instagram=denied", brandID); st != http.StatusSeeOther || location != want {
 		t.Fatalf("declined: status %d, Location %q", st, location)
 	}
 
