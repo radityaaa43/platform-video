@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { ClipboardCheckIcon, LayoutDashboardIcon, LogOutIcon, PackageIcon, PaletteIcon, ScrollTextIcon, SearchIcon, UserCogIcon, UsersIcon } from "lucide-react";
-import { Form, Link, NavLink, useLocation, useMatch } from "react-router";
+import type { LucideIcon } from "lucide-react";
+import { Form, Link, useLocation, useMatch } from "react-router";
 
 import { BrandNav } from "@/design-system/components/brand-nav";
 import { Breadcrumbs } from "@/design-system/components/breadcrumbs";
@@ -41,6 +42,8 @@ type Props = {
   qcCount?: number;
   /** More Takes wait than the queue lists, so the count reads "100+". */
   qcMore?: boolean;
+  /** Publication Packages waiting for this person's approval decision on the open Brand: the count on Persetujuan. Nothing shows at 0. */
+  approvalCount?: number;
   crumbs: Crumb[];
   /** The notification bell, at the right of the top bar. */
   notifications?: React.ReactNode;
@@ -68,11 +71,27 @@ function BrandCard({ brand }: { brand: { id: number; name: string; clientName?: 
   );
 }
 
+/**
+ * One sidebar link. `aria-current` is set from `active` alone: NavLink would also mark every parent path ("/brands" on a Brand page),
+ * and the sidebar must show exactly one current item.
+ */
+function NavItem({ to, active, icon: Icon, badge, children }: { to: string; active: boolean; icon: LucideIcon; badge?: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <SidebarMenuItem>
+      <SidebarMenuButton isActive={active} render={<Link to={to} aria-current={active ? "page" : undefined} />}>
+        <Icon />
+        {children}
+      </SidebarMenuButton>
+      {badge ? <SidebarMenuBadge>{badge}</SidebarMenuBadge> : null}
+    </SidebarMenuItem>
+  );
+}
+
 /** The signed-in frame: skip link, sidebar (navigation, Brand scope, theme, user), top bar with breadcrumb, and the working panel. */
-export function AppShell({ user, brand, lastBrand, qcCount = 0, qcMore = false, crumbs, notifications, children }: Props) {
+export function AppShell({ user, brand, lastBrand, qcCount = 0, qcMore = false, approvalCount = 0, crumbs, notifications, children }: Props) {
   const onDashboard = useMatch("/dashboard") !== null;
   const onClients = useMatch("/clients/*") !== null;
-  const onBrands = useMatch("/brands/*") !== null;
+  const onBrands = useMatch("/brands") !== null; // inside a Brand its own menu holds the current page
   const onSearch = useMatch("/search") !== null;
   const onQC = useMatch("/qc") !== null;
   const onUsers = useMatch("/users") !== null;
@@ -94,73 +113,52 @@ export function AppShell({ user, brand, lastBrand, qcCount = 0, qcMore = false, 
             <StudioMark />
           </Link>
         </SidebarHeader>
-        <SidebarContent>
+        <SidebarContent className="max-md:scroll-cue">
           <SidebarGroup>
             <SidebarGroupContent>
               <nav aria-label="Navigasi utama">
                 <SidebarMenu>
-                  <SidebarMenuItem>
-                    <SidebarMenuButton isActive={onDashboard} render={<NavLink to="/dashboard" />}>
-                      <LayoutDashboardIcon />
-                      Dashboard
-                    </SidebarMenuButton>
-                  </SidebarMenuItem>
+                  <NavItem to="/dashboard" active={onDashboard} icon={LayoutDashboardIcon}>
+                    Dashboard
+                  </NavItem>
                   {user.agencyRole ? (
-                    <SidebarMenuItem>
-                      <SidebarMenuButton isActive={onClients} render={<NavLink to="/clients" />}>
-                        <UsersIcon />
-                        Client
-                      </SidebarMenuButton>
-                    </SidebarMenuItem>
+                    <NavItem to="/clients" active={onClients} icon={UsersIcon}>
+                      Client
+                    </NavItem>
                   ) : null}
-                  <SidebarMenuItem>
-                    <SidebarMenuButton isActive={onBrands} render={<NavLink to="/brands" />}>
-                      <PackageIcon />
-                      Brand saya
-                    </SidebarMenuButton>
-                  </SidebarMenuItem>
-                  <SidebarMenuItem>
-                    <SidebarMenuButton isActive={onSearch} render={<NavLink to="/search" />}>
-                      <SearchIcon />
-                      Cari
-                    </SidebarMenuButton>
-                  </SidebarMenuItem>
+                  <NavItem to="/brands" active={onBrands} icon={PackageIcon}>
+                    Brand saya
+                  </NavItem>
+                  <NavItem to="/search" active={onSearch} icon={SearchIcon}>
+                    Cari
+                  </NavItem>
                   {user.qcReviewer ? (
-                    <SidebarMenuItem>
-                      <SidebarMenuButton isActive={onQC} render={<NavLink to="/qc" />}>
-                        <ClipboardCheckIcon />
-                        Antrean QC
-                      </SidebarMenuButton>
-                      {qcCount > 0 ? <SidebarMenuBadge>
-                          {qcCount}
-                          {qcMore ? "+" : null}
-                          <span className="sr-only"> Take menunggu QC</span>
-                        </SidebarMenuBadge> : null}
-                    </SidebarMenuItem>
+                    <NavItem
+                      to="/qc"
+                      active={onQC}
+                      icon={ClipboardCheckIcon}
+                      badge={
+                        qcCount > 0 ? (
+                          <>
+                            {qcCount}
+                            {qcMore ? "+" : null}
+                            <span className="sr-only"> Take menunggu QC</span>
+                          </>
+                        ) : undefined
+                      }
+                    >
+                      Antrean QC
+                    </NavItem>
                   ) : null}
                   {user.agencyRole === "agency_admin" ? (
-                    <SidebarMenuItem>
-                      <SidebarMenuButton isActive={onUsers} render={<NavLink to="/users" />}>
-                        <UserCogIcon />
-                        Pengguna
-                      </SidebarMenuButton>
-                    </SidebarMenuItem>
+                    <NavItem to="/users" active={onUsers} icon={UserCogIcon}>
+                      Pengguna
+                    </NavItem>
                   ) : null}
                   {user.agencyRole === "agency_admin" ? (
-                    <SidebarMenuItem>
-                      <SidebarMenuButton isActive={onAudit} render={<NavLink to="/audit" />}>
-                        <ScrollTextIcon />
-                        Jejak audit
-                      </SidebarMenuButton>
-                    </SidebarMenuItem>
-                  ) : null}
-                  {user.agencyRole ? (
-                    <SidebarMenuItem>
-                      <SidebarMenuButton isActive={onDesignSystem} render={<NavLink to="/design-system" />}>
-                        <PaletteIcon />
-                        Design system
-                      </SidebarMenuButton>
-                    </SidebarMenuItem>
+                    <NavItem to="/audit" active={onAudit} icon={ScrollTextIcon}>
+                      Jejak audit
+                    </NavItem>
                   ) : null}
                 </SidebarMenu>
               </nav>
@@ -181,7 +179,7 @@ export function AppShell({ user, brand, lastBrand, qcCount = 0, qcMore = false, 
                       {brand.selfAssign}
                     </div>
                   ) : (
-                    <BrandNav brandId={brand.id} />
+                    <BrandNav brandId={brand.id} approvalCount={approvalCount} />
                   )}
                 </>
               ) : lastBrand ? (
@@ -196,6 +194,15 @@ export function AppShell({ user, brand, lastBrand, qcCount = 0, qcMore = false, 
           ) : null}
         </SidebarContent>
         <SidebarFooter className="gap-2">
+          {user.agencyRole ? (
+            <nav aria-label="Alat staf">
+              <SidebarMenu>
+                <NavItem to="/design-system" active={onDesignSystem} icon={PaletteIcon}>
+                  Design system
+                </NavItem>
+              </SidebarMenu>
+            </nav>
+          ) : null}
           <ThemeToggle />
           <div className="flex items-center gap-2.5 rounded-[0.625rem] border p-2">
             <span

@@ -181,14 +181,20 @@ test("an Agency Admin on a Brand they are not assigned to gets no dead links and
     await openBrand(page).getByRole("link", { name: "Product" }).click();
     await expect(page.getByRole("heading", { name: "Product", level: 1 })).toBeVisible();
     await expect(page.getByText("Halaman tidak ditemukan")).toHaveCount(0);
+    // Brand saya and the Brand menu entry for the page are not both current: only the deepest match is.
+    await expect(page.locator("[data-sidebar='sidebar'] [aria-current]")).toHaveCount(1);
+    await expect(page.locator("[data-sidebar='sidebar'] [aria-current]")).toHaveText("Product");
   });
 });
 
 test("the design system is for Agency staff only", async ({ page }) => {
   await test.step("an Agency Admin sees the link and opens the page", async () => {
     await signIn(page, adminEmail);
+    await expect(page.getByRole("navigation", { name: "Navigasi utama" }).getByRole("link", { name: "Design system" })).toHaveCount(0);
     await page.getByRole("link", { name: "Design system" }).click();
     await expect(page.getByRole("heading", { name: "Design system", level: 1 })).toBeVisible();
+    await expect(page.locator("[data-sidebar='sidebar'] [aria-current]")).toHaveCount(1);
+    await expect(page.locator("[data-sidebar='sidebar'] [aria-current]")).toHaveText("Design system");
     await signOut(page);
   });
 
