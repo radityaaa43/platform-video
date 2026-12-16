@@ -41,6 +41,9 @@ async function expectPanelsMatchTiles(page: Page) {
   }
 }
 
+/** The page's own header (title and actions); the shell's top bar is the banner landmark, this one is not. */
+const pageHeader = (page: Page) => page.locator("header", { has: page.getByRole("heading", { level: 1 }) });
+
 const csrfTokens = new WeakMap<Page, string>();
 
 /** Calls the JSON API as the person signed in on `page`, the way the app does. */
@@ -94,7 +97,7 @@ test("a Brand link lands on the overview, which guides a new Brand to its first 
         await expect(m.getByRole("heading", { name: "Siapkan Brand ini", level: 2 })).toBeVisible();
         const checklist = m.getByRole("region", { name: "Siapkan Brand ini" });
         for (const action of ["Buat Character", "Tambah Product", "Buat Campaign"]) await expect(checklist.getByRole("link", { name: action })).toBeVisible();
-        await expect(m.getByRole("banner").getByRole("link", { name: "Buat Campaign" })).toHaveCount(0); // the checklist leads until the Brand is set up
+        await expect(pageHeader(m).getByRole("link", { name: "Buat Campaign" })).toHaveCount(0); // the checklist leads until the Brand is set up
         for (const label of ["Campaign", "Character", "SKU", "Variant dalam produksi", "Take menunggu QC"]) await expect(m.locator("dt", { hasText: new RegExp(`^${label}$`) })).toBeVisible();
         await expectPanelsMatchTiles(m);
         await expect(m.getByText("Belum ada Variant dalam produksi")).toBeVisible();
@@ -121,7 +124,7 @@ test("a Brand link lands on the overview, which guides a new Brand to its first 
         await expect(campaignRow).toContainText("Tenggat");
         await expect(campaignRow.getByRole("progressbar")).toBeVisible();
         await expect(m.getByRole("region", { name: "Character", exact: true }).getByText("Terkunci", { exact: true })).toBeVisible();
-        await expect(m.getByRole("banner").getByRole("link", { name: "Buat Campaign" })).toBeVisible();
+        await expect(pageHeader(m).getByRole("link", { name: "Buat Campaign" })).toBeVisible();
         await expectNoHorizontalOverflow(m);
         await expectNoAxeViolations(m);
         await shot(m, `running-${name}`);
