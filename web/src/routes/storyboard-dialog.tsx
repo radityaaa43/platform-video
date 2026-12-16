@@ -55,8 +55,10 @@ function StoryboardForm({ brandId, campaignId, estimate }: Omit<Props, "trigger"
       ) : null}
       <FieldGroup>
         <Field data-invalid={errors.coreMessage ? true : undefined}>
-          <FieldLabel htmlFor="storyboard-message">Pesan inti</FieldLabel>
-          <Textarea id="storyboard-message" name="coreMessage" maxLength={500} autoFocus {...bad("coreMessage")} />
+          <FieldLabel htmlFor="storyboard-message" required>
+            Pesan inti
+          </FieldLabel>
+          <Textarea id="storyboard-message" name="coreMessage" maxLength={500} autoFocus aria-required="true" {...bad("coreMessage")} />
           <FieldDescription>Satu kalimat yang harus diingat penonton dari Ad ini.</FieldDescription>
           {errors.coreMessage ? <FieldError id="storyboard-coreMessage-error">{errors.coreMessage}</FieldError> : null}
         </Field>
@@ -89,7 +91,7 @@ function StoryboardForm({ brandId, campaignId, estimate }: Omit<Props, "trigger"
           />
           {estimate && Number.isInteger(count) && count >= 1 && count <= 10 ? (
             <FieldDescription>
-              Perkiraan biaya {estimateText(estimate, count)} untuk {count} Variant. Hanya informasi; Shot yang dibagikan dihitung sekali.
+              Perkiraan biaya {estimateText(estimate, count)} untuk {count} Variant. Hanya informasi, tidak menghalangi pekerjaan; Shot yang dibagikan dihitung sekali.
             </FieldDescription>
           ) : (
             <FieldDescription>Jumlah versi Ad yang dibuat, 1 sampai 10.</FieldDescription>

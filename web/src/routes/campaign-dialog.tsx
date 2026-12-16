@@ -302,7 +302,7 @@ function CampaignForm({ submitLabel, options, from, onDone }: Omit<Props, "trigg
       </FieldGroup>
       {step === last ? (
         <div className="flex flex-col gap-4">
-          <p className="text-meta text-muted-foreground">Periksa brief ini. Pilih Kembali untuk mengubah sesuatu; Campaign baru tersimpan setelah Anda menyimpannya.</p>
+          <p className="text-meta text-muted-foreground">{from ? "Periksa brief ini. Pilih Kembali untuk mengubah sesuatu; perubahan tersimpan setelah Anda menyimpannya." : "Periksa brief ini. Pilih Kembali untuk mengubah sesuatu; Campaign baru tersimpan setelah Anda menyimpannya."}</p>
           <DetailList items={summary} />
         </div>
       ) : null}
