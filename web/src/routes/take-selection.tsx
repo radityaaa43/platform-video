@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ColumnsIcon, PlayIcon, XIcon } from "lucide-react";
 import { redirect, useFetcher, type ActionFunctionArgs } from "react-router";
 
@@ -62,6 +62,11 @@ function TakeTile({
   const fetcher = useFetcher<{ error?: string }>();
   const qc = qcLabels[take.qc ?? ""];
   const label = `Take ${number}`;
+  const compareToggle = useRef<HTMLButtonElement>(null);
+  // Pilih disappears once the Take is selected: keep the keyboard focus on the tile.
+  useEffect(() => {
+    if (take.selected && fetcher.data) compareToggle.current?.focus();
+  }, [take.selected, fetcher.data]);
   return (
     <MediaTile
       label={label}
@@ -90,7 +95,7 @@ function TakeTile({
               Pilih
             </Button>
           ) : null}
-          <Toggle variant="outline" size="sm" className="max-md:h-11" pressed={comparing} onPressedChange={onCompare} aria-label={`Bandingkan ${label}`}>
+          <Toggle ref={compareToggle} variant="outline" size="sm" className="max-md:h-11" pressed={comparing} onPressedChange={onCompare} aria-label={`Bandingkan ${label}`}>
             <ColumnsIcon data-icon="inline-start" />
             Bandingkan
           </Toggle>

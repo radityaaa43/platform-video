@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { ClapperboardIcon, PlayIcon } from "lucide-react";
 import { AspectRatio } from "@/design-system/ui/aspect-ratio";
 import { cn } from "@/lib/utils";
@@ -26,12 +27,13 @@ export function MediaTile({
   badges?: React.ReactNode;
   actions?: React.ReactNode;
 }) {
+  const [broken, setBroken] = useState(false); // a poster that fails to load falls back to the placeholder
   return (
     <li className={cn("flex max-w-64 flex-col gap-3 rounded-container border bg-card p-3 sm:max-w-none", selected && "border-primary ring-2 ring-primary")}>
       {player ?? (
         <AspectRatio ratio={9 / 16} className="overflow-hidden rounded-container bg-muted">
-          {poster ? (
-            <img src={poster} alt="" loading="lazy" className="absolute inset-0 size-full object-cover" />
+          {poster && !broken ? (
+            <img src={poster} alt="" loading="lazy" onError={() => setBroken(true)} className="absolute inset-0 size-full object-cover" />
           ) : (
             <ClapperboardIcon aria-hidden="true" className="absolute left-1/2 top-1/2 size-8 -translate-x-1/2 -translate-y-1/2 text-muted-foreground" />
           )}
@@ -41,7 +43,7 @@ export function MediaTile({
             aria-label={`Putar ${label}`}
             className="group absolute inset-0 flex items-center justify-center focus-visible:outline-offset-[-2px]"
           >
-            <span className="flex size-12 items-center justify-center rounded-full bg-black/60 text-white transition-colors group-hover:bg-black/80">
+            <span className="flex size-12 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lift transition-colors group-hover:opacity-90">
               <PlayIcon aria-hidden="true" className="size-5" />
             </span>
           </button>
