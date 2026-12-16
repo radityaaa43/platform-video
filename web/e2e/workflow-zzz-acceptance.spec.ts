@@ -20,7 +20,7 @@ const screens = [
   { width: 390, height: 844 },
 ] as const;
 
-const run = Date.now().toString(36); // a rerun on the same database never meets its own Campaigns
+const run = Date.now().toString(36); // each run makes its own Campaigns; the database is new for every Playwright run, as the failure-state test revokes an Approved Claim for good
 const flow1 = { campaign: `Peluncuran Akhir ${run}`, message: `Serum Rose lembap, alur satu ${run}` };
 const flow2 = { campaign: `Peluncuran Otomatis ${run}`, message: `Serum Rose lembap, alur dua ${run}` };
 
@@ -116,6 +116,7 @@ async function createCampaign(manager: Page, name: string) {
   await openCampaigns(manager);
   await manager.getByRole("button", { name: "Buat Campaign" }).click();
   const dialog = manager.getByRole("dialog");
+  await expectNoAxeViolations(manager);
   await dialog.getByLabel("Nama Campaign").fill(b.name);
   await dialog.getByLabel("Tujuan").fill(b.goal);
   await dialog.getByLabel("Audiens").fill(b.audience);
@@ -142,6 +143,7 @@ async function draftWithAI(editor: Page, campaign: string, message: string, vari
   await dialog.getByRole("radio", { name: "Draf dengan AI" }).check();
   await dialog.getByLabel("Pesan inti").fill(message);
   await dialog.getByLabel("Jumlah Variant (X)").fill(String(variants));
+  await expectNoAxeViolations(editor);
   await dialog.getByRole("button", { name: "Buat Storyboard" }).click();
   await expect(editor.getByRole("heading", { name: message, level: 1 })).toBeVisible();
   await expect(editor.getByText("Draf dari AI", { exact: true })).toBeVisible();
@@ -184,6 +186,7 @@ async function editShotByKeyboard(page: Page, label: string, f: { seconds: numbe
 async function lock(page: Page) {
   await lockButton(page).focus();
   await page.keyboard.press("Enter");
+  await expectNoAxeViolations(page); // the confirmation dialog
   await page.getByRole("dialog").getByRole("button", { name: "Kunci versi" }).click();
   await expect(page.getByRole("alert").filter({ hasText: "Dikunci pada" })).toBeVisible();
 }
@@ -438,6 +441,7 @@ test("flow 1: the Brand Approver approves both packages on a phone; the Publishe
   ] as const) {
     await m.getByRole("button", { name: "Jadwalkan" }).click();
     const dialog = m.getByRole("dialog", { name: "Jadwalkan publikasi" });
+    await expectNoAxeViolations(m);
     await dialog.getByRole("combobox", { name: "Package" }).click();
     await m.getByRole("option", { name: new RegExp(`${flow1.message}.*${account.source}`) }).click();
     await dialog.getByLabel("Tanggal dan jam").fill(wallClock(at, "Asia/Jakarta"));
