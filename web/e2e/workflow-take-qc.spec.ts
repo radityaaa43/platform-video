@@ -284,6 +284,11 @@ test("an Editor picks a Selected Take among PASS Takes only, and the shared Shot
   const unreviewed = takeSection(e).getByRole("listitem").filter({ hasText: "Belum ditinjau" });
   await expect(unreviewed.first()).toBeVisible();
   await expect(unreviewed.getByRole("button", { name: /Pilih/ })).toHaveCount(0);
+  // Every Take is a tile with its poster; a Take without one holds its place with a clapperboard.
+  const tiles = takeSection(e).getByRole("listitem");
+  expect(await tiles.count()).toBeGreaterThan(0);
+  await expect(tiles.locator("xpath=self::li[.//img or .//*[local-name()='svg' and contains(@class,'lucide-clapperboard')]]")).toHaveCount(await tiles.count());
+  await expect(passed.locator("img")).toHaveAttribute("src", /\/api\/v1\/brands\/\d+\/takes\/\d+\/poster$/);
   await expectNoAxeViolations(e);
 
   // Any Take can be played, and only one player is on the page: playing another Take moves it.
@@ -299,7 +304,9 @@ test("an Editor picks a Selected Take among PASS Takes only, and the shared Shot
   await takeSection(e).getByRole("button", { name: /^Tutup pemutar Take/ }).click();
   await expect(e.locator("video")).toHaveCount(0);
 
-  await passed.getByRole("button", { name: /^Pilih Take 1/ }).click();
+  // Selecting works by keyboard alone.
+  await passed.getByRole("button", { name: /^Pilih Take 1/ }).focus();
+  await e.keyboard.press("Enter");
   await expect(passed).toContainText("Selected Take");
   await expect(passed.getByRole("button", { name: /Pilih/ })).toHaveCount(0);
   await shot(e, "selected-take", 2600);
@@ -309,6 +316,36 @@ test("an Editor picks a Selected Take among PASS Takes only, and the shared Shot
   await expect(e.getByRole("navigation", { name: "Variant" }).getByRole("link", { name: /Variant 2/ })).toHaveAttribute("aria-current", "page");
   await openTab(e, "Take");
   await expect(shotRows(e, passedRole).first()).toContainText("Selected Take");
+});
+
+test("two Takes of one Shot are marked with Bandingkan and play side by side", async ({ browser }) => {
+  const e = await newPerson(browser, editorEmail);
+  await openStoryboard(e);
+  await openTab(e, "Take");
+  // A Shot regenerated into a second Take (workflow-storyboards-regeneration.spec.ts) has two tiles.
+  const shotGroup = takeSection(e)
+    .locator("div")
+    .filter({ has: e.getByRole("heading", { level: 3 }) })
+    .filter({ has: e.getByRole("button", { name: "Bandingkan Take 2" }) })
+    .last();
+  const compare = shotGroup.getByRole("group", { name: /^Perbandingan Shot/ });
+  await expect(compare).toHaveCount(0);
+  const first = shotGroup.getByRole("button", { name: "Bandingkan Take 1" });
+  await first.click();
+  await expect(first).toHaveAttribute("aria-pressed", "true");
+  await expect(compare).toHaveCount(0); // one Take is not a comparison
+  await shotGroup.getByRole("button", { name: "Bandingkan Take 2" }).click();
+  await expect(compare).toBeVisible();
+  const videos = compare.locator("video");
+  await expect(videos).toHaveCount(2);
+  const [a, b] = [await videos.nth(0).boundingBox(), await videos.nth(1).boundingBox()];
+  expect(Math.abs(a!.y - b!.y)).toBeLessThan(2); // side by side
+  expect(b!.x).toBeGreaterThan(a!.x + a!.width - 2);
+  await expect(compare.getByRole("button", { name: "Putar bersama" })).toBeVisible();
+  await expectNoAxeViolations(e);
+  await first.click();
+  await expect(compare).toHaveCount(0);
+  await e.context().close();
 });
 
 test("Take footage is served to Agency staff of the Brand with Range, and a Client Viewer gets none", async ({ browser }) => {
@@ -382,6 +419,11 @@ for (const theme of themes) {
       await takeSection(editor).getByRole("button", { name: "Putar Take 1" }).first().click();
       await expect(editor.locator("video")).toHaveCount(1);
       await expectNoHorizontalOverflow(editor);
+      if (screen.width === 390) {
+        // One tile per row on a phone.
+        const boxes = await takeSection(editor).getByRole("listitem").evaluateAll((li) => li.map((el) => Math.round(el.getBoundingClientRect().left)));
+        expect(new Set(boxes).size).toBe(1);
+      }
       await expectNoAxeViolations(editor);
       await shot(editor, `variant-takes-${theme}-${screen.width}`, 2600);
     });
