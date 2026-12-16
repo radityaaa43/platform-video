@@ -129,7 +129,7 @@ for (const colorScheme of themes) {
       // The Editor has Shots without a PASS Take, no QC, and no cost.
       const e = await newPerson(browser, editorEmail, screen, colorScheme);
       await e.goto("/dashboard");
-      await expect(queue(e).getByRole("link", { name: /Shot di Variant \d+ belum punya Take yang lulus/ }).first()).toBeVisible();
+      await expect(queue(e).getByRole("link", { name: /Shot belum punya Take yang lulus/ }).first()).toBeVisible();
       await expect(queue(e).getByRole("link", { name: /Take menunggu QC/ })).toHaveCount(0);
       await expectNoAxeViolations(e);
       await expectNoHorizontalOverflow(e);
@@ -147,11 +147,31 @@ for (const colorScheme of themes) {
       await shot(v, `dashboard-empty-${colorScheme}-${screen.width}`, screen.height);
       await v.context().close();
 
-      // Agency staff keep the cost tile next to their queue.
+      // An Account Manager's queue holds one row per Campaign, at most five before "Lihat semua", and no cost tile.
+      const m = await newPerson(browser, managerEmail, screen, colorScheme);
+      await m.goto("/dashboard");
+      const rows = queue(m).getByRole("listitem");
+      await expect(rows.first()).toBeVisible();
+      const titles = await rows.locator("a > span > span:first-of-type").allTextContents();
+      expect(new Set(titles).size).toBe(titles.length); // repeated lock rows collapse into one row per Campaign
+      const more = queue(m).getByRole("button", { name: /^Lihat semua/ });
+      if (await more.count()) {
+        expect(titles.length).toBe(5);
+        await more.click();
+        expect(await rows.count()).toBeGreaterThan(5);
+      } else expect(titles.length).toBeLessThanOrEqual(5);
+      await expect(m.getByRole("region", { name: "Biaya" })).toHaveCount(0);
+      await expectNoAxeViolations(m);
+      await expectNoHorizontalOverflow(m);
+      await shot(m, `dashboard-manager-${colorScheme}-${screen.width}`, screen.height);
+      await m.context().close();
+
+      // Only the Agency Admin keeps the cost tile next to their queue.
       const a = await newPerson(browser, adminEmail, screen, colorScheme);
       await a.goto("/dashboard");
       await expect(a.getByRole("region", { name: "Biaya" })).toBeVisible();
       await expect(a.getByText("Belum ada aktivitas")).toHaveCount(0);
+      await expectNoAxeViolations(a);
       await a.context().close();
     });
   }

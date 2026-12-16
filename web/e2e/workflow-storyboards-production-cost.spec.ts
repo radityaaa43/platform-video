@@ -104,9 +104,9 @@ for (const theme of themes) {
 
       const m = await newPerson(browser, "manager@katalog.test", screen, theme);
       await walk(m, `manager-${tag}`, true);
-      await m.goto("/dashboard");
-      await expect(m.getByText("Biaya hanya informasi dan tidak pernah menghentikan produksi.", { exact: false })).toBeVisible();
-      await expect(m.getByText("Total biaya", { exact: true })).toBeVisible();
+      await m.goto("/dashboard"); // the cost tile is the Agency Admin's alone
+      await expect(m.getByRole("heading", { name: "Dashboard", level: 1 })).toBeVisible();
+      await expect(m.getByText("Total biaya", { exact: true })).toHaveCount(0);
       await expect(m.getByText("Overhead Agency")).toHaveCount(0);
 
       const v = await newPerson(browser, "viewer@katalog.test", screen, theme);
