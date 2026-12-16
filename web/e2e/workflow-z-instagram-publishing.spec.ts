@@ -89,7 +89,7 @@ const schedule = (page: Page) => page.getByRole("region", { name: "Jadwal publik
 test("an approved package sits on an Instagram account connected through the API", async ({ browser }) => {
   test.setTimeout(120_000);
   const manager = await newPerson(browser, managerEmail);
-  await openPublication(manager);
+  await manager.goto(`/brands/${await katalogId(manager)}/settings`);
   await manager.getByRole("button", { name: "Hubungkan Instagram" }).click();
   await expect(manager.getByText("Akun Instagram tersambung lewat API.")).toBeVisible();
   const brandId = await katalogId(manager);

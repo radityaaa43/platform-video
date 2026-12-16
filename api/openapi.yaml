@@ -698,7 +698,7 @@ paths:
         Where Instagram sends the person back, with `code` and `state` (or `error` when they declined). The code is traded for a
         long-lived token, the account name is read and checked (Instagram's own username rules), and the account is recorded in
         mode "api" with its token encrypted; a manual account of the same handle becomes "api" and keeps its packages. Records
-        brand_account.connected. Answers 303 to the Brand's Publikasi page with `instagram=connected`, `denied` or `failed`.
+        brand_account.connected. Answers 303 to the Brand's settings page with `instagram=connected`, `denied` or `failed`.
         A state that is unknown, used, expired or another person's is 400 oauth_state_invalid.
       parameters:
         - { name: code, in: query, schema: { type: string } }
@@ -706,7 +706,7 @@ paths:
         - { name: error, in: query, schema: { type: string } }
       responses:
         "303":
-          description: Back to the Brand's Publikasi page.
+          description: Back to the Brand's settings page.
           headers:
             Location: { schema: { type: string } }
         "400": { $ref: "#/components/responses/Error" }

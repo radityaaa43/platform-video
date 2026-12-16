@@ -35,8 +35,8 @@ async function shot(page: Page, name: string, target?: Locator, height = 2400) {
   await page.setViewportSize(size);
 }
 
-async function newPerson(browser: Browser, email: string, viewport: { width: number; height: number } = screens[0]) {
-  const context = await browser.newContext({ baseURL: serverEnv.PUBLIC_URL, locale: "id-ID", viewport });
+async function newPerson(browser: Browser, email: string, viewport: { width: number; height: number } = screens[0], colorScheme: "light" | "dark" = "light") {
+  const context = await browser.newContext({ baseURL: serverEnv.PUBLIC_URL, locale: "id-ID", viewport, colorScheme });
   const page = await context.newPage();
   await page.goto("/login");
   await page.getByLabel("Email").fill(email);
@@ -54,6 +54,14 @@ async function openPublication(page: Page) {
   await expect(page.getByRole("heading", { name: "Publikasi", level: 1 })).toBeVisible();
 }
 
+async function openSettings(page: Page) {
+  await page.goto("/brands");
+  await page.getByRole("link", { name: /Brand Katalog/ }).click();
+  await expect(page).toHaveURL(/\/brands\/\d+$/);
+  await page.goto(`${page.url()}/settings`);
+  await expect(page.getByRole("heading", { name: "Pengaturan Brand", level: 1 })).toBeVisible();
+}
+
 const accounts = (page: Page) => page.getByRole("region", { name: "Akun media sosial" });
 
 test("the Account Manager records an Instagram and a TikTok account by hand", async ({ browser }) => {
@@ -61,7 +69,12 @@ test("the Account Manager records an Instagram and a TikTok account by hand", as
   await openPublication(p);
   await expect(p.getByText("Belum ada Publication Package")).toBeVisible();
   await expect(accounts(p).getByText("Belum ada akun")).toBeVisible();
+  await expect(accounts(p).getByRole("button")).toHaveCount(0); // accounts are managed in the settings, not here
   await shot(p, "publication-empty-1440", undefined);
+  await p.getByRole("link", { name: "Kelola di Pengaturan Brand" }).click();
+  await expect(p.getByRole("heading", { name: "Pengaturan Brand", level: 1 })).toBeVisible();
+  await expect(accounts(p).getByText("Belum ada akun")).toBeVisible();
+  await expect(p.getByText("Belum ada akun media sosial, jadi video yang lolos belum punya tujuan publikasi.")).toBeVisible();
 
   await p.getByRole("button", { name: "Catat akun" }).click();
   const dialog = p.getByRole("dialog", { name: "Catat akun Brand" });
@@ -88,6 +101,7 @@ test("the Account Manager records an Instagram and a TikTok account by hand", as
   await expect(dialog).toHaveCount(0);
   await expect(accounts(p).getByRole("listitem")).toHaveCount(2);
   await expect(accounts(p).getByText("TikTok", { exact: true })).toBeVisible();
+  await expect(p.getByText("Instagram menunggu unggah manual; TikTok menunggu unggah manual.")).toBeVisible();
 
   // The same account again, in any letter case, is refused and records nothing.
   await p.getByRole("button", { name: "Catat akun" }).click();
@@ -101,19 +115,22 @@ test("the Account Manager records an Instagram and a TikTok account by hand", as
 
 test("an Editor sees the accounts but cannot record one", async ({ browser }) => {
   const p = await newPerson(browser, editorEmail);
-  await openPublication(p);
+  await openSettings(p);
   await expect(accounts(p).getByRole("listitem")).toHaveCount(2);
   await expect(p.getByRole("button", { name: "Catat akun" })).toHaveCount(0);
   await expectNoAxeViolations(p);
 });
 
-for (const screen of screens) {
-  test(`the Publikasi page lists the accounts and fits the screen, ${screen.width} px`, async ({ browser }) => {
-    const p = await newPerson(browser, managerEmail, screen);
-    await openPublication(p);
-    await expect(accounts(p).getByRole("listitem")).toHaveCount(2);
-    await expectNoHorizontalOverflow(p);
-    await expectNoAxeViolations(p);
-    await shot(p, `accounts-${screen.width}`);
-  });
+for (const theme of ["light", "dark"] as const) {
+  for (const screen of screens) {
+    test(`the Brand settings list the accounts and fit the screen, ${theme} theme, ${screen.width} px`, async ({ browser }) => {
+      const p = await newPerson(browser, managerEmail, screen, theme);
+      await openSettings(p);
+      await expect(accounts(p).getByRole("listitem")).toHaveCount(2);
+      await expect(p.getByRole("note")).toContainText("Instagram menunggu unggah manual; TikTok menunggu unggah manual.");
+      await expectNoHorizontalOverflow(p);
+      await expectNoAxeViolations(p);
+      await shot(p, `accounts-${theme}-${screen.width}`);
+    });
+  }
 }

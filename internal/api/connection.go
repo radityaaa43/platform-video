@@ -22,7 +22,7 @@ func (s *server) startInstagramConnection(w http.ResponseWriter, r *http.Request
 	writeJSON(w, http.StatusCreated, map[string]string{"authorizationUrl": link})
 }
 
-// instagramCallback is where Instagram sends the person back. It answers with a redirect to the Brand's Publikasi page, whose
+// instagramCallback is where Instagram sends the person back. It answers with a redirect to the Brand's settings page, whose
 // `instagram` query says how it went: connected, denied or failed. A state that is not the person's own, or is used or
 // expired, is 400: the Brand is not known then.
 func (s *server) instagramCallback(w http.ResponseWriter, r *http.Request) {
@@ -42,7 +42,7 @@ func (s *server) instagramCallback(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	http.Redirect(w, r, fmt.Sprintf("/brands/%d/publication?instagram=%s", brand, result), http.StatusSeeOther)
+	http.Redirect(w, r, fmt.Sprintf("/brands/%d/settings?instagram=%s", brand, result), http.StatusSeeOther)
 }
 
 // renewAccountConnection asks Instagram for another period on the account's token.

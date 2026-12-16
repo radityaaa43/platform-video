@@ -1,6 +1,6 @@
 import { InfoIcon } from "lucide-react";
 import { useEffect, useState } from "react";
-import { Form, Link, redirect, useActionData, useLoaderData, useNavigation, useRouteLoaderData, type ActionFunctionArgs, type LoaderFunctionArgs } from "react-router";
+import { Form, Link, redirect, redirectDocument, useActionData, useLoaderData, useNavigation, useRouteLoaderData, type ActionFunctionArgs, type LoaderFunctionArgs } from "react-router";
 
 import { api } from "@/api/client";
 import { DataList, DataListRow } from "@/design-system/components/data-list";
@@ -18,12 +18,16 @@ import { Switch } from "@/design-system/ui/switch";
 import { useIsReadOnly } from "@/lib/brand-roles";
 import { errorMessage } from "@/messages";
 import type { appLoader } from "@/routes/app-layout";
+import { AccountsSection } from "@/routes/brand-accounts";
+import { accountHandle, invalidHandle, maxHandle, publicationSummary, type PackageResult } from "@/routes/publication-form";
 
 export async function brandSettingsLoader({ params }: LoaderFunctionArgs) {
-  const { data, response } = await api.GET("/brands/{brandId}/mandate", { params: { path: { brandId: Number(params.brandId) } } });
-  if (response.status === 401) throw redirect("/login");
-  if (!data) throw new Response(null, { status: response.status });
-  return data;
+  const path = { brandId: Number(params.brandId) };
+  const [mandate, accounts] = await Promise.all([api.GET("/brands/{brandId}/mandate", { params: { path } }), api.GET("/brands/{brandId}/accounts", { params: { path } })]);
+  if (mandate.response.status === 401) throw redirect("/login");
+  if (!mandate.data) throw new Response(null, { status: mandate.response.status });
+  // A Client Viewer may read the mandate but not the accounts: the server refuses them, and the page leaves that section out.
+  return { ...mandate.data, accounts: accounts.data };
 }
 
 /** What the action answers a save with: the new version number, or a message to show. */
@@ -31,8 +35,36 @@ export type SettingsResult = { saved: number } | { error: string };
 
 const invalidLimit = "Batas Generation Limit harus berupa angka bulat 1 sampai 10, dan Still minimal tidak boleh lebih besar dari Still maksimal.";
 
-export async function brandSettingsAction({ params, request }: ActionFunctionArgs): Promise<SettingsResult> {
+/** The accounts forms post here with an `intent`: "connect" (leaves for Instagram's login), "renew", "revoke" or "record" (an account by hand). */
+async function accountAction(brandId: number, intent: string, form: FormData): Promise<PackageResult> {
+  if (intent === "connect") {
+    const { data, error, response } = await api.POST("/brands/{brandId}/instagram-connections", { params: { path: { brandId } } });
+    if (response.status === 401) throw redirect("/login");
+    if (!data) return { error: errorMessage(error?.error) };
+    throw redirectDocument(data.authorizationUrl); // another origin, or the fake's: a full navigation, never a client route
+  }
+  if (intent === "renew" || intent === "revoke") {
+    const path = { brandId, accountId: Number(form.get("accountId")) };
+    const { error, response } =
+      intent === "renew"
+        ? await api.POST("/brands/{brandId}/accounts/{accountId}/connection/renewals", { params: { path } })
+        : await api.DELETE("/brands/{brandId}/accounts/{accountId}/connection", { params: { path } });
+    if (response.status === 401) throw redirect("/login");
+    if (error) return { error: errorMessage(error.error) };
+    return { ok: true, message: intent === "renew" ? "Token diperbarui." : "Akses dicabut. Akun kembali manual." };
+  }
+  const channel = (["instagram", "tiktok"] as const).find((c) => c === form.get("channel"));
+  const handle = accountHandle(String(form.get("handle") ?? ""));
+  if (!channel || !handle || [...handle].length > maxHandle) return { error: invalidHandle };
+  const { error, response } = await api.POST("/brands/{brandId}/accounts", { params: { path: { brandId } }, body: { channel, handle, mode: "manual" } });
+  if (response.status === 401) throw redirect("/login");
+  return error ? { error: errorMessage(error.error) } : { ok: true, message: "Akun dicatat. Video Version berikutnya yang lolos Final Video QC mendapat package untuk akun ini." };
+}
+
+export async function brandSettingsAction({ params, request }: ActionFunctionArgs): Promise<SettingsResult | PackageResult> {
   const form = await request.formData();
+  const intent = form.get("intent");
+  if (typeof intent === "string") return accountAction(Number(params.brandId), intent, form);
   const limit = {
     stillsMin: Number(form.get("stillsMin")),
     stillsMax: Number(form.get("stillsMax")),
@@ -83,7 +115,8 @@ export function BrandSettingsPage() {
   const mandate = useLoaderData<typeof brandSettingsLoader>();
   const agencyRole = useRouteLoaderData<typeof appLoader>("app")?.user.agencyRole;
   const result = useActionData<SettingsResult>();
-  const { brand, canManage, version } = mandate;
+  const { brand, canManage, version, accounts } = mandate;
+  const reduced = useIsReadOnly(brand.id);
   const saved = result && "saved" in result ? result.saved : undefined;
   useEffect(() => {
     if (saved) toast(`Versi ${saved} tersimpan dan berlaku sekarang.`);
@@ -117,6 +150,14 @@ export function BrandSettingsPage() {
           </AlertDescription>
         </Alert>
       )}
+      {reduced ? null : (
+        <Alert role="note">
+          <InfoIcon />
+          <AlertTitle>Alur publikasi</AlertTitle>
+          <AlertDescription>{publicationSummary(accounts?.accounts ?? [], version)}</AlertDescription>
+        </Alert>
+      )}
+      {reduced || !accounts ? null : <AccountsSection accounts={accounts.accounts} canManage={accounts.canManage} canConnect={accounts.canConnect} />}
       {/* A new version remounts the form, so its state always starts from the version in force. */}
       <MandateForm key={version.version} mandate={mandate} error={result && "error" in result ? result.error : undefined} />
     </div>
@@ -173,6 +214,21 @@ function MandateForm({ mandate, error }: { mandate: Mandate; error: string | und
         <input key={id} type="hidden" name="publisherIds" value={id} />
       ))}
 
+      {reduced ? null : (
+        <Section title="Auto Publication">
+          <DataList>
+            <SwitchRow
+              id="auto-publication"
+              label="Auto Publication"
+              description="Paket yang lolos QC dan Approval yang diwajibkan dikirim tanpa Publisher, setelah hak dan klaim divalidasi ulang. TikTok tetap menerima paket siap unggah sampai audit Direct Post lolos."
+              checked={draft.autoPublication}
+              disabled={!canManage}
+              onChange={(v) => set("autoPublication", v)}
+            />
+          </DataList>
+        </Section>
+      )}
+
       <Section title="Persetujuan dan QC">
         <DataList>
           <SwitchRow
@@ -222,21 +278,6 @@ function MandateForm({ mandate, error }: { mandate: Mandate; error: string | und
           ) : null}
         </DataList>
       </Section>
-
-      {reduced ? null : (
-        <Section title="Publikasi">
-          <DataList>
-            <SwitchRow
-              id="auto-publication"
-              label="Auto Publication"
-              description="Paket yang lolos QC dan Approval yang diwajibkan dikirim tanpa Publisher, setelah hak dan klaim divalidasi ulang. TikTok tetap menerima paket siap unggah sampai audit Direct Post lolos."
-              checked={draft.autoPublication}
-              disabled={!canManage}
-              onChange={(v) => set("autoPublication", v)}
-            />
-          </DataList>
-        </Section>
-      )}
 
       {reduced ? null : (
         <Section title="Generation Limit">
