@@ -344,6 +344,12 @@ test("flow 1: the QC Reviewer passes Final Video QC and the Editor submits the p
 const waiting = (page: Page) => page.getByRole("region", { name: "Menunggu keputusan Anda" });
 const decision = (page: Page) => page.getByRole("region", { name: "Keputusan" });
 
+/** On a phone the decision history is folded under "Riwayat". */
+async function openHistory(page: Page) {
+  const history = page.getByRole("button", { name: "Riwayat" });
+  if ((await history.getAttribute("aria-expanded")) === "false") await history.click();
+}
+
 async function openApprovals(page: Page) {
   await page.goto(`/brands/${await katalogId(page)}/approvals`);
   await expect(page.getByRole("heading", { name: "Persetujuan", level: 1 })).toBeVisible();
@@ -384,6 +390,7 @@ test("flow 1: on a phone the Brand Approver is refused a revision without a comm
   await expect(p.getByRole("button", { name: "Minta revisi" })).toBeFocused();
   await p.keyboard.press("Enter");
   await expect(p.getByText("Permintaan revisi tercatat.")).toBeVisible();
+  await openHistory(p);
   await expect(decision(p)).toContainText("Meminta revisi");
   await inspect(p, "f1-approval-revision");
 
@@ -431,6 +438,7 @@ test("flow 1: the Brand Approver approves both packages on a phone; the Publishe
     await p.getByRole("button", { name: "Setujui" }).focus();
     await p.keyboard.press("Enter");
     await expect(p.getByText("Persetujuan Anda tercatat.")).toBeVisible();
+    await openHistory(p);
     await expect(decision(p)).toContainText("Menyetujui");
   }
   await inspect(p, "f1-approved");

@@ -41,6 +41,15 @@ async function openBrandSection(page: Page, section: string) {
   await expect(page.getByRole("navigation", { name: "Breadcrumb" })).toContainText(`Brand Katalog${section}`);
 }
 
+/** A Client Viewer's menu leaves these pages out, but a direct request still gets the read-only page. */
+async function openAsViewer(page: Page, path: string) {
+  await page.goto("/brands");
+  await page.getByRole("link", { name: /Brand Katalog/ }).click();
+  await expect(page).toHaveURL(/\/brands\/\d+$/);
+  await expect(page.getByRole("navigation", { name: "Klaim & izin" })).toHaveCount(0);
+  await page.goto(`${page.url()}/${path}`);
+}
+
 test("an Account Manager records, versions and revokes Approved Claims that a Client Viewer only reads", async ({ browser }) => {
   const manager = await signedIn(browser, managerEmail);
   const m = manager.page;
@@ -94,7 +103,7 @@ test("an Account Manager records, versions and revokes Approved Claims that a Cl
 
   await test.step("a Client Viewer reads the claim and cannot change it", async () => {
     const viewer = await signedIn(browser, viewerEmail);
-    await openBrandSection(viewer.page, "Approved Claim");
+    await openAsViewer(viewer.page, "claims");
     await expect(viewer.page.getByText("Tahan air selama 8 jam")).toBeVisible();
     await expect(viewer.page.getByText("Anda hanya bisa melihat Approved Claim di Brand ini.")).toBeVisible();
     await expect(viewer.page.getByRole("button", { name: /klaim|Versi baru|Cabut/ })).toHaveCount(0);
@@ -183,7 +192,7 @@ test("an Agency Admin records Usage Grants and revokes the face and the Voice se
 
   await test.step("a Client Viewer reads the grants and cannot change them", async () => {
     const viewer = await signedIn(browser, viewerEmail);
-    await openBrandSection(viewer.page, "Usage Grant");
+    await openAsViewer(viewer.page, "usage-grants");
     await expect(viewer.page.getByRole("listitem").filter({ hasText: "Voice (suara)" })).toBeVisible();
     await expect(viewer.page.getByText("Anda hanya bisa melihat Usage Grant di Brand ini.")).toBeVisible();
     await expect(viewer.page.getByRole("button", { name: /Catat|Cabut/ })).toHaveCount(0);

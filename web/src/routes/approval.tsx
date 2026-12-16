@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { ChevronRightIcon } from "lucide-react";
 import { Link, redirect, useFetcher, useLoaderData, useParams, type ActionFunctionArgs, type FetcherWithComponents, type LoaderFunctionArgs } from "react-router";
 
 import { api } from "@/api/client";
@@ -10,9 +11,11 @@ import { StatusBadge } from "@/design-system/components/status-badge";
 import { VideoPlayer } from "@/design-system/components/video-player";
 import { Alert, AlertDescription } from "@/design-system/ui/alert";
 import { Button } from "@/design-system/ui/button";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/design-system/ui/collapsible";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/design-system/ui/field";
 import { toast } from "@/design-system/ui/sonner";
 import { Textarea } from "@/design-system/ui/textarea";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { useBrandRoles } from "@/lib/brand-roles";
 import { errorMessage } from "@/messages";
 import { approvalLabel, approvalTone, decisionLabel, policyLabel, readDecision, type DecisionResult, type PackageApproval } from "@/routes/approval-form";
@@ -46,6 +49,13 @@ export function ApprovalPage() {
   const approval = p.approval;
   const brandId = Number(useParams().brandId);
   const base = `/api/v1/brands/${brandId}/publication-packages/${p.id}`;
+  // Owned here, not by the form: a decision takes the form away while the page reloads, and its answer must still be heard.
+  const fetcher = useFetcher<DecisionResult>();
+  const done = fetcher.data && "ok" in fetcher.data ? fetcher.data : undefined;
+  useEffect(() => {
+    if (done) toast(done.message);
+  }, [done]);
+  const sending = fetcher.state !== "idle" ? String(fetcher.formData?.get("decision")) : null;
   return (
     <div className="flex w-full flex-col gap-8">
       <PageHeader
@@ -96,21 +106,22 @@ export function ApprovalPage() {
               </ol>
             )}
           </Section>
-          {approval ? <Decision brandId={brandId} approval={approval} /> : null}
+          {approval ? <Decision brandId={brandId} approval={approval} fetcher={fetcher} sending={sending} /> : null}
         </div>
       </div>
+      {/* On a phone the decision stays at the bottom of the screen, so it never waits below the Script. It lives here, not in the form, so it can stick for the whole page. */}
+      {approval?.canDecide ? (
+        <div className="sticky bottom-0 z-10 -mx-4 flex gap-2 border-t bg-background px-4 py-3 md:hidden">
+          <DecisionButtons sending={sending} />
+        </div>
+      ) : null}
     </div>
   );
 }
 
-function Decision({ brandId, approval }: { brandId: number; approval: PackageApproval }) {
+function Decision({ brandId, approval, fetcher, sending }: { brandId: number; approval: PackageApproval; fetcher: FetcherWithComponents<DecisionResult>; sending: string | null }) {
   const isApprover = useBrandRoles(brandId).includes("brand_approver");
-  // Owned here, not by the form: a decision takes the form away while the page reloads, and its answer must still be heard.
-  const fetcher = useFetcher<DecisionResult>();
-  const done = fetcher.data && "ok" in fetcher.data ? fetcher.data : undefined;
-  useEffect(() => {
-    if (done) toast(done.message);
-  }, [done]);
+  const mobile = useIsMobile();
   return (
     <Section title="Keputusan">
       <p className="text-muted-foreground">
@@ -119,19 +130,30 @@ function Decision({ brandId, approval }: { brandId: number; approval: PackageApp
           : `Aturan: ${policyLabel[approval.policy]} (Brand Mandate versi ${approval.mandateVersion}).`}
       </p>
       {approval.decisions.length > 0 ? (
-        <DataList>
-          {approval.decisions.map((d) => (
-            <DataListRow
-              key={`${d.approver}-${d.decidedAt}`}
-              title={d.approver}
-              meta={d.comment ? `${d.comment} (${when.format(new Date(d.decidedAt))})` : when.format(new Date(d.decidedAt))}
-              trailing={<StatusBadge tone={d.decision === "approved" ? "pass" : "fail"}>{decisionLabel[d.decision]}</StatusBadge>}
-            />
-          ))}
-        </DataList>
+        // Folded on a phone, where the decision matters more than the history.
+        <Collapsible defaultOpen={!mobile} className="flex flex-col gap-2">
+          <h3 className="font-semibold">
+            <CollapsibleTrigger className="group flex min-h-11 items-center gap-2 rounded-md text-left md:min-h-9">
+              <ChevronRightIcon className="size-4 shrink-0 text-muted-foreground transition-transform group-data-[panel-open]:rotate-90" aria-hidden="true" />
+              Riwayat
+            </CollapsibleTrigger>
+          </h3>
+          <CollapsibleContent>
+            <DataList>
+              {approval.decisions.map((d) => (
+                <DataListRow
+                  key={`${d.approver}-${d.decidedAt}`}
+                  title={d.approver}
+                  meta={d.comment ? `${d.comment} (${when.format(new Date(d.decidedAt))})` : when.format(new Date(d.decidedAt))}
+                  trailing={<StatusBadge tone={d.decision === "approved" ? "pass" : "fail"}>{decisionLabel[d.decision]}</StatusBadge>}
+                />
+              ))}
+            </DataList>
+          </CollapsibleContent>
+        </Collapsible>
       ) : null}
       {approval.canDecide ? (
-        <DecisionForm fetcher={fetcher} />
+        <DecisionForm fetcher={fetcher} sending={sending} />
       ) : (
         <>
           {isApprover && approval.state === "pending" ? (
@@ -150,26 +172,36 @@ function Decision({ brandId, approval }: { brandId: number; approval: PackageApp
   );
 }
 
-function DecisionForm({ fetcher }: { fetcher: FetcherWithComponents<DecisionResult> }) {
-  const sending = fetcher.state !== "idle" ? String(fetcher.formData?.get("decision")) : null;
+/** "Minta revisi" and "Setujui", wired to the form by id so the phone's sticky bar can hold them outside it. */
+function DecisionButtons({ sending, className }: { sending: string | null; className?: string }) {
+  return (
+    <div className={className}>
+      <Button type="submit" form="decision-form" name="decision" value="revision_requested" variant="outline" loading={sending === "revision_requested"} disabled={sending !== null} className="max-md:h-11 max-md:flex-1">
+        Minta revisi
+      </Button>
+      <Button type="submit" form="decision-form" name="decision" value="approved" loading={sending === "approved"} disabled={sending !== null} className="max-md:h-11 max-md:flex-1">
+        Setujui
+      </Button>
+    </div>
+  );
+}
+
+function DecisionForm({ fetcher, sending }: { fetcher: FetcherWithComponents<DecisionResult>; sending: string | null }) {
   const result = fetcher.state === "idle" ? fetcher.data : undefined;
   const error = result && "error" in result ? result.error : undefined;
+  // The refusal shows at the comment field, which may be off screen when the decision came from the sticky bar.
+  useEffect(() => {
+    if (error) document.getElementById("decision-comment")?.focus();
+  }, [result, error]);
   return (
-    <fetcher.Form method="post" noValidate className="flex flex-col gap-4">
+    <fetcher.Form id="decision-form" method="post" noValidate className="flex flex-col gap-4">
       <Field data-invalid={error ? true : undefined}>
         <FieldLabel htmlFor="decision-comment">Komentar</FieldLabel>
         <Textarea id="decision-comment" name="comment" rows={4} {...(error ? { "aria-invalid": true, "aria-describedby": "decision-comment-error" } : { "aria-describedby": "decision-comment-hint" })} />
         <FieldDescription id="decision-comment-hint">Wajib saat Anda meminta revisi. Editor membacanya sebelum membuat versi baru.</FieldDescription>
         {error ? <FieldError id="decision-comment-error">{error}</FieldError> : null}
       </Field>
-      <div className="flex flex-col gap-2 sm:flex-row sm:justify-end">
-        <Button type="submit" name="decision" value="revision_requested" variant="outline" loading={sending === "revision_requested"} disabled={sending !== null} className="max-md:h-11">
-          Minta revisi
-        </Button>
-        <Button type="submit" name="decision" value="approved" loading={sending === "approved"} disabled={sending !== null} className="max-md:h-11">
-          Setujui
-        </Button>
-      </div>
+      <DecisionButtons sending={sending} className="flex justify-end gap-2 max-md:hidden" />
     </fetcher.Form>
   );
 }

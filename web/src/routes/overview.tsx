@@ -12,6 +12,7 @@ import { StatusBadge } from "@/design-system/components/status-badge";
 import { Button } from "@/design-system/ui/button";
 import { Thumbnail } from "@/design-system/components/thumbnail";
 import { Progress } from "@/design-system/ui/progress";
+import { useIsClientViewer } from "@/lib/brand-roles";
 import { formatDeadline } from "@/routes/campaign-form";
 
 export async function overviewLoader({ params }: LoaderFunctionArgs) {
@@ -34,9 +35,13 @@ const panelRows = 5;
 export function OverviewPage() {
   const o = useLoaderData<typeof overviewLoader>();
   const { brand } = o;
+  // A Client Viewer sees Deliverables and status only: no setup, drafts, Variants in production or QC counts. The API's rules are unchanged.
+  const viewer = useIsClientViewer(brand.id);
   // Campaigns still owing Deliverables come first, by deadline, so the row cap never hides the upcoming ones.
   const owing = (c: { deliverablesDelivered: number; deliverableTarget: number }) => c.deliverablesDelivered < c.deliverableTarget;
   const campaigns = [...o.campaignList].sort((a, b) => Number(owing(b)) - Number(owing(a)) || a.deadline.localeCompare(b.deadline));
+  const delivered = campaigns.reduce((n, c) => n + c.deliverablesDelivered, 0);
+  const target = campaigns.reduce((n, c) => n + c.deliverableTarget, 0);
   const steps = [
     {
       key: "character",
@@ -70,7 +75,7 @@ export function OverviewPage() {
         back={{ to: "/brands", label: "Brand saya" }}
         leading={<Monogram id={brand.id} name={brand.name} className="size-16 rounded-[0.875rem] text-[1.375rem]" />}
         title={brand.name}
-        description="Ringkasan Brand: Campaign, Character, Product, Variant dalam produksi, dan Take yang menunggu QC."
+        description={viewer ? "Ringkasan Brand: Campaign dan kemajuan Deliverable-nya." : "Ringkasan Brand: Campaign, Character, Product, Variant dalam produksi, dan Take yang menunggu QC."}
         actions={
           o.canManageCampaigns && !current ? (
             <Button className="max-md:h-11" render={<Link to={`/brands/${brand.id}/campaigns`} />}>
@@ -80,7 +85,7 @@ export function OverviewPage() {
           ) : undefined
         }
       />
-      {current ? (
+      {current && !viewer ? (
         <Section title="Siapkan Brand ini">
           <DataList>
             {steps.map((s) => (
@@ -108,10 +113,16 @@ export function OverviewPage() {
       ) : null}
       <StatGrid>
         <StatTile label="Campaign" value={campaigns.length} />
-        <StatTile label="Character" value={o.characterList.length} />
-        <StatTile label="SKU" value={o.skus} />
-        <StatTile label="Variant dalam produksi" value={o.variantsInProduction} />
-        <StatTile label="Take menunggu QC" value={o.takesWaitingForQc} />
+        {viewer ? (
+          <StatTile label="Deliverable selesai" value={`${delivered} dari ${target}`} />
+        ) : (
+          <>
+            <StatTile label="Character" value={o.characterList.length} />
+            <StatTile label="SKU" value={o.skus} />
+            <StatTile label="Variant dalam produksi" value={o.variantsInProduction} />
+            <StatTile label="Take menunggu QC" value={o.takesWaitingForQc} />
+          </>
+        )}
       </StatGrid>
       <Section title="Campaign" action={<SeeAll to={`/brands/${brand.id}/campaigns`} shown={Math.min(campaigns.length, panelRows)} total={campaigns.length} label="Campaign" />}>
         {campaigns.length === 0 ? (
@@ -129,81 +140,94 @@ export function OverviewPage() {
                     <Progress value={c.deliverableTarget > 0 ? Math.min(100, Math.round((c.deliverablesDelivered / c.deliverableTarget) * 100)) : 0} aria-label={`Kemajuan Deliverable ${c.name}`} className="mt-1.5 max-w-64" />
                   </>
                 }
-                trailing={`${c.deliverablesDelivered} dari ${c.deliverableTarget} Deliverable`}
+                trailing={
+                  viewer ? (
+                    <span className="flex flex-col items-end gap-1.5">
+                      {`${c.deliverablesDelivered} dari ${c.deliverableTarget} Deliverable`}
+                      <StatusBadge tone={owing(c) ? "info" : "pass"}>{owing(c) ? "Berjalan" : "Selesai"}</StatusBadge>
+                    </span>
+                  ) : (
+                    `${c.deliverablesDelivered} dari ${c.deliverableTarget} Deliverable`
+                  )
+                }
               />
             ))}
           </DataList>
         )}
       </Section>
-      <div className="grid gap-6 lg:grid-cols-2">
-        <Section title="Character" action={<SeeAll to={`/brands/${brand.id}/characters`} shown={Math.min(o.characterList.length, panelRows)} total={o.characterList.length} label="Character" />}>
-          {o.characterList.length === 0 ? (
-            <EmptyState title="Belum ada Character" description="Character dengan potret dan status kuncinya tampil di sini." />
-          ) : (
-            <DataList>
-              {o.characterList.slice(0, panelRows).map((c) => {
-                const latest = c.versions[0]!;
-                return (
-                  <DataListRow
-                    key={c.id}
-                    to={`/brands/${brand.id}/characters/${c.id}`}
-                    leading={
-                      <Thumbnail
-                        src={latest.master ? `/api/v1/brands/${brand.id}/characters/${c.id}/versions/${latest.version}/images/${latest.master.id}/preview` : undefined}
-                        alt="" // the name beside it says who it is
-                        fallback={c.name.slice(0, 2).toUpperCase()}
+      {viewer ? null : (
+        <>
+          <div className="grid gap-6 lg:grid-cols-2">
+            <Section title="Character" action={<SeeAll to={`/brands/${brand.id}/characters`} shown={Math.min(o.characterList.length, panelRows)} total={o.characterList.length} label="Character" />}>
+              {o.characterList.length === 0 ? (
+                <EmptyState title="Belum ada Character" description="Character dengan potret dan status kuncinya tampil di sini." />
+              ) : (
+                <DataList>
+                  {o.characterList.slice(0, panelRows).map((c) => {
+                    const latest = c.versions[0]!;
+                    return (
+                      <DataListRow
+                        key={c.id}
+                        to={`/brands/${brand.id}/characters/${c.id}`}
+                        leading={
+                          <Thumbnail
+                            src={latest.master ? `/api/v1/brands/${brand.id}/characters/${c.id}/versions/${latest.version}/images/${latest.master.id}/preview` : undefined}
+                            alt="" // the name beside it says who it is
+                            fallback={c.name.slice(0, 2).toUpperCase()}
+                          />
+                        }
+                        title={c.name}
+                        meta={`Versi ${latest.version}`}
+                        trailing={<StatusBadge tone={latest.locked ? "pass" : "waiting"}>{latest.locked ? "Terkunci" : "Draf"}</StatusBadge>}
                       />
-                    }
-                    title={c.name}
-                    meta={`Versi ${latest.version}`}
-                    trailing={<StatusBadge tone={latest.locked ? "pass" : "waiting"}>{latest.locked ? "Terkunci" : "Draf"}</StatusBadge>}
-                  />
-                );
-              })}
-            </DataList>
-          )}
-        </Section>
-        <Section title="Product dan SKU" action={<SeeAll to={`/brands/${brand.id}/products`} shown={o.skuList.length} total={o.skus} label="SKU" />}>
-          {o.skuList.length === 0 ? (
-            <EmptyState title="Belum ada SKU" description="SKU dengan gambar referensinya tampil di sini." />
-          ) : (
-            <DataList>
-              {o.skuList.map((k) => (
-                <DataListRow
-                  key={k.id}
-                  to={`/brands/${brand.id}/skus/${k.id}`}
-                  leading={
-                    <Thumbnail
-                      src={k.referenceVersion > 0 ? `/api/v1/brands/${brand.id}/skus/${k.id}/references/${k.referenceVersion}/preview` : undefined}
-                      alt=""
-                      fallback={<PackageIcon className="size-5" aria-hidden="true" />}
+                    );
+                  })}
+                </DataList>
+              )}
+            </Section>
+            <Section title="Product dan SKU" action={<SeeAll to={`/brands/${brand.id}/products`} shown={o.skuList.length} total={o.skus} label="SKU" />}>
+              {o.skuList.length === 0 ? (
+                <EmptyState title="Belum ada SKU" description="SKU dengan gambar referensinya tampil di sini." />
+              ) : (
+                <DataList>
+                  {o.skuList.map((k) => (
+                    <DataListRow
+                      key={k.id}
+                      to={`/brands/${brand.id}/skus/${k.id}`}
+                      leading={
+                        <Thumbnail
+                          src={k.referenceVersion > 0 ? `/api/v1/brands/${brand.id}/skus/${k.id}/references/${k.referenceVersion}/preview` : undefined}
+                          alt=""
+                          fallback={<PackageIcon className="size-5" aria-hidden="true" />}
+                        />
+                      }
+                      title={k.name}
+                      meta={k.productName}
                     />
-                  }
-                  title={k.name}
-                  meta={k.productName}
-                />
-              ))}
-            </DataList>
-          )}
-        </Section>
-      </div>
-      <Section title="Variant dalam produksi">
-        {o.variants.length === 0 ? (
-          <EmptyState title="Belum ada Variant dalam produksi" description="Variant yang Storyboard-nya sudah dikunci dan belum punya Video Version tampil di sini." />
-        ) : (
-          <DataList>
-            {o.variants.map((v) => (
-              <DataListRow
-                key={v.id}
-                to={`/brands/${brand.id}/campaigns/${v.campaignId}/storyboards/${v.adId}?variant=${v.id}`}
-                title={v.coreMessage}
-                meta={`${v.campaignName}, Variant ${v.position}`}
-                trailing={<StatusBadge tone="info">Produksi</StatusBadge>}
-              />
-            ))}
-          </DataList>
-        )}
-      </Section>
+                  ))}
+                </DataList>
+              )}
+            </Section>
+          </div>
+          <Section title="Variant dalam produksi">
+            {o.variants.length === 0 ? (
+              <EmptyState title="Belum ada Variant dalam produksi" description="Variant yang Storyboard-nya sudah dikunci dan belum punya Video Version tampil di sini." />
+            ) : (
+              <DataList>
+                {o.variants.map((v) => (
+                  <DataListRow
+                    key={v.id}
+                    to={`/brands/${brand.id}/campaigns/${v.campaignId}/storyboards/${v.adId}?variant=${v.id}`}
+                    title={v.coreMessage}
+                    meta={`${v.campaignName}, Variant ${v.position}`}
+                    trailing={<StatusBadge tone="info">Produksi</StatusBadge>}
+                  />
+                ))}
+              </DataList>
+            )}
+          </Section>
+        </>
+      )}
     </div>
   );
 }
