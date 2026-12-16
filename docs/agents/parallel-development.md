@@ -16,6 +16,8 @@ Each agent gets values no other running agent uses:
 - `E2E_PORT`: its own Playwright web server port.
 - Migration numbers: assigned by the coordinator before launch. When two branches collide, the one that merges second renumbers and rebases.
 - Agents never stop or recreate the shared PostgreSQL container.
+- One Playwright run at a time on the machine: each run starts six servers and the disk is shared. Wrap it in a lock: `until mkdir /tmp/platform-e2e.lock 2>/dev/null; do sleep 30; done; trap 'rmdir /tmp/platform-e2e.lock' EXIT`.
+- After every Playwright run, and before launching agents, run `scripts/reap-e2e-servers.ps1` (Windows): an interrupted run leaves its servers holding PostgreSQL connections.
 
 ## Agent duties
 
