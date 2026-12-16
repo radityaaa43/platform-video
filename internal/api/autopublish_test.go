@@ -205,3 +205,33 @@ func TestAutoPublicationNeverMakesASecondAutomaticIntentForAVersion(t *testing.T
 		t.Fatal("a second automatic intent for the version was accepted")
 	}
 }
+
+func TestAutoPublicationSkipsAnAccountItCannotSendToAndAuditsWhy(t *testing.T) {
+	f := newPublishFixture(t)
+	f.autoMandate(true, "any", true)
+	f.passVariant(f.vs[0])
+	var manual packageJSON
+	for _, p := range f.other.mustPackages(f, f.vs[0]) {
+		if p.Account.Channel == "instagram" && p.Account.Mode == "manual" {
+			manual = p
+		}
+	}
+	if manual.ID == 0 {
+		t.Fatal("no package of the manual Instagram account")
+	}
+	f.other.editPackage(f.brandID, manual.ID, edit("Serum lembap. "+claimText, []int64{f.claimID}, 0))
+	f.other.submitPackage(f.brandID, manual.ID)
+	if _, st := f.approvers[0].decide(f.brandID, manual.ID, "approved", ""); st != http.StatusCreated {
+		t.Fatalf("approve: status %d", st)
+	}
+	if got := f.allIntents(); len(got) != 0 {
+		t.Errorf("an account the adapter cannot send to got an intent: %+v", got)
+	}
+	if got := f.e.auditActions(f.brandID, "publication_intent.auto_skipped"); len(got) != 1 {
+		t.Errorf("the skip is audited once: %v", got)
+	}
+	// A Publisher cannot schedule it either, until the account is connected.
+	if _, st := f.publisher.schedule(f.brandID, manual.ID, "2026-12-15T10:00", "Asia/Jakarta"); st != http.StatusConflict {
+		t.Errorf("Publisher schedules a manual Instagram account: status %d, want 409", st)
+	}
+}
