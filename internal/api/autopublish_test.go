@@ -149,19 +149,69 @@ func TestAutoPublicationWaitsForEveryApproverUnderPolicyAll(t *testing.T) {
 	}
 }
 
-func TestAutoPublicationWithApprovalWaivedSchedulesWhenTheEditorSubmits(t *testing.T) {
+func TestAutoPublicationWithApprovalWaivedSubmitsAndSchedulesWithoutAnyone(t *testing.T) {
 	f := newPublishFixture(t)
 	f.autoMandate(false, "any", true)
-	p := f.submitted(f.vs[0])
-	if p.Approval == nil || p.Approval.State != "not_required" {
-		t.Fatalf("approval: %+v", p.Approval)
+	f.passVariant(f.vs[0])
+
+	// Nobody pressed "Ajukan": both packages are submitted, each with its automatic intent.
+	list, st := f.other.packages(f.brandID, f.vs[0].ID)
+	if st != http.StatusOK || !list.AutoSubmit || len(list.Packages) == 0 {
+		t.Fatalf("packages: status %d, autoSubmit %v, %d packages", st, list.AutoSubmit, len(list.Packages))
 	}
-	got := f.allIntents()
-	if len(got) != 1 || !got[0].Automatic || got[0].Status != "scheduled" {
-		t.Fatalf("intents after submit: %+v", got)
+	for _, p := range list.Packages {
+		if p.Status != "submitted" || p.Version != 1 || p.Caption == "" || p.Approval == nil || p.Approval.State != "not_required" {
+			t.Errorf("package %d: status %q, version %d, caption %q, approval %+v", p.ID, p.Status, p.Version, p.Caption, p.Approval)
+		}
+	}
+	got := f.allIntents() // the account that cannot be sent to gets none (ADR 0012)
+	if len(got) != 2 || !got[0].Automatic || !got[1].Automatic || got[0].Status != "scheduled" || got[1].Status != "scheduled" {
+		t.Fatalf("intents: %+v", got)
+	}
+	n := len(list.Packages)
+	// The submit is audited once per package, as the platform's own act.
+	if a := f.e.auditActions(f.brandID, "publication_package.submitted"); len(a) != n {
+		t.Errorf("the automatic submit is audited once per package: %v", a)
+	}
+	var automatic int
+	if err := f.e.pool.QueryRow(t.Context(), `SELECT count(*) FROM audit_events WHERE brand_id = $1 AND action = 'publication_package.submitted' AND metadata->>'automatic' = 'true'`, f.brandID).Scan(&automatic); err != nil || automatic != n {
+		t.Errorf("the audit marks the submit automatic: %d of %d, %v", automatic, n, err)
+	}
+	// Asking for a caption draft again fires the draft step twice; the package stays submitted once.
+	if _, st := f.other.draftCaption(f.brandID, list.Packages[0].ID); st != http.StatusConflict {
+		t.Errorf("a second draft of a submitted package: status %d", st)
+	}
+	if a := f.e.auditActions(f.brandID, "publication_package.submitted"); len(a) != n {
+		t.Errorf("still submitted once: %v", a)
 	}
 	f.startWorker()
-	f.waitFor(got[0].ID, "published")
+	for _, i := range got {
+		if i.PackageID == f.apiPackage(f.vs[0]).ID {
+			f.waitFor(i.ID, "published")
+		}
+	}
+}
+
+func TestAutoSubmitNeedsApprovalWaivedAndAutoPublicationBoth(t *testing.T) {
+	for name, c := range map[string]struct{ required, auto bool }{"approval required": {true, true}, "auto publication off": {false, false}} {
+		t.Run(name, func(t *testing.T) {
+			f := newPublishFixture(t)
+			f.autoMandate(c.required, "any", c.auto)
+			f.passVariant(f.vs[0])
+			list, st := f.other.packages(f.brandID, f.vs[0].ID)
+			if st != http.StatusOK || list.AutoSubmit {
+				t.Fatalf("packages: status %d, autoSubmit %v", st, list.AutoSubmit)
+			}
+			for _, p := range list.Packages {
+				if p.Status != "draft" {
+					t.Errorf("package %d is %q: the Editor submits", p.ID, p.Status)
+				}
+			}
+			if got := f.allIntents(); len(got) != 0 {
+				t.Errorf("intents: %+v", got)
+			}
+		})
+	}
 }
 
 func TestAutoPublicationRevalidatesBeforeSendingAndHoldsLikeAManualIntent(t *testing.T) {

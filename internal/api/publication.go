@@ -94,7 +94,7 @@ func (s *server) listPackages(w http.ResponseWriter, r *http.Request) {
 	for i, p := range list.Packages {
 		packages[i] = packageJSON(p)
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"brand": brandJSON{ID: list.Brand.ID, ClientID: list.Brand.ClientID, Name: list.Brand.Name}, "canManage": list.CanManage, "autoPublication": list.AutoPublication, "packages": packages})
+	writeJSON(w, http.StatusOK, map[string]any{"brand": brandJSON{ID: list.Brand.ID, ClientID: list.Brand.ClientID, Name: list.Brand.Name}, "canManage": list.CanManage, "autoPublication": list.AutoPublication, "autoSubmit": list.AutoSubmit, "packages": packages})
 }
 
 // editPackage sets the caption, the Claims it cites and the cover: in place on a draft (200), as the next version when the

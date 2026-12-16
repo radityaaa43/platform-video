@@ -741,11 +741,12 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [brand, canManage, autoPublication, packages]
+                required: [brand, canManage, autoPublication, autoSubmit, packages]
                 properties:
                   brand: { $ref: "#/components/schemas/Brand" }
                   canManage: { type: boolean, description: "True for an Editor or Account Manager of the Brand." }
                   autoPublication: { type: boolean, description: "The mandate in force has Auto Publication on: a package that passed QC and any required Approval gets its Publication Intent without a Publisher." }
+                  autoSubmit: { type: boolean, description: "The mandate in force waives Approval and has Auto Publication on: a package is submitted by itself once its caption is drafted, so nobody presses submit." }
                   packages:
                     type: array
                     items: { $ref: "#/components/schemas/PublicationPackage" }

@@ -73,6 +73,7 @@ func (p packageJSON) claimIDs() []int64 {
 type packagesJSON struct {
 	CanManage       bool          `json:"canManage"`
 	AutoPublication bool          `json:"autoPublication"`
+	AutoSubmit      bool          `json:"autoSubmit"`
 	Packages        []packageJSON `json:"packages"`
 }
 

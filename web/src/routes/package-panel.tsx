@@ -57,14 +57,26 @@ export function AutoPublicationNote() {
   );
 }
 
+/** What the platform does with a draft package while the Brand Mandate waives Approval and has Auto Publication on. */
+function AutoSubmitNote() {
+  return (
+    <Alert role="status">
+      <AlertDescription>
+        Package diajukan otomatis begitu caption dari AI siap, karena Brand Mandate tidak mewajibkan Approval. Tidak ada yang perlu mengajukan. Bila caption AI gagal, tulis caption sendiri lalu ajukan.
+      </AlertDescription>
+    </Alert>
+  );
+}
+
 /** The packages of one Variant, one block per account and channel. Without `canManage` they are read-only. */
-export function PackagesSection({ brandId, packages, canManage, autoPublication }: { brandId: number; packages: PublicationPackage[]; canManage: boolean; autoPublication: boolean }) {
+export function PackagesSection({ brandId, packages, canManage, autoPublication, autoSubmit }: { brandId: number; packages: PublicationPackage[]; canManage: boolean; autoPublication: boolean; autoSubmit: boolean }) {
   if (packages.length === 0) {
     return <EmptyState title="Belum ada Publication Package" description="Package dibuat otomatis untuk setiap akun Brand setelah Video Version lolos Final Video QC." />;
   }
   return (
     <div className="flex flex-col gap-10">
       {autoPublication ? <AutoPublicationNote /> : null}
+      {autoSubmit ? <AutoSubmitNote /> : null}
       {[...packages].sort((a, b) => a.account.channel.localeCompare(b.account.channel) || a.account.handle.localeCompare(b.account.handle)).map((p) => (
         <PackageBlock key={p.id} brandId={brandId} pack={p} canManage={canManage} />
       ))}

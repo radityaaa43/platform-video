@@ -4964,6 +4964,8 @@ export interface operations {
                         canManage: boolean;
                         /** @description The mandate in force has Auto Publication on: a package that passed QC and any required Approval gets its Publication Intent without a Publisher. */
                         autoPublication: boolean;
+                        /** @description The mandate in force waives Approval and has Auto Publication on: a package is submitted by itself once its caption is drafted, so nobody presses submit. */
+                        autoSubmit: boolean;
                         packages: components["schemas"]["PublicationPackage"][];
                     };
                 };
