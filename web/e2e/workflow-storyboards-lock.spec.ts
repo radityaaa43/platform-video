@@ -213,6 +213,7 @@ test("locking starts production by itself and the Variant page shows each Render
 
   // Variant 2 shows the shared Shots' jobs, made once for Variant 1, with its own hook and CTA.
   await openVariant(e, 2);
+  await e.getByRole("tab", { name: "Produksi", exact: true }).click(); // Variant 2 also opens on its current stage
   await expect(production.getByText("19 dari 19 Render Job selesai")).toBeVisible({ timeout: 60_000 });
 });
 

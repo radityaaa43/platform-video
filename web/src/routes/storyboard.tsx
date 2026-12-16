@@ -189,7 +189,8 @@ export function StoryboardPage() {
         {tabs.length > 1 ? (
           <TabsList variant="line" aria-label="Tampilan Variant" className="w-full justify-start gap-5 border-b px-0 group-data-horizontal/tabs:h-auto">
             {tabs.map((t) => (
-              <TabsTrigger key={t} value={t} className="flex-none px-0 max-md:h-11 max-md:min-w-11">
+              // A click on the tab already open pins it in the URL, so a stage change while polling never moves the view away.
+              <TabsTrigger key={t} value={t} onClick={() => t === tab && t !== picked && open(t)} className="flex-none px-0 max-md:h-11 max-md:min-w-11">
                 {tabLabels[t]}
               </TabsTrigger>
             ))}
