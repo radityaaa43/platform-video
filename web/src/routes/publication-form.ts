@@ -51,6 +51,22 @@ export function accountStatus(a: BrandAccount, now: Date = new Date()): { label:
   return { label: a.channel === "tiktok" ? "Manual sampai audit TikTok lolos" : "Manual", tone: "neutral" };
 }
 
+/** One line on how each channel's accounts stand: "Instagram API tersambung, TikTok manual". */
+export function readiness(accounts: BrandAccount[], now: Date = new Date()): string {
+  return (["instagram", "tiktok"] as const)
+    .flatMap((channel) => {
+      const mine = accounts.filter((a) => a.channel === channel);
+      if (mine.length === 0) return [];
+      const api = mine.filter((a) => a.mode === "api");
+      const live = api.filter((a) => accountStatus(a, now).tone !== "fail");
+      const label = channelLabel[channel];
+      if (live.length < api.length) return [`${label} perlu dihubungkan ulang`];
+      if (api.length === 0) return [`${label} manual`];
+      return [api.length === mine.length ? `${label} API tersambung` : `${label} sebagian API tersambung`];
+    })
+    .join(", ");
+}
+
 export const instagramOutcome: Record<string, { error: boolean; text: string }> = {
   connected: { error: false, text: "Akun Instagram tersambung lewat API." },
   denied: { error: true, text: "Anda membatalkan koneksi di Instagram. Tidak ada akun yang berubah." },
@@ -71,6 +87,14 @@ export function schedulable(packages: PublicationPackage[], intents: Publication
       (p.approval?.state === "approved" || p.approval?.state === "not_required") &&
       !intents.some((i) => i.packageId === p.id && i.version === p.version && liveStatuses.includes(i.status)),
   );
+}
+
+/** Packages of each Variant's newest Video Version, and those of the older Video Versions it superseded. */
+export function splitSuperseded(packages: PublicationPackage[]): { current: PublicationPackage[]; previous: PublicationPackage[] } {
+  const newest = new Map<number, number>();
+  for (const p of packages) newest.set(p.variant.id, Math.max(newest.get(p.variant.id) ?? 0, p.videoVersionNumber));
+  const isCurrent = (p: PublicationPackage) => p.videoVersionNumber === newest.get(p.variant.id);
+  return { current: packages.filter(isCurrent), previous: packages.filter((p) => !isCurrent(p)) };
 }
 
 export const intentStatusLabel: Record<PublicationIntent["status"], string> = {

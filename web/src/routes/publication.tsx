@@ -5,6 +5,7 @@ import { Form, redirect, redirectDocument, useFetcher, useLoaderData, useNavigat
 import { api } from "@/api/client";
 import { DataList, DataListRow } from "@/design-system/components/data-list";
 import { EmptyState } from "@/design-system/components/empty-state";
+import { FoldedGroup } from "@/design-system/components/folded-group";
 import { PageHeader } from "@/design-system/components/page-header";
 import { Section } from "@/design-system/components/section";
 import { StatusBadge } from "@/design-system/components/status-badge";
@@ -31,10 +32,12 @@ import {
   invalidHandle,
   localWhen,
   maxHandle,
+  readiness,
   readProof,
   readSchedule,
   schedulable,
   showAttempts,
+  splitSuperseded,
   statusLabel,
   timeZones,
   type BrandAccount,
@@ -136,6 +139,7 @@ export function PublicationPage() {
     if (connected) toast(connected); // a one-line confirmation is a toast; a refusal stays inline
   }, [connected]);
   const skipped = autoPublication ? autoSkipped(packages, intents, accounts) : [];
+  const { current, previous } = splitSuperseded(packages);
   const channels = (["instagram", "tiktok"] as const).filter((c) => packages.some((p) => p.account.channel === c));
   return (
     <div className="flex w-full flex-col gap-10">
@@ -147,13 +151,57 @@ export function PublicationPage() {
 
       {autoPublication ? <AutoPublicationNote /> : null}
 
-      <Section title="Publication Package">
-        {packages.length === 0 ? (
-          <EmptyState title="Belum ada Publication Package" description="Package dibuat di tahap terakhir produksi Variant, untuk setiap akun yang tercatat di Brand ini." />
+      <Section
+        title="Akun media sosial"
+        action={
+          canManage || canConnect ? (
+            <div className="flex flex-wrap gap-2">
+              {canConnect ? <ConnectButton /> : null}
+              {canManage ? <AccountDialog /> : null}
+            </div>
+          ) : undefined
+        }
+      >
+        {outcome?.error ? (
+          <Alert variant="destructive" role="alert">
+            <AlertDescription>{outcome.text}</AlertDescription>
+          </Alert>
+        ) : null}
+        {accounts.length > 0 ? <p className="text-meta text-muted-foreground">{readiness(accounts)}.</p> : null}
+        {accounts.length === 0 ? (
+          <EmptyState
+            title="Belum ada akun"
+            description={
+              canManage || canConnect
+                ? "Hubungkan akun Instagram Brand ini lewat login resmi Instagram, atau catat akun Instagram atau TikTok secara manual. Setiap video yang lolos Final Video QC mendapat satu package per akun."
+                : "Account Manager atau Publisher menghubungkan akun Brand di sini."
+            }
+          />
         ) : (
-          channels.map((channel) => (
-            <ChannelPackages key={channel} brandId={brand.id} channel={channel} packages={packages.filter((p) => p.account.channel === channel)} />
-          ))
+          <DataList>
+            {accounts.map((a) => (
+              <AccountRow key={a.id} account={a} canConnect={canConnect} />
+            ))}
+          </DataList>
+        )}
+      </Section>
+
+      <Section title="Jadwal publikasi" action={canSchedule ? <ScheduleDialog packages={schedulable(packages, intents)} /> : undefined}>
+        {intents.length === 0 ? (
+          <EmptyState
+            title="Belum ada jadwal"
+            description={
+              canSchedule
+                ? "Package yang sudah disetujui di akun Instagram yang tersambung lewat API, atau di akun TikTok manual, bisa dijadwalkan di sini. Hak dan klaim diperiksa ulang tepat sebelum dikirim atau disiapkan untuk diunggah."
+                : "Account Manager atau Publisher menjadwalkan package yang sudah disetujui."
+            }
+          />
+        ) : (
+          <DataList>
+            {intents.map((i) => (
+              <IntentRow key={i.id} brandId={brand.id} intent={i} canSchedule={canSchedule} />
+            ))}
+          </DataList>
         )}
       </Section>
 
@@ -179,56 +227,24 @@ export function PublicationPage() {
         </Section>
       ) : null}
 
-      <Section title="Jadwal publikasi" action={canSchedule ? <ScheduleDialog packages={schedulable(packages, intents)} /> : undefined}>
-        {intents.length === 0 ? (
-          <EmptyState
-            title="Belum ada jadwal"
-            description={
-              canSchedule
-                ? "Package yang sudah disetujui di akun Instagram yang tersambung lewat API, atau di akun TikTok manual, bisa dijadwalkan di sini. Hak dan klaim diperiksa ulang tepat sebelum dikirim atau disiapkan untuk diunggah."
-                : "Account Manager atau Publisher menjadwalkan package yang sudah disetujui."
-            }
-          />
+      <Section title="Publication Package">
+        {packages.length === 0 ? (
+          <EmptyState title="Belum ada Publication Package" description="Package dibuat di tahap terakhir produksi Variant, untuk setiap akun yang tercatat di Brand ini." />
         ) : (
-          <DataList>
-            {intents.map((i) => (
-              <IntentRow key={i.id} brandId={brand.id} intent={i} canSchedule={canSchedule} />
+          <>
+            {channels.map((channel) => (
+              <ChannelPackages key={channel} brandId={brand.id} channel={channel} packages={current.filter((p) => p.account.channel === channel)} />
             ))}
-          </DataList>
-        )}
-      </Section>
-
-      <Section
-        title="Akun media sosial"
-        action={
-          canManage || canConnect ? (
-            <div className="flex flex-wrap gap-2">
-              {canConnect ? <ConnectButton /> : null}
-              {canManage ? <AccountDialog /> : null}
-            </div>
-          ) : undefined
-        }
-      >
-        {outcome?.error ? (
-          <Alert variant="destructive" role="alert">
-            <AlertDescription>{outcome.text}</AlertDescription>
-          </Alert>
-        ) : null}
-        {accounts.length === 0 ? (
-          <EmptyState
-            title="Belum ada akun"
-            description={
-              canManage || canConnect
-                ? "Hubungkan akun Instagram Brand ini lewat login resmi Instagram, atau catat akun Instagram atau TikTok secara manual. Setiap video yang lolos Final Video QC mendapat satu package per akun."
-                : "Account Manager atau Publisher menghubungkan akun Brand di sini."
-            }
-          />
-        ) : (
-          <DataList>
-            {accounts.map((a) => (
-              <AccountRow key={a.id} account={a} canConnect={canConnect} />
-            ))}
-          </DataList>
+            {previous.length > 0 ? (
+              <FoldedGroup title={`Versi sebelumnya (${previous.length})`}>
+                <DataList>
+                  {previous.map((p) => (
+                    <PackageRow key={p.id} brandId={brand.id} pack={p} withChannel />
+                  ))}
+                </DataList>
+              </FoldedGroup>
+            ) : null}
+          </>
         )}
       </Section>
     </div>
@@ -507,16 +523,21 @@ function ChannelPackages({ brandId, channel, packages }: { brandId: number; chan
       <h3 className="text-sm font-medium text-muted-foreground">{channelLabel[channel]}</h3>
       <DataList>
         {packages.map((p) => (
-          <DataListRow
-            key={p.id}
-            to={packageLink(brandId, p)}
-            title={p.variant.coreMessage}
-            meta={`${p.variant.campaignName}, Variant ${p.variant.position}, Video Version ${p.videoVersionNumber}, @${p.account.handle}`}
-            trailing={<StatusBadge tone={p.status === "submitted" ? "pass" : "waiting"}>{`${statusLabel[p.status]}, versi ${p.version}`}</StatusBadge>}
-          />
+          <PackageRow key={p.id} brandId={brandId} pack={p} />
         ))}
       </DataList>
     </section>
+  );
+}
+
+function PackageRow({ brandId, pack: p, withChannel }: { brandId: number; pack: PublicationPackage; withChannel?: boolean }) {
+  return (
+    <DataListRow
+      to={packageLink(brandId, p)}
+      title={p.variant.coreMessage}
+      meta={`${p.variant.campaignName}, Variant ${p.variant.position}, Video Version ${p.videoVersionNumber}, ${withChannel ? `${channelLabel[p.account.channel]} ` : ""}@${p.account.handle}`}
+      trailing={<StatusBadge tone={p.status === "submitted" ? "pass" : "waiting"}>{`${statusLabel[p.status]}, versi ${p.version}`}</StatusBadge>}
+    />
   );
 }
 
