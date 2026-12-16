@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { adProgress, createStoryboard, draftCostText, emptyMessage, estimateText, readShot } from "@/routes/storyboard-form";
+import { adProgress, createStoryboard, variantFacts, variantStage, draftCostText, emptyMessage, estimateText, readShot } from "@/routes/storyboard-form";
 
 const form = (fields: Record<string, string | string[]>) => {
   const f = new FormData();
@@ -55,7 +55,7 @@ describe("adProgress", () => {
   const of = (...states: ("draft" | "locked" | "video_ready")[]) => states.map((state) => ({ state }));
 
   it("is a draft while any Variant is, and counts what is left to lock", () => {
-    expect(adProgress(of("draft", "locked", "video_ready"), true)).toEqual({ label: "Draf", tone: "waiting", next: "1 dari 3 Variant belum dikunci. Lengkapi Shot, lalu kunci versinya." });
+    expect(adProgress(of("draft", "locked", "video_ready"), true)).toEqual({ label: "1 video siap, 1 produksi, 1 draf", tone: "waiting", next: "1 dari 3 Variant belum dikunci. Lengkapi Shot, lalu kunci versinya." });
   });
 
   it("tells a role that cannot edit to wait for the Editor", () => {
@@ -63,11 +63,51 @@ describe("adProgress", () => {
   });
 
   it("is locked once every Variant is, then says how many Video Versions are there", () => {
-    expect(adProgress(of("locked", "locked"), true)).toMatchObject({ label: "Terkunci", tone: "info", next: "Sudah dikunci dan masuk produksi." });
+    expect(adProgress(of("locked", "locked"), true)).toMatchObject({ label: "2 produksi", tone: "info", next: "Sudah dikunci dan masuk produksi." });
     expect(adProgress(of("locked", "video_ready"), true).next).toBe("1 dari 2 Variant punya Video Version.");
   });
 
   it("is ready once every Variant has a Video Version", () => {
-    expect(adProgress(of("video_ready", "video_ready"), true)).toMatchObject({ label: "Video siap", tone: "pass" });
+    expect(adProgress(of("video_ready", "video_ready"), true)).toMatchObject({ label: "2 video siap", tone: "pass" });
+  });
+});
+
+describe("variantStage", () => {
+  type V = Parameters<typeof variantStage>[0];
+  const video = (v: NonNullable<V["video"]>): V => ({ state: "video_ready", video: v });
+  const base = { id: 1, version: 1 };
+
+  it("follows a Variant from draft to production to its Video Version, each to the tab that holds the work", () => {
+    expect(variantStage({ state: "draft" })).toEqual({ label: "Draf", tone: "waiting", tab: "shot" });
+    expect(variantStage({ state: "locked" })).toEqual({ label: "Produksi", tone: "info", tab: "produksi" });
+    expect(variantStage(video(base))).toEqual({ label: "Menunggu QC", tone: "waiting", tab: "video" });
+    expect(variantStage(video({ ...base, qc: "FAIL" }))).toEqual({ label: "QC gagal", tone: "fail", tab: "video" });
+  });
+
+  it("reads a passed Video Version through its approval and publication, newest fact first", () => {
+    const pass = { ...base, qc: "PASS" as const };
+    expect(variantStage(video(pass))).toMatchObject({ label: "Paket belum diajukan", tone: "waiting", tab: "paket" });
+    expect(variantStage(video({ ...pass, approval: "pending" }))).toMatchObject({ label: "Menunggu persetujuan", tone: "waiting" });
+    expect(variantStage(video({ ...pass, approval: "revision_requested" }))).toMatchObject({ label: "Revisi diminta", tone: "fail" });
+    expect(variantStage(video({ ...pass, approval: "approved" }))).toMatchObject({ label: "Siap dipublikasikan", tone: "pass" });
+    expect(variantStage(video({ ...pass, approval: "not_required" }))).toMatchObject({ label: "Siap dipublikasikan", tone: "pass" });
+    expect(variantStage(video({ ...pass, approval: "approved", publication: "scheduled" }))).toMatchObject({ label: "Terjadwal", tone: "info", tab: "paket" });
+    expect(variantStage(video({ ...pass, approval: "approved", publication: "published" }))).toMatchObject({ label: "Dipublikasikan", tone: "pass" });
+  });
+});
+
+describe("variantFacts", () => {
+  it("has none before a Video Version and states QC, approval and publication after", () => {
+    expect(variantFacts({ state: "locked" })).toEqual([]);
+    expect(variantFacts({ state: "video_ready", video: { id: 1, version: 2, qc: "PASS", approval: "approved" } })).toEqual([
+      { label: "QC", value: "Lulus" },
+      { label: "Persetujuan", value: "Disetujui" },
+      { label: "Publikasi", value: "Belum" },
+    ]);
+    expect(variantFacts({ state: "video_ready", video: { id: 1, version: 1 } })).toEqual([
+      { label: "QC", value: "Belum ditinjau" },
+      { label: "Persetujuan", value: "Belum diajukan" },
+      { label: "Publikasi", value: "Belum" },
+    ]);
   });
 });

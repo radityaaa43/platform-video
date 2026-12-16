@@ -3333,6 +3333,33 @@ export interface components {
             state: "draft" | "locked" | "video_ready";
             /** @description The cost of the Shots this Variant owns, never the shared ones. Omitted for a role that may not see cost. */
             cost?: components["schemas"]["CostTotals"];
+            video?: components["schemas"]["VariantVideo"];
+        };
+        /**
+         * @description Where the newest Video Version of a Variant's latest Storyboard Version stands, for the Campaign production board.
+         *     Absent for a Variant without a Video Version and for a role that may not see video.
+         */
+        VariantVideo: {
+            /** Format: int64 */
+            id: number;
+            version: number;
+            /** @description The Video Version's poster, under the same policy as its stream. Absent when it has none. */
+            posterUrl?: string;
+            /**
+             * @description Its Final Video QC result; absent until reviewed.
+             * @enum {string}
+             */
+            qc?: "PASS" | "FAIL";
+            /**
+             * @description The worst state across its submitted Publication Packages (revision_requested, then pending, approved, not_required). Absent while none is submitted.
+             * @enum {string}
+             */
+            approval?: "pending" | "approved" | "revision_requested" | "not_required";
+            /**
+             * @description published when any package is published, else scheduled when one is scheduled. Absent otherwise.
+             * @enum {string}
+             */
+            publication?: "scheduled" | "published";
         };
         Ad: {
             /** Format: int64 */

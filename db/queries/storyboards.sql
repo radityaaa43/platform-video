@@ -68,6 +68,46 @@ WHERE v.brand_id = @brand_id AND v.ad_id = ANY(@ad_ids::bigint[])
 GROUP BY v.id, sv.id
 ORDER BY v.ad_id, v.position;
 
+-- name: ListAdVariantVideos :many
+-- The newest Video Version of each given Variant's latest Storyboard Version, and how far it has come: its Final Video QC
+-- result, the approval state of its packages and whether one is scheduled or published. approval and publication are ''
+-- until a package version is submitted (or an intent exists); a package whose newest version is a draft is left out.
+-- approval is the worst state across its packages: revision_requested, pending, approved, not_required.
+SELECT var.id AS variant_id, vv.id, vv.version, (vv.poster_uri <> '')::boolean AS has_poster,
+       COALESCE(r.result, '')::text AS qc,
+       COALESCE(pk.approval, '')::text AS approval, COALESCE(pk.publication, '')::text AS publication
+FROM variants var
+JOIN storyboard_versions sv ON sv.variant_id = var.id AND sv.brand_id = var.brand_id
+             AND sv.version = (SELECT max(x.version) FROM storyboard_versions x WHERE x.variant_id = var.id)
+JOIN LATERAL (
+    SELECT n.id, n.version, n.poster_uri FROM video_versions n
+    WHERE n.storyboard_version_id = sv.id AND n.brand_id = sv.brand_id ORDER BY n.version DESC LIMIT 1
+) vv ON true
+LEFT JOIN video_version_reviews r ON r.video_version_id = vv.id AND r.brand_id = var.brand_id
+LEFT JOIN LATERAL (
+    SELECT CASE WHEN bool_or(s.state = 'revision_requested') THEN 'revision_requested'
+                WHEN bool_or(s.state = 'pending') THEN 'pending'
+                WHEN bool_or(s.state = 'approved') THEN 'approved'
+                WHEN count(*) > 0 THEN 'not_required' END AS approval,
+           CASE WHEN bool_or(s.published) THEN 'published' WHEN bool_or(s.scheduled) THEN 'scheduled' END AS publication
+    FROM (
+        SELECT CASE WHEN NOT COALESCE(m.approval_and_qc_required, false) THEN 'not_required'
+                    WHEN EXISTS (SELECT 1 FROM package_approvals a WHERE a.package_version_id = pv.id AND a.brand_id = pv.brand_id AND a.decision = 'revision_requested') THEN 'revision_requested'
+                    WHEN EXISTS (SELECT 1 FROM package_approvals a WHERE a.package_version_id = pv.id AND a.brand_id = pv.brand_id AND a.completes) THEN 'approved'
+                    ELSE 'pending' END AS state,
+               EXISTS (SELECT 1 FROM publication_intents i WHERE i.package_version_id = pv.id AND i.brand_id = pv.brand_id AND i.status = 'published') AS published,
+               EXISTS (SELECT 1 FROM publication_intents i WHERE i.package_version_id = pv.id AND i.brand_id = pv.brand_id AND i.status IN ('scheduled', 'sent', 'uncertain')) AS scheduled
+        FROM publication_packages p
+        JOIN LATERAL (
+            SELECT y.id, y.brand_id, y.status, y.mandate_id FROM publication_package_versions y
+            WHERE y.package_id = p.id AND y.brand_id = p.brand_id ORDER BY y.version DESC LIMIT 1
+        ) pv ON pv.status = 'submitted'
+        LEFT JOIN brand_mandate_versions m ON m.id = pv.mandate_id AND m.brand_id = p.brand_id
+        WHERE p.video_version_id = vv.id AND p.brand_id = var.brand_id
+    ) s
+) pk ON true
+WHERE var.brand_id = @brand_id AND var.ad_id = ANY(@ad_ids::bigint[]);
+
 -- name: GetStoryboardVersion :one
 SELECT sv.id, sv.version, sv.drafted_by_ai, sv.variant_id, v.position AS variant_position, v.ad_id,
        a.core_message, a.campaign_id, c.name AS campaign_name, c.target_duration_seconds,

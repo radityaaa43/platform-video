@@ -30,6 +30,7 @@ import { StatusBadge } from "@/design-system/components/status-badge";
 import { Thumbnail } from "@/design-system/components/thumbnail";
 import { StudioMark } from "@/design-system/components/studio-mark";
 import { ThemeToggle } from "@/design-system/components/theme-toggle";
+import { VideoCard, VideoCardGrid } from "@/design-system/components/video-card";
 import { VideoPlayer } from "@/design-system/components/video-player";
 import { Alert, AlertDescription, AlertTitle } from "@/design-system/ui/alert";
 import { AspectRatio } from "@/design-system/ui/aspect-ratio";
@@ -480,6 +481,23 @@ function ThemePanel({ theme, label }: { theme: "light" | "dark"; label: string }
           <EntityCard to="/design-system" name="Kopi Pagi" mark={<Monogram id={1} name="Kopi Pagi" />} meta={<CostLabel totals={{ estimatedMicros: 1_500_000, actualMicros: 1_320_000 }} />} />
           <EntityCard to="/design-system" name="Teh Sore" mark={<Monogram id={2} name="Teh Sore" />} />
         </EntityGrid>
+      </Section>
+
+      <Section title="VideoCard">
+        <VideoCardGrid>
+          <VideoCard
+            to="/design-system"
+            title="Variant 1"
+            meta="Video Version 2"
+            badge={<StatusBadge tone="pass">Siap publikasi</StatusBadge>}
+            facts={[
+              { label: "QC", value: "Lulus" },
+              { label: "Persetujuan", value: "Disetujui" },
+              { label: "Publikasi", value: "Belum" },
+            ]}
+          />
+          <VideoCard to="/design-system" title="Variant 2" meta="5 Shot, 30 detik" badge={<StatusBadge tone="waiting">Draf</StatusBadge>} />
+        </VideoCardGrid>
       </Section>
 
       <Section title="BrandNav">
