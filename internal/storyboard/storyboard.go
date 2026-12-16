@@ -137,8 +137,19 @@ type Character struct {
 type VariantSummary struct {
 	ID, StoryboardVersionID                int64
 	Position, Version, TotalSeconds, Shots int32
-	Cost                                   *cost.Totals // its own Shots only; nil for roles that may not see cost
-	State                                  string       // StateDraft, StateLocked or StateVideoReady, of its latest Storyboard Version
+	Cost                                   *cost.Totals  // its own Shots only; nil for roles that may not see cost
+	State                                  string        // StateDraft, StateLocked or StateVideoReady, of its latest Storyboard Version
+	Video                                  *VideoSummary // its newest Video Version; nil without one, and for a role that may not see video
+}
+
+// VideoSummary is where a Variant's newest Video Version stands. QC is "PASS", "FAIL" or "" (not reviewed). Approval is the
+// worst state across its submitted packages ("revision_requested", "pending", "approved", "not_required") or "" when none
+// is submitted. Publication is "published", "scheduled" or "".
+type VideoSummary struct {
+	ID                        int64
+	Version                   int32
+	HasPoster                 bool
+	QC, Approval, Publication string
 }
 
 // How far a Variant's latest Storyboard Version has come. A role that may not see Video Versions never gets StateVideoReady.
@@ -240,6 +251,16 @@ func summaries(ctx context.Context, q *db.Queries, brandID, campaignID, adID int
 	if err != nil {
 		return nil, err
 	}
+	videos := map[int64]*VideoSummary{}
+	if video {
+		vs, err := q.ListAdVariantVideos(ctx, db.ListAdVariantVideosParams{BrandID: brandID, AdIds: ids})
+		if err != nil {
+			return nil, err
+		}
+		for _, v := range vs {
+			videos[v.VariantID] = &VideoSummary{ID: v.ID, Version: v.Version, HasPoster: v.HasPoster, QC: v.Qc, Approval: v.Approval, Publication: v.Publication}
+		}
+	}
 	out := []AdSummary{}
 	for _, r := range rows {
 		if !slices.Contains(ids, r.ID) {
@@ -255,7 +276,7 @@ func summaries(ctx context.Context, q *db.Queries, brandID, campaignID, adID int
 				if v.HasVideo && video {
 					state = StateVideoReady
 				}
-				a.Variants = append(a.Variants, VariantSummary{ID: v.ID, StoryboardVersionID: v.StoryboardVersionID, Position: v.Position, Version: v.Version, TotalSeconds: v.TotalSeconds, Shots: v.ShotCount, State: state})
+				a.Variants = append(a.Variants, VariantSummary{ID: v.ID, StoryboardVersionID: v.StoryboardVersionID, Position: v.Position, Version: v.Version, TotalSeconds: v.TotalSeconds, Shots: v.ShotCount, State: state, Video: videos[v.ID]})
 			}
 		}
 		out = append(out, a)

@@ -175,7 +175,7 @@ test("the Campaign page shows how far each Storyboard is, and where to start a n
   const e = await newPerson(browser, editorEmail);
   await openCampaign(e);
   const row = e.getByRole("link", { name: new RegExp(message) });
-  await expect(row.getByText("Draf", { exact: true })).toBeVisible(); // Variant 3 is still a draft
+  await expect(row.getByText("2 produksi, 1 draf", { exact: true })).toBeVisible(); // Variants 1 and 2 are locked, Variant 3 is still a draft
   await expect(row).toContainText("1 dari 3 Variant belum dikunci. Lengkapi Shot, lalu kunci versinya.");
   const header = e.getByRole("heading", { name: "Peluncuran Serum Rose", level: 1 }).locator("xpath=ancestor::header");
   await expect(header.getByRole("button", { name: "Buat Storyboard" })).toBeVisible();

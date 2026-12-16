@@ -3573,6 +3573,20 @@ components:
         cost:
           description: The cost of the Shots this Variant owns, never the shared ones. Omitted for a role that may not see cost.
           allOf: [{ $ref: "#/components/schemas/CostTotals" }]
+        video: { $ref: "#/components/schemas/VariantVideo" }
+    VariantVideo:
+      type: object
+      required: [id, version]
+      description: |
+        Where the newest Video Version of a Variant's latest Storyboard Version stands, for the Campaign production board.
+        Absent for a Variant without a Video Version and for a role that may not see video.
+      properties:
+        id: { type: integer, format: int64 }
+        version: { type: integer }
+        posterUrl: { type: string, description: "The Video Version's poster, under the same policy as its stream. Absent when it has none." }
+        qc: { type: string, enum: [PASS, FAIL], description: "Its Final Video QC result; absent until reviewed." }
+        approval: { type: string, enum: [pending, approved, revision_requested, not_required], description: "The worst state across its submitted Publication Packages (revision_requested, then pending, approved, not_required). Absent while none is submitted." }
+        publication: { type: string, enum: [scheduled, published], description: "published when any package is published, else scheduled when one is scheduled. Absent otherwise." }
     Ad:
       type: object
       required: [id, coreMessage, createdAt, variants]

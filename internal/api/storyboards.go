@@ -18,6 +18,17 @@ type variantJSON struct {
 	Shots               int32        `json:"shots"`
 	Cost                *cost.Totals `json:"cost,omitempty"`
 	State               string       `json:"state"`
+	Video               *videoJSON   `json:"video,omitempty"`
+}
+
+// videoJSON is where a Variant's newest Video Version stands; QC, Approval and Publication are left out until they exist.
+type videoJSON struct {
+	ID          int64  `json:"id"`
+	Version     int32  `json:"version"`
+	PosterURL   string `json:"posterUrl,omitempty"`
+	QC          string `json:"qc,omitempty"`
+	Approval    string `json:"approval,omitempty"`
+	Publication string `json:"publication,omitempty"`
 }
 
 type adJSON struct {
@@ -28,10 +39,16 @@ type adJSON struct {
 	Cost        *cost.Shared  `json:"cost,omitempty"`
 }
 
-func toAdJSON(a storyboard.AdSummary) adJSON {
+func toAdJSON(brandID int64, a storyboard.AdSummary) adJSON {
 	out := adJSON{ID: a.ID, CoreMessage: a.CoreMessage, CreatedAt: a.CreatedAt, Variants: make([]variantJSON, len(a.Variants)), Cost: a.Cost}
 	for i, v := range a.Variants {
 		out.Variants[i] = variantJSON{ID: v.ID, Position: v.Position, StoryboardVersionID: v.StoryboardVersionID, Version: v.Version, TotalSeconds: v.TotalSeconds, Shots: v.Shots, Cost: v.Cost, State: v.State}
+		if sv := v.Video; sv != nil {
+			out.Variants[i].Video = &videoJSON{ID: sv.ID, Version: sv.Version, QC: sv.QC, Approval: sv.Approval, Publication: sv.Publication}
+			if sv.HasPoster {
+				out.Variants[i].Video.PosterURL = posterURL("video-versions", brandID, sv.ID)
+			}
+		}
 	}
 	return out
 }
@@ -51,7 +68,7 @@ func (s *server) listAds(w http.ResponseWriter, r *http.Request) {
 	}
 	ads := make([]adJSON, len(l.Ads))
 	for i, a := range l.Ads {
-		ads[i] = toAdJSON(a)
+		ads[i] = toAdJSON(l.Brand.ID, a)
 	}
 	out := map[string]any{"brand": brandJSON{ID: l.Brand.ID, ClientID: l.Brand.ClientID, Name: l.Brand.Name}, "canManage": l.CanManage, "ads": ads}
 	if l.Estimate != nil {
@@ -68,7 +85,7 @@ func adViewJSON(v storyboard.AdView) map[string]any {
 	return map[string]any{
 		"brand": brandJSON{ID: v.Brand.ID, ClientID: v.Brand.ClientID, Name: v.Brand.Name}, "canManage": v.CanManage,
 		"campaign":  map[string]any{"id": v.CampaignID, "name": v.CampaignName, "targetDurationSeconds": v.TargetSeconds},
-		"ad":        toAdJSON(v.Ad),
+		"ad":        toAdJSON(v.Brand.ID, v.Ad),
 		"character": campaignCharacterJSON(v.Character), "skus": skus,
 	}
 }

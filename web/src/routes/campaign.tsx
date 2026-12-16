@@ -10,10 +10,11 @@ import { PageHeader } from "@/design-system/components/page-header";
 import { Section } from "@/design-system/components/section";
 import { StatGrid, StatTile } from "@/design-system/components/stat-tile";
 import { StatusBadge } from "@/design-system/components/status-badge";
+import { VideoCard, VideoCardGrid } from "@/design-system/components/video-card";
 import { Button } from "@/design-system/ui/button";
 import { money } from "@/lib/money";
 import { CampaignDialog } from "@/routes/campaign-dialog";
-import { adProgress } from "@/routes/storyboard-form";
+import { adProgress, variantFacts, variantStage } from "@/routes/storyboard-form";
 import { StoryboardDialog } from "@/routes/storyboard-dialog";
 import { channelsText, characterLabel, formatDeadline, languageLabels, loadCampaignOptions, saveCampaign, type CampaignResult } from "@/routes/campaign-form";
 
@@ -96,32 +97,51 @@ export function CampaignPage() {
             description={storyboards?.canManage ? "Buat Storyboard untuk menulis satu Ad dengan beberapa Variant dari pesan inti yang sama." : "Storyboard yang disusun Editor akan tampil di sini."}
           />
         ) : (
-          <DataList>
+          <div className="flex flex-col gap-8">
             {storyboards.ads.map((a) => {
               const progress = adProgress(a.variants, storyboards.canManage);
               return (
-                <DataListRow
-                  key={a.id}
-                  to={`/brands/${brand.id}/campaigns/${c.id}/storyboards/${a.id}`}
-                  title={a.coreMessage}
-                  trailing={<StatusBadge tone={progress.tone}>{progress.label}</StatusBadge>}
-                  meta={
-                    <>
-                      <span className="block">{progress.next}</span>
-                      {`${a.variants.length} Variant, target ${c.targetDurationSeconds} detik`}
-                      {hasCost(a.cost) ? (
+                <div key={a.id} className="flex flex-col gap-3">
+                  <DataList>
+                    <DataListRow
+                      to={`/brands/${brand.id}/campaigns/${c.id}/storyboards/${a.id}`}
+                      title={a.coreMessage}
+                      trailing={<StatusBadge tone={progress.tone}>{progress.label}</StatusBadge>}
+                      meta={
                         <>
-                          {" · "}
-                          <CostLabel totals={a.cost} />
-                          {a.cost.sharedShots.actualMicros > 0 ? ` (Shot bersama ${money(a.cost.sharedShots.actualMicros)})` : null}
+                          <span className="block">{progress.next}</span>
+                          {`${a.variants.length} Variant, target ${c.targetDurationSeconds} detik`}
+                          {hasCost(a.cost) ? (
+                            <>
+                              {" · "}
+                              <CostLabel totals={a.cost} />
+                              {a.cost.sharedShots.actualMicros > 0 ? ` (Shot bersama ${money(a.cost.sharedShots.actualMicros)})` : null}
+                            </>
+                          ) : null}
                         </>
-                      ) : null}
-                    </>
-                  }
-                />
+                      }
+                    />
+                  </DataList>
+                  <VideoCardGrid>
+                    {a.variants.map((v) => {
+                      const stage = variantStage(v);
+                      return (
+                        <VideoCard
+                          key={v.id}
+                          to={`/brands/${brand.id}/campaigns/${c.id}/storyboards/${a.id}?variant=${v.id}&tab=${stage.tab}`}
+                          poster={v.video?.posterUrl}
+                          title={`Variant ${v.position}`}
+                          meta={v.video ? `Video Version ${v.video.version}` : `${v.shots} Shot, ${v.totalSeconds} detik`}
+                          badge={<StatusBadge tone={stage.tone}>{stage.label}</StatusBadge>}
+                          facts={variantFacts(v)}
+                        />
+                      );
+                    })}
+                  </VideoCardGrid>
+                </div>
               );
             })}
-          </DataList>
+          </div>
         )}
       </Section>
 
