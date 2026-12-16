@@ -9,8 +9,8 @@ import { PageHeader } from "@/design-system/components/page-header";
 import { Section } from "@/design-system/components/section";
 import { StatGrid, StatTile } from "@/design-system/components/stat-tile";
 import { StatusBadge } from "@/design-system/components/status-badge";
-import { Avatar, AvatarFallback, AvatarImage } from "@/design-system/ui/avatar";
 import { Button } from "@/design-system/ui/button";
+import { Thumbnail } from "@/design-system/components/thumbnail";
 import { Progress } from "@/design-system/ui/progress";
 import { formatDeadline } from "@/routes/campaign-form";
 
@@ -34,7 +34,9 @@ const panelRows = 5;
 export function OverviewPage() {
   const o = useLoaderData<typeof overviewLoader>();
   const { brand } = o;
-  const campaigns = [...o.campaignList].sort((a, b) => a.deadline.localeCompare(b.deadline));
+  // Campaigns still owing Deliverables come first, by deadline, so the row cap never hides the upcoming ones.
+  const owing = (c: { deliverablesDelivered: number; deliverableTarget: number }) => c.deliverablesDelivered < c.deliverableTarget;
+  const campaigns = [...o.campaignList].sort((a, b) => Number(owing(b)) - Number(owing(a)) || a.deadline.localeCompare(b.deadline));
   const steps = [
     {
       key: "character",
@@ -70,7 +72,7 @@ export function OverviewPage() {
         title={brand.name}
         description="Ringkasan Brand: Campaign, Character, Product, Variant dalam produksi, dan Take yang menunggu QC."
         actions={
-          o.canManageCampaigns ? (
+          o.canManageCampaigns && !current ? (
             <Button className="max-md:h-11" render={<Link to={`/brands/${brand.id}/campaigns`} />}>
               <PlusIcon data-icon="inline-start" />
               Buat Campaign
@@ -203,16 +205,6 @@ export function OverviewPage() {
         )}
       </Section>
     </div>
-  );
-}
-
-/** A square portrait or product picture for a list row; the fallback shows while the picture is missing or loading. */
-function Thumbnail({ src, alt, fallback }: { src?: string; alt: string; fallback: React.ReactNode }) {
-  return (
-    <Avatar className="size-12 rounded-lg after:rounded-lg">
-      {src ? <AvatarImage src={src} alt={alt} className="rounded-lg" /> : null}
-      <AvatarFallback className="rounded-lg">{fallback}</AvatarFallback>
-    </Avatar>
   );
 }
 

@@ -1,5 +1,5 @@
 import { useId, useState } from "react";
-import { ChevronRightIcon, MoreHorizontalIcon, PlusIcon } from "lucide-react";
+import { ChevronRightIcon, MoreHorizontalIcon, PackageIcon, PlusIcon } from "lucide-react";
 import { toast } from "sonner";
 
 import { BrandNav } from "@/design-system/components/brand-nav";
@@ -25,6 +25,7 @@ import { StatGrid, StatTile } from "@/design-system/components/stat-tile";
 import { NavigationProgress } from "@/design-system/components/navigation-progress";
 import { AppShellSkeleton } from "@/design-system/components/app-shell-skeleton";
 import { StatusBadge } from "@/design-system/components/status-badge";
+import { Thumbnail } from "@/design-system/components/thumbnail";
 import { StudioMark } from "@/design-system/components/studio-mark";
 import { ThemeToggle } from "@/design-system/components/theme-toggle";
 import { VideoPlayer } from "@/design-system/components/video-player";
@@ -314,6 +315,10 @@ function ThemePanel({ theme, label }: { theme: "light" | "dark"; label: string }
           {[1, 7].map((id) => (
             <Monogram key={`same-${id}`} id={id} name={id === 1 ? "Brand Katalog" : "Brand Kosong"} tile={monogramTiles([{ id: 1, name: "Brand Katalog" }, { id: 7, name: "Brand Kosong" }]).get(id)} />
           ))}
+        </div>
+        <div className="flex items-center gap-3">
+          <Thumbnail alt="Potret contoh" fallback="NA" />
+          <Thumbnail alt="Referensi contoh" fallback={<PackageIcon className="size-5" aria-hidden="true" />} />
         </div>
         <Separator />
       </Section>
