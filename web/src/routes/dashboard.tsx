@@ -60,7 +60,7 @@ function describe(g: WorkGroup) {
   return { icon, title: g.campaignName, meta: `${g.brandName}, ${text}`, to };
 }
 
-/** Agency Admin only gets the cost box; anyone else gets none, so no other role ever receives cost data. */
+/** The cost box is the Agency Admin's: the page asks for cost only for that role. The API still decides what each role may read. */
 export async function dashboardLoader() {
   const { data: session, response } = await api.GET("/session");
   if (response.status === 401) throw redirect("/login");
@@ -83,9 +83,9 @@ export async function dashboardLoader() {
 /** Home for every role: the work that waits for this person, the nearest Campaign deadlines, and for the Agency Admin the cost. */
 export function DashboardPage() {
   // The Client list is for Agency staff; everyone else starts from their Brands.
-  const staff = Boolean(useRouteLoaderData<typeof appLoader>("app")?.user.agencyRole);
-  const { costs, deadlines } = useLoaderData<typeof dashboardLoader>();
   const app = useRouteLoaderData<typeof appLoader>("app");
+  const staff = Boolean(app?.user.agencyRole);
+  const { costs, deadlines } = useLoaderData<typeof dashboardLoader>();
   const queue = app?.workQueue;
   const [all, setAll] = useState(false);
   const groups = queue ? groupWork(queue, Boolean(app?.brands.some((b) => b.roles.includes("qc_reviewer")))) : [];
