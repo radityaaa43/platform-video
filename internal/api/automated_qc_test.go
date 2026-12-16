@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -301,5 +302,59 @@ func TestAnImportedClipAndAnExternalFinishAreJudgedAutomaticallyToo(t *testing.T
 	})
 	if n := f.e.count(`SELECT count(*) FROM publication_packages WHERE video_version_id = $1`, got.ID); n != 2 {
 		t.Errorf("%d packages for the External Finish, want 2", n)
+	}
+}
+
+// videoPending reads the Variant page's Video section the way its polling does: it says whether anything is still due.
+func (f *autoFixture) videoPending(v versionJSON) (pending bool, versions []videoVersionJSON) {
+	f.e.t.Helper()
+	if _, st := f.other.storyboard(f.brandID, v.ID); st != http.StatusOK {
+		f.e.t.Fatalf("storyboard: status %d", st)
+	}
+	var out videoView
+	if err := json.Unmarshal([]byte(f.other.body), &out); err != nil {
+		f.e.t.Fatal(err)
+	}
+	if out.Video == nil {
+		f.e.t.Fatalf("no video section: %s", f.other.body)
+	}
+	return out.Video.Pending, out.Video.Versions
+}
+
+// Ticket #104: the page polls while Automated QC still owes a decision, so the Video Version shows without a reload, and
+// stops once nothing is due.
+func TestTheVideoSectionIsPendingWhileAutomatedQCIsDueAndSettlesAfterIt(t *testing.T) {
+	f := newAutoFixture(t, true)
+	gate, once := make(chan struct{}), sync.Once{}
+	release := func() { once.Do(func() { close(gate) }) }
+	t.Cleanup(release)
+	f.fake.Failing = func(provider.QCRequest) []string { <-gate; return nil } // every Automated QC call waits for the gate
+	f.start(1)
+
+	f.waitFor("a Take waiting for Automated QC to be pending", func() bool { p, _ := f.videoPending(f.vs[0]); return p })
+	if _, versions := f.videoPending(f.vs[0]); len(versions) != 0 {
+		t.Errorf("%d Video Versions before any Take was judged", len(versions))
+	}
+
+	release()
+	f.waitFor("the Video Version and its Automated QC to settle", func() bool {
+		p, versions := f.videoPending(f.vs[0])
+		return !p && len(versions) == 1 && versions[0].QC != nil
+	})
+	time.Sleep(300 * time.Millisecond) // settled means settled: nothing makes it pending again
+	if p, _ := f.videoPending(f.vs[0]); p {
+		t.Error("pending again after everything was decided")
+	}
+}
+
+func TestTheVideoSectionIsNotPendingWhenHumanQCIsRequired(t *testing.T) {
+	f := newAutoFixture(t, false)
+	f.start(1)
+	f.await(f.vs[0].ID, 19)
+	f.waitFor("the Automated QC jobs to be over", func() bool {
+		return f.e.count(`SELECT count(*) FROM river_job WHERE kind = 'auto_qc' AND state NOT IN ('completed', 'cancelled', 'discarded')`) == 0
+	})
+	if p, _ := f.videoPending(f.vs[0]); p {
+		t.Error("pending while only a person can review the Takes: the page would poll for ever")
 	}
 }

@@ -491,14 +491,11 @@ test("flow 2: on a waived Brand with Auto Publication nobody reviews, approves o
   await expect(lockGaps(e)).toHaveCount(0);
   await lock(e);
   await inspect(e, "f2-locked");
-  // The page follows the render jobs but not the Automated QC after them, so the Editor reloads until the Video Version is there.
-  await expect(async () => {
-    await e.reload();
-    await openTab(e, "Video");
-    await expect(videoSection(e).locator("video")).toBeVisible({ timeout: 3000 });
-  }).toPass({ timeout: 240_000, intervals: [3000] });
+  // The page keeps polling through production, assembly and Automated QC, so the Editor never reloads to see the Video Version.
+  await openTab(e, "Video");
+  await expect(videoSection(e).locator("video")).toBeVisible({ timeout: 240_000 });
   await expect(videoSection(e).getByText("Versi 1, terbaru")).toBeVisible();
-  await expect(videoSection(e)).toContainText("Automated QC");
+  await expect(videoSection(e)).toContainText("Automated QC", { timeout: 30_000 });
   await inspect(e, "f2-video-version");
 
   // Nobody presses "Ajukan": with Approval waived and Auto Publication on, the platform submits each package once its caption is drafted.

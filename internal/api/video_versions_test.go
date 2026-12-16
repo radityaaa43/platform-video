@@ -50,6 +50,7 @@ type videoView struct {
 	Video *struct {
 		Versions   []videoVersionJSON `json:"versions"`
 		Assembling bool               `json:"assembling"`
+		Pending    bool               `json:"pending"`
 		CanRetry   bool               `json:"canRetry"`
 		CanFinish  bool               `json:"canFinish"`
 		Failure    *struct {
