@@ -1,6 +1,6 @@
 import { join } from "node:path";
 
-import { expect, test, type Browser, type Page } from "@playwright/test";
+import { expect, test, type Browser, type Locator, type Page } from "@playwright/test";
 
 import { serverEnv } from "../playwright.config";
 import { expectNoAxeViolations } from "./axe";
@@ -68,6 +68,16 @@ async function openApprovals(page: Page) {
   await expect(page.getByRole("heading", { name: "Persetujuan", level: 1 })).toBeVisible();
 }
 
+/** The sidebar on a phone is a sheet behind the menu button; on a desktop it is always there. */
+async function openSidebar(page: Page) {
+  if ((page.viewportSize()?.width ?? 1440) < 768) await page.getByRole("button", { name: "Buka atau tutup navigasi" }).click();
+  const sidebar = page.locator("[data-sidebar='sidebar']");
+  await expect(sidebar).toBeVisible();
+  return sidebar;
+}
+
+const approvalNavItem = (sidebar: Locator) => sidebar.getByRole("listitem").filter({ has: sidebar.page().getByRole("link", { name: "Persetujuan" }) });
+
 const waiting = (page: Page) => page.getByRole("region", { name: "Menunggu keputusan Anda" });
 
 test("the Account Manager authorizes the Brand Approver and the Editor submits both packages", async ({ browser }) => {
@@ -104,6 +114,15 @@ test("on a phone the Brand Approver reads the package, is refused a revision wit
   await expectNoAxeViolations(p);
   await shot(p, "approvals-390");
 
+  await test.step("the sidebar counts the packages waiting for this Approver, and marks exactly one item current", async () => {
+    const sidebar = await openSidebar(p);
+    await expect(approvalNavItem(sidebar)).toContainText("2 package menunggu keputusan Anda");
+    await expect(sidebar.locator("[aria-current]")).toHaveCount(1);
+    await expect(sidebar.locator("[aria-current]")).toHaveText(/Persetujuan/);
+    await expectNoAxeViolations(p);
+    await p.keyboard.press("Escape");
+  });
+
   await waiting(p).getByRole("link", { name: /TikTok @lumbung\.oat/ }).click();
   await expect(p.getByRole("heading", { name: message, level: 1 })).toBeVisible();
   await expect(p.getByLabel(`Video ${message}`)).toBeVisible();
@@ -130,6 +149,8 @@ test("on a phone the Brand Approver reads the package, is refused a revision wit
   await expect(p.getByRole("region", { name: "Keputusan" })).toContainText("Meminta revisi");
   await expect(p.getByRole("region", { name: "Keputusan" })).toContainText("Ganti klaim di caption");
   await expect(p.getByRole("button", { name: "Setujui" })).toHaveCount(0);
+  await expect(approvalNavItem(await openSidebar(p))).toContainText("1 package menunggu keputusan Anda"); // counts update after a decision
+  await p.keyboard.press("Escape");
   await expectNoAxeViolations(p);
   await shot(p, "approval-revision-390");
 });
@@ -144,6 +165,10 @@ test("the Brand Approver approves the Instagram package on a phone", async ({ br
   await expect(p.getByText("Persetujuan Anda tercatat.")).toBeVisible();
   await expect(p.getByRole("region", { name: "Keputusan" })).toContainText("Menyetujui");
   await expect(p.getByRole("button", { name: "Setujui" })).toHaveCount(0);
+  const item = approvalNavItem(await openSidebar(p));
+  await expect(item).toBeVisible();
+  await expect(item).not.toContainText("menunggu keputusan Anda");
+  await p.keyboard.press("Escape");
 
   await openApprovals(p);
   await expect(p.getByText("Tidak ada package yang menunggu Anda")).toBeVisible();

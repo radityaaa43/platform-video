@@ -75,6 +75,17 @@
   }
 }
 
+/* A scroll cue for a panel that scrolls: a soft shade on the edge that still has content beyond it, gone once that edge is reached. */
+@utility scroll-cue {
+  background:
+    linear-gradient(var(--sidebar) 30%, transparent) top / 100% 2.5rem,
+    linear-gradient(transparent, var(--sidebar) 70%) bottom / 100% 2.5rem,
+    radial-gradient(farthest-side at 50% 0, var(--border-strong), transparent) top / 100% 0.5rem,
+    radial-gradient(farthest-side at 50% 100%, var(--border-strong), transparent) bottom / 100% 0.5rem;
+  background-repeat: no-repeat;
+  background-attachment: local, local, scroll, scroll;
+}
+
 /* Light theme. Contrast of each pair is listed in DESIGN.md. `.light` lets a section show light inside a dark page. */
 :root,
 .light {

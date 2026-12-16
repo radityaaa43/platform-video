@@ -1,8 +1,8 @@
 import { AudioLinesIcon, BoxesIcon, ClapperboardIcon, ClipboardCheckIcon, FileCheck2Icon, HouseIcon, ImageIcon, SendIcon, ShieldCheckIcon, SlidersHorizontalIcon, UserRoundIcon, type LucideIcon } from "lucide-react";
-import { NavLink, matchPath, useLocation } from "react-router";
+import { Link, matchPath, useLocation } from "react-router";
 
 import { useBrandRoles } from "@/lib/brand-roles";
-import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@/design-system/ui/sidebar";
+import { SidebarMenu, SidebarMenuBadge, SidebarMenuButton, SidebarMenuItem } from "@/design-system/ui/sidebar";
 
 type Entry = { label: string; to: string; icon: LucideIcon; also?: string[]; notForClientViewer?: boolean };
 
@@ -42,7 +42,8 @@ const groups: { label: string; entries: Entry[] }[] = [
   },
 ];
 
-export function BrandNav({ brandId }: { brandId: number }) {
+/** `approvalCount`: packages waiting for this person's decision, shown on Persetujuan (nothing at 0). */
+export function BrandNav({ brandId, approvalCount = 0 }: { brandId: number; approvalCount?: number }) {
   const { pathname } = useLocation();
   const roles = useBrandRoles(brandId);
   const clientViewerOnly = roles.length > 0 && roles.every((r) => r === "client_viewer");
@@ -59,10 +60,17 @@ export function BrandNav({ brandId }: { brandId: number }) {
             <SidebarMenu>
               {g.entries.filter((e) => !(clientViewerOnly && e.notForClientViewer)).map((e) => (
                 <SidebarMenuItem key={e.to}>
-                  <SidebarMenuButton isActive={active(e)} render={<NavLink to={`/brands/${brandId}${e.to && `/${e.to}`}`} />}>
+                  {/* aria-current is set here, not by NavLink, whose prefix match would also mark Ringkasan on every page of the Brand. */}
+                  <SidebarMenuButton isActive={active(e)} render={<Link to={`/brands/${brandId}${e.to && `/${e.to}`}`} aria-current={active(e) ? "page" : undefined} />}>
                     <e.icon />
                     {e.label}
                   </SidebarMenuButton>
+                  {e.to === "approvals" && approvalCount > 0 ? (
+                    <SidebarMenuBadge>
+                      {approvalCount}
+                      <span className="sr-only"> package menunggu keputusan Anda</span>
+                    </SidebarMenuBadge>
+                  ) : null}
                 </SidebarMenuItem>
               ))}
             </SidebarMenu>

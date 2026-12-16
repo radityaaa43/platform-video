@@ -1,4 +1,4 @@
-import { Outlet, redirect, useLoaderData, useMatches, useRevalidator, useRouteLoaderData } from "react-router";
+import { Outlet, redirect, useLoaderData, useMatches, useRevalidator, useRouteLoaderData, type LoaderFunctionArgs } from "react-router";
 
 import { api, setCsrfToken } from "@/api/client";
 import { AppShell } from "@/design-system/components/app-shell";
@@ -11,7 +11,7 @@ import type { brandLoader } from "@/routes/brand";
 import type { clientLoader } from "@/routes/client";
 
 /** Every signed-in page loads the session first; without one the browser goes to the login page. */
-export async function appLoader() {
+export async function appLoader({ params }: LoaderFunctionArgs) {
   const { data, response } = await api.GET("/session");
   if (response.status === 401) throw redirect("/login");
   if (!data) throw new Response(null, { status: response.status });
@@ -19,8 +19,13 @@ export async function appLoader() {
   // The inbox only decorates the frame: a failed read shows an empty bell, never a broken page.
   // The Brands the person holds an assignment on, with their roles: they decide the QC link, the Brand card and the pages' reduced views.
   const [inbox, queue, brands] = await Promise.all([api.GET("/notifications"), api.GET("/work-queue"), api.GET("/brands")]);
+  // The count on Persetujuan: packages on the open Brand waiting for this person's decision. Only a Brand Approver has any; a failed read shows none.
+  const brandId = Number(params.brandId);
+  const approver = brands.data?.brands.find((b) => b.id === brandId)?.roles.includes("brand_approver");
+  const packages = approver ? await api.GET("/brands/{brandId}/publication-packages", { params: { path: { brandId } } }) : undefined;
+  const approvalCount = packages?.data?.packages.filter((p) => p.approval?.canDecide && p.approval.state === "pending").length ?? 0;
   // The work queue is null when it could not be read: the Dashboard then says so instead of claiming there is nothing to do.
-  return { ...data, inbox: inbox.data ?? { unread: 0, notifications: [] }, workQueue: queue.data?.items ?? null, brands: brands.data?.brands ?? [] };
+  return { ...data, inbox: inbox.data ?? { unread: 0, notifications: [] }, workQueue: queue.data?.items ?? null, brands: brands.data?.brands ?? [], approvalCount };
 }
 
 /** Pages for Agency staff only: anyone else gets the same answer as for a page that does not exist. */
@@ -41,10 +46,10 @@ export async function signOutAction() {
 }
 
 export function AppLayout() {
-  const { user, inbox, workQueue, brands } = useLoaderData<typeof appLoader>();
+  const { user, inbox, workQueue, brands, approvalCount } = useLoaderData<typeof appLoader>();
   const { revalidate } = useRevalidator();
   const matches = useMatches();
-  const brandMatch = matches.find((m) => ["brand", "overview", "products", "sku", "scenes", "claims", "usage-grants", "publication", "characters", "character", "voices", "settings", "campaigns", "campaign", "storyboard"].includes(m.id));
+  const brandMatch = matches.find((m) => ["brand", "overview", "products", "sku", "scenes", "claims", "usage-grants", "publication", "characters", "character", "voices", "settings", "campaigns", "campaign", "storyboard", "approvals", "approval"].includes(m.id));
   const brand = (brandMatch?.loaderData as { brand: { id: number; clientId: number; name: string } } | undefined)?.brand;
   // Only the Brand page loads for a person without a Brand Assignment (an Agency Admin administers every Brand); the library pages need one.
   const people = brandMatch?.id === "brand" ? (brandMatch.loaderData as Awaited<ReturnType<typeof brandLoader>>) : undefined;
@@ -75,6 +80,7 @@ export function AppLayout() {
       lastBrand={lastBrand && { ...lastBrand, roleLabel: roleText(lastBrand.id) }}
       qcCount={workQueue?.filter((i) => i.kind === "take_qc" || i.kind === "final_video_qc").reduce((n, i) => n + i.count, 0)}
       qcMore={workQueue?.some((i) => i.more)}
+      approvalCount={approvalCount}
       crumbs={buildCrumbs(matches)}
       notifications={
         <NotificationBell
