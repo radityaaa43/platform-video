@@ -66,6 +66,7 @@ type Failure struct {
 type View struct {
 	Versions   []VideoVersion
 	Assembling bool
+	Pending    bool // Assembling, or an Automated QC decision is queued or running on a Take or Video Version; false once nothing is due
 	Failure    *Failure
 	CanRetry   bool
 	CanFinish  bool // the actor may upload an External Finish
@@ -99,6 +100,9 @@ func (s *Service) List(ctx context.Context, actor access.Actor, brandID, version
 	}
 	canManage := access.AuthorizeBrand(held, access.ManageStoryboards) == nil
 	out := View{Versions: make([]VideoVersion, len(rows)), CanRetry: canManage, CanFinish: canManage}
+	if out.Pending, err = s.automatedQCDue(ctx, brandID, versionID); err != nil {
+		return View{}, err
+	}
 	latestAssembled := -1 // rows are newest first; an External Finish selects no Takes, so it does not say what was last assembled
 	for i, r := range rows {
 		v := VideoVersion{ID: r.ID, Version: r.Version, Origin: r.Origin, Checksum: r.Checksum, SizeBytes: r.SizeBytes, DurationMs: r.DurationMs, CreatedAt: r.CreatedAt.Time, QC: reviews[r.ID]}
@@ -132,10 +136,26 @@ func (s *Service) List(ctx context.Context, actor access.Actor, brandID, version
 		if err == nil && f.SelectionKey == key {
 			out.Failure = &Failure{Code: f.Code, TakeID: f.TakeID.Int64}
 		} else {
-			out.Assembling = true
+			out.Assembling, out.Pending = true, true
 		}
 	}
 	return out, nil
+}
+
+// automatedQCDue says whether an Automated QC job (River, kind auto_qc) is queued or running for a Take of the Storyboard
+// Version or for one of its Video Versions. A job that ended, failed for good or was never needed does not count, so a Take
+// that only a person can review never keeps the page polling.
+func (s *Service) automatedQCDue(ctx context.Context, brandID, versionID int64) (bool, error) {
+	var due bool
+	err := s.Pool.QueryRow(ctx, `SELECT EXISTS (
+		SELECT 1 FROM river_job j
+		WHERE j.kind = 'auto_qc' AND j.state IN ('available', 'pending', 'retryable', 'running', 'scheduled')
+		  AND (j.args->>'brand_id')::bigint = $1
+		  AND ((j.args->>'video_version_id')::bigint IN (SELECT id FROM video_versions WHERE storyboard_version_id = $2 AND brand_id = $1)
+		    OR (j.args->>'take_id')::bigint IN (SELECT t.id FROM takes t WHERE t.brand_id = $1
+		         AND t.shot_id IN (SELECT shot_id FROM storyboard_shots WHERE storyboard_version_id = $2 AND brand_id = $1))))`,
+		brandID, versionID).Scan(&due)
+	return due, err
 }
 
 // Retry queues the assembly of a Storyboard Version again after it ran out of attempts. It is local FFmpeg, not a paid

@@ -1,6 +1,6 @@
 import { CopyIcon, PencilIcon } from "lucide-react";
 import { useEffect } from "react";
-import { Link, redirect, useFetcher, useLoaderData, useLocation, useNavigate, useSearchParams, type ActionFunctionArgs, type LoaderFunctionArgs } from "react-router";
+import { Link, redirect, useFetcher, useLoaderData, useLocation, useNavigate, useRevalidator, useSearchParams, type ActionFunctionArgs, type LoaderFunctionArgs } from "react-router";
 
 import { api } from "@/api/client";
 import { DataList } from "@/design-system/components/data-list";
@@ -22,6 +22,8 @@ import { LockPanel } from "@/routes/storyboard-lock";
 import { TakeSelection } from "@/routes/take-selection";
 import { VideoVersionSection } from "@/routes/video-version";
 import { audioLabels, createStoryboard, draftCostText, duplicateShot, lockStoryboard, reorderShots, roleLabels, routeLabels, saveShot, type CreateResult, type LockResult, type MoveResult, type Shot, type ShotResult } from "@/routes/storyboard-form";
+
+const POLL_MS = 2000;
 
 export async function storyboardLoader({ params, request }: LoaderFunctionArgs) {
   const path = { brandId: Number(params.brandId), campaignId: Number(params.campaignId) };
@@ -83,6 +85,17 @@ export function StoryboardPage() {
   const locked = version.lockedAt != null;
   // A Client Viewer or Brand Approver sees what each Shot says, not how it is produced or shared between Variants.
   const readOnly = useIsReadOnly(brand.id);
+
+  // The page follows production and what comes after it (assembly, Automated QC) from every tab, until nothing is pending.
+  const { revalidate, state } = useRevalidator();
+  const pending = Boolean(version.production?.pending || version.video?.pending);
+  useEffect(() => {
+    if (!pending) return;
+    const timer = setInterval(() => {
+      if (state === "idle") void revalidate();
+    }, POLL_MS);
+    return () => clearInterval(timer);
+  }, [pending, revalidate, state]);
 
   const move = (index: number, direction: -1 | 1) => {
     const ids = shots.map((s) => s.id);

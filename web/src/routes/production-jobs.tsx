@@ -1,6 +1,6 @@
 import { ChevronRightIcon } from "lucide-react";
 import { useEffect } from "react";
-import { useLocation, useRevalidator } from "react-router";
+import { useLocation } from "react-router";
 
 import type { components } from "@/api/schema";
 import { DataList } from "@/design-system/components/data-list";
@@ -35,7 +35,6 @@ const statusLabels: Record<RenderJob["status"], { label: string; tone: Tone }> =
   cancelled: { label: "Dibatalkan", tone: "neutral" },
 };
 const running: RenderJob["status"][] = ["queued", "submitting", "pending_provider", "processing", "needs_reconciliation"];
-const POLL_MS = 2000;
 
 /** One row of a Shot's group: what it is on the left, and on the right its Provider, estimate / actual cost and status. On a phone the status stays on the first line and the rest is one muted line under it. */
 function Row({ name, detail, status }: { name: React.ReactNode; detail?: React.ReactNode; status: React.ReactNode }) {
@@ -50,15 +49,6 @@ function Row({ name, detail, status }: { name: React.ReactNode; detail?: React.R
 
 /** Production starts at the lock, so this only reads it: each Render Job's status, Provider, estimate and actual cost, grouped by Shot. Agency staff only (the API leaves it out for other roles). */
 export function ProductionSection({ production, shots, versionId, canManage, cost, sharedCost }: { production: Production; shots: Shot[]; versionId: number; canManage: boolean; cost?: CostTotals; sharedCost?: CostTotals }) {
-  const { revalidate, state } = useRevalidator();
-  useEffect(() => {
-    if (!production.pending) return;
-    const timer = setInterval(() => {
-      if (state === "idle") void revalidate();
-    }, POLL_MS);
-    return () => clearInterval(timer);
-  }, [production.pending, revalidate, state]);
-
   // A link to #shot-<id> (the bell's) lands on that Shot's group: focusing it scrolls it into view.
   const { hash } = useLocation();
   useEffect(() => {

@@ -1,6 +1,6 @@
 import { DownloadIcon } from "lucide-react";
-import { useEffect, useState } from "react";
-import { redirect, useFetcher, useRevalidator, type ActionFunctionArgs } from "react-router";
+import { useState } from "react";
+import { redirect, useFetcher, type ActionFunctionArgs } from "react-router";
 
 import { api } from "@/api/client";
 
@@ -20,7 +20,6 @@ import { roleLabels, type Shot } from "@/routes/storyboard-form";
 type Video = components["schemas"]["StoryboardVideo"];
 type Production = components["schemas"]["StoryboardProduction"];
 
-const POLL_MS = 2000;
 const audioLabels = { audio_take: "Audio terkunci", take: "Suara dari Take", silence: "Tanpa suara" } as const;
 const seconds = new Intl.NumberFormat("id-ID", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const when = new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
@@ -81,15 +80,6 @@ function AssemblyFailure({ versionId, brandId, failure, canRetry, takeName }: { 
  * download. Every change of a Selected Take makes a new version; the earlier ones stay and can be picked and played.
  */
 export function VideoVersionSection({ brandId, versionId, video, production, shots }: { brandId: number; versionId: number; video: Video; production?: Production; shots: Shot[] }) {
-  const { revalidate, state } = useRevalidator();
-  useEffect(() => {
-    if (!video.assembling) return;
-    const timer = setInterval(() => {
-      if (state === "idle") void revalidate();
-    }, POLL_MS);
-    return () => clearInterval(timer);
-  }, [video.assembling, revalidate, state]);
-
   const [picked, setPicked] = useState<number | null>(null);
   const current = video.versions.find((v) => v.id === picked) ?? video.versions[0];
   const base = current ? `/api/v1/brands/${brandId}/video-versions/${current.id}` : "";
