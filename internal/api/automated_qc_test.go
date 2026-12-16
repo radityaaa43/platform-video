@@ -318,6 +318,9 @@ func (f *autoFixture) videoPending(v versionJSON) (pending bool, versions []vide
 	if out.Video == nil {
 		f.e.t.Fatalf("no video section: %s", f.other.body)
 	}
+	if out.Video.Assembling && !out.Video.Pending {
+		f.e.t.Errorf("assembling but not pending: the page would stop polling before the Video Version appears")
+	}
 	return out.Video.Pending, out.Video.Versions
 }
 

@@ -136,7 +136,7 @@ func (s *Service) List(ctx context.Context, actor access.Actor, brandID, version
 		if err == nil && f.SelectionKey == key {
 			out.Failure = &Failure{Code: f.Code, TakeID: f.TakeID.Int64}
 		} else {
-			out.Assembling = true
+			out.Assembling, out.Pending = true, true
 		}
 	}
 	return out, nil
