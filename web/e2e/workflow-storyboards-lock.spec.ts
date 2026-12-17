@@ -130,6 +130,7 @@ test("an Editor locks a Variant only when the Step 06 gate holds, reads it as lo
   await expect(confirm.getByText(/Perkiraan biaya US\$/)).toBeVisible(); // information only, for staff
   await expectNoAxeViolations(e);
   await confirm.getByRole("button", { name: "Kunci versi" }).click();
+  await e.getByRole("tab", { name: "Shot", exact: true }).click(); // the lock notice shows on the Shot tab only, and the page may already have moved to Produksi
   await expect(e.getByRole("alert").filter({ hasText: "Dikunci pada" })).toContainText(`Oleh ${editorEmail}`);
   await expect(e.getByText(/Versi 1 (terkunci|dikunci)/)).toHaveCount(1); // the notice only: no second lock badge in the header
   await expect(e.getByRole("button", { name: /^(Ubah|Duplikat|Naikkan|Turunkan|Kunci)/ })).toHaveCount(0);
@@ -149,6 +150,7 @@ test("an Editor locks a Variant only when the Step 06 gate holds, reads it as lo
   await fillShot(e, "Shot 1, Hook", { seconds: 6, action: "Presenter menyapa", dialogue: "Pori-pori terlihat besar?" });
   await fillShot(e, "Shot 5, CTA", { seconds: 6, action: "Presenter menunjuk tautan", dialogue: "Pesan hari ini." });
   await lock(e);
+  await e.getByRole("tab", { name: "Shot", exact: true }).click();
   await expect(e.getByText(/Versi 1 dikunci pada/).first()).toBeVisible(); // each Variant counts its own versions
   await e.getByRole("tab", { name: "Produksi", exact: true }).click();
   await expect(e.getByRole("region", { name: "Produksi" }).getByRole("heading", { name: /^Shot \d/, level: 3 })).toHaveCount(5); // the three shared Shots show the jobs made for Variant 1
@@ -220,6 +222,8 @@ test("locking starts production by itself and the Variant page shows each Render
 test("a Client Viewer reads a locked Storyboard Version with no control and no cost", async ({ browser }) => {
   const v = await newPerson(browser, viewerEmail);
   await openStoryboard(v);
+  const shotTab = v.getByRole("tab", { name: "Shot", exact: true });
+  if (await shotTab.count()) await shotTab.click(); // a Viewer sees the tab list only once a second view exists
   await expect(v.getByText(/Versi 1 dikunci pada/).first()).toBeVisible();
   await expect(v.getByRole("button", { name: /^(Ubah|Duplikat|Naikkan|Turunkan|Kunci)/ })).toHaveCount(0);
   await expect(v.getByText(/biaya|cost|US\$|\bRp\b|Render Job/i)).toHaveCount(0);

@@ -183,7 +183,6 @@ export function StoryboardPage() {
           </AlertDescription>
         </Alert>
       ) : null}
-      {locked ? <LockPanel versionId={version.id} version={version.version} locked lockedAt={version.lockedAt} lockedBy={version.lockedBy} editable={canManage} plan={version.plan} shots={shots} /> : null}
 
       <Tabs value={tab} onValueChange={(next) => open(next as Tab)} className="gap-6">
         {tabs.length > 1 ? (
@@ -198,6 +197,8 @@ export function StoryboardPage() {
         ) : null}
 
         <TabsContent value="shot" className="flex flex-col gap-6">
+          {/* The lock notice sits only where a Shot can be edited; the other tabs keep their first screen for their own content. */}
+          {locked ? <LockPanel versionId={version.id} version={version.version} locked lockedAt={version.lockedAt} lockedBy={version.lockedBy} editable={canManage} plan={version.plan} shots={shots} /> : null}
           <Section title="Linimasa">
             <DurationTimeline segments={shots.map((s) => ({ id: s.id, label: `${roleLabels[s.role]}`, seconds: s.durationSeconds }))} targetSeconds={campaign.targetDurationSeconds} />
           </Section>

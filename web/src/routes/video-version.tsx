@@ -102,7 +102,8 @@ export function VideoVersionSection({ brandId, versionId, video, production, sho
         ) : null
       }
     >
-      <div className="grid gap-5 md:grid-cols-[18rem_minmax(0,1fr)]">
+      {/* The player column shrinks (to 13rem at least) on a short viewport so the whole 9:16 player stays on the first screen; 34rem is the chrome above it (header, Variant pills, stage strip, tabs, Section title). */}
+      <div className="grid gap-5 md:grid-cols-[min(18rem,max(13rem,calc((100dvh-34rem)*9/16)))_minmax(0,1fr)]">
         <VideoPlayer
           label={current ? `Video Version ${current.version}` : "Video Version"}
           src={current ? `${base}/stream` : undefined}
