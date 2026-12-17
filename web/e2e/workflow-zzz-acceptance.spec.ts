@@ -190,6 +190,7 @@ async function lock(page: Page) {
   await page.keyboard.press("Enter");
   await expectNoAxeViolations(page); // the confirmation dialog
   await page.getByRole("dialog").getByRole("button", { name: "Kunci versi" }).click();
+  await page.getByRole("tab", { name: "Shot", exact: true }).click(); // the lock notice shows on the Shot tab only; the page may already have moved to Produksi
   await expect(page.getByRole("alert").filter({ hasText: "Dikunci pada" })).toBeVisible();
 }
 
