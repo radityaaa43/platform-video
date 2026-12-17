@@ -238,14 +238,15 @@ for (const theme of themes) {
       await openStoryboard(page);
       await expect(section(page).getByRole("heading", { name: "Final Video QC" })).toBeVisible();
       if (screen.width === 1440) {
-        // The first screen holds the status and the primary action, and at least the upper half of the player (the Variant header and stage strip above it take about 600 px).
-        const fits = async (part: Locator, share: number) => {
+        // The first screen, before any scroll, holds the whole player with its controls bar, the status and the primary action.
+        const fits = async (part: Locator) => {
           const box = (await part.boundingBox())!;
-          expect(box.y + box.height * share).toBeLessThanOrEqual(screen.height);
+          expect(box.y).toBeGreaterThanOrEqual(0);
+          expect(box.y + box.height).toBeLessThanOrEqual(screen.height);
         };
-        await fits(section(page).locator("video"), 0.5);
-        await fits(section(page).getByText("Bisa dikemas"), 1);
-        await fits(section(page).getByRole("link", { name: "Unduh MP4" }), 1);
+        await fits(section(page).locator("video"));
+        await fits(section(page).getByText("Bisa dikemas"));
+        await fits(section(page).getByRole("link", { name: "Unduh MP4" }));
       }
       await expectNoHorizontalOverflow(page);
       await expectNoAxeViolations(page);
