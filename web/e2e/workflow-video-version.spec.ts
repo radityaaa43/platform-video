@@ -160,13 +160,28 @@ test("the last Selected Take starts the assembly by itself; the Video Version pl
 test("choosing another Selected Take makes version 2 and keeps version 1 playable", async ({ browser }) => {
   test.setTimeout(180_000);
   const e = await newPerson(browser, editorEmail);
+  // The pick's answer comes late, so it lands while the Editor presses the Video tab: it must not take the focus (and scroll the panel) away.
+  await e.route(/\/shots\/\d+\/selected-take$/, async (route) => {
+    const res = await route.fetch();
+    await new Promise((r) => setTimeout(r, 1500));
+    await route.fulfill({ response: res });
+  });
   await openStoryboard(e);
   await expect(section(e).locator("video")).toBeVisible();
   await openTab(e, "Take");
   const other = takeSection(e).getByRole("button", { name: /^Pilih Take/ }).first(); // a PASS Take that is not selected
   await expect(other).toBeVisible();
+  const tile = await other.evaluateHandle((el) => el.closest("li")!);
   await other.click();
-  await openTab(e, "Video");
+  const videoTab = e.getByRole("tab", { name: "Video", exact: true });
+  await videoTab.scrollIntoViewIfNeeded();
+  const box = (await videoTab.boundingBox())!;
+  await e.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await e.mouse.down();
+  await expect.poll(() => tile.evaluate((li) => li.textContent)).toContain("Selected Take"); // the answer has landed
+  await e.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))); // and the page has run its effects
+  await e.mouse.up();
+  await expect(videoTab).toHaveAttribute("aria-selected", "true");
 
   const versions = section(e).getByRole("group", { name: "Versi video" });
   await expect(versions.getByRole("button", { name: "Versi 2" })).toBeVisible({ timeout: 120_000 });
