@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router";
 
 import { api } from "@/api/client";
 import { EmptyState } from "@/design-system/components/empty-state";
+import { Button } from "@/design-system/ui/button";
 import { AssignmentDialog } from "@/routes/assignment-dialog";
 import type { brandLoader } from "@/routes/brand";
 
@@ -33,12 +35,18 @@ export function UnassignedBrand({ brandId, email, fallback }: { brandId: number;
       title="Anda belum ditugaskan ke Brand ini"
       description={`Agency Admin tidak otomatis melihat material ${brand.brand.name}. Tetapkan diri Anda dengan satu peran untuk membukanya.`}
       action={
-        <AssignmentDialog
-          roles={brand.invitableRoles.filter((r) => r !== "account_manager")}
-          brandName={brand.brand.name}
-          action={`/clients/${brand.brand.clientId}/brands/${brand.brand.id}`}
-          self={{ email }}
-        />
+        <div className="flex flex-wrap justify-center gap-2">
+          <AssignmentDialog
+            roles={brand.invitableRoles.filter((r) => r !== "account_manager")}
+            brandName={brand.brand.name}
+            action={`/clients/${brand.brand.clientId}/brands/${brand.brand.id}`}
+            self={{ email }}
+          />
+          {/* An Agency Admin may read any Brand's report without an assignment (ADR-0008 amendment). */}
+          <Button variant="outline" className="max-md:h-11" render={<Link to={`/brands/${brandId}/performance-report`} />}>
+            Lihat Performance Report
+          </Button>
+        </div>
       }
     />
   );
