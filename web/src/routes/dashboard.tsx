@@ -1,6 +1,6 @@
 import { BellIcon, ClapperboardIcon, ClipboardCheckIcon, FilmIcon, LockIcon } from "lucide-react";
 import { useState } from "react";
-import { Link, redirect, useLoaderData, useRouteLoaderData } from "react-router";
+import { Link, redirect, useLoaderData, useRouteLoaderData, useSearchParams, type LoaderFunctionArgs } from "react-router";
 
 import { api } from "@/api/client";
 import { DataList, DataListRow } from "@/design-system/components/data-list";
@@ -9,8 +9,14 @@ import { PageHeader } from "@/design-system/components/page-header";
 import { Section } from "@/design-system/components/section";
 import { StatGrid, StatTile } from "@/design-system/components/stat-tile";
 import { Alert, AlertDescription, AlertTitle } from "@/design-system/ui/alert";
+import { Badge } from "@/design-system/ui/badge";
 import { Button } from "@/design-system/ui/button";
+import { Field, FieldContent, FieldDescription, FieldLabel } from "@/design-system/ui/field";
+import { Input } from "@/design-system/ui/input";
 import { Progress } from "@/design-system/ui/progress";
+import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/design-system/ui/select";
+import { Switch } from "@/design-system/ui/switch";
+import { dashboardQuery, dashboardSearch } from "@/lib/dashboard-filter";
 import { money } from "@/lib/money";
 import { groupWork, type WorkGroup, type WorkItem } from "@/lib/work-groups";
 import type { appLoader } from "@/routes/app-layout";
@@ -19,8 +25,6 @@ import { channelLabel } from "@/routes/publication-form";
 
 /** Rows shown before "Lihat semua". */
 const GROUP_LIMIT = 5;
-/** Campaigns in the deadline strip. */
-const DEADLINE_LIMIT = 4;
 
 /** The Variant page a work item points at (the Storyboard route keeps the Variant in ?variant=). */
 const variantPage = (i: WorkItem) => `/brands/${i.brandId}/campaigns/${i.campaignId}/storyboards/${i.adId}?variant=${i.variantId}`;
@@ -62,22 +66,16 @@ function describe(g: WorkGroup) {
 }
 
 /** The cost box is the Agency Admin's: the page asks for cost only for that role. The API still decides what each role may read. */
-export async function dashboardLoader() {
+export async function dashboardLoader({ request }: LoaderFunctionArgs) {
   const { data: session, response } = await api.GET("/session");
   if (response.status === 401) throw redirect("/login");
-  const [clients, brands] = await Promise.all([session?.user.agencyRole === "agency_admin" ? api.GET("/clients") : null, api.GET("/brands")]);
-  // The Campaigns of the Brands the person is assigned to; the ones that still owe Deliverables, nearest deadline first.
-  const lists = await Promise.all(
-    (brands.data?.brands ?? []).map(async (b) => {
-      const { data } = await api.GET("/brands/{brandId}/campaigns", { params: { path: { brandId: b.id } } });
-      return (data?.campaigns ?? []).map((c) => ({ ...c, brandId: b.id, brandName: b.name }));
-    }),
-  );
-  const deadlines = lists
-    .flat()
-    .filter((c) => c.deliverablesDelivered < c.deliverableTarget)
-    .sort((a, b) => a.deadline.localeCompare(b.deadline))
-    .slice(0, DEADLINE_LIMIT);
+  // The URL holds the Campaign filters; the one endpoint answers the rows and both totals for them.
+  const query = dashboardQuery(new URL(request.url).searchParams);
+  const [clients, brands, board] = await Promise.all([
+    session?.user.agencyRole === "agency_admin" ? api.GET("/clients") : null,
+    api.GET("/brands"),
+    api.GET("/dashboard/campaigns", { params: { query } }),
+  ]);
   // Packages waiting for this person's decision, on the Brands where they are a Brand Approver: each links straight to its page.
   const approvals = (
     await Promise.all(
@@ -89,15 +87,152 @@ export async function dashboardLoader() {
         }),
     )
   ).flat();
-  return { costs: clients?.data ?? null, deadlines, approvals };
+  return { costs: clients?.data ?? null, board: board.data ?? null, brands: brands.data?.brands ?? [], query, approvals };
 }
 
-/** Home for every role: the work that waits for this person, the nearest Campaign deadlines, and for the Agency Admin the cost. */
+type Board = NonNullable<Awaited<ReturnType<typeof dashboardLoader>>["board"]>;
+type MyBrand = Awaited<ReturnType<typeof dashboardLoader>>["brands"][number];
+
+/** A filter that picks one of `items`, or null for all of them; the choice lives in the URL under `param`. */
+function FilterSelect({ id, label, param, items, onChange }: { id: string; label: string; param: string; items: { label: string; value: string | null }[]; onChange: (value: string | null) => void }) {
+  const [params] = useSearchParams();
+  return (
+    <Field>
+      <FieldLabel htmlFor={id}>{label}</FieldLabel>
+      <Select items={items} value={params.get(param)} onValueChange={onChange}>
+        <SelectTrigger id={id} className="w-full max-md:h-11">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectGroup>
+            {items.map((item) => (
+              <SelectItem key={item.value ?? "all"} value={item.value}>
+                {item.label}
+              </SelectItem>
+            ))}
+          </SelectGroup>
+        </SelectContent>
+      </Select>
+    </Field>
+  );
+}
+
+/** The Campaigns of the person's Brands, filtered; the totals count exactly the rows shown and each opens the records it counts. */
+function CampaignSection({ board, brands, query }: { board: Board | null; brands: MyBrand[]; query: ReturnType<typeof dashboardQuery> }) {
+  const [params, setParams] = useSearchParams();
+  const set = (changes: Record<string, string | null>) => {
+    const next = new URLSearchParams(params);
+    for (const [k, v] of Object.entries(changes)) {
+      if (v) next.set(k, v);
+      else next.delete(k);
+    }
+    setParams(next);
+  };
+  const clients = [...new Map(brands.map((b) => [b.clientId, b.clientName])).entries()];
+  const clientBrands = brands.filter((b) => !query.clientId || b.clientId === query.clientId);
+  const filtered = Object.keys(query).length > 0;
+  const search = dashboardSearch(query);
+  return (
+    <Section
+      title="Campaign"
+      action={
+        filtered ? (
+          <Button variant="ghost" size="sm" render={<Link to="/dashboard" />}>
+            Atur ulang filter
+          </Button>
+        ) : undefined
+      }
+    >
+      <div role="group" aria-label="Filter Campaign" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <FilterSelect
+          id="dashboard-client"
+          label="Client"
+          param="clientId"
+          items={[{ label: "Semua Client", value: null }, ...clients.map(([id, name]) => ({ label: name, value: String(id) }))]}
+          onChange={(v) => set({ clientId: v, brandId: null })}
+        />
+        <FilterSelect
+          id="dashboard-brand"
+          label="Brand"
+          param="brandId"
+          items={[{ label: "Semua Brand", value: null }, ...clientBrands.map((b) => ({ label: b.name, value: String(b.id) }))]}
+          onChange={(v) => set({ brandId: v })}
+        />
+        {board?.owners.length ? (
+          <FilterSelect
+            id="dashboard-owner"
+            label="Pemilik Campaign"
+            param="ownerId"
+            items={[{ label: "Semua pemilik", value: null }, ...board.owners.map((o) => ({ label: o.email, value: String(o.id) }))]}
+            onChange={(v) => set({ ownerId: v })}
+          />
+        ) : null}
+        <Field>
+          <FieldLabel htmlFor="dashboard-deadline">Tenggat sampai</FieldLabel>
+          <Input id="dashboard-deadline" type="date" className="max-md:h-11" value={query.deadline ?? ""} onChange={(e) => set({ deadline: e.target.value })} />
+        </Field>
+        <Field orientation="horizontal" className="sm:col-span-2 lg:col-span-4">
+          <Switch id="dashboard-held" checked={query.held === "true"} onCheckedChange={(on) => set({ held: on ? "true" : null })} />
+          <FieldContent>
+            <FieldLabel htmlFor="dashboard-held" className="font-normal">
+              Hanya Campaign dengan materi tertahan
+            </FieldLabel>
+            <FieldDescription>Publication Hold atau Takedown Task yang masih terbuka.</FieldDescription>
+          </FieldContent>
+        </Field>
+      </div>
+      {board ? (
+        <>
+          <StatGrid>
+            <StatTile label="Campaign" value={board.campaigns.length} />
+            <StatTile
+              label="Deliverable disetujui"
+              value={board.totals.approvedDeliverables}
+              hint="Satu per Variant, berapa pun paket dan channel-nya"
+              to={`/dashboard/deliverables${search}`}
+            />
+            <StatTile label="Post terbit" value={board.totals.publishedPosts} hint="Dihitung terpisah dari Deliverable" to={`/dashboard/posts${search}`} />
+          </StatGrid>
+          {board.campaigns.length ? (
+            <DataList>
+              {board.campaigns.map((c) => (
+                <DataListRow
+                  key={c.id}
+                  to={`/brands/${c.brandId}/campaigns/${c.id}`}
+                  title={c.name}
+                  meta={`${c.clientName}, ${c.brandName}, tenggat ${formatDeadline(c.deadline)}, ${c.deliverablesDelivered} dari ${c.deliverableTarget} Deliverable`}
+                  trailing={
+                    <>
+                      {c.held ? <Badge variant="warning">Materi tertahan</Badge> : null}
+                      <Progress value={Math.min(100, Math.round((c.deliverablesDelivered / c.deliverableTarget) * 100))} aria-label={`Deliverable ${c.name}`} className="w-24" />
+                    </>
+                  }
+                />
+              ))}
+            </DataList>
+          ) : (
+            <EmptyState
+              title={filtered ? "Tidak ada Campaign yang cocok" : "Belum ada Campaign"}
+              description={filtered ? "Ubah filter atau atur ulang untuk melihat semua Campaign Brand Anda." : "Campaign dari Brand Anda tampil di sini."}
+            />
+          )}
+        </>
+      ) : (
+        <Alert variant="destructive">
+          <AlertTitle>Campaign belum bisa dimuat</AlertTitle>
+          <AlertDescription>Muat ulang halaman. Data Anda tetap ada.</AlertDescription>
+        </Alert>
+      )}
+    </Section>
+  );
+}
+
+/** Home for every role: the work that waits for this person, the filtered Campaigns with their Deliverable and Post counts, and for the Agency Admin the cost. */
 export function DashboardPage() {
   // The Client list is for Agency staff; everyone else starts from their Brands.
   const app = useRouteLoaderData<typeof appLoader>("app");
   const staff = Boolean(app?.user.agencyRole);
-  const { costs, deadlines, approvals } = useLoaderData<typeof dashboardLoader>();
+  const { costs, board, brands, query, approvals } = useLoaderData<typeof dashboardLoader>();
   const queue = app?.workQueue;
   const [all, setAll] = useState(false);
   const groups = queue ? groupWork(queue, Boolean(app?.brands.some((b) => b.roles.includes("qc_reviewer")))) : [];
@@ -142,21 +277,7 @@ export function DashboardPage() {
           </DataList>
         </Section>
       ) : null}
-      {deadlines.length ? (
-        <Section title="Tenggat Campaign">
-          <DataList>
-            {deadlines.map((c) => (
-              <DataListRow
-                key={c.id}
-                to={`/brands/${c.brandId}/campaigns/${c.id}`}
-                title={c.name}
-                meta={`${c.brandName}, tenggat ${formatDeadline(c.deadline)}, ${c.deliverablesDelivered} dari ${c.deliverableTarget} Deliverable`}
-                trailing={<Progress value={Math.round((c.deliverablesDelivered / c.deliverableTarget) * 100)} aria-label={`Deliverable ${c.name}`} className="w-24" />}
-              />
-            ))}
-          </DataList>
-        </Section>
-      ) : null}
+      {brands.length || Object.keys(query).length ? <CampaignSection board={board} brands={brands} query={query} /> : null}
       {costs ? (
         <Section title="Biaya">
           <p className="max-w-[70ch] text-pretty text-muted-foreground">

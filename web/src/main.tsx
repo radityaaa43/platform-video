@@ -30,6 +30,18 @@ const router = createBrowserRouter([
     children: [
       { index: true, loader: () => redirect("/clients") },
       { path: "dashboard", lazy: () => import("@/routes/dashboard").then((m) => ({ Component: m.DashboardPage, loader: m.dashboardLoader })), handle: { crumb: () => "Dashboard" } satisfies CrumbHandle, ErrorBoundary: PageError },
+      {
+        path: "dashboard/deliverables",
+        lazy: () => import("@/routes/dashboard-records").then((m) => ({ Component: m.DeliverablesPage, loader: m.deliverablesLoader })),
+        handle: { crumb: () => "Deliverable disetujui", parents: () => [{ to: "/dashboard", label: "Dashboard" }] } satisfies CrumbHandle,
+        ErrorBoundary: PageError,
+      },
+      {
+        path: "dashboard/posts",
+        lazy: () => import("@/routes/dashboard-records").then((m) => ({ Component: m.PostsPage, loader: m.postsLoader })),
+        handle: { crumb: () => "Post terbit", parents: () => [{ to: "/dashboard", label: "Dashboard" }] } satisfies CrumbHandle,
+        ErrorBoundary: PageError,
+      },
       { path: "design-system", lazy: () => import("@/design-system/showcase/showcase-page").then((m) => ({ Component: m.DesignSystemPage })), loader: agencyStaffLoader, handle: { crumb: () => "Design system" } satisfies CrumbHandle, ErrorBoundary: PageError },
       {
         path: "brands",
