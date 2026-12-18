@@ -467,6 +467,7 @@ function ThemePanel({ theme, label }: { theme: "light" | "dark"; label: string }
         <StatGrid>
           <StatTile label="Campaign aktif" value="12" hint="Contoh angka" />
           <StatTile label="Take menunggu QC" />
+          <StatTile label="Deliverable disetujui" value="3" hint="Contoh angka dengan daftarnya" to="/design-system" />
         </StatGrid>
       </Section>
 
