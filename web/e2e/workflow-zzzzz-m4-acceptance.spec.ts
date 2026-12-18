@@ -97,7 +97,7 @@ for (const screen of screens) {
       await form.getByRole("button", { name: "Simpan metrik" }).click();
       await expect(p.getByText("Metrik disimpan.")).toBeVisible();
       await expect(metricTile(p, "Views")).toContainText(screen.shown);
-      await expect(metricTile(p, "Likes")).toContainText("0");
+      await expect(metricTile(p, "Likes").locator("dd").first()).toHaveText("0");
       await expect(metricTile(p, "Likes")).not.toContainText("Belum tersedia");
       await expect(metricTile(p, "Comments")).toContainText("Belum tersedia");
       await expectNoAxeViolations(p);
@@ -111,7 +111,7 @@ for (const screen of screens) {
       await v.goto(`/brands/${id}/performance-report`);
       await expect(v.getByRole("heading", { name: "Performance Report", level: 1 })).toBeVisible();
       await expect(postTile(v, "Views")).toContainText(screen.shown);
-      await expect(postTile(v, "Likes")).toContainText("0");
+      await expect(postTile(v, "Likes").locator("dd").first()).toHaveText("0");
       await expect(postTile(v, "Likes")).not.toContainText("Belum tersedia");
       await expect(postTile(v, "Comments")).toContainText("Belum tersedia");
       await expect(v.locator("body")).not.toContainText(/\bbiaya\b|\bcost\b|US\$|\bRp\b/i);
@@ -153,8 +153,9 @@ for (const screen of screens) {
       await expect(a).toHaveURL(/brandId=\d+.*deadline=2099-12-31|deadline=2099-12-31.*brandId=\d+/);
       const held = await rows(a).count();
       expect(held).toBeLessThanOrEqual(count);
-      expect(await figure(a, "Campaign")).toBe(held);
+      await expect.poll(() => figure(a, "Campaign")).toBe(held);
       await expect(campaigns(a).getByText("Materi tertahan", { exact: true })).toHaveCount(held);
+      await expectNoAxeViolations(a); // the Dashboard under all three filters
       await filters(a).getByRole("switch").click();
       await expect(a).not.toHaveURL(/held=/);
       await expect(rows(a)).toHaveCount(count);
