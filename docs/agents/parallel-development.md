@@ -1,6 +1,6 @@
 # Parallel development
 
-A coordinator session builds tickets with implementer agents, one agent per ticket, each in its own git worktree.
+A coordinator session builds tickets with implementer agents, one agent per ticket, each in its own git worktree. Each agent starts from a brief filled in from [agent-brief.md](agent-brief.md).
 
 ## Frontier
 
@@ -21,7 +21,9 @@ Each agent gets values no other running agent uses:
 
 ## Agent duties
 
-- Test-first at the spec's seams, required skills loaded, `scripts/check.sh` (full) and Playwright green, code review against the base commit.
+- Test-first at the spec's seams, required skills loaded, `scripts/check.sh` (full) and Playwright green.
+- Code review against the base commit (`code-review`, both sub-agents) on every diff, however small; the report quotes both verdicts.
+- Before touching `web/e2e`, read [web/e2e/README.md](../../web/e2e/README.md).
 - Build UI from the design system's standard components. A component the project lacks comes from shadcn/ui first (`npx shadcn@4.24.1 search` then `add`, blocks included: sidebar, dashboard, table, form, chart), restyled to the design-system tokens; hand-write a reusable component only when shadcn/ui has nothing suitable.
 - Every added component becomes reusable in the design system: it lives in `web/src/design-system/` (`ui/` or `components/`), never in a route file, carries no page-specific styling or data (variants and props instead), and is listed in the design system's README and shown with its states in the `/design-system` showcase.
 - Commit on the worktree branch. Never push, open or merge PRs, or edit issues: the coordinator does that.
@@ -30,6 +32,6 @@ Each agent gets values no other running agent uses:
 ## Coordinator flow per ticket
 
 1. Push the agent branch as `ticket-N-<slug>` and open a PR (body per the `pr` skill, `Closes #N`).
-2. Wait for CI (`gh pr checks <pr> --watch`), review against the ticket, then `gh pr merge <pr> --merge --delete-branch`.
+2. `scripts/merge-when-green.sh <pr>`: waits for CI and merges only when every check passed.
 3. Sync local `main` (`git pull --ff-only origin main`), then remove the agent's worktree and local branch.
 4. Recompute the frontier and launch the next agents.

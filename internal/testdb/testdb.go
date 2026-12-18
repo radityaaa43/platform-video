@@ -43,7 +43,18 @@ func URL(t *testing.T, name string) string {
 	}
 	u.Path = "/" + name
 	if err := migrations.Up(ctx, u.String()); err != nil {
-		t.Fatal(err)
+		// A test database is disposable: one left by another branch (goose "missing (out-of-order) migration")
+		// or a half-run migration is recreated once. A migration that fails on a fresh database still fails.
+		id := pgx.Identifier{name}.Sanitize()
+		if _, dropErr := conn.Exec(ctx, "DROP DATABASE IF EXISTS "+id+" WITH (FORCE)"); dropErr != nil {
+			t.Fatal(err, dropErr)
+		}
+		if _, err := conn.Exec(ctx, "CREATE DATABASE "+id); err != nil {
+			t.Fatal(err)
+		}
+		if err := migrations.Up(ctx, u.String()); err != nil {
+			t.Fatal(err)
+		}
 	}
 	return u.String()
 }
