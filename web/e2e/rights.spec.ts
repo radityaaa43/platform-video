@@ -36,6 +36,9 @@ async function openSection(page: Page, section: string) {
 async function openBrandSection(page: Page, section: string) {
   await page.goto("/brands");
   await page.getByRole("link", { name: /Brand Katalog/ }).click();
+  // The shell closes the phone's sheet on every path change: a trigger clicked before the Brand page has rendered opens a sheet the navigation then closes.
+  await expect(page).toHaveURL(/\/brands\/\d+$/);
+  await expect(page.getByRole("heading", { name: "Brand Katalog", level: 1 })).toBeVisible();
   await openSection(page, section);
   await expect(page.getByRole("heading", { name: section, level: 1 })).toBeVisible();
   await expect(page.getByRole("navigation", { name: "Breadcrumb" })).toContainText(`Brand Katalog${section}`);
