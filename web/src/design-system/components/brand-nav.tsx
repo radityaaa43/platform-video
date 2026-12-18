@@ -1,4 +1,4 @@
-import { AudioLinesIcon, BoxesIcon, ClapperboardIcon, ClipboardCheckIcon, FileCheck2Icon, HouseIcon, ImageIcon, SendIcon, ShieldCheckIcon, SlidersHorizontalIcon, UserRoundIcon, type LucideIcon } from "lucide-react";
+import { AudioLinesIcon, BoxesIcon, ChartColumnIcon, ClapperboardIcon, ClipboardCheckIcon, FileCheck2Icon, HouseIcon, ImageIcon, SendIcon, ShieldCheckIcon, SlidersHorizontalIcon, UserRoundIcon, type LucideIcon } from "lucide-react";
 import { Link, matchPath, useLocation } from "react-router";
 
 import { useIsClientViewer } from "@/lib/brand-roles";
@@ -18,6 +18,7 @@ const groups: { label: string; entries: Entry[] }[] = [
       { label: "Campaign", to: "campaigns", icon: ClapperboardIcon, also: ["campaigns/*"] },
       { label: "Persetujuan", to: "approvals", icon: ClipboardCheckIcon, also: ["approvals/*"], notForClientViewer: true },
       { label: "Publikasi", to: "publication", icon: SendIcon, notForClientViewer: true },
+      { label: "Performance Report", to: "performance-report", icon: ChartColumnIcon },
     ],
   },
   {
