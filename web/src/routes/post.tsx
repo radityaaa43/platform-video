@@ -143,11 +143,7 @@ function MetricForm({ readings }: { readings: Readings }) {
           dan tidak mengubah catatan sebelumnya.
         </FieldDescription>
       </FieldGroup>
-      {errors.form ? (
-        <p role="alert" className="text-sm text-destructive">
-          {errors.form}
-        </p>
-      ) : null}
+      {errors.form ? <FieldError>{errors.form}</FieldError> : null}
       <div className="flex sm:justify-end">
         <Button type="submit" loading={fetcher.state !== "idle"} className="max-md:h-11 max-md:w-full">
           Simpan metrik
