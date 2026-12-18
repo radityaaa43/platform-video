@@ -2,3 +2,5 @@
 .githooks/* text eol=lf
 # gofmt requires LF; Windows checkouts with core.autocrlf would otherwise fail the gate.
 *.go text eol=lf
+# Generated with LF; a CRLF checkout shows the file modified after `npm run gen:api` and blocks rebases.
+web/src/api/schema.d.ts text eol=lf

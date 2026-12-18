@@ -1,6 +1,6 @@
 # Coding standards
 
-Judgement calls a reviewer enforces on Go changes. Mechanical rules live in [scripts/check.sh](scripts/check.sh); domain invariants live in [AGENTS.md](AGENTS.md). Reviewers also apply the project skills that the changed files map to in [AGENTS.md](AGENTS.md) "Skills are required" and flag where the change departs from them; where a skill disagrees with this file or the repo docs, the repo wins.
+Judgement calls a reviewer enforces on Go and web changes. Mechanical rules live in [scripts/check.sh](scripts/check.sh); domain invariants live in [AGENTS.md](AGENTS.md). Reviewers also apply the project skills that the changed files map to in [AGENTS.md](AGENTS.md) "Skills are required" and flag where the change departs from them; where a skill disagrees with this file or the repo docs, the repo wins.
 
 ## Provider calls
 
@@ -26,3 +26,9 @@ Judgement calls a reviewer enforces on Go changes. Mechanical rules live in [scr
 - Test behavior through the service's public methods against real PostgreSQL; adapters through `httptest`.
 - Prove "no double submit / no double cost" with counters on the Fake Provider (`Calls`, `Generations`) and the stored cost, not with mocks of internal calls.
 - Every sqlc query used by a command is exercised by at least one test, including rows with NULL columns.
+
+## Web
+
+- Give a link or button its accessible name with visible text or `aria-label`, never visible text plus an `sr-only` span: the browser joins them with an extra space, and the name no longer matches what tests and screen readers expect.
+- Move focus programmatically only to replace focus that was lost (the focused element left the DOM, so focus fell to `<body>`). Taking focus the person put elsewhere can scroll the page under their pointer and swallow their click.
+- Wait in a Playwright spec for an observable state (a URL, a role, `aria-busy`), never a fixed sleep. Gotchas live in [web/e2e/README.md](web/e2e/README.md).
