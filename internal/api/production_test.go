@@ -468,6 +468,65 @@ func TestAJobIsCancelledBeforeAnySubmitWhenTheAssignmentThatAskedForItIsGone(t *
 	}
 }
 
+// One worker takes the jobs of two Brands. Only Brand A's requester lost the assignment: A's jobs are cancelled and B's
+// are submitted and paid, so no permission, refusal or approval carries over from one job to the next.
+func TestOneWorkerCancelsTheJobsOfTheBrandWhoseRequesterLostTheAssignmentAndSubmitsTheOthers(t *testing.T) {
+	f := newIdleProductionFixture(t, nil)
+	glow := f.admin.createBrand(f.admin.createClient("Glow Lab").ID, "Glow Skin")
+	_, glowSKU := f.e.seedCatalog(glow.ID)
+	glowEditor := f.e.joined(f.admin, glow.ID, "editor@glow.test", "editor")
+	glowManager := f.e.joined(f.admin, glow.ID, "manager@glow.test", "account_manager")
+	glowVersion := f.e.lockedCharacterVersion(glowEditor, glow.ID)
+	f.e.seedReference(glow.ID, glowSKU, pngFile(t, 300, 300, 22))
+	campaign, st := glowManager.createCampaign(glow.ID, campaignBody("Kampanye", glowVersion, glowSKU))
+	if st != http.StatusCreated {
+		t.Fatalf("campaign: status %d, %s", st, glowManager.body)
+	}
+	// The same fixture, pointed at Brand B (Glow Skin): its own Editor, SKU, Character Version and Campaign.
+	b := *f
+	b.storyboardFixture = &storyboardFixture{
+		campaignFixture: &campaignFixture{e: f.e, brandID: glow.ID, skuID: glowSKU, version: glowVersion, admin: f.admin, manager: glowManager, other: glowEditor},
+		campaignID:      campaign.ID,
+	}
+	vb := b.shotsForProduction(b.ad(glowEditor, "Pesan", 1), nil)[0]
+	va := f.shotsForProduction(f.ad(f.other, "Pesan", 1), nil)[0]
+	// B is queued first: a worker that carried the permission of its first job over would also submit A's.
+	b.lock(vb)
+	f.lock(va)
+
+	editor := int64(f.e.count(`SELECT user_id FROM brand_assignments WHERE brand_id = $1 AND role = 'editor'`, f.brandID))
+	if st := f.admin.unassign(f.brandID, editor, "editor"); st != http.StatusNoContent {
+		t.Fatalf("unassign: status %d", st)
+	}
+	f.work()
+
+	p := b.await(vb.ID, 19)
+	for _, j := range p.Production.RenderJobs {
+		if j.Status != "succeeded" || j.ActualMicros == nil || *j.ActualMicros != j.EstimatedMicros {
+			t.Errorf("Brand B job %+v", j)
+		}
+	}
+	deadline := time.Now().Add(20 * time.Second)
+	for f.e.count(`SELECT count(*) FROM render_jobs WHERE brand_id = $1 AND status = 'queued'`, f.brandID) > 0 {
+		if time.Now().After(deadline) {
+			t.Fatal("Brand A's queued jobs were never taken")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if n := f.e.count(`SELECT count(*) FROM render_jobs WHERE brand_id = $1 AND status = 'cancelled' AND failure_code = 'assignment_revoked' AND actual_cost_micros = 0`, f.brandID); n != 12 {
+		t.Errorf("%d of Brand A's jobs cancelled for the lost assignment, want the 10 keyframes and 2 voices", n)
+	}
+	if n := f.e.count(`SELECT count(*) FROM render_jobs WHERE brand_id = $1`, f.brandID); n != 12 {
+		t.Errorf("Brand A has %d jobs, want only the 12 that were cancelled", n)
+	}
+	if n := f.e.count(`SELECT count(*) FROM render_jobs WHERE brand_id = $1 AND status <> 'succeeded'`, glow.ID); n != 0 {
+		t.Errorf("%d of Brand B's jobs did not succeed", n)
+	}
+	if g := f.kf.Generations() + f.act.Generations() + f.voice.Generations() + f.talking.Generations(); g != 19 {
+		t.Errorf("%d generations, want only Brand B's 19", g)
+	}
+}
+
 func TestTalkingShotsMakeLockedAudioFirstThenTwoTalkingCandidatesAsSeparateTakes(t *testing.T) {
 	f := newProductionFixture(t, nil)
 	v := f.shotsForProduction(f.ad(f.other, "Pesan", 1), nil)[0]
