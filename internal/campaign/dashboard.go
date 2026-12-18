@@ -37,6 +37,7 @@ func dashboardScope(ctx context.Context, q *db.Queries, actor access.Actor, f Da
 		ClientID: optID(f.ClientID), BrandID: optID(f.BrandID), OwnerID: optID(f.OwnerID),
 		Deadline: pgtype.Date{Time: f.Deadline, Valid: !f.Deadline.IsZero()},
 	}
+	// shortcut: held is filtered here, after the query, with no paging; move it into the SQL when one person is assigned to thousands of Campaigns.
 	all, err := q.ListDashboardCampaigns(ctx, arg)
 	if err != nil {
 		return nil, nil, err
