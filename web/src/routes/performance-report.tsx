@@ -25,7 +25,10 @@ export async function performanceReportLoader({ params, request }: LoaderFunctio
 
 const dayFormat = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeZone: "Asia/Jakarta" });
 const whenFormat = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short" });
-const day = (iso: string) => dayFormat.format(new Date(`${iso.slice(0, 10)}T12:00:00+07:00`));
+/** A moment as the Jakarta day it fell on, the same calendar the period is read in. */
+const day = (iso: string) => dayFormat.format(new Date(iso));
+/** A period's date (YYYY-MM-DD); noon keeps it on its own day whatever the zone. */
+const periodDay = (date: string) => dayFormat.format(new Date(`${date}T12:00:00+07:00`));
 const isLink = (id: string) => /^https:\/\//.test(id);
 
 const presets: Exclude<Period, "custom">[] = ["7d", "30d", "month"];
@@ -66,7 +69,7 @@ export function PerformanceReportPage() {
           </Form>
         </div>
         <p className="text-meta text-muted-foreground">
-          Periode terpilih: {day(selected.from)} sampai {day(selected.to)}, dibaca menurut hari di Jakarta.
+          Periode terpilih: {periodDay(selected.from)} sampai {periodDay(selected.to)}, dibaca menurut hari di Jakarta.
         </p>
       </Section>
 
