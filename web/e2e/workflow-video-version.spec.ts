@@ -171,13 +171,15 @@ test("choosing another Selected Take makes version 2 and keeps version 1 playabl
   await openTab(e, "Take");
   const other = takeSection(e).getByRole("button", { name: /^Pilih Take/ }).first(); // a PASS Take that is not selected
   await expect(other).toBeVisible();
+  const tile = await other.evaluateHandle((el) => el.closest("li")!);
   await other.click();
   const videoTab = e.getByRole("tab", { name: "Video", exact: true });
   await videoTab.scrollIntoViewIfNeeded();
   const box = (await videoTab.boundingBox())!;
   await e.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await e.mouse.down();
-  await e.waitForTimeout(2500); // the answer has landed by now
+  await expect.poll(() => tile.evaluate((li) => li.textContent)).toContain("Selected Take"); // the answer has landed
+  await e.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))); // and the page has run its effects
   await e.mouse.up();
   await expect(videoTab).toHaveAttribute("aria-selected", "true");
 
