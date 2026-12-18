@@ -2560,6 +2560,80 @@ paths:
                     type: array
                     items: { $ref: "#/components/schemas/WorkItem" }
         "401": { $ref: "#/components/responses/Error" }
+  /dashboard/campaigns:
+    parameters:
+      - { $ref: "#/components/parameters/DashboardClientId" }
+      - { $ref: "#/components/parameters/DashboardBrandId" }
+      - { $ref: "#/components/parameters/DashboardOwnerId" }
+      - { $ref: "#/components/parameters/DashboardDeadline" }
+      - { $ref: "#/components/parameters/DashboardHeld" }
+    get:
+      operationId: getDashboardCampaigns
+      summary: |
+        The Campaign section of the Agency Dashboard: the Campaigns of the Brands the user holds a Brand Assignment on, whatever
+        their role there (an Agency Admin without an assignment gets no rows, ADR-0008), nearest deadline first, and two totals over
+        exactly those rows. Every filter is optional and they combine with AND. approvedDeliverables counts a Variant with an
+        approved Publication Package once, however many packages or channels it has; publishedPosts counts published Posts apart
+        from it. Each total is listed by getDashboardDeliverables and getDashboardPosts under the same filter. held is true for a
+        Campaign with a Publication Intent under a Publication Hold or an open Takedown Task (however many) and only in Brands where
+        the user's role may read publication, so it is never true for a Client Viewer. owners, the creators of the Campaigns in reach,
+        is empty for anyone without an Agency role. No cost is part of the answer: cost stays in the Agency Admin's cost box.
+      responses:
+        "200":
+          description: The filtered Campaigns and their totals.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DashboardCampaigns" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+  /dashboard/deliverables:
+    parameters:
+      - { $ref: "#/components/parameters/DashboardClientId" }
+      - { $ref: "#/components/parameters/DashboardBrandId" }
+      - { $ref: "#/components/parameters/DashboardOwnerId" }
+      - { $ref: "#/components/parameters/DashboardDeadline" }
+      - { $ref: "#/components/parameters/DashboardHeld" }
+    get:
+      operationId: listDashboardDeliverables
+      summary: The approved Deliverables behind the Dashboard total, one row per Variant, under the same filter and Brand scope as getDashboardCampaigns.
+      responses:
+        "200":
+          description: The Variants counted.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [deliverables]
+                properties:
+                  deliverables:
+                    type: array
+                    items: { $ref: "#/components/schemas/DashboardDeliverable" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+  /dashboard/posts:
+    parameters:
+      - { $ref: "#/components/parameters/DashboardClientId" }
+      - { $ref: "#/components/parameters/DashboardBrandId" }
+      - { $ref: "#/components/parameters/DashboardOwnerId" }
+      - { $ref: "#/components/parameters/DashboardDeadline" }
+      - { $ref: "#/components/parameters/DashboardHeld" }
+    get:
+      operationId: listDashboardPosts
+      summary: The published Posts behind the Dashboard total, newest first, under the same filter and Brand scope as getDashboardCampaigns.
+      responses:
+        "200":
+          description: The Posts counted.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [posts]
+                properties:
+                  posts:
+                    type: array
+                    items: { $ref: "#/components/schemas/DashboardPost" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
   /notifications:
     get:
       operationId: listNotifications
@@ -2582,6 +2656,12 @@ paths:
         "401": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
 components:
+  parameters:
+    DashboardClientId: { name: clientId, in: query, description: "Only Campaigns of this Client's Brands.", schema: { type: integer, format: int64, minimum: 1 } }
+    DashboardBrandId: { name: brandId, in: query, description: "Only Campaigns of this Brand.", schema: { type: integer, format: int64, minimum: 1 } }
+    DashboardOwnerId: { name: ownerId, in: query, description: "Only Campaigns this person created.", schema: { type: integer, format: int64, minimum: 1 } }
+    DashboardDeadline: { name: deadline, in: query, description: "Only Campaigns due on or before this date.", schema: { type: string, format: date } }
+    DashboardHeld: { name: held, in: query, description: "true keeps only Campaigns with held material (a Publication Intent under a Publication Hold or an open Takedown Task); false or absent filters nothing.", schema: { type: string, enum: ["true", "false"] } }
   responses:
     InvalidCampaign:
       description: invalid_input, with the names of the fields that failed validation.
@@ -4091,6 +4171,70 @@ components:
         variantPosition: { type: integer }
         shotId: { type: integer, format: int64, description: Only for a notification. }
         shotPosition: { type: integer, description: Only for a notification. }
+    DashboardCampaigns:
+      type: object
+      required: [campaigns, totals, owners]
+      properties:
+        campaigns:
+          type: array
+          items: { $ref: "#/components/schemas/DashboardCampaign" }
+        totals:
+          type: object
+          required: [approvedDeliverables, publishedPosts]
+          properties:
+            approvedDeliverables: { type: integer, description: "Variants with an approved Publication Package, each counted once over the rows above." }
+            publishedPosts: { type: integer, description: "Published Posts over the rows above, counted apart from Deliverables." }
+        owners:
+          type: array
+          description: The creators of the Campaigns the user may see, for the owner filter. Empty for a user without an Agency role.
+          items:
+            type: object
+            required: [id, email]
+            properties:
+              id: { type: integer, format: int64 }
+              email: { type: string }
+    DashboardCampaign:
+      type: object
+      required: [id, name, brandId, brandName, clientId, clientName, deadline, deliverableTarget, deliverablesDelivered, held]
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string }
+        brandId: { type: integer, format: int64 }
+        brandName: { type: string }
+        clientId: { type: integer, format: int64 }
+        clientName: { type: string }
+        deadline: { type: string, format: date }
+        deliverableTarget: { type: integer }
+        deliverablesDelivered: { type: integer }
+        held: { type: boolean, description: "A Publication Intent of the Campaign is under a Publication Hold or has an open Takedown Task. False where the user's role may not read publication." }
+    DashboardDeliverable:
+      type: object
+      required: [variantId, variantPosition, adId, coreMessage, campaignId, campaignName, brandId, brandName]
+      properties:
+        variantId: { type: integer, format: int64 }
+        variantPosition: { type: integer }
+        adId: { type: integer, format: int64 }
+        coreMessage: { type: string }
+        campaignId: { type: integer, format: int64 }
+        campaignName: { type: string }
+        brandId: { type: integer, format: int64 }
+        brandName: { type: string }
+    DashboardPost:
+      type: object
+      required: [intentId, channel, handle, publishedAt, variantId, variantPosition, adId, coreMessage, campaignId, campaignName, brandId, brandName]
+      properties:
+        intentId: { type: integer, format: int64 }
+        channel: { type: string, enum: [instagram, tiktok] }
+        handle: { type: string }
+        publishedAt: { type: string, format: date-time }
+        variantId: { type: integer, format: int64 }
+        variantPosition: { type: integer }
+        adId: { type: integer, format: int64 }
+        coreMessage: { type: string }
+        campaignId: { type: integer, format: int64 }
+        campaignName: { type: string }
+        brandId: { type: integer, format: int64 }
+        brandName: { type: string }
     NotificationInbox:
       type: object
       required: [unread, notifications]

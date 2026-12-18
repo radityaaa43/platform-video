@@ -2341,6 +2341,99 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/dashboard/campaigns": {
+        parameters: {
+            query?: {
+                /** @description Only Campaigns of this Client's Brands. */
+                clientId?: components["parameters"]["DashboardClientId"];
+                /** @description Only Campaigns of this Brand. */
+                brandId?: components["parameters"]["DashboardBrandId"];
+                /** @description Only Campaigns this person created. */
+                ownerId?: components["parameters"]["DashboardOwnerId"];
+                /** @description Only Campaigns due on or before this date. */
+                deadline?: components["parameters"]["DashboardDeadline"];
+                /** @description true keeps only Campaigns with held material (a Publication Intent under a Publication Hold or an open Takedown Task); false or absent filters nothing. */
+                held?: components["parameters"]["DashboardHeld"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The Campaign section of the Agency Dashboard: the Campaigns of the Brands the user holds a Brand Assignment on, whatever
+         *     their role there (an Agency Admin without an assignment gets no rows, ADR-0008), nearest deadline first, and two totals over
+         *     exactly those rows. Every filter is optional and they combine with AND. approvedDeliverables counts a Variant with an
+         *     approved Publication Package once, however many packages or channels it has; publishedPosts counts published Posts apart
+         *     from it. Each total is listed by getDashboardDeliverables and getDashboardPosts under the same filter. held is true for a
+         *     Campaign with a Publication Intent under a Publication Hold or an open Takedown Task (however many) and only in Brands where
+         *     the user's role may read publication, so it is never true for a Client Viewer. owners, the creators of the Campaigns in reach,
+         *     is empty for anyone without an Agency role. No cost is part of the answer: cost stays in the Agency Admin's cost box.
+         */
+        get: operations["getDashboardCampaigns"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/dashboard/deliverables": {
+        parameters: {
+            query?: {
+                /** @description Only Campaigns of this Client's Brands. */
+                clientId?: components["parameters"]["DashboardClientId"];
+                /** @description Only Campaigns of this Brand. */
+                brandId?: components["parameters"]["DashboardBrandId"];
+                /** @description Only Campaigns this person created. */
+                ownerId?: components["parameters"]["DashboardOwnerId"];
+                /** @description Only Campaigns due on or before this date. */
+                deadline?: components["parameters"]["DashboardDeadline"];
+                /** @description true keeps only Campaigns with held material (a Publication Intent under a Publication Hold or an open Takedown Task); false or absent filters nothing. */
+                held?: components["parameters"]["DashboardHeld"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The approved Deliverables behind the Dashboard total, one row per Variant, under the same filter and Brand scope as getDashboardCampaigns. */
+        get: operations["listDashboardDeliverables"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/dashboard/posts": {
+        parameters: {
+            query?: {
+                /** @description Only Campaigns of this Client's Brands. */
+                clientId?: components["parameters"]["DashboardClientId"];
+                /** @description Only Campaigns of this Brand. */
+                brandId?: components["parameters"]["DashboardBrandId"];
+                /** @description Only Campaigns this person created. */
+                ownerId?: components["parameters"]["DashboardOwnerId"];
+                /** @description Only Campaigns due on or before this date. */
+                deadline?: components["parameters"]["DashboardDeadline"];
+                /** @description true keeps only Campaigns with held material (a Publication Intent under a Publication Hold or an open Takedown Task); false or absent filters nothing. */
+                held?: components["parameters"]["DashboardHeld"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The published Posts behind the Dashboard total, newest first, under the same filter and Brand scope as getDashboardCampaigns. */
+        get: operations["listDashboardPosts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/notifications": {
         parameters: {
             query?: never;
@@ -3928,6 +4021,73 @@ export interface components {
             /** @description Only for a notification. */
             shotPosition?: number;
         };
+        DashboardCampaigns: {
+            campaigns: components["schemas"]["DashboardCampaign"][];
+            totals: {
+                /** @description Variants with an approved Publication Package, each counted once over the rows above. */
+                approvedDeliverables: number;
+                /** @description Published Posts over the rows above, counted apart from Deliverables. */
+                publishedPosts: number;
+            };
+            /** @description The creators of the Campaigns the user may see, for the owner filter. Empty for a user without an Agency role. */
+            owners: {
+                /** Format: int64 */
+                id: number;
+                email: string;
+            }[];
+        };
+        DashboardCampaign: {
+            /** Format: int64 */
+            id: number;
+            name: string;
+            /** Format: int64 */
+            brandId: number;
+            brandName: string;
+            /** Format: int64 */
+            clientId: number;
+            clientName: string;
+            /** Format: date */
+            deadline: string;
+            deliverableTarget: number;
+            deliverablesDelivered: number;
+            /** @description A Publication Intent of the Campaign is under a Publication Hold or has an open Takedown Task. False where the user's role may not read publication. */
+            held: boolean;
+        };
+        DashboardDeliverable: {
+            /** Format: int64 */
+            variantId: number;
+            variantPosition: number;
+            /** Format: int64 */
+            adId: number;
+            coreMessage: string;
+            /** Format: int64 */
+            campaignId: number;
+            campaignName: string;
+            /** Format: int64 */
+            brandId: number;
+            brandName: string;
+        };
+        DashboardPost: {
+            /** Format: int64 */
+            intentId: number;
+            /** @enum {string} */
+            channel: "instagram" | "tiktok";
+            handle: string;
+            /** Format: date-time */
+            publishedAt: string;
+            /** Format: int64 */
+            variantId: number;
+            variantPosition: number;
+            /** Format: int64 */
+            adId: number;
+            coreMessage: string;
+            /** Format: int64 */
+            campaignId: number;
+            campaignName: string;
+            /** Format: int64 */
+            brandId: number;
+            brandName: string;
+        };
         NotificationInbox: {
             unread: number;
             notifications: components["schemas"]["Notification"][];
@@ -4289,7 +4449,18 @@ export interface components {
             };
         };
     };
-    parameters: never;
+    parameters: {
+        /** @description Only Campaigns of this Client's Brands. */
+        DashboardClientId: number;
+        /** @description Only Campaigns of this Brand. */
+        DashboardBrandId: number;
+        /** @description Only Campaigns this person created. */
+        DashboardOwnerId: number;
+        /** @description Only Campaigns due on or before this date. */
+        DashboardDeadline: string;
+        /** @description true keeps only Campaigns with held material (a Publication Intent under a Publication Hold or an open Takedown Task); false or absent filters nothing. */
+        DashboardHeld: "true" | "false";
+    };
     requestBodies: never;
     headers: never;
     pathItems: never;
@@ -7625,6 +7796,109 @@ export interface operations {
                     };
                 };
             };
+            401: components["responses"]["Error"];
+        };
+    };
+    getDashboardCampaigns: {
+        parameters: {
+            query?: {
+                /** @description Only Campaigns of this Client's Brands. */
+                clientId?: components["parameters"]["DashboardClientId"];
+                /** @description Only Campaigns of this Brand. */
+                brandId?: components["parameters"]["DashboardBrandId"];
+                /** @description Only Campaigns this person created. */
+                ownerId?: components["parameters"]["DashboardOwnerId"];
+                /** @description Only Campaigns due on or before this date. */
+                deadline?: components["parameters"]["DashboardDeadline"];
+                /** @description true keeps only Campaigns with held material (a Publication Intent under a Publication Hold or an open Takedown Task); false or absent filters nothing. */
+                held?: components["parameters"]["DashboardHeld"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The filtered Campaigns and their totals. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DashboardCampaigns"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+        };
+    };
+    listDashboardDeliverables: {
+        parameters: {
+            query?: {
+                /** @description Only Campaigns of this Client's Brands. */
+                clientId?: components["parameters"]["DashboardClientId"];
+                /** @description Only Campaigns of this Brand. */
+                brandId?: components["parameters"]["DashboardBrandId"];
+                /** @description Only Campaigns this person created. */
+                ownerId?: components["parameters"]["DashboardOwnerId"];
+                /** @description Only Campaigns due on or before this date. */
+                deadline?: components["parameters"]["DashboardDeadline"];
+                /** @description true keeps only Campaigns with held material (a Publication Intent under a Publication Hold or an open Takedown Task); false or absent filters nothing. */
+                held?: components["parameters"]["DashboardHeld"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The Variants counted. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        deliverables: components["schemas"]["DashboardDeliverable"][];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+        };
+    };
+    listDashboardPosts: {
+        parameters: {
+            query?: {
+                /** @description Only Campaigns of this Client's Brands. */
+                clientId?: components["parameters"]["DashboardClientId"];
+                /** @description Only Campaigns of this Brand. */
+                brandId?: components["parameters"]["DashboardBrandId"];
+                /** @description Only Campaigns this person created. */
+                ownerId?: components["parameters"]["DashboardOwnerId"];
+                /** @description Only Campaigns due on or before this date. */
+                deadline?: components["parameters"]["DashboardDeadline"];
+                /** @description true keeps only Campaigns with held material (a Publication Intent under a Publication Hold or an open Takedown Task); false or absent filters nothing. */
+                held?: components["parameters"]["DashboardHeld"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The Posts counted. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        posts: components["schemas"]["DashboardPost"][];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
             401: components["responses"]["Error"];
         };
     };

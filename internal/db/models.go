@@ -244,11 +244,26 @@ type CostLedger struct {
 	ActualMicros    pgtype.Int8
 }
 
+type DeliverableVariant struct {
+	VariantID  int64
+	BrandID    int64
+	AdID       int64
+	CampaignID int64
+}
+
 type InstagramConnectionState struct {
 	StateHash []byte
 	BrandID   int64
 	UserID    int64
 	ExpiresAt pgtype.Timestamptz
+}
+
+type IntentVariant struct {
+	IntentID   int64
+	BrandID    int64
+	VariantID  int64
+	AdID       int64
+	CampaignID int64
 }
 
 type Invitation struct {
