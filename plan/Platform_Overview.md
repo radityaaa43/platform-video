@@ -181,7 +181,7 @@ Use the [panel protocol in §6 of the development plan](Development_Plan_Video_M
 
 ## 7. Cost and operational capability
 
-The Cost Ledger accounts for Provider usage and tracked direct external production costs, from estimate, confirmed cost and failure through to correction. Report cost per Take, Video Version, Variant, Campaign, Brand and Client, including rejected attempts. Totals are shown to Agency staff only and never block work. The M1 monthly experiment target is Rp2 million and the maximum is Rp5 million. Each paid CLI operation has a US$5 estimate ceiling. Check monthly exposure manually. Billing, selling price, margin, invoices and SaaS billing are outside the MVP. Also measure operator time, footage cost, hosting and labor cost separately during the pilot's economic evaluation. The Client dashboard does not show internal vendor breakdowns.
+The Cost Ledger accounts for Provider usage and tracked direct external production costs, from estimate, confirmed cost and failure through to correction. Report cost per Take, Video Version, Variant, Campaign, Brand and Client, including rejected attempts. Totals are shown to the Agency Admin only and never block work. The M1 monthly experiment target is Rp2 million and the maximum is Rp5 million. Each paid CLI operation has a US$5 estimate ceiling. Check monthly exposure manually. Billing, selling price, margin, invoices and SaaS billing are outside the MVP. Also measure operator time, footage cost, hosting and labor cost separately during the pilot's economic evaluation. The Client dashboard does not show internal vendor breakdowns.
 
 ## 8. Implementation architecture
 

@@ -68,7 +68,7 @@ Costs are information, never a gate (ADR-0013). Every paid step records an estim
 3. Record the Render Job with its cost estimate and the River job in the same transaction. Release the transaction before calling the vendor.
 4. When the charge is final, create the Cost Entry once and keep the estimate beside it. A duplicate or late callback must not add a second Cost Entry. An uncertain status is reconciled before any further paid attempt.
 
-One Cost Entry is attributed to Agency Overhead or to one Brand, plus a Campaign and Variant where they apply. An exclusive Character goes to the Brand, and a shared Character owned by the Agency goes to Agency Overhead. Shared Shots Rp120.000 + Hook A Rp30.000 + Hook B Rp30.000 = Rp180.000. The additional cost of B is Rp30.000. Totals per Client, Brand, Campaign and video are views over Cost Entries, shown to Agency staff only.
+One Cost Entry is attributed to Agency Overhead or to one Brand, plus a Campaign and Variant where they apply. An exclusive Character goes to the Brand, and a shared Character owned by the Agency goes to Agency Overhead. Shared Shots Rp120.000 + Hook A Rp30.000 + Hook B Rp30.000 = Rp180.000. The additional cost of B is Rp30.000. Totals per Client, Brand, Campaign and video are views over Cost Entries, shown to the Agency Admin only.
 
 ## 4. Workers, Providers and the media pipeline
 

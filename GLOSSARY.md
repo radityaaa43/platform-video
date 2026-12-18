@@ -53,7 +53,7 @@ Costs that do not belong to one **Brand**: Agency-owned **Characters**, **Provid
 _Avoid_: biaya umum
 
 **Cost Entry**:
-One record of actual cost, attributed either to **Agency Overhead** or to one **Brand** (and, where it applies, one **Campaign** and **Variant**). Costs are information only: they are totalled per **Client**, **Brand**, **Campaign** and video for **Agency** staff, never shown to **Brand Approvers** or **Client Viewers**, and never block work or require approval. The cost of a shared **Shot** is recorded once; allocation per **Variant** is only a report view.
+One record of actual cost, attributed either to **Agency Overhead** or to one **Brand** (and, where it applies, one **Campaign** and **Variant**). Costs are information only: their totals per **Client**, **Brand**, **Campaign** and video are shown to the **Agency Admin** only, never to other **Agency** staff, **Brand Approvers** or **Client Viewers**, and never block work or require approval. The cost of a shared **Shot** is recorded once; allocation per **Variant** is only a report view.
 _Avoid_: transaksi, tagihan, charge, budget, pagu
 
 ## Roles
@@ -231,6 +231,18 @@ _Avoid_: delete, hapus, cleanup
 **Takedown Task**:
 A manual task for the **Publisher** to take down material already live, for the same reasons as a **Publication Hold**. The platform never deletes automatically.
 _Avoid_: delete, unpublish, auto-takedown
+
+**Post**:
+A **Publication Intent** that is live on its channel and has a post ID. Its channel comes from its **Brand Account** and its **Variant** from its **Publication Package**. One **Variant** published twice is one **Deliverable** and two Posts.
+_Avoid_: konten, upload, tayangan
+
+**Metric Snapshot**:
+One reading of one metric (views, likes, comments, shares, saves or completion rate) for one **Post** at one point in time, with its source (manual or API), measured time, sync time and, for a manual reading, who entered it. Never changed; a correction is a new Metric Snapshot. A metric that is not yet available is recorded as such and is never shown as zero.
+_Avoid_: stats, insight, analytics data
+
+**Performance Report**:
+The in-app view of the latest **Metric Snapshots** in a chosen period for the **Posts** of one **Brand**, grouped by **Variant** and then channel. Values from different channels are never added together. An **Agency Admin** sees the reports of every **Brand**; everyone else sees only the reports of their assigned **Brands**. A report never shows cost.
+_Avoid_: laporan, dashboard klien, analytics
 
 ## Quality and compliance
 
