@@ -12,8 +12,8 @@ export function StatTile({ label, value, hint, unavailable = "Data belum tersedi
       {hint ? <dd className="text-meta text-muted-foreground">{hint}</dd> : null}
       {to ? (
         <dd>
-          <Link to={to} className="inline-flex items-center text-meta font-semibold text-primary underline-offset-4 hover:underline max-md:min-h-11">
-            Lihat daftar<span className="sr-only">: {label}</span>
+          <Link to={to} aria-label={`Lihat daftar: ${label}`} className="inline-flex items-center text-meta font-semibold text-primary underline-offset-4 hover:underline max-md:min-h-11">
+            Lihat daftar
           </Link>
         </dd>
       ) : null}

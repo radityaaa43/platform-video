@@ -69,6 +69,7 @@ const rows = (page: Page) => campaigns(page).getByRole("link", { name: /tenggat/
 async function choose(page: Page, label: string, option: string | RegExp) {
   await filters(page).getByLabel(label, { exact: true }).click();
   await page.getByRole("option", { name: option }).click();
+  await expect(page.getByRole("listbox")).toBeHidden(); // the page behind the popup is inert until it closes
 }
 
 test("an Agency Admin who self-assigned combines the Dashboard filters; rows, totals and the lists behind them agree, and the URL holds the filters", async ({ browser }) => {
@@ -122,6 +123,7 @@ test("an Agency Admin who self-assigned combines the Dashboard filters; rows, to
 
   await test.step("each total opens the list of its records, under the same filters", async () => {
     await choose(page, "Brand", /Brand Katalog/);
+    await expect(page).toHaveURL(/brandId=\d+/);
     const deliverables = await tile(page, "Deliverable disetujui");
     const posts = await tile(page, "Post terbit");
     const dashboard = page.url();
