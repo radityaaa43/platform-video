@@ -63,9 +63,10 @@ function TakeTile({
   const qc = qcLabels[take.qc ?? ""];
   const label = `Take ${number}`;
   const compareToggle = useRef<HTMLButtonElement>(null);
-  // Pilih disappears once the Take is selected: keep the keyboard focus on the tile.
+  // Pilih disappears once the Take is selected: keep the keyboard focus on the tile, but only when it was lost with the
+  // button. A person who has moved on (pressing a tab, say) keeps their focus; stealing it scrolls the panel under their pointer.
   useEffect(() => {
-    if (take.selected && fetcher.data) compareToggle.current?.focus();
+    if (take.selected && fetcher.data && document.activeElement === document.body) compareToggle.current?.focus();
   }, [take.selected, fetcher.data]);
   return (
     <MediaTile
