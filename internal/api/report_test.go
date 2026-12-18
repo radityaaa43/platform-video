@@ -28,6 +28,7 @@ type reportPostJSON struct {
 	Handle         string              `json:"handle"`
 	PublishedAt    string              `json:"publishedAt"`
 	ExternalPostID string              `json:"externalPostId"`
+	LastSyncedAt   *string             `json:"lastSyncedAt"`
 	Metrics        []reportReadingJSON `json:"metrics"`
 }
 

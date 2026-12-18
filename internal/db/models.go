@@ -303,6 +303,17 @@ type MetricSnapshot struct {
 	Adapter    pgtype.Text
 }
 
+type MetricSyncRun struct {
+	ID         int64
+	BrandID    int64
+	IntentID   int64
+	RunDate    pgtype.Date
+	Status     string
+	Error      pgtype.Text
+	StartedAt  pgtype.Timestamptz
+	FinishedAt pgtype.Timestamptz
+}
+
 type Notification struct {
 	ID        int64
 	UserID    int64

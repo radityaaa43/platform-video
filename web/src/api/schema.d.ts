@@ -2571,6 +2571,11 @@ export interface components {
                         publishedAt: string;
                         /** @description The link of a TikTok Post (its upload proof); the channel's post ID for Instagram. */
                         externalPostId: string;
+                        /**
+                         * Format: date-time
+                         * @description When the daily Insights sync last read the Post successfully; null when it never did (TikTok Posts are manual only).
+                         */
+                        lastSyncedAt: string | null;
                         /** @description Every metric, in the order views, likes, comments, shares, saves, completion_rate. */
                         metrics: {
                             /** @enum {string} */

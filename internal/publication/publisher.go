@@ -56,6 +56,8 @@ type Publisher struct {
 	// Poll is how long a job waits before it asks the channel again.
 	Poll   time.Duration
 	Client *river.Client[pgx.Tx]
+	// Insights reads the Instagram Insights of live Posts once a day; nil syncs nothing. Set it before Start.
+	Insights Insights
 
 	quit chan struct{}
 	once sync.Once
@@ -66,6 +68,7 @@ func NewPublisher(svc *Service, ch Channel, poll time.Duration) (*Publisher, err
 	p := &Publisher{Service: svc, Channels: map[string]Channel{"instagram": ch, "tiktok": tiktok.Manual{}}, Poll: poll, quit: make(chan struct{})}
 	workers := river.NewWorkers()
 	river.AddWorker(workers, &publishWorker{p: p})
+	river.AddWorker(workers, &insightsWorker{p: p})
 	c, err := river.NewClient(riverpgxv5.New(svc.Pool), &river.Config{
 		Queues:            map[string]river.QueueConfig{QueueName: {MaxWorkers: 5}},
 		Workers:           workers,
@@ -75,7 +78,7 @@ func NewPublisher(svc *Service, ch Channel, poll time.Duration) (*Publisher, err
 	return p, err
 }
 
-// Start works the queue and, every 20 polls (twenty seconds in the worker), sweeps the live posts for lost rights and claims. The
+// Start works the queue and, every 20 polls (twenty seconds in the worker), sweeps the live posts for lost rights and claims and queues the day's Insights syncs. The
 // sweep is a loop of the worker, not a River periodic job: only the elected leader runs those, and the render worker may be it.
 func (p *Publisher) Start(ctx context.Context) error {
 	if err := p.Client.Start(ctx); err != nil {
@@ -89,6 +92,9 @@ func (p *Publisher) Start(ctx context.Context) error {
 			case <-t.C:
 				if err := p.SweepLive(ctx, 0); err != nil && ctx.Err() == nil {
 					slog.ErrorContext(ctx, "sweeping live posts", "error", err)
+				}
+				if err := p.EnqueueInsights(ctx); err != nil && ctx.Err() == nil {
+					slog.ErrorContext(ctx, "queueing the insights sync", "error", err)
 				}
 			case <-p.quit:
 				return

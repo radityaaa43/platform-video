@@ -122,6 +122,7 @@ type publishFixture struct {
 	*approvalFixture
 	fake      *instagram.Fake
 	reels     *instagram.FakeReels
+	insights  *instagram.FakeInsights // nil: the worker syncs no Insights
 	clock     *workerClock
 	publisher *browser
 	account   accountJSON // the connected Instagram account
@@ -164,6 +165,9 @@ func (f *publishFixture) startWorker() {
 	var err error
 	if f.worker, err = publication.NewPublisher(svc, f.reels, 10*time.Millisecond); err != nil {
 		f.e.t.Fatal(err)
+	}
+	if f.insights != nil {
+		f.worker.Insights = f.insights
 	}
 	if err := f.worker.Start(context.Background()); err != nil {
 		f.e.t.Fatal(err)

@@ -2819,13 +2819,14 @@ components:
                       type: array
                       items:
                         type: object
-                        required: [id, channel, handle, publishedAt, externalPostId, metrics]
+                        required: [id, channel, handle, publishedAt, externalPostId, lastSyncedAt, metrics]
                         properties:
                           id: { type: integer, format: int64 }
                           channel: { type: string, enum: [instagram, tiktok] }
                           handle: { type: string, description: "The Brand Account the Post is on." }
                           publishedAt: { type: string, format: date-time }
                           externalPostId: { type: string, description: "The link of a TikTok Post (its upload proof); the channel's post ID for Instagram." }
+                          lastSyncedAt: { type: [string, "null"], format: date-time, description: "When the daily Insights sync last read the Post successfully; null when it never did (TikTok Posts are manual only)." }
                           metrics:
                             type: array
                             description: Every metric, in the order views, likes, comments, shares, saves, completion_rate.

@@ -4,7 +4,7 @@
 //
 //	publisher
 //
-// Only the fake Instagram channel exists, and it is allowed only when APP_ENV is development or test. Anywhere else the publisher
+// Only the fake Instagram channel and the fake Insights adapter exist, and they are allowed only when APP_ENV is development or test. Anywhere else the publisher
 // refuses to start and the intents stay queued: a live channel needs its own adapter and explicit configuration, never a default.
 // It reads ACCOUNT_TOKEN_KEY to open the stored account tokens, the same key the API encrypts them with. Start it after the API has
 // migrated the database.
@@ -46,9 +46,23 @@ func channel(env string) (publication.Channel, error) {
 	return nil, fmt.Errorf("no live Instagram channel is configured for APP_ENV=%q and the fake is allowed only in development and test; Publication Intents stay queued", env)
 }
 
+// insights picks the Instagram Insights adapter for env, on the same terms as channel: the fake only in development and test, and no
+// live adapter until Meta grants the insights permission.
+func insights(env string) (publication.Insights, error) {
+	switch env {
+	case "development", "test":
+		return &instagram.FakeInsights{}, nil
+	}
+	return nil, fmt.Errorf("no live Instagram Insights adapter is configured for APP_ENV=%q and the fake is allowed only in development and test", env)
+}
+
 func run(ctx context.Context, getenv func(string) string) error {
 	env, url := getenv("APP_ENV"), getenv("DATABASE_URL")
 	ch, err := channel(env)
+	if err != nil {
+		return err
+	}
+	ins, err := insights(env)
 	if err != nil {
 		return err
 	}
@@ -72,6 +86,7 @@ func run(ctx context.Context, getenv func(string) string) error {
 	if err != nil {
 		return err
 	}
+	pub.Insights = ins
 	if err := pub.Start(ctx); err != nil {
 		return err
 	}
