@@ -275,6 +275,19 @@ type ManualUploadProof struct {
 	RecordedAt pgtype.Timestamptz
 }
 
+type MetricSnapshot struct {
+	ID         int64
+	BrandID    int64
+	IntentID   int64
+	Metric     string
+	Value      pgtype.Numeric
+	Source     string
+	MeasuredAt pgtype.Timestamptz
+	RecordedAt pgtype.Timestamptz
+	EnteredBy  pgtype.Int8
+	Adapter    pgtype.Text
+}
+
 type Notification struct {
 	ID        int64
 	UserID    int64
