@@ -150,6 +150,28 @@ test("an Agency Admin without an assignment on a Brand is offered the assignment
   await expectNoAxeViolations(admin);
   await admin.keyboard.press("Escape");
 
+  await test.step("the Performance Report is one link away, on desktop and mobile", async () => {
+    await admin.goto(`/brands/${brandId}/products`);
+    await admin.getByRole("link", { name: "Lihat Performance Report" }).click();
+    await expect(admin).toHaveURL(new RegExp(`/brands/${brandId}/performance-report`));
+    await expect(admin.getByRole("heading", { name: "Performance Report", level: 1 })).toBeVisible();
+    await expect(admin.getByText("Halaman tidak ditemukan")).toHaveCount(0);
+    await expectNoAxeViolations(admin);
+    await shot(admin, "unassigned-report-1440");
+
+    await admin.setViewportSize(screens[1]);
+    await admin.goto(`/brands/${brandId}/products`);
+    await expect(admin.getByRole("link", { name: "Lihat Performance Report" })).toBeVisible();
+    await expectNoHorizontalOverflow(admin);
+    await expectNoAxeViolations(admin);
+    await shot(admin, "unassigned-390");
+    await admin.getByRole("link", { name: "Lihat Performance Report" }).click();
+    await expect(admin.getByRole("heading", { name: "Performance Report", level: 1 })).toBeVisible();
+    await expectNoHorizontalOverflow(admin);
+    await shot(admin, "unassigned-report-390");
+    await admin.setViewportSize(screens[0]);
+  });
+
   await test.step("a Brand that does not exist is still the plain not-found page", async () => {
     await admin.goto("/brands/999999/products");
     await expect(admin.getByRole("heading", { name: "Halaman tidak ditemukan", level: 1 })).toBeVisible();
