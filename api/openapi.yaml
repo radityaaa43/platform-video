@@ -1094,6 +1094,62 @@ paths:
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
+  /brands/{brandId}/posts/{intentId}:
+    parameters:
+      - { name: brandId, in: path, required: true, schema: { type: integer, format: int64 } }
+      - { name: intentId, in: path, required: true, schema: { type: integer, format: int64 } }
+    get:
+      operationId: getPost
+      summary: |
+        A Post, which is a Publication Intent that is live and has a post ID, with the latest reading of each metric (the latest
+        measured time wins). An intent that is not live is as missing as an unknown ID (404). Readable like the Brand's Publication
+        Intents: every assigned role but Client Viewer (403); no assignment, an Agency Admin included, 404. No cost is part of it.
+      responses:
+        "200":
+          description: The Post.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Post" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  /brands/{brandId}/posts/{intentId}/metric-snapshots:
+    parameters:
+      - { name: brandId, in: path, required: true, schema: { type: integer, format: int64 } }
+      - { name: intentId, in: path, required: true, schema: { type: integer, format: int64 } }
+    post:
+      operationId: recordMetricSnapshots
+      summary: |
+        Enters the metrics of a Post by hand. One Metric Snapshot is appended per submitted metric, all in one transaction: a value that
+        fails validation, named in fields, writes none (400 invalid_input). A metric with the value null is recorded as not yet
+        available, which is not a measured 0; a metric that is left out writes no row. Counts are whole numbers from 0; completion_rate
+        is from 0 to 100 with at most one decimal. Earlier snapshots are never changed: a correction is a new row. Account Manager and
+        Publisher assigned to the Brand only: another role gets 403, no assignment 404. Records metric_snapshots.recorded. Needs
+        X-CSRF-Token.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [measuredAt, metrics]
+              properties:
+                measuredAt: { type: string, format: date-time, description: "When the numbers were measured; not in the future." }
+                metrics:
+                  type: object
+                  description: "At least one of views, likes, comments, shares, saves, completion_rate. null means not yet available."
+                  additionalProperties: { type: [number, "null"] }
+                  example: { views: 1200, likes: 0, comments: null, completion_rate: 45.5 }
+      responses:
+        "201":
+          description: The Post with its latest readings after the save.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Post" }
+        "400": { $ref: "#/components/responses/InvalidCampaign" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
   /brands/{brandId}/takedown-tasks/{taskId}/completions:
     parameters:
       - { name: brandId, in: path, required: true, schema: { type: integer, format: int64 } }
@@ -2578,6 +2634,39 @@ components:
         mode: { type: string, enum: [manual, api], description: "manual until the channel is connected through OAuth; api while an Instagram account holds a token." }
         tokenExpiresAt: { type: string, format: date-time, description: "When the token of a mode api account stops working unless renewed. Never the token." }
         createdAt: { type: string, format: date-time }
+    Post:
+      type: object
+      description: A Publication Intent that is live and has a post ID, with the latest Metric Snapshot of each metric. It has no cost field.
+      required: [brand, canEnterMetrics, post, metrics]
+      properties:
+        brand:
+          type: object
+          required: [id, clientId, name]
+          properties:
+            id: { type: integer, format: int64 }
+            clientId: { type: integer, format: int64 }
+            name: { type: string }
+        canEnterMetrics: { type: boolean, description: "Whether the caller may enter metrics: Account Manager and Publisher." }
+        post: { $ref: "#/components/schemas/PublicationIntent" }
+        metrics:
+          type: array
+          description: Every metric, in the order views, likes, comments, shares, saves, completion_rate.
+          items:
+            type: object
+            required: [metric, reading]
+            properties:
+              metric: { type: string, enum: [views, likes, comments, shares, saves, completion_rate] }
+              reading:
+                type: [object, "null"]
+                description: The latest reading; null when no reading was ever submitted.
+                required: [value, source, measuredAt, recordedAt]
+                properties:
+                  value: { type: [number, "null"], description: "null is not yet available, which is not 0." }
+                  source: { type: string, enum: [manual, api] }
+                  measuredAt: { type: string, format: date-time }
+                  recordedAt: { type: string, format: date-time }
+                  enteredBy: { type: string, description: "The email of the person who entered a manual reading." }
+                  adapter: { type: string, description: "The adapter that read an api reading." }
     PublicationIntent:
       type: object
       description: |

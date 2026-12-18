@@ -165,6 +165,8 @@ func New(cfg Config, ids *identity.Service) http.Handler {
 			r.Post("/brands/{brandID}/publication-intents/{intentID}/retries", s.retryIntent)
 			r.Get("/brands/{brandID}/publication-intents/{intentID}/upload-package", s.downloadUploadPackage)
 			r.Post("/brands/{brandID}/publication-intents/{intentID}/upload-proofs", s.recordUploadProof)
+			r.Get("/brands/{brandID}/posts/{intentID}", s.getPost)
+			r.Post("/brands/{brandID}/posts/{intentID}/metric-snapshots", s.recordMetrics)
 			r.Post("/brands/{brandID}/takedown-tasks/{taskID}/completions", s.completeTakedown)
 			r.Get("/brands/{brandID}/products", s.listProducts)
 			r.Post("/brands/{brandID}/products", s.createProduct)
@@ -548,6 +550,7 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 	var claimsErr *assembly.ClaimsError
 	var storyboardGate *storyboard.GateError
 	var captionErr *publication.CaptionError
+	var invalidMetrics *publication.InvalidError
 	switch {
 	case errors.As(err, &throttled):
 		w.Header().Set("Retry-After", strconv.Itoa(int(math.Ceil(throttled.RetryAfter.Seconds()))))
@@ -562,6 +565,8 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 		writeError(w, http.StatusNotFound, "not_found")
 	case errors.As(err, &invalid):
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid_input", "fields": invalid.Fields})
+	case errors.As(err, &invalidMetrics):
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid_input", "fields": invalidMetrics.Fields})
 	case errors.As(err, &invalidShot):
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid_input", "fields": invalidShot.Fields})
 	case errors.As(err, &draftErr) && draftErr.Code == "claims":

@@ -995,6 +995,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/brands/{brandId}/posts/{intentId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                intentId: number;
+            };
+            cookie?: never;
+        };
+        /**
+         * A Post, which is a Publication Intent that is live and has a post ID, with the latest reading of each metric (the latest
+         *     measured time wins). An intent that is not live is as missing as an unknown ID (404). Readable like the Brand's Publication
+         *     Intents: every assigned role but Client Viewer (403); no assignment, an Agency Admin included, 404. No cost is part of it.
+         */
+        get: operations["getPost"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/brands/{brandId}/posts/{intentId}/metric-snapshots": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                intentId: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Enters the metrics of a Post by hand. One Metric Snapshot is appended per submitted metric, all in one transaction: a value that
+         *     fails validation, named in fields, writes none (400 invalid_input). A metric with the value null is recorded as not yet
+         *     available, which is not a measured 0; a metric that is left out writes no row. Counts are whole numbers from 0; completion_rate
+         *     is from 0 to 100 with at most one decimal. Earlier snapshots are never changed: a correction is a new row. Account Manager and
+         *     Publisher assigned to the Brand only: another role gets 403, no assignment 404. Records metric_snapshots.recorded. Needs
+         *     X-CSRF-Token.
+         */
+        post: operations["recordMetricSnapshots"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/brands/{brandId}/takedown-tasks/{taskId}/completions": {
         parameters: {
             query?: never;
@@ -2315,6 +2366,39 @@ export interface components {
             tokenExpiresAt?: string;
             /** Format: date-time */
             createdAt: string;
+        };
+        /** @description A Publication Intent that is live and has a post ID, with the latest Metric Snapshot of each metric. It has no cost field. */
+        Post: {
+            brand: {
+                /** Format: int64 */
+                id: number;
+                /** Format: int64 */
+                clientId: number;
+                name: string;
+            };
+            /** @description Whether the caller may enter metrics: Account Manager and Publisher. */
+            canEnterMetrics: boolean;
+            post: components["schemas"]["PublicationIntent"];
+            /** @description Every metric, in the order views, likes, comments, shares, saves, completion_rate. */
+            metrics: {
+                /** @enum {string} */
+                metric: "views" | "likes" | "comments" | "shares" | "saves" | "completion_rate";
+                /** @description The latest reading; null when no reading was ever submitted. */
+                reading: {
+                    /** @description null is not yet available, which is not 0. */
+                    value: number | null;
+                    /** @enum {string} */
+                    source: "manual" | "api";
+                    /** Format: date-time */
+                    measuredAt: string;
+                    /** Format: date-time */
+                    recordedAt: string;
+                    /** @description The email of the person who entered a manual reading. */
+                    enteredBy?: string;
+                    /** @description The adapter that read an api reading. */
+                    adapter?: string;
+                } | null;
+            }[];
         };
         /**
          * @description One version of a Publication Package scheduled for its account. Status: scheduled (waits for its time), held (revalidation
@@ -5497,6 +5581,81 @@ export interface operations {
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
+        };
+    };
+    getPost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                intentId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The Post. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Post"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    recordMetricSnapshots: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                intentId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * Format: date-time
+                     * @description When the numbers were measured; not in the future.
+                     */
+                    measuredAt: string;
+                    /**
+                     * @description At least one of views, likes, comments, shares, saves, completion_rate. null means not yet available.
+                     * @example {
+                     *       "views": 1200,
+                     *       "likes": 0,
+                     *       "comments": null,
+                     *       "completion_rate": 45.5
+                     *     }
+                     */
+                    metrics: {
+                        [key: string]: number | null;
+                    };
+                };
+            };
+        };
+        responses: {
+            /** @description The Post with its latest readings after the save. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Post"];
+                };
+            };
+            400: components["responses"]["InvalidCampaign"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
         };
     };
     completeTakedownTask: {
