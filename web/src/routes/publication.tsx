@@ -239,6 +239,11 @@ function IntentRow({ brandId, intent, canSchedule }: { brandId: number; intent: 
       trailing={
         <>
           <StatusBadge tone={intentStatusTone[intent.status]}>{intentStatusLabel[intent.status]}</StatusBadge>
+          {intent.status === "published" ? (
+            <Link to={`/brands/${brandId}/posts/${intent.id}`} className={buttonVariants({ variant: "outline", size: "sm", className: "max-md:h-11" })}>
+              Lihat postingan
+            </Link>
+          ) : null}
           {canSchedule && intent.status === "upload_ready" ? (
             <>
               <a

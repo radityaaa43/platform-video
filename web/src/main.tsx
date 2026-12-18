@@ -169,6 +169,16 @@ const router = createBrowserRouter([
             ErrorBoundary: PageError,
           },
           {
+            id: "post",
+            path: ":brandId/posts/:postId",
+            lazy: () => import("@/routes/post").then((m) => ({ Component: m.PostPage, loader: m.postLoader, action: m.postAction })),
+            handle: {
+              crumb: (data) => (data as { post: { variant: { coreMessage: string } } } | undefined)?.post.variant.coreMessage,
+              parents: (params, data) => [...brandParent(params, data), { to: `/brands/${params.brandId}/publication`, label: "Publikasi" }],
+            } satisfies CrumbHandle,
+            ErrorBoundary: PageError,
+          },
+          {
             // No page of its own: "Simpan", "Ajukan" and "Draf caption dengan AI" on a Publication Package put the request here.
             path: ":brandId/publication-packages/:packageId",
             lazy: () => import("@/routes/package-panel").then((m) => ({ action: m.packageAction })),
