@@ -333,6 +333,32 @@ func TestChangingAUsedShotForksItAndLeavesTheLockedVersionAlone(t *testing.T) {
 	}
 }
 
+// A change of the spoken words alone is a creative change: it forks, and the draft's other four Shots keep their IDs.
+func TestADialogueOnlyChangeToAUsedShotForksItAndTheOtherFourShotsKeepTheirIDs(t *testing.T) {
+	f := newStoryboardFixture(t)
+	vs := f.lockable(f.ad(f.other, "Pesan", 2))
+	first, second := vs[0], vs[1]
+	if _, st := f.other.lockStoryboard(f.brandID, first.ID); st != http.StatusOK {
+		t.Fatalf("lock: status %d", st)
+	}
+	shared := second.Shots[1] // used by Variant 1's locked version
+	body := shotBody(f.skuID, second.Options.SKUs[0].Assets[0].ID)
+	body["durationSeconds"], body["action"], body["dialogue"] = 6, "Aksi product_reveal", "Dialog baru" // the words are all that differ
+
+	fork, st := f.other.editShot(f.brandID, second.ID, shared.ID, body)
+	if st != http.StatusCreated || fork.ID == shared.ID || fork.ParentShotID == nil || *fork.ParentShotID != shared.ID || fork.Dialogue != "Dialog baru" {
+		t.Fatalf("dialogue-only edit: status %d, %+v", st, fork)
+	}
+	want := second.shotIDs()
+	want[1] = fork.ID
+	if now, _ := f.other.storyboard(f.brandID, second.ID); !slices.Equal(now.shotIDs(), want) {
+		t.Errorf("the draft's Shots %v, want %v: only the edited Shot is replaced", now.shotIDs(), want)
+	}
+	if now, _ := f.other.storyboard(f.brandID, first.ID); !slices.Equal(now.shotIDs(), first.shotIDs()) || now.Shots[1].Dialogue != "Dialog product_reveal" {
+		t.Errorf("the locked version moved: %v, %+v", now.shotIDs(), now.Shots[1])
+	}
+}
+
 func TestEditingAShotNoLockedVersionListsChangesItInPlaceForEveryDraft(t *testing.T) {
 	f := newStoryboardFixture(t)
 	vs := f.lockable(f.ad(f.other, "Pesan", 2))

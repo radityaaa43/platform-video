@@ -104,14 +104,14 @@ Domain and security acceptance scenarios must be tested from the moment the rela
 
 Priority acceptance scenarios:
 
-- [ ] Client Viewer A cannot find or download B's assets through a direct ID, filter, export or worker. Switching context within the same worker does not carry over permissions.
-- [ ] Two reservations collide using two separate DB connections. Only one succeeds if the balance is enough for only one.
-- [ ] Two identical requests produce one business operation. A replayed webhook and a simulated crash after submit do not produce a duplicate charge/publication.
-- [ ] A FAIL Take is rejected on the server. Changing the Take in Variant A does not change B. A dialogue fork creates a new Shot. The other four media stay the same.
-- [ ] Voice rights expire between scheduling and sending. The job is held. Revoking a claim on a published post creates a Takedown Task.
-- [ ] The caption changes after approval. The new package requires review even if the video checksum is the same.
-- [ ] Restore the DB and a media sample in staging. Match the checksums and verify that holds and purges still apply.
-- [ ] The naturalness panel runs separately, outside the app, for the pilot. Store version IDs, a sample of 24 AI + 8 control, the locked protocol and the results. Operational QC remains PASS/FAIL.
+- [x] Client Viewer A cannot find or download B's assets through a direct ID, filter, export or worker. Switching context within the same worker does not carry over permissions. Tests: `TestPilotIsolationMatrix` (direct ID, search, filters and pagination), `TestOnlyAgencyStaffOfTheBrandSeeAndDownloadAVideoVersion` (`/download` of a Video Version), `TestTikTokDueIntentBecomesUploadReadyAndOnlyManualProofPublishesIt` (`upload-package`), `TestOneWorkerCancelsTheJobsOfTheBrandWhoseRequesterLostTheAssignmentAndSubmitsTheOthers` (one worker, two Brands).
+- [x] ~~Two reservations collide using two separate DB connections. Only one succeeds if the balance is enough for only one.~~ Superseded by ADR-0013: there is no budget reservation; cost is recorded and reconciled, never a gate.
+- [x] Two identical requests produce one business operation. A replayed webhook and a simulated crash after submit do not produce a duplicate charge/publication. Tests: `TestATimeoutAfterSubmitIsReconciledWithoutASecondGenerationOrCharge`, `TestADuplicateCompletionRecordsOneCostEntryAndOneTake` (a replayed Provider completion; no Provider webhook endpoint exists) and `TestAnUncertainSendIsReconciledWithTheChannelBeforeAnyRetryAndNeverPostsTwice`.
+- [x] A FAIL Take is rejected on the server. Changing the Take in Variant A does not change B. A dialogue fork creates a new Shot. The other four media stay the same. Tests: `TestOnlyAPassTakeBecomesTheSelectedTakeAndEveryVariantOfTheAdReusesIt`, `TestChangingTheSelectedTakeOfAShotOnlyOneVariantUsesLeavesTheOtherVariantAsItWas`, `TestADialogueOnlyChangeToAUsedShotForksItAndTheOtherFourShotsKeepTheirIDs`.
+- [x] Voice rights expire between scheduling and sending. The job is held. Revoking a claim on a published post creates a Takedown Task. Tests: `TestAnAgencyVoiceGrantThatExpiresBetweenSchedulingAndSendingHoldsTheIntentAndSendsNothing` (and the Character case in `TestRevalidationBeforeSendingCreatesAPublicationHoldWithItsReason`), `TestARevokedClaimOrGrantOnLiveMaterialCreatesATakedownTaskAndNothingIsDeleted`.
+- [x] The caption changes after approval. The new package requires review even if the video checksum is the same. Test: `TestACaptionEditedAfterApprovalIsANewVersionThatNeedsItsOwnApprovalBeforeItIsScheduled`.
+- [ ] Restore the DB and a media sample in staging. Match the checksums and verify that holds and purges still apply. Open: needs a staging environment, not an in-repo test.
+- [ ] The naturalness panel runs separately, outside the app, for the pilot. Store version IDs, a sample of 24 AI + 8 control, the locked protocol and the results. Operational QC remains PASS/FAIL. Open: run off-app by people, not a test.
 
 ## Technical references
 

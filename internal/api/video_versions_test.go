@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -288,6 +289,67 @@ func TestChangingASelectedTakeMakesANewVideoVersionAndLeavesTheEarlierOneAsItWas
 	}
 }
 
+// Variant 1's hook is used by Variant 1 only: choosing another Selected Take for it makes Variant 1 a new Video Version
+// and leaves Variant 2 with the Selected Takes and the one Video Version it had.
+func TestChangingTheSelectedTakeOfAShotOnlyOneVariantUsesLeavesTheOtherVariantAsItWas(t *testing.T) {
+	f := newQCFixture(t)
+	v1, v2 := f.vs[0], f.vs[1]
+	hook := v1.Shots[0].ID
+	var hookTakes []int64
+	seen := map[int64]bool{} // the three Shots both Variants list are reviewed and selected once
+	for _, v := range f.vs {
+		for i, ids := range f.takesOf(v) {
+			if seen[v.Shots[i].ID] {
+				continue
+			}
+			seen[v.Shots[i].ID] = true
+			for _, id := range ids {
+				f.pass(id)
+			}
+			if st := f.other.selectTake(f.brandID, v.Shots[i].ID, ids[0]); st != http.StatusOK {
+				t.Fatalf("select: status %d, %s", st, f.other.body)
+			}
+			if v.Shots[i].ID == hook {
+				hookTakes = ids
+			}
+		}
+	}
+	if len(hookTakes) < 2 {
+		t.Fatalf("the talking hook has %d Takes, want two candidates", len(hookTakes))
+	}
+	f.waitForVideoVersions(v1.ID, 1)
+	before := f.waitForVideoVersions(v2.ID, 1)[0]
+	selected := func(v versionJSON) []int64 {
+		var out []int64
+		for _, tk := range f.takes(f.other, v).Production.Takes {
+			if tk.Selected {
+				out = append(out, tk.ID)
+			}
+		}
+		slices.Sort(out)
+		return out
+	}
+	selectedBefore := selected(v2)
+
+	if st := f.other.selectTake(f.brandID, hook, hookTakes[1]); st != http.StatusOK {
+		t.Fatalf("select: status %d, %s", st, f.other.body)
+	}
+	if got := f.waitForVideoVersions(v1.ID, 2); got[0].Manifest.Shots[0].SelectedTakeID != hookTakes[1] {
+		t.Fatalf("Variant 1's new Video Version: %+v", got[0].Manifest.Shots[0])
+	}
+	time.Sleep(300 * time.Millisecond) // an assembly queued for Variant 2 would have started by now
+	after := f.waitForVideoVersions(v2.ID, 1)[0]
+	if after.ID != before.ID || after.Checksum != before.Checksum || after.Version != before.Version {
+		t.Errorf("Variant 2's Video Version changed: %+v, was %+v", after, before)
+	}
+	if got := selected(v2); !slices.Equal(got, selectedBefore) {
+		t.Errorf("Variant 2's Selected Takes %v, were %v", got, selectedBefore)
+	}
+	if n := f.e.count(`SELECT count(*) FROM video_versions WHERE storyboard_version_id = $1`, v2.ID); n != 1 {
+		t.Errorf("%d Video Versions of Variant 2, want 1", n)
+	}
+}
+
 func TestOnlyAgencyStaffOfTheBrandSeeAndDownloadAVideoVersion(t *testing.T) {
 	f := newQCFixture(t)
 	v := f.vs[0]
@@ -317,8 +379,10 @@ func TestOnlyAgencyStaffOfTheBrandSeeAndDownloadAVideoVersion(t *testing.T) {
 	other := f.admin.createBrand(f.admin.createClient("Teh Hutan").ID, "Teh Pagi")
 	stranger := f.e.joined(f.admin, other.ID, "stranger@teh.test", "editor")
 	for _, p := range []string{path, fmt.Sprintf("/api/v1/brands/%d/video-versions/%d", other.ID, vv.ID), fmt.Sprintf("/api/v1/brands/%d/video-versions/999999", f.brandID)} {
-		if st, _ := f.get(stranger, p+"/stream"); st != http.StatusNotFound {
-			t.Errorf("stranger %s: status %d, want 404", p, st)
+		for _, suffix := range []string{"/stream", "/download"} {
+			if st, _ := f.get(stranger, p+suffix); st != http.StatusNotFound {
+				t.Errorf("stranger %s%s: status %d, want 404", p, suffix, st)
+			}
 		}
 	}
 	if st, _ := f.get(f.other, fmt.Sprintf("/api/v1/brands/%d/video-versions/999999/stream", f.brandID)); st != http.StatusNotFound {

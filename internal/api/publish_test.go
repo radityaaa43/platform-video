@@ -404,6 +404,42 @@ func TestPublishWorkerSendsAtTheScheduledTimeWithAnOperationIDAndRecordsEveryAtt
 	}
 }
 
+// The caption is not part of the Video Version: editing it after approval makes the next package version, which needs its
+// own Approval before anyone can schedule it, while the video (checksum and all) stays what was approved.
+func TestACaptionEditedAfterApprovalIsANewVersionThatNeedsItsOwnApprovalBeforeItIsScheduled(t *testing.T) {
+	f := newPublishFixture(t)
+	p := f.approved(f.vs[0])
+	checksum := func() string {
+		var sum string
+		if err := f.e.pool.QueryRow(t.Context(), `SELECT v.checksum FROM video_versions v JOIN publication_packages p ON p.video_version_id = v.id WHERE p.id = $1`, p.ID).Scan(&sum); err != nil {
+			t.Fatal(err)
+		}
+		return sum
+	}
+	before := checksum()
+
+	next, st := f.other.editPackage(f.brandID, p.ID, edit("Serum lembap seharian. "+claimText, []int64{f.claimID}, 0))
+	if st != http.StatusCreated || next.Version != 2 || next.Status != "draft" || next.Approval != nil {
+		t.Fatalf("caption edit after approval: status %d, %+v, %s", st, next, f.other.body)
+	}
+	if _, st := f.publisher.schedule(f.brandID, p.ID, "2026-12-14T17:00", "Asia/Jakarta"); st != http.StatusConflict || !strings.Contains(f.publisher.body, "package_not_submitted") {
+		t.Errorf("schedule of the unsubmitted version 2: status %d, %s", st, f.publisher.body)
+	}
+	again, st := f.other.submitPackage(f.brandID, p.ID)
+	if st != http.StatusOK || again.Version != 2 || again.Approval == nil || again.Approval.State != "pending" || len(again.Approval.Decisions) != 0 {
+		t.Fatalf("submit of version 2: status %d, %+v, %s", st, again.Approval, f.other.body)
+	}
+	if _, st := f.publisher.schedule(f.brandID, p.ID, "2026-12-14T17:00", "Asia/Jakarta"); st != http.StatusConflict || !strings.Contains(f.publisher.body, "package_not_approved") {
+		t.Errorf("schedule of version 2 that waits for Approval: status %d, %s", st, f.publisher.body)
+	}
+	if n := f.e.count(`SELECT count(*) FROM publication_intents`); n != 0 {
+		t.Errorf("%d Publication Intents after refused schedules", n)
+	}
+	if after := checksum(); after != before {
+		t.Errorf("the Video Version's checksum changed with the caption: %s, was %s", after, before)
+	}
+}
+
 func TestRevalidationBeforeSendingCreatesAPublicationHoldWithItsReason(t *testing.T) {
 	png := pngFile(t, 300, 300, 21)
 	cases := []struct {
@@ -461,6 +497,45 @@ func TestRevalidationBeforeSendingCreatesAPublicationHoldWithItsReason(t *testin
 				t.Errorf("a new intent after a hold: status %d, %s", st, f.publisher.body)
 			}
 		})
+	}
+}
+
+// The Ad's Character is the Brand's own, but the Voice its Version pinned is the Agency's: the Usage Grant of that Voice
+// is valid when the package is scheduled and over by the time the worker would send it.
+func TestAnAgencyVoiceGrantThatExpiresBetweenSchedulingAndSendingHoldsTheIntentAndSendsNothing(t *testing.T) {
+	f := newPublishFixture(t)
+	voice, st := f.manager.createVoiceAt("/api/v1/agency/voices", "Suara Agency")
+	if st != http.StatusCreated {
+		t.Fatalf("Agency Voice: status %d, %s", st, f.manager.body)
+	}
+	var versionID int64
+	if err := f.e.pool.QueryRow(t.Context(), `INSERT INTO voice_versions (voice_id, version, language, object_key, original_filename, content_type, size_bytes, sha256, created_by)
+		SELECT id, 1, 'id', 'agency/voices/sample', 'sample.wav', 'audio/wave', 1, repeat('0', 64), created_by FROM voices WHERE id = $1 RETURNING id`, voice.ID).Scan(&versionID); err != nil {
+		t.Fatal(err)
+	}
+	// The Brand's Character Version pins the Agency's Voice Version.
+	if n := f.e.exec(`UPDATE character_checks SET voice_version_id = $1 WHERE check_key = 'voice_version' AND character_version_id IN (SELECT character_version_id FROM ads WHERE brand_id = $2)`, versionID, f.brandID); n != 1 {
+		t.Fatalf("%d Character Versions pinned the Agency Voice", n)
+	}
+	grant := grantBody("voice", voice.ID)
+	grant["validFrom"], grant["validUntil"] = "2026-12-01T00:00:00Z", "2026-12-14T09:30:00Z" // valid at 09:00 when scheduled, over at the 10:00 send
+	if _, st := f.manager.createGrant(f.brandID, grant); st != http.StatusCreated {
+		t.Fatalf("grant: status %d, %s", st, f.manager.body)
+	}
+
+	i := f.scheduled(f.vs[0]) // the grant still holds: nothing refuses the schedule
+	f.startWorker()
+
+	got := f.waitFor(i.ID, "held")
+	if !slices.Equal(got.reasons(), []string{"usage_grant_expired"}) {
+		t.Errorf("hold reasons %v, want [usage_grant_expired]", got.reasons())
+	}
+	f.stays(i.ID, "held")
+	if f.reels.Total() != 0 || len(got.Attempts) != 0 {
+		t.Errorf("a held intent was sent: %d posts, %d attempts", f.reels.Total(), len(got.Attempts))
+	}
+	if a := f.e.auditActions(f.brandID, "publication_intent.held"); len(a) != 1 {
+		t.Errorf("the hold is audited once: %v", a)
 	}
 }
 
