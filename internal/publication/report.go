@@ -20,7 +20,9 @@ type ReportPost struct {
 	Handle         string
 	ExternalPostID string
 	PublishedAt    time.Time
-	Metrics        []MetricReading
+	// LastSyncedAt is when the Post was last read successfully from the channel's Insights; nil when it never was.
+	LastSyncedAt *time.Time
+	Metrics      []MetricReading
 }
 
 // ReportChannel is the Posts of one Variant on one channel. Its values are never added to another channel's.
@@ -88,6 +90,14 @@ func (s *Service) Report(ctx context.Context, actor access.Actor, brandID int64,
 	if err != nil {
 		return Report{}, err
 	}
+	syncRows, err := q.ListReportSyncs(ctx, brandID)
+	if err != nil {
+		return Report{}, err
+	}
+	synced := map[int64]time.Time{}
+	for _, r := range syncRows {
+		synced[r.IntentID] = r.LastSyncedAt.Time.UTC()
+	}
 	type key struct {
 		intent int64
 		metric string
@@ -116,6 +126,9 @@ func (s *Service) Report(ctx context.Context, actor access.Actor, brandID int64,
 		}
 		c := &v.Channels[len(v.Channels)-1]
 		post := ReportPost{ID: r.ID, Channel: r.Channel, Handle: r.Handle, ExternalPostID: r.ExternalPostID.String, PublishedAt: r.PublishedAt.Time.UTC()}
+		if t, ok := synced[r.ID]; ok {
+			post.LastSyncedAt = &t
+		}
 		for _, m := range Metrics {
 			post.Metrics = append(post.Metrics, MetricReading{Metric: m, Reading: readings[key{r.ID, m}]})
 		}

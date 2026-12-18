@@ -24,7 +24,7 @@ func (s *server) getPerformanceReport(w http.ResponseWriter, r *http.Request) {
 						metrics[j]["reading"] = map[string]any{"value": rd.Value, "source": rd.Source, "measuredAt": rd.MeasuredAt}
 					}
 				}
-				posts[k] = map[string]any{"id": p.ID, "channel": p.Channel, "handle": p.Handle, "publishedAt": p.PublishedAt, "externalPostId": p.ExternalPostID, "metrics": metrics}
+				posts[k] = map[string]any{"id": p.ID, "channel": p.Channel, "handle": p.Handle, "publishedAt": p.PublishedAt, "externalPostId": p.ExternalPostID, "lastSyncedAt": p.LastSyncedAt, "metrics": metrics}
 			}
 			channels[m] = map[string]any{"channel": c.Channel, "posts": posts}
 		}

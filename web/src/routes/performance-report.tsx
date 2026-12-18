@@ -100,6 +100,7 @@ export function PerformanceReportPage() {
                       <p className="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-meta text-muted-foreground">
                         <span className="font-semibold text-foreground">@{p.handle}</span>
                         <span>Tayang {day(p.publishedAt)}</span>
+                        {p.lastSyncedAt && <span>Sinkron terakhir {whenFormat.format(new Date(p.lastSyncedAt))}</span>}
                         {isLink(p.externalPostId) ? (
                           <a href={p.externalPostId} target="_blank" rel="noreferrer" className="inline-flex items-center text-primary underline underline-offset-4 max-md:min-h-11">
                             Buka postingan<span className="sr-only"> {channelLabel[p.channel]} @{p.handle}</span>
