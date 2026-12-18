@@ -187,6 +187,17 @@ func AuthorizeBrand(held []string, action BrandAction) error {
 	return ErrForbidden
 }
 
+// AuthorizeReport checks reading the Performance Report of a Brand where the actor holds the roles in held. A report holds only
+// published Posts and their Metric Snapshots, never production material or cost, so the Agency Admin reads any Brand with no
+// assignment; every other actor needs an assignment in any role, Client Viewer and Brand Approver included (ADR 0008). It is not a
+// BrandAction because the Agency Admin passes without roles. The publication-read action stays closed to a Client Viewer.
+func AuthorizeReport(actor Actor, held []string) error {
+	if actor.AgencyRole == "agency_admin" || len(held) > 0 {
+		return nil
+	}
+	return ErrNotVisible
+}
+
 // RolesFor returns the Brand roles AuthorizeBrand lets perform action, for queries that scope many Brands at once.
 func RolesFor(action BrandAction) []string {
 	return slices.DeleteFunc(slices.Clone(BrandRoles), func(r string) bool { return AuthorizeBrand([]string{r}, action) != nil })

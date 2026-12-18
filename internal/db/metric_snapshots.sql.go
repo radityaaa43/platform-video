@@ -93,3 +93,125 @@ func (q *Queries) LatestMetricSnapshots(ctx context.Context, arg LatestMetricSna
 	}
 	return items, nil
 }
+
+const listReportPosts = `-- name: ListReportPosts :many
+SELECT i.id, a.channel, a.handle, i.external_post_id, i.published_at,
+       var.id AS variant_id, var.position AS variant_position, ad.id AS ad_id, ad.core_message, ca.id AS campaign_id, ca.name AS campaign_name
+FROM publication_intents i
+JOIN publication_packages p ON p.id = i.package_id AND p.brand_id = i.brand_id
+JOIN brand_accounts a ON a.id = i.account_id AND a.brand_id = i.brand_id
+JOIN video_versions vv ON vv.id = p.video_version_id AND vv.brand_id = p.brand_id
+JOIN storyboard_versions sv ON sv.id = vv.storyboard_version_id AND sv.brand_id = vv.brand_id
+JOIN variants var ON var.id = sv.variant_id AND var.brand_id = sv.brand_id
+JOIN ads ad ON ad.id = var.ad_id AND ad.brand_id = var.brand_id
+JOIN campaigns ca ON ca.id = ad.campaign_id AND ca.brand_id = ad.brand_id
+WHERE i.brand_id = $1 AND i.status = 'published' AND i.published_at < $2
+  AND (i.published_at >= $3 OR EXISTS (
+      SELECT 1 FROM metric_snapshots s
+      WHERE s.intent_id = i.id AND s.brand_id = i.brand_id AND s.measured_at >= $3 AND s.measured_at < $2))
+ORDER BY var.id, a.channel, i.published_at, i.id
+`
+
+type ListReportPostsParams struct {
+	BrandID     int64
+	PeriodEnd   pgtype.Timestamptz
+	PeriodStart pgtype.Timestamptz
+}
+
+type ListReportPostsRow struct {
+	ID              int64
+	Channel         string
+	Handle          string
+	ExternalPostID  pgtype.Text
+	PublishedAt     pgtype.Timestamptz
+	VariantID       int64
+	VariantPosition int32
+	AdID            int64
+	CoreMessage     string
+	CampaignID      int64
+	CampaignName    string
+}
+
+// The Posts of a Brand a Performance Report lists for [@period_start, @period_end): published before the period ends, and either
+// published inside it or holding a reading measured inside it. By Variant, then channel, then publication time.
+// shortcut: no paging; a Brand's Posts are in the hundreds. Page it when a Brand outgrows that.
+func (q *Queries) ListReportPosts(ctx context.Context, arg ListReportPostsParams) ([]ListReportPostsRow, error) {
+	rows, err := q.db.Query(ctx, listReportPosts, arg.BrandID, arg.PeriodEnd, arg.PeriodStart)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListReportPostsRow
+	for rows.Next() {
+		var i ListReportPostsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Channel,
+			&i.Handle,
+			&i.ExternalPostID,
+			&i.PublishedAt,
+			&i.VariantID,
+			&i.VariantPosition,
+			&i.AdID,
+			&i.CoreMessage,
+			&i.CampaignID,
+			&i.CampaignName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listReportReadings = `-- name: ListReportReadings :many
+SELECT DISTINCT ON (s.intent_id, s.metric) s.intent_id, s.metric, s.value, s.source, s.measured_at
+FROM metric_snapshots s
+WHERE s.brand_id = $1 AND s.measured_at >= $2 AND s.measured_at < $3
+ORDER BY s.intent_id, s.metric, s.measured_at DESC, s.id DESC
+`
+
+type ListReportReadingsParams struct {
+	BrandID     int64
+	PeriodStart pgtype.Timestamptz
+	PeriodEnd   pgtype.Timestamptz
+}
+
+type ListReportReadingsRow struct {
+	IntentID   int64
+	Metric     string
+	Value      pgtype.Numeric
+	Source     string
+	MeasuredAt pgtype.Timestamptz
+}
+
+// The latest reading of each metric of each Post of a Brand measured inside [@period_start, @period_end): the latest measured time
+// wins, then the later row. A reading outside the period never wins. It names no person.
+func (q *Queries) ListReportReadings(ctx context.Context, arg ListReportReadingsParams) ([]ListReportReadingsRow, error) {
+	rows, err := q.db.Query(ctx, listReportReadings, arg.BrandID, arg.PeriodStart, arg.PeriodEnd)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListReportReadingsRow
+	for rows.Next() {
+		var i ListReportReadingsRow
+		if err := rows.Scan(
+			&i.IntentID,
+			&i.Metric,
+			&i.Value,
+			&i.Source,
+			&i.MeasuredAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
