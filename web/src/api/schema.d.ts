@@ -1046,6 +1046,39 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/brands/{brandId}/performance-report": {
+        parameters: {
+            query: {
+                /** @description First day of the period, YYYY-MM-DD (a Jakarta calendar day). */
+                from: string;
+                /** @description Last day of the period, YYYY-MM-DD, on or after from. */
+                to: string;
+            };
+            header?: never;
+            path: {
+                brandId: number;
+            };
+            cookie?: never;
+        };
+        /**
+         * The Performance Report of a Brand: the Posts published in the period, or with a reading measured in it, grouped by Variant and
+         *     then channel, each with the latest Metric Snapshot of every metric measured in the period (the latest measured time wins; a later
+         *     or earlier reading outside the period never shows). A metric with no reading in the period has reading null; a reading whose value
+         *     is null is not yet available, which is not 0. Values of different channels are never added and no total across Posts is made.
+         *     deliverableCount is the number of Variants listed and postCount the number of Posts. The Agency Admin reads any Brand with no
+         *     assignment; every other user reads only the Brands they are assigned to, in any role, Client Viewer and Brand Approver included;
+         *     no other Brand is 404. A bad period is 400 invalid_input naming from or to. The response has no cost field and names no person,
+         *     for any role.
+         */
+        get: operations["getPerformanceReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/brands/{brandId}/takedown-tasks/{taskId}/completions": {
         parameters: {
             query?: never;
@@ -2398,6 +2431,69 @@ export interface components {
                     /** @description The adapter that read an api reading. */
                     adapter?: string;
                 } | null;
+            }[];
+        };
+        /** @description The Posts of a Brand in a period, by Variant then channel, with the latest Metric Snapshot of each metric in the period. It has no cost field and no totals. */
+        PerformanceReport: {
+            brand: {
+                /** Format: int64 */
+                id: number;
+                /** Format: int64 */
+                clientId: number;
+                name: string;
+            };
+            period: {
+                /** Format: date */
+                from: string;
+                /** Format: date */
+                to: string;
+            };
+            /** @description The Variants listed: one Deliverable however many Posts it has. */
+            deliverableCount: number;
+            /** @description The Posts listed. */
+            postCount: number;
+            variants: {
+                variant: {
+                    /** Format: int64 */
+                    id: number;
+                    position: number;
+                    /** Format: int64 */
+                    adId: number;
+                    coreMessage: string;
+                    /** Format: int64 */
+                    campaignId: number;
+                    campaignName: string;
+                };
+                channels: {
+                    /** @enum {string} */
+                    channel: "instagram" | "tiktok";
+                    posts: {
+                        /** Format: int64 */
+                        id: number;
+                        /** @enum {string} */
+                        channel: "instagram" | "tiktok";
+                        /** @description The Brand Account the Post is on. */
+                        handle: string;
+                        /** Format: date-time */
+                        publishedAt: string;
+                        /** @description The link of a TikTok Post (its upload proof); the channel's post ID for Instagram. */
+                        externalPostId: string;
+                        /** @description Every metric, in the order views, likes, comments, shares, saves, completion_rate. */
+                        metrics: {
+                            /** @enum {string} */
+                            metric: "views" | "likes" | "comments" | "shares" | "saves" | "completion_rate";
+                            /** @description The latest reading measured in the period; null when there is none. */
+                            reading: {
+                                /** @description null is not yet available, which is not 0. */
+                                value: number | null;
+                                /** @enum {string} */
+                                source: "manual" | "api";
+                                /** Format: date-time */
+                                measuredAt: string;
+                            } | null;
+                        }[];
+                    }[];
+                }[];
             }[];
         };
         /**
@@ -5655,6 +5751,36 @@ export interface operations {
             400: components["responses"]["InvalidCampaign"];
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    getPerformanceReport: {
+        parameters: {
+            query: {
+                /** @description First day of the period, YYYY-MM-DD (a Jakarta calendar day). */
+                from: string;
+                /** @description Last day of the period, YYYY-MM-DD, on or after from. */
+                to: string;
+            };
+            header?: never;
+            path: {
+                brandId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The report. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PerformanceReport"];
+                };
+            };
+            400: components["responses"]["InvalidCampaign"];
+            401: components["responses"]["Error"];
             404: components["responses"]["Error"];
         };
     };

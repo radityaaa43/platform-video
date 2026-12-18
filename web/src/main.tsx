@@ -169,6 +169,13 @@ const router = createBrowserRouter([
             ErrorBoundary: PageError,
           },
           {
+            id: "performance-report",
+            path: ":brandId/performance-report",
+            lazy: () => import("@/routes/performance-report").then((m) => ({ Component: m.PerformanceReportPage, loader: m.performanceReportLoader })),
+            handle: { crumb: () => "Performance Report", parents: brandParent } satisfies CrumbHandle,
+            ErrorBoundary: PageError,
+          },
+          {
             id: "post",
             path: ":brandId/posts/:postId",
             lazy: () => import("@/routes/post").then((m) => ({ Component: m.PostPage, loader: m.postLoader, action: m.postAction })),
