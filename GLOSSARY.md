@@ -228,6 +228,14 @@ _Avoid_: unschedule, pause
 The authorized and recorded permanent deletion of a version's media files, according to the retention policy, without deleting the minimum record (ID, checksum, **Cost Entry**, **Approval**, audit). A version has status Available, Purge Pending or Purged.
 _Avoid_: delete, hapus, cleanup
 
+**Purge Deadline**:
+The latest moment the media file of a published **Video Version** must be **Purged**: 7 days after its first **Post** went live. A reminder, never an automatic deletion.
+_Avoid_: expiry, auto-delete
+
+**Retention Policy**:
+How long a **Client**'s media is kept after its contract ends: the contract end date and a retention period in months. Once both have passed, the **Client**'s **Brands** become eligible for a whole-**Brand** **Purge**.
+_Avoid_: TTL, data policy
+
 **Takedown Task**:
 A manual task for the **Publisher** to take down material already live, for the same reasons as a **Publication Hold**. The platform never deletes automatically.
 _Avoid_: delete, unpublish, auto-takedown
