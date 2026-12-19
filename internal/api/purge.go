@@ -21,7 +21,24 @@ func (s *server) previewVideoVersionPurge(w http.ResponseWriter, r *http.Request
 		s.fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"name": p.Name, "purgeState": p.State, "objects": countsJSON(p.Objects), "unsentIntents": p.UnsentIntents})
+	posts := make([]map[string]any, len(p.LivePosts))
+	for i, l := range p.LivePosts {
+		posts[i] = map[string]any{"intentId": l.IntentID, "channel": l.Channel, "handle": l.Handle, "publishedAt": l.PublishedAt.Time, "takedownTask": nil}
+		if l.TakedownTaskID.Valid {
+			posts[i]["takedownTask"] = map[string]any{"id": l.TakedownTaskID.Int64, "status": l.TakedownStatus.String}
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"name": p.Name, "purgeState": p.State, "objects": countsJSON(p.Objects), "unsentIntents": p.UnsentIntents, "livePosts": posts})
+}
+
+// openPurgeTakedownTask opens a Takedown Task for a live Post from the Purge confirmation. Agency Admin only.
+func (s *server) openPurgeTakedownTask(w http.ResponseWriter, r *http.Request) {
+	id, err := s.pub.OpenPurgeTakedownTask(r.Context(), actor(r), brandID(r), pathID(r, "intentID"))
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, map[string]any{"id": id, "intentId": pathID(r, "intentID"), "status": "open"})
 }
 
 // purgeVideoVersion deletes the media of a Video Version once its exact name is typed. Agency Admin only.
@@ -47,7 +64,7 @@ func (s *server) previewBrandPurge(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"name": p.Name, "purgeState": p.State, "objects": countsJSON(p.Objects), "unsentIntents": p.UnsentIntents})
+	writeJSON(w, http.StatusOK, map[string]any{"name": p.Name, "purgeState": p.State, "objects": countsJSON(p.Objects), "unsentIntents": p.UnsentIntents, "livePosts": []any{}})
 }
 
 // purgeBrand deletes every media file of a Brand once its exact name is typed. Agency Admin only.

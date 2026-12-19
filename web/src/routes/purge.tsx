@@ -4,9 +4,12 @@ import { redirect, useFetcher, type ActionFunctionArgs, type LoaderFunctionArgs 
 
 import { api } from "@/api/client";
 import type { components } from "@/api/schema";
+import { DataList, DataListRow } from "@/design-system/components/data-list";
+import { StatusBadge } from "@/design-system/components/status-badge";
 import { TypedConfirmDialog } from "@/design-system/components/typed-confirm-dialog";
 import { Button } from "@/design-system/ui/button";
 import { Spinner } from "@/design-system/ui/spinner";
+import { channelLabel } from "./publication-form";
 
 type Preview = components["schemas"]["VideoVersionPurgePreview"];
 
@@ -29,6 +32,12 @@ const refusals = (noun: string): Record<number, string> => ({
 const videoVersionRefusals = refusals("Video Version");
 const brandRefusals = refusals("Brand");
 
+const takedownRefusals: Record<number, string> = {
+  403: "Hanya Agency Admin yang bisa membuat Takedown Task dari Purge.",
+  404: "Post ini tidak ditemukan.",
+  409: "Post ini sudah punya Takedown Task atau sudah tidak tayang.",
+};
+const liveDate = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short" });
 /** What a Purge of the Video Version would delete, for the confirmation dialog. */
 export async function purgePreviewLoader({ params }: LoaderFunctionArgs): Promise<{ preview?: Preview; error?: string }> {
   const { data, response } = await api.GET("/brands/{brandId}/video-versions/{videoVersionId}/purge-preview", {
@@ -45,9 +54,16 @@ export async function purgeBrandPreviewLoader({ params }: LoaderFunctionArgs): P
   return data ? { preview: data } : { error: brandRefusals[response.status] ?? "Pratinjau Purge belum tersedia. Coba lagi." };
 }
 
-/** Purges the Video Version once the typed name is exact; the API checks it again. */
+/** Purges the Video Version once the typed name is exact (the API checks it again), or, for a form with `takedown`, opens a Takedown Task for that live Post. */
 export async function purgeVideoVersionAction({ params, request }: ActionFunctionArgs): Promise<{ done?: true; error?: string }> {
   const form = await request.formData();
+  if (form.has("takedown")) {
+    const { response } = await api.POST("/brands/{brandId}/publication-intents/{intentId}/takedown-tasks", {
+      params: { path: { brandId: Number(params.brandId), intentId: Number(form.get("takedown")) } },
+    });
+    if (response.status === 401) throw redirect("/login");
+    return response.ok ? {} : { error: takedownRefusals[response.status] ?? "Takedown Task belum dibuat. Coba lagi." };
+  }
   const { response } = await api.POST("/brands/{brandId}/video-versions/{videoVersionId}/purge", {
     params: { path: { brandId: Number(params.brandId), videoVersionId: Number(params.videoVersionId) } },
     body: { name: String(form.get("name") ?? "") },
@@ -94,6 +110,7 @@ function PurgeControl({ url, label, fallbackTitle, description, kept }: { url: s
   const [open, setOpen] = useState(false);
   const preview = useFetcher<typeof purgePreviewLoader>();
   const purge = useFetcher<typeof purgeVideoVersionAction>();
+  const takedown = useFetcher<typeof purgeVideoVersionAction>();
   const done = purge.state === "idle" && purge.data?.done;
   const p = preview.data?.preview;
   return (
@@ -122,7 +139,7 @@ function PurgeControl({ url, label, fallbackTitle, description, kept }: { url: s
         name={p?.name ?? ""}
         confirmLabel="Purge"
         pending={purge.state !== "idle"}
-        error={purge.data?.error ?? preview.data?.error}
+        error={purge.data?.error ?? takedown.data?.error ?? preview.data?.error}
         onConfirm={(name) => void purge.submit({ name }, { method: "post", action: url })}
       >
         {p ? (
@@ -138,6 +155,44 @@ function PurgeControl({ url, label, fallbackTitle, description, kept }: { url: s
               {kept}
               {p.unsentIntents > 0 ? ` ${p.unsentIntents} jadwal publikasi yang belum terkirim ditahan dengan Publication Hold.` : ""}
             </p>
+            {p.livePosts.length > 0 ? (
+              <section aria-labelledby="live-posts" className="flex flex-col gap-2">
+                <h3 id="live-posts" className="text-section">
+                  Post yang masih tayang
+                </h3>
+                <p className="text-meta text-muted-foreground">
+                  Purge tidak menurunkan Post. Buat Takedown Task bila Publisher perlu menurunkannya dari kanal.
+                </p>
+                <DataList>
+                  {p.livePosts.map((post) => (
+                    <DataListRow
+                      key={post.intentId}
+                      title={`${channelLabel[post.channel] ?? post.channel} @${post.handle}`}
+                      meta={`Tayang ${liveDate.format(new Date(post.publishedAt))}`}
+                      trailing={
+                        post.takedownTask ? (
+                          <StatusBadge tone={post.takedownTask.status === "done" ? "pass" : "waiting"}>
+                            {post.takedownTask.status === "done" ? "Takedown Task selesai" : "Takedown Task terbuka"}
+                          </StatusBadge>
+                        ) : (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            className="max-md:h-11"
+                            disabled={takedown.state !== "idle"}
+                            onClick={() => void takedown.submit({ takedown: String(post.intentId) }, { method: "post", action: url })}
+                          >
+                            {takedown.state !== "idle" && takedown.formData?.get("takedown") === String(post.intentId) ? <Spinner data-icon="inline-start" /> : null}
+                            Buat Takedown Task
+                          </Button>
+                        )
+                      }
+                    />
+                  ))}
+                </DataList>
+              </section>
+            ) : null}
           </div>
         ) : preview.state !== "idle" || !preview.data ? (
           <p role="status" className="flex items-center gap-2 text-meta text-muted-foreground">

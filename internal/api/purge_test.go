@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -23,7 +24,17 @@ type purgePreviewJSON struct {
 	Name          string `json:"name"`
 	PurgeState    string `json:"purgeState"`
 	UnsentIntents int    `json:"unsentIntents"`
-	Objects       []struct {
+	LivePosts     []struct {
+		IntentID    int64  `json:"intentId"`
+		Channel     string `json:"channel"`
+		Handle      string `json:"handle"`
+		PublishedAt string `json:"publishedAt"`
+		Takedown    *struct {
+			ID     int64  `json:"id"`
+			Status string `json:"status"`
+		} `json:"takedownTask"`
+	} `json:"livePosts"`
+	Objects []struct {
 		Kind  string `json:"kind"`
 		Count int    `json:"count"`
 	} `json:"objects"`
@@ -373,5 +384,90 @@ func TestAPurgeThatStopsMidwayIsFinishedByRunningItAgain(t *testing.T) {
 	}
 	if got := f.e.auditActions(f.brandID, "purge."); !slices.Equal(got, []string{"purge.started", "purge.started", "purge.completed"}) {
 		t.Errorf("audit: %v", got)
+	}
+}
+
+func (b *browser) openPurgeTakedown(brandID, intentID int64) int {
+	b.e.t.Helper()
+	return b.do("POST", fmt.Sprintf("/api/v1/brands/%d/publication-intents/%d/takedown-tasks", brandID, intentID), nil, nil)
+}
+
+// Ticket #169: a live Post never blocks a Purge, but the preview lists it and the Agency Admin may open a Takedown Task for it.
+func TestThePurgePreviewListsLivePostsAndAnAdminOpensATakedownTaskForOne(t *testing.T) {
+	f := newPublishFixture(t)
+	v0 := f.vs[0]
+	i := f.scheduled(v0)
+	vv0 := f.videoVersion(f.other, v0, f.video(f.other, v0.ID).Video.Versions[0].ID)
+	if p, st := f.admin.previewPurge(f.brandID, vv0.ID); st != http.StatusOK || len(p.LivePosts) != 0 {
+		t.Fatalf("before the Post is live: status %d, %+v", st, p.LivePosts)
+	}
+	f.startWorker()
+	f.waitFor(i.ID, "published")
+	p, st := f.admin.previewPurge(f.brandID, vv0.ID)
+	if st != http.StatusOK || len(p.LivePosts) != 1 {
+		t.Fatalf("preview: status %d, %s", st, f.admin.body)
+	}
+	post := p.LivePosts[0]
+	at, err := time.Parse(time.RFC3339, post.PublishedAt)
+	if err != nil || !at.Equal(sendTime) {
+		t.Errorf("published at %q (%v), want %s", post.PublishedAt, err, sendTime)
+	}
+	if post.IntentID != i.ID || post.Channel != "instagram" || post.Handle != f.account.Handle || post.Takedown != nil {
+		t.Fatalf("the live Post: %+v, want intent %d on instagram %s", post, i.ID, f.account.Handle)
+	}
+	// Only an Agency Admin opens it, and only for a Brand it can see.
+	if st := f.publisher.openPurgeTakedown(f.brandID, i.ID); st != http.StatusForbidden {
+		t.Errorf("a Publisher opens it: status %d, want 403", st)
+	}
+	other := f.admin.createBrand(f.admin.createClient("Teh Hutan").ID, "Teh Pagi")
+	stranger := f.e.joined(f.admin, other.ID, "stranger@teh.test", "publisher")
+	if st := stranger.openPurgeTakedown(f.brandID, i.ID); st != http.StatusNotFound {
+		t.Errorf("a person of another Brand opens it: status %d, want 404", st)
+	}
+	if st := f.admin.openPurgeTakedown(f.brandID, 999999); st != http.StatusNotFound {
+		t.Errorf("an unknown intent: status %d, want 404", st)
+	}
+	if st := f.admin.openPurgeTakedown(f.brandID, i.ID); st != http.StatusCreated {
+		t.Fatalf("open: status %d, %s", st, f.admin.body)
+	}
+	if st := f.admin.openPurgeTakedown(f.brandID, i.ID); st != http.StatusConflict {
+		t.Errorf("opened twice: status %d, want 409", st)
+	}
+	// The task is the existing one: the Publisher sees it on the intent and the preview shows it instead of the action.
+	got := f.intent(i.ID)
+	if len(got.Takedowns) != 1 || got.Takedowns[0].Status != "open" || !slices.Contains(got.Takedowns[0].Reasons, "media_purged") || got.Status != "published" {
+		t.Fatalf("the intent after: %+v, status %s", got.Takedowns, got.Status)
+	}
+	if p, _ := f.admin.previewPurge(f.brandID, vv0.ID); len(p.LivePosts) != 1 || p.LivePosts[0].Takedown == nil || p.LivePosts[0].Takedown.ID != got.Takedowns[0].ID || p.LivePosts[0].Takedown.Status != "open" {
+		t.Errorf("preview after: %+v", p.LivePosts)
+	}
+	if a := f.e.auditActions(f.brandID, "takedown_task.created"); len(a) != 1 {
+		t.Errorf("opening is audited: %v", a)
+	}
+	// A Takedown Task, opened or not, never blocks the Purge, and the Post stays live.
+	if st := f.admin.purgeVideoVersion(f.brandID, vv0.ID, p.Name); st != http.StatusOK {
+		t.Fatalf("purge: status %d, %s", st, f.admin.body)
+	}
+	if got := f.intent(i.ID); got.Status != "published" || len(got.Takedowns) != 1 {
+		t.Errorf("after the Purge: %s, %+v", got.Status, got.Takedowns)
+	}
+}
+
+func TestAPurgeProceedsWithALivePostAndNoTakedownTask(t *testing.T) {
+	f := newPublishFixture(t)
+	v0 := f.vs[0]
+	i := f.scheduled(v0)
+	vv0 := f.videoVersion(f.other, v0, f.video(f.other, v0.ID).Video.Versions[0].ID)
+	f.startWorker()
+	f.waitFor(i.ID, "published")
+	if st := f.admin.purgeVideoVersion(f.brandID, vv0.ID, "Video Version 1"); st != http.StatusOK {
+		t.Fatalf("purge: status %d, %s", st, f.admin.body)
+	}
+	if got := f.intent(i.ID); got.Status != "published" || len(got.Takedowns) != 0 {
+		t.Errorf("after the Purge: %s, %+v", got.Status, got.Takedowns)
+	}
+	// The Post is still live after the Purge, so a task may still be opened for it.
+	if st := f.admin.openPurgeTakedown(f.brandID, i.ID); st != http.StatusCreated {
+		t.Errorf("open after the Purge: status %d, %s", st, f.admin.body)
 	}
 }

@@ -313,7 +313,10 @@ const auditDetails: Record<string, (m: Metadata, subjectId?: number | null) => s
   "publication_intent.uncertain": () => "Instagram tidak menjawab. Hasilnya dicocokkan lebih dulu sebelum ada percobaan lain.",
   "publication_intent.reconciled": () => "Status kiriman dicocokkan dengan Instagram.",
   "publication_intent.retry_requested": () => "Publisher meminta percobaan ulang setelah hasil sebelumnya dicocokkan.",
-  "takedown_task.created": () => "Material yang sudah tayang kehilangan hak atau klaim. Platform tidak menghapus postingan.",
+  "takedown_task.created": (m) =>
+    (m.reasons ?? "").split(",").includes("media_purged")
+      ? "Agency Admin meminta postingan diturunkan karena media di-Purge. Platform tidak menghapus postingan."
+      : "Material yang sudah tayang kehilangan hak atau klaim. Platform tidak menghapus postingan.",
   "takedown_task.completed": () => "Postingan diturunkan secara manual dan tugas ditandai selesai.",
   "reference.downloaded": (m) => `Referensi SKU versi ${m.version} diunduh.`,
   "reference.imported": (m) => `Referensi${quoted(m.filename)} diimpor sebagai versi ${m.version}.`,

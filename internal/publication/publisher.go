@@ -459,18 +459,11 @@ func (s *Service) SweepLive(ctx context.Context, brandID int64) error {
 			if in.Status == "upload_ready" { // nothing is posted yet: the package is held, not taken down
 				return s.hold(ctx, q, in, reasons, s.now())
 			}
-			post := in.ExternalPostID.String
-			if post == "" {
-				post = in.ExternalRef.String
-			}
-			id, err := q.InsertTakedownTask(ctx, db.InsertTakedownTaskParams{BrandID: in.BrandID, IntentID: in.ID, Reasons: reasons, ExternalPostID: post})
-			if errors.Is(err, pgx.ErrNoRows) { // the intent has its task already
+			_, err = openTakedownTask(ctx, q, in, reasons, 0)
+			if errors.Is(err, ErrTakedownExists) { // the intent has its task already
 				return nil
-			} else if err != nil {
-				return err
 			}
-			return audit.Record(ctx, q, audit.Event{Action: "takedown_task.created", Brand: in.BrandID, SubjectType: "takedown_task", SubjectID: id,
-				Metadata: map[string]string{"intent_id": itoa(in.ID), "reasons": join(reasons)}})
+			return err
 		})
 		if err != nil {
 			return err
