@@ -65,11 +65,12 @@ export async function purgeBrandAction({ params, request }: ActionFunctionArgs):
 }
 
 /** The destructive "Purge" button of a Video Version, with its confirmation. Shown to an Agency Admin only. */
-export function PurgeVideoVersion({ brandId, videoVersionId }: { brandId: number; videoVersionId: number }) {
+export function PurgeVideoVersion({ brandId, videoVersionId, ariaLabel }: { brandId: number; videoVersionId: number; ariaLabel?: string }) {
   return (
     <PurgeControl
       url={`/brands/${brandId}/video-versions/${videoVersionId}/purge`}
       label="Purge"
+      ariaLabel={ariaLabel}
       fallbackTitle="Purge Video Version?"
       description="Studio menghapus file media Video Version ini dari penyimpanan. Tindakan ini tidak bisa dibatalkan. Catatan (Cost Entry, Approval, jejak audit, metrik, Post) tetap tersimpan."
       kept="Take dan aset Brand (referensi SKU, Character, Voice) tidak ikut dihapus."
@@ -78,11 +79,12 @@ export function PurgeVideoVersion({ brandId, videoVersionId }: { brandId: number
 }
 
 /** The destructive "Purge Brand" button on the Brand settings page, with its confirmation. Shown to an Agency Admin only. */
-export function PurgeBrand({ brandId }: { brandId: number }) {
+export function PurgeBrand({ brandId, ariaLabel }: { brandId: number; ariaLabel?: string }) {
   return (
     <PurgeControl
       url={`/brands/${brandId}/purge`}
       label="Purge Brand"
+      ariaLabel={ariaLabel}
       fallbackTitle="Purge Brand?"
       description="Studio menghapus semua file media Brand ini dari penyimpanan: Video Version, Take, dan aset milik Brand. Tindakan ini tidak bisa dibatalkan. Catatan (Cost Entry, Approval, jejak audit, metrik, Post) tetap tersimpan."
       kept="Character dan Voice milik Agency tidak ikut dihapus."
@@ -90,7 +92,7 @@ export function PurgeBrand({ brandId }: { brandId: number }) {
   );
 }
 
-function PurgeControl({ url, label, fallbackTitle, description, kept }: { url: string; label: string; fallbackTitle: string; description: string; kept: string }) {
+function PurgeControl({ url, label, ariaLabel, fallbackTitle, description, kept }: { url: string; label: string; ariaLabel?: string; fallbackTitle: string; description: string; kept: string }) {
   const [open, setOpen] = useState(false);
   const preview = useFetcher<typeof purgePreviewLoader>();
   const purge = useFetcher<typeof purgeVideoVersionAction>();
@@ -101,6 +103,7 @@ function PurgeControl({ url, label, fallbackTitle, description, kept }: { url: s
       <Button
         variant="destructive"
         className="max-md:h-11"
+        aria-label={ariaLabel}
         onClick={() => {
           setOpen(true);
           void preview.load(url);

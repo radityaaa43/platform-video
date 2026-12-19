@@ -622,6 +622,23 @@ paths:
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
         "410": { $ref: "#/components/responses/Error" }
+  /purge-ready:
+    get:
+      operationId: listPurgeReady
+      summary: |
+        The "Siap di-Purge" list, computed on read. `brands`: Brands whose Client Retention Policy has passed (both the contract end
+        date and the retention months set, and today after the contract end plus the retention months) and that still hold media that
+        is not Purged; `dueDate` is the last day of retention. A Brand whose Client has either value empty is never listed.
+        `videoVersions`: Video Versions not Purged yet, from day 5 of their Purge Deadline (`day_5`) and past it (`overdue`), with the
+        same `purgeDeadline` as the Video Version itself. A Purged row is gone. Agency Admin only (403 for anyone else).
+      responses:
+        "200":
+          description: What is due for a Purge.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PurgeReady" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
   /brands/{brandId}/video-versions/{videoVersionId}/purge-preview:
     parameters:
       - { name: brandId, in: path, required: true, schema: { type: integer, format: int64 } }
@@ -4599,6 +4616,35 @@ components:
         purgeState: { type: string, enum: [available, purge_pending], description: "purge_pending: an earlier Purge stopped half-way; running it again finishes it." }
         objects: { type: array, items: { $ref: "#/components/schemas/PurgeCount" } }
         unsentIntents: { type: integer, description: "Publication Intents of this Video Version's packages that would get a Publication Hold." }
+    PurgeReady:
+      type: object
+      required: [brands, videoVersions]
+      properties:
+        brands:
+          type: array
+          items:
+            type: object
+            required: [brandId, brandName, clientId, clientName, reason, dueDate]
+            properties:
+              brandId: { type: integer, format: int64 }
+              brandName: { type: string }
+              clientId: { type: integer, format: int64 }
+              clientName: { type: string }
+              reason: { type: string, enum: [retention_ended] }
+              dueDate: { type: string, format: date, description: "The last day of retention: the Client's contract end date plus the retention months." }
+        videoVersions:
+          type: array
+          items:
+            type: object
+            required: [brandId, brandName, clientName, videoVersionId, version, reason, purgeDeadline]
+            properties:
+              brandId: { type: integer, format: int64 }
+              brandName: { type: string }
+              clientName: { type: string }
+              videoVersionId: { type: integer, format: int64 }
+              version: { type: integer, format: int32 }
+              reason: { type: string, enum: [day_5, overdue], description: "day_5: the Purge Deadline is within two days; overdue: it has passed." }
+              purgeDeadline: { type: string, format: date-time }
     VideoVersionPurgeResult:
       type: object
       required: [objects, objectsRemoved]

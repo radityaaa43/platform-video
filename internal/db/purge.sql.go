@@ -55,6 +55,58 @@ func (q *Queries) GetVideoVersionPurge(ctx context.Context, arg GetVideoVersionP
 	return i, err
 }
 
+const listRetentionEndedBrands = `-- name: ListRetentionEndedBrands :many
+SELECT b.id AS brand_id, b.name AS brand_name, c.id AS client_id, c.name AS client_name,
+       (c.contract_end_date + c.retention_months * interval '1 month')::date AS due_date
+FROM brands b
+JOIN clients c ON c.id = b.client_id
+WHERE (c.contract_end_date + c.retention_months * interval '1 month')::date < $1::date
+  AND (EXISTS (SELECT 1 FROM video_versions WHERE brand_id = b.id AND purge_state <> 'purged')
+    OR EXISTS (SELECT 1 FROM takes WHERE brand_id = b.id AND purge_state <> 'purged')
+    OR EXISTS (SELECT 1 FROM reference_files WHERE brand_id = b.id AND purge_state <> 'purged')
+    OR EXISTS (SELECT 1 FROM scene_versions WHERE brand_id = b.id AND purge_state <> 'purged')
+    OR EXISTS (SELECT 1 FROM voice_versions WHERE brand_id = b.id AND purge_state <> 'purged')
+    OR EXISTS (SELECT 1 FROM character_images WHERE brand_id = b.id AND purge_state <> 'purged')
+    OR EXISTS (SELECT 1 FROM character_checks WHERE brand_id = b.id AND purge_state <> 'purged' AND object_key IS NOT NULL))
+ORDER BY due_date, b.id
+`
+
+type ListRetentionEndedBrandsRow struct {
+	BrandID    int64
+	BrandName  string
+	ClientID   int64
+	ClientName string
+	DueDate    pgtype.Date
+}
+
+// The Brands whose Client Retention Policy has passed (both values set, today after the contract end plus the retention months) and that
+// still hold media that is not Purged. due_date is the last day of retention.
+func (q *Queries) ListRetentionEndedBrands(ctx context.Context, today pgtype.Date) ([]ListRetentionEndedBrandsRow, error) {
+	rows, err := q.db.Query(ctx, listRetentionEndedBrands, today)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListRetentionEndedBrandsRow
+	for rows.Next() {
+		var i ListRetentionEndedBrandsRow
+		if err := rows.Scan(
+			&i.BrandID,
+			&i.BrandName,
+			&i.ClientID,
+			&i.ClientName,
+			&i.DueDate,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listUnsentIntentsOfVideoVersions = `-- name: ListUnsentIntentsOfVideoVersions :many
 SELECT i.id
 FROM publication_intents i
@@ -91,12 +143,14 @@ func (q *Queries) ListUnsentIntentsOfVideoVersions(ctx context.Context, arg List
 }
 
 const listVideoVersionsPastDay5 = `-- name: ListVideoVersionsPastDay5 :many
-SELECT v.id, v.brand_id, min(i.published_at)::timestamptz AS first_live_at
+SELECT v.id, v.brand_id, v.version, b.name AS brand_name, c.name AS client_name, min(i.published_at)::timestamptz AS first_live_at
 FROM video_versions v
+JOIN brands b ON b.id = v.brand_id
+JOIN clients c ON c.id = b.client_id
 JOIN publication_packages p ON p.video_version_id = v.id AND p.brand_id = v.brand_id
 JOIN publication_intents i ON i.package_id = p.id AND i.brand_id = p.brand_id AND i.status = 'published'
 WHERE v.purge_state <> 'purged'
-GROUP BY v.id, v.brand_id
+GROUP BY v.id, v.brand_id, v.version, b.name, c.name
 HAVING min(i.published_at) <= $1::timestamptz
 ORDER BY v.id
 `
@@ -104,10 +158,13 @@ ORDER BY v.id
 type ListVideoVersionsPastDay5Row struct {
 	ID          int64
 	BrandID     int64
+	Version     int32
+	BrandName   string
+	ClientName  string
 	FirstLiveAt pgtype.Timestamptz
 }
 
-// The Video Versions that are not Purged and whose first Post went live at or before the cutoff.
+// The Video Versions that are not Purged and whose first Post went live at or before the cutoff, with where they belong.
 func (q *Queries) ListVideoVersionsPastDay5(ctx context.Context, cutoff pgtype.Timestamptz) ([]ListVideoVersionsPastDay5Row, error) {
 	rows, err := q.db.Query(ctx, listVideoVersionsPastDay5, cutoff)
 	if err != nil {
@@ -117,7 +174,14 @@ func (q *Queries) ListVideoVersionsPastDay5(ctx context.Context, cutoff pgtype.T
 	var items []ListVideoVersionsPastDay5Row
 	for rows.Next() {
 		var i ListVideoVersionsPastDay5Row
-		if err := rows.Scan(&i.ID, &i.BrandID, &i.FirstLiveAt); err != nil {
+		if err := rows.Scan(
+			&i.ID,
+			&i.BrandID,
+			&i.Version,
+			&i.BrandName,
+			&i.ClientName,
+			&i.FirstLiveAt,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

@@ -23,6 +23,15 @@ const (
 // Deadline is the Purge Deadline of a Video Version whose first Post went live at firstLive.
 func Deadline(firstLive time.Time) time.Time { return firstLive.Add(DeadlineAfter) }
 
+// Stage is how far a Video Version whose first Post went live at firstLive stands from its Purge Deadline at now: StageOverdue once the
+// deadline has passed, else StageDay5 (the caller has checked that day 5 has come).
+func Stage(firstLive, now time.Time) string {
+	if now.Before(Deadline(firstLive)) {
+		return StageDay5
+	}
+	return StageOverdue
+}
+
 // SweepDeadlines tells every Agency Admin about each Video Version that is not Purged and whose first Post went live five days ago or
 // more: stage day_5, or overdue once the Purge Deadline has passed. A person is told once per Video Version and stage, so the sweep is safe
 // to run as often as wanted. It never deletes anything. now is passed in so a test fixes the time.
@@ -33,11 +42,7 @@ func (s *Service) SweepDeadlines(ctx context.Context, now time.Time) error {
 		return err
 	}
 	for _, d := range due {
-		stage := StageDay5
-		if !now.Before(Deadline(d.FirstLiveAt.Time)) {
-			stage = StageOverdue
-		}
-		if _, err := q.NotifyAgencyAdminsOfPurgeDeadline(ctx, db.NotifyAgencyAdminsOfPurgeDeadlineParams{BrandID: d.BrandID, VideoVersionID: d.ID, Stage: stage}); err != nil {
+		if _, err := q.NotifyAgencyAdminsOfPurgeDeadline(ctx, db.NotifyAgencyAdminsOfPurgeDeadlineParams{BrandID: d.BrandID, VideoVersionID: d.ID, Stage: Stage(d.FirstLiveAt.Time, now)}); err != nil {
 			return err
 		}
 	}

@@ -570,6 +570,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/purge-ready": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The "Siap di-Purge" list, computed on read. `brands`: Brands whose Client Retention Policy has passed (both the contract end
+         *     date and the retention months set, and today after the contract end plus the retention months) and that still hold media that
+         *     is not Purged; `dueDate` is the last day of retention. A Brand whose Client has either value empty is never listed.
+         *     `videoVersions`: Video Versions not Purged yet, from day 5 of their Purge Deadline (`day_5`) and past it (`overdue`), with the
+         *     same `purgeDeadline` as the Video Version itself. A Purged row is gone. Agency Admin only (403 for anyone else).
+         */
+        get: operations["listPurgeReady"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/brands/{brandId}/video-versions/{videoVersionId}/purge-preview": {
         parameters: {
             query?: never;
@@ -4501,6 +4524,40 @@ export interface components {
             /** @description Publication Intents of this Video Version's packages that would get a Publication Hold. */
             unsentIntents: number;
         };
+        PurgeReady: {
+            brands: {
+                /** Format: int64 */
+                brandId: number;
+                brandName: string;
+                /** Format: int64 */
+                clientId: number;
+                clientName: string;
+                /** @enum {string} */
+                reason: "retention_ended";
+                /**
+                 * Format: date
+                 * @description The last day of retention: the Client's contract end date plus the retention months.
+                 */
+                dueDate: string;
+            }[];
+            videoVersions: {
+                /** Format: int64 */
+                brandId: number;
+                brandName: string;
+                clientName: string;
+                /** Format: int64 */
+                videoVersionId: number;
+                /** Format: int32 */
+                version: number;
+                /**
+                 * @description day_5: the Purge Deadline is within two days; overdue: it has passed.
+                 * @enum {string}
+                 */
+                reason: "day_5" | "overdue";
+                /** Format: date-time */
+                purgeDeadline: string;
+            }[];
+        };
         VideoVersionPurgeResult: {
             objects: components["schemas"]["PurgeCount"][];
             /** @description Files deleted from storage; an object two rows share is deleted with the last of them. */
@@ -5485,6 +5542,28 @@ export interface operations {
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
             410: components["responses"]["Error"];
+        };
+    };
+    listPurgeReady: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What is due for a Purge. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PurgeReady"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
         };
     };
     previewVideoVersionPurge: {
