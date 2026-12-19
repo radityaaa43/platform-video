@@ -166,20 +166,24 @@ paths:
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
     patch:
-      operationId: renameClient
-      summary: Rename a Client. Agency Admin and Account Manager only.
+      operationId: updateClient
+      summary: |
+        Rename a Client and/or change its Retention Policy (the contract end date and the retention months). Send at least one
+        field: a field left out stays as it is, and null clears a Retention Policy field. Renaming is for an Agency Admin and an
+        Account Manager. A request that names a Retention Policy field is for an Agency Admin only; anyone else gets 403.
+        Each change of the policy records client.retention_policy_changed with the old and the new values.
       requestBody:
         required: true
         content:
           application/json:
-            schema: { $ref: "#/components/schemas/Name" }
+            schema: { $ref: "#/components/schemas/ClientUpdate" }
       responses:
         "200":
-          description: Renamed.
+          description: Updated.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Client" }
-        "400": { $ref: "#/components/responses/Error" }
+        "400": { $ref: "#/components/responses/InvalidCampaign" }
         "401": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
@@ -3564,12 +3568,34 @@ components:
           type: array
           description: By name.
           items: { $ref: "#/components/schemas/Product" }
+    ClientUpdate:
+      type: object
+      minProperties: 1
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100, description: Trimmed by the server; unique ignoring case. }
+        contractEndDate:
+          type: [string, "null"]
+          format: date
+          description: The day the contract ends (YYYY-MM-DD). null clears it. 400 invalid_input names it in fields when it is not a real date.
+        retentionMonths:
+          type: [integer, "null"]
+          format: int32
+          minimum: 1
+          description: Months media is kept after the contract ends. null clears it. 400 invalid_input names it in fields when it is not a positive whole number.
     ClientDetail:
       type: object
-      required: [id, name, cost, brands]
+      required: [id, name, contractEndDate, retentionMonths, cost, brands]
       properties:
         id: { type: integer, format: int64 }
         name: { type: string }
+        contractEndDate:
+          type: [string, "null"]
+          format: date
+          description: The Retention Policy's contract end date; null when not set.
+        retentionMonths:
+          type: [integer, "null"]
+          format: int32
+          description: The Retention Policy's retention months; null when not set.
         cost:
           description: The total of the Brands the user may see cost for.
           allOf: [{ $ref: "#/components/schemas/CostTotals" }]

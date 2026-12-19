@@ -13,6 +13,8 @@ import { Button } from "@/design-system/ui/button";
 import { toast } from "@/design-system/ui/sonner";
 import type { appLoader } from "@/routes/app-layout";
 import { invalidNameResult, nameFailure, NameDialog, readName, type NameResult } from "@/routes/name-dialog";
+import { RetentionPolicy } from "@/routes/retention-policy";
+import { saveRetentionPolicy, type RetentionPolicyResult } from "@/routes/retention-policy-form";
 
 export async function clientLoader({ params }: LoaderFunctionArgs) {
   const { data, response } = await api.GET("/clients/{clientId}", { params: { path: { clientId: Number(params.clientId) } } });
@@ -21,9 +23,10 @@ export async function clientLoader({ params }: LoaderFunctionArgs) {
   return data;
 }
 
-/** The form's `intent` says which request this is: rename the Client or add a Brand to it. A saved Brand opens on its access page. */
-export async function clientAction({ params, request }: ActionFunctionArgs): Promise<NameResult | Response> {
+/** The form's `intent` says which request this is: save the Retention Policy, rename the Client or add a Brand to it. A saved Brand opens on its access page. */
+export async function clientAction({ params, request }: ActionFunctionArgs): Promise<NameResult | RetentionPolicyResult | Response> {
   const form = await request.formData();
+  if (form.get("intent") === "retention") return saveRetentionPolicy(Number(params.clientId), form);
   const name = readName(form);
   if (!name) return invalidNameResult;
   const path = { clientId: Number(params.clientId) };
@@ -133,6 +136,7 @@ export function ClientPage() {
           </DataList>
         )}
       </Section>
+      <RetentionPolicy policy={client} canEdit={isAdmin} />
     </div>
   );
 }

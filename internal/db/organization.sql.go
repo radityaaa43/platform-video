@@ -7,6 +7,8 @@ package db
 
 import (
 	"context"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const createBrand = `-- name: CreateBrand :one
@@ -67,18 +69,25 @@ func (q *Queries) CreateClient(ctx context.Context, name string) (CreateClientRo
 }
 
 const getClient = `-- name: GetClient :one
-SELECT id, name FROM clients WHERE id = $1
+SELECT id, name, contract_end_date, retention_months FROM clients WHERE id = $1
 `
 
 type GetClientRow struct {
-	ID   int64
-	Name string
+	ID              int64
+	Name            string
+	ContractEndDate pgtype.Date
+	RetentionMonths pgtype.Int4
 }
 
 func (q *Queries) GetClient(ctx context.Context, id int64) (GetClientRow, error) {
 	row := q.db.QueryRow(ctx, getClient, id)
 	var i GetClientRow
-	err := row.Scan(&i.ID, &i.Name)
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.ContractEndDate,
+		&i.RetentionMonths,
+	)
 	return i, err
 }
 
@@ -184,6 +193,29 @@ func (q *Queries) ListVisibleBrands(ctx context.Context, arg ListVisibleBrandsPa
 	return items, nil
 }
 
+const lockClient = `-- name: LockClient :one
+SELECT id, name, contract_end_date, retention_months FROM clients WHERE id = $1 FOR UPDATE
+`
+
+type LockClientRow struct {
+	ID              int64
+	Name            string
+	ContractEndDate pgtype.Date
+	RetentionMonths pgtype.Int4
+}
+
+func (q *Queries) LockClient(ctx context.Context, id int64) (LockClientRow, error) {
+	row := q.db.QueryRow(ctx, lockClient, id)
+	var i LockClientRow
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.ContractEndDate,
+		&i.RetentionMonths,
+	)
+	return i, err
+}
+
 const renameClient = `-- name: RenameClient :one
 UPDATE clients SET name = $2 WHERE id = $1
 RETURNING id, name
@@ -204,4 +236,19 @@ func (q *Queries) RenameClient(ctx context.Context, arg RenameClientParams) (Ren
 	var i RenameClientRow
 	err := row.Scan(&i.ID, &i.Name)
 	return i, err
+}
+
+const setClientRetentionPolicy = `-- name: SetClientRetentionPolicy :exec
+UPDATE clients SET contract_end_date = $2, retention_months = $3 WHERE id = $1
+`
+
+type SetClientRetentionPolicyParams struct {
+	ID              int64
+	ContractEndDate pgtype.Date
+	RetentionMonths pgtype.Int4
+}
+
+func (q *Queries) SetClientRetentionPolicy(ctx context.Context, arg SetClientRetentionPolicyParams) error {
+	_, err := q.db.Exec(ctx, setClientRetentionPolicy, arg.ID, arg.ContractEndDate, arg.RetentionMonths)
+	return err
 }

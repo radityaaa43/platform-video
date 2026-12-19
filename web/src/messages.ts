@@ -115,6 +115,7 @@ const auditActions: Record<string, string> = {
   "brand_assignment.self_assigned": "Menetapkan diri ke Brand",
   "client.created": "Client dibuat",
   "client.renamed": "Client diganti nama",
+  "client.retention_policy_changed": "Retention Policy Client diubah",
   "character.check_recorded": "Pemeriksaan Character dicatat",
   "character.created": "Character dibuat",
   "character.image_added": "Gambar Character ditambahkan",
@@ -274,6 +275,8 @@ const auditDetails: Record<string, (m: Metadata, subjectId?: number | null) => s
   "claim.versioned": (m) => `Approved Claim versi ${m.version} dibuat.`,
   "client.created": created("Client"),
   "client.renamed": (m) => `Client diganti nama menjadi${quoted(m.name)}.`,
+  "client.retention_policy_changed": (m) =>
+    `Retention Policy: tanggal akhir kontrak ${m.oldContractEndDate || "kosong"} menjadi ${m.newContractEndDate || "kosong"}, masa simpan ${m.oldRetentionMonths || "kosong"} menjadi ${m.newRetentionMonths || "kosong"} bulan.`,
   "invitation.created": (m) => `Undangan untuk ${m.email} sebagai ${role(m.role)}.`,
   "invitation.issued": () => "Undangan untuk Agency Admin pertama.",
   "invitation.revoked": (m) => `Undangan untuk ${m.email} sebagai ${role(m.role)} dibatalkan.`,
