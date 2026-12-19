@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { ClipboardCheckIcon, LayoutDashboardIcon, LogOutIcon, PackageIcon, PaletteIcon, ScrollTextIcon, SearchIcon, UserCogIcon, UsersIcon } from "lucide-react";
+import { ClipboardCheckIcon, LayoutDashboardIcon, LogOutIcon, PackageIcon, PaletteIcon, ScrollTextIcon, SearchIcon, Trash2Icon, UserCogIcon, UsersIcon } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { Form, Link, useLocation, useMatch } from "react-router";
 
@@ -96,6 +96,7 @@ export function AppShell({ user, brand, lastBrand, qcCount = 0, qcMore = false, 
   const onQC = useMatch("/qc") !== null;
   const onUsers = useMatch("/users") !== null;
   const onAudit = useMatch("/audit") !== null;
+  const onPurgeReady = useMatch("/purge-ready") !== null;
   const onDesignSystem = useMatch("/design-system") !== null;
   return (
     <SidebarProvider className="h-svh overflow-hidden">
@@ -158,6 +159,11 @@ export function AppShell({ user, brand, lastBrand, qcCount = 0, qcMore = false, 
                   {user.agencyRole === "agency_admin" ? (
                     <NavItem to="/audit" active={onAudit} icon={ScrollTextIcon}>
                       Jejak audit
+                    </NavItem>
+                  ) : null}
+                  {user.agencyRole === "agency_admin" ? (
+                    <NavItem to="/purge-ready" active={onPurgeReady} icon={Trash2Icon}>
+                      Siap di-Purge
                     </NavItem>
                   ) : null}
                 </SidebarMenu>

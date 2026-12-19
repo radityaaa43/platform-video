@@ -2,6 +2,7 @@ package api
 
 import (
 	"net/http"
+	"time"
 
 	"github.com/radityaaa43/platform-video/internal/purge"
 )
@@ -81,4 +82,25 @@ func (s *server) purgeBrand(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"objects": countsJSON(res.Objects), "objectsRemoved": res.ObjectsRemoved})
+}
+
+// purgeReady lists what is due for a Purge: Brands whose Client Retention Policy has passed and Video Versions from day 5 of their Purge
+// Deadline. Agency Admin only.
+func (s *server) purgeReady(w http.ResponseWriter, r *http.Request) {
+	ready, err := s.purge.Ready(r.Context(), actor(r))
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	brands := make([]map[string]any, len(ready.Brands))
+	for i, b := range ready.Brands {
+		brands[i] = map[string]any{"brandId": b.BrandID, "brandName": b.BrandName, "clientId": b.ClientID, "clientName": b.ClientName,
+			"reason": b.Reason, "dueDate": b.DueDate.Format(time.DateOnly)}
+	}
+	vvs := make([]map[string]any, len(ready.VideoVersions))
+	for i, v := range ready.VideoVersions {
+		vvs[i] = map[string]any{"brandId": v.BrandID, "brandName": v.BrandName, "clientName": v.ClientName, "videoVersionId": v.ID,
+			"version": v.Version, "reason": v.Reason, "purgeDeadline": v.Deadline.UTC().Format(time.RFC3339)}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"brands": brands, "videoVersions": vvs})
 }

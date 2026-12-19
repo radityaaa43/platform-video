@@ -24,15 +24,34 @@ JOIN publication_packages p ON p.id = i.package_id AND p.brand_id = i.brand_id
 WHERE p.video_version_id = @video_version_id AND p.brand_id = @brand_id AND i.status = 'published';
 
 -- name: ListVideoVersionsPastDay5 :many
--- The Video Versions that are not Purged and whose first Post went live at or before the cutoff.
-SELECT v.id, v.brand_id, min(i.published_at)::timestamptz AS first_live_at
+-- The Video Versions that are not Purged and whose first Post went live at or before the cutoff, with where they belong.
+SELECT v.id, v.brand_id, v.version, b.name AS brand_name, c.name AS client_name, min(i.published_at)::timestamptz AS first_live_at
 FROM video_versions v
+JOIN brands b ON b.id = v.brand_id
+JOIN clients c ON c.id = b.client_id
 JOIN publication_packages p ON p.video_version_id = v.id AND p.brand_id = v.brand_id
 JOIN publication_intents i ON i.package_id = p.id AND i.brand_id = p.brand_id AND i.status = 'published'
 WHERE v.purge_state <> 'purged'
-GROUP BY v.id, v.brand_id
+GROUP BY v.id, v.brand_id, v.version, b.name, c.name
 HAVING min(i.published_at) <= @cutoff::timestamptz
 ORDER BY v.id;
+
+-- name: ListRetentionEndedBrands :many
+-- The Brands whose Client Retention Policy has passed (both values set, today after the contract end plus the retention months) and that
+-- still hold media that is not Purged. due_date is the last day of retention.
+SELECT b.id AS brand_id, b.name AS brand_name, c.id AS client_id, c.name AS client_name,
+       (c.contract_end_date + c.retention_months * interval '1 month')::date AS due_date
+FROM brands b
+JOIN clients c ON c.id = b.client_id
+WHERE (c.contract_end_date + c.retention_months * interval '1 month')::date < @today::date
+  AND (EXISTS (SELECT 1 FROM video_versions WHERE brand_id = b.id AND purge_state <> 'purged')
+    OR EXISTS (SELECT 1 FROM takes WHERE brand_id = b.id AND purge_state <> 'purged')
+    OR EXISTS (SELECT 1 FROM reference_files WHERE brand_id = b.id AND purge_state <> 'purged')
+    OR EXISTS (SELECT 1 FROM scene_versions WHERE brand_id = b.id AND purge_state <> 'purged')
+    OR EXISTS (SELECT 1 FROM voice_versions WHERE brand_id = b.id AND purge_state <> 'purged')
+    OR EXISTS (SELECT 1 FROM character_images WHERE brand_id = b.id AND purge_state <> 'purged')
+    OR EXISTS (SELECT 1 FROM character_checks WHERE brand_id = b.id AND purge_state <> 'purged' AND object_key IS NOT NULL))
+ORDER BY due_date, b.id;
 
 -- name: NotifyAgencyAdminsOfPurgeDeadline :execrows
 -- One notification per Agency Admin, Video Version and stage; the unique index makes a second run tell nobody twice.
