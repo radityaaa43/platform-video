@@ -38,11 +38,16 @@ func (q *Queries) CountShotAttempts(ctx context.Context, arg CountShotAttemptsPa
 const countUnreadNotifications = `-- name: CountUnreadNotifications :one
 SELECT count(*)::int FROM notifications n
 WHERE n.user_id = $1 AND n.read_at IS NULL
-  AND EXISTS (SELECT 1 FROM brand_assignments ba WHERE ba.user_id = n.user_id AND ba.brand_id = n.brand_id)
+  AND ($2::boolean OR EXISTS (SELECT 1 FROM brand_assignments ba WHERE ba.user_id = n.user_id AND ba.brand_id = n.brand_id))
 `
 
-func (q *Queries) CountUnreadNotifications(ctx context.Context, userID int64) (int32, error) {
-	row := q.db.QueryRow(ctx, countUnreadNotifications, userID)
+type CountUnreadNotificationsParams struct {
+	UserID         int64
+	SeesEveryBrand bool
+}
+
+func (q *Queries) CountUnreadNotifications(ctx context.Context, arg CountUnreadNotificationsParams) (int32, error) {
+	row := q.db.QueryRow(ctx, countUnreadNotifications, arg.UserID, arg.SeesEveryBrand)
 	var column_1 int32
 	err := row.Scan(&column_1)
 	return column_1, err
@@ -119,28 +124,37 @@ func (q *Queries) GetVersionShotAttribution(ctx context.Context, arg GetVersionS
 }
 
 const listNotifications = `-- name: ListNotifications :many
-SELECT n.id, n.kind, n.brand_id, b.name AS brand_name, n.shot_id, n.version_id, n.step, n.created_at, n.read_at,
-       c.id AS campaign_id, c.name AS campaign_name, a.id AS ad_id, v.id AS variant_id, v.position AS variant_position, ss.position AS shot_position
+SELECT n.id, n.kind, n.brand_id, b.name AS brand_name, n.shot_id, n.version_id, n.step, n.video_version_id, n.stage, n.created_at, n.read_at,
+       c.id AS campaign_id, c.name AS campaign_name, a.id AS ad_id, v.id AS variant_id, v.position AS variant_position, ss.position AS shot_position,
+       vv.version AS video_version
 FROM notifications n
 JOIN brands b ON b.id = n.brand_id
-JOIN storyboard_versions sv ON sv.id = n.version_id
+LEFT JOIN video_versions vv ON vv.id = n.video_version_id
+JOIN storyboard_versions sv ON sv.id = COALESCE(n.version_id, vv.storyboard_version_id)
 JOIN variants v ON v.id = sv.variant_id
 JOIN ads a ON a.id = v.ad_id
 JOIN campaigns c ON c.id = a.campaign_id
-JOIN storyboard_shots ss ON ss.storyboard_version_id = n.version_id AND ss.shot_id = n.shot_id
-WHERE n.user_id = $1 AND EXISTS (SELECT 1 FROM brand_assignments ba WHERE ba.user_id = n.user_id AND ba.brand_id = n.brand_id)
+LEFT JOIN storyboard_shots ss ON ss.storyboard_version_id = n.version_id AND ss.shot_id = n.shot_id
+WHERE n.user_id = $1 AND ($2::boolean OR EXISTS (SELECT 1 FROM brand_assignments ba WHERE ba.user_id = n.user_id AND ba.brand_id = n.brand_id))
 ORDER BY n.id DESC
 LIMIT 20
 `
+
+type ListNotificationsParams struct {
+	UserID         int64
+	SeesEveryBrand bool
+}
 
 type ListNotificationsRow struct {
 	ID              int64
 	Kind            string
 	BrandID         int64
 	BrandName       string
-	ShotID          int64
-	VersionID       int64
-	Step            string
+	ShotID          pgtype.Int8
+	VersionID       pgtype.Int8
+	Step            pgtype.Text
+	VideoVersionID  pgtype.Int8
+	Stage           pgtype.Text
 	CreatedAt       pgtype.Timestamptz
 	ReadAt          pgtype.Timestamptz
 	CampaignID      int64
@@ -148,12 +162,14 @@ type ListNotificationsRow struct {
 	AdID            int64
 	VariantID       int64
 	VariantPosition int32
-	ShotPosition    int32
+	ShotPosition    pgtype.Int4
+	VideoVersion    pgtype.Int4
 }
 
-// A person's newest notifications, only for Brands they are still assigned to.
-func (q *Queries) ListNotifications(ctx context.Context, userID int64) ([]ListNotificationsRow, error) {
-	rows, err := q.db.Query(ctx, listNotifications, userID)
+// A person's newest notifications, only for Brands they are still assigned to (an Agency Admin sees every Brand). A limit notice points at
+// its Shot; a Purge Deadline reminder at a Video Version, reached through the Storyboard Version that holds it.
+func (q *Queries) ListNotifications(ctx context.Context, arg ListNotificationsParams) ([]ListNotificationsRow, error) {
+	rows, err := q.db.Query(ctx, listNotifications, arg.UserID, arg.SeesEveryBrand)
 	if err != nil {
 		return nil, err
 	}
@@ -169,6 +185,8 @@ func (q *Queries) ListNotifications(ctx context.Context, userID int64) ([]ListNo
 			&i.ShotID,
 			&i.VersionID,
 			&i.Step,
+			&i.VideoVersionID,
+			&i.Stage,
 			&i.CreatedAt,
 			&i.ReadAt,
 			&i.CampaignID,
@@ -177,6 +195,7 @@ func (q *Queries) ListNotifications(ctx context.Context, userID int64) ([]ListNo
 			&i.VariantID,
 			&i.VariantPosition,
 			&i.ShotPosition,
+			&i.VideoVersion,
 		); err != nil {
 			return nil, err
 		}
@@ -292,7 +311,7 @@ func (q *Queries) NotifyEditorsOfLimit(ctx context.Context, arg NotifyEditorsOfL
 
 const resolveLimitNotifications = `-- name: ResolveLimitNotifications :exec
 UPDATE notifications SET read_at = now()
-WHERE shot_id = $1 AND step = $2 AND kind = 'generation_limit_reached' AND read_at IS NULL
+WHERE shot_id = $1::bigint AND step = $2::text AND kind = 'generation_limit_reached' AND read_at IS NULL
 `
 
 type ResolveLimitNotificationsParams struct {

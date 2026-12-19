@@ -996,7 +996,7 @@ export interface paths {
          *     the publish worker acts on (400 invalid_input for a time that is not in the future, a zone that is not an IANA name or a
          *     local time that is not "YYYY-MM-DDTHH:MM"). The version must be submitted (409 package_not_submitted) and approved, or
          *     need no Approval (409 package_not_approved), and its account must be an Instagram account connected through the API or a
-         *     manual TikTok account (409 not_connected); a due TikTok intent becomes upload_ready, not sent. A version has one live intent at a time (409 already_scheduled); one that is held or failed leaves
+         *     manual TikTok account (409 not_connected); a due TikTok intent becomes upload_ready, not sent. A time after the Video Version's Purge Deadline (7 days after its first Post went live) is refused (409 after_purge_deadline), and a Purged Video Version too (409 video_version_purged). A version has one live intent at a time (409 already_scheduled); one that is held or failed leaves
          *     room for a new intent. The worker revalidates just before sending. Account Manager and Publisher only. Records
          *     publication_intent.scheduled. Needs X-CSRF-Token.
          */
@@ -4105,11 +4105,16 @@ export interface components {
             /** Format: int64 */
             regenerationMicros: number;
         };
+        /**
+         * @description generation_limit_reached points at a Shot (versionId, shotId, shotPosition and step are present). purge_deadline is a Purge
+         *     Deadline reminder for an Agency Admin and points at a Video Version (videoVersionId, videoVersion and stage are present):
+         *     day_5 five days after its first Post went live, overdue once the Purge Deadline has passed.
+         */
         Notification: {
             /** Format: int64 */
             id: number;
             /** @enum {string} */
-            kind: "generation_limit_reached";
+            kind: "generation_limit_reached" | "purge_deadline";
             /** Format: int64 */
             brandId: number;
             brandName: string;
@@ -4123,14 +4128,33 @@ export interface components {
             variantPosition: number;
             /**
              * Format: int64
-             * @description The Storyboard Version whose page shows the Shot.
+             * @description The Storyboard Version whose page shows the Shot. Only for generation_limit_reached.
              */
-            versionId: number;
-            /** Format: int64 */
-            shotId: number;
-            shotPosition: number;
-            /** @enum {string} */
-            step: "keyframe" | "action" | "talking";
+            versionId?: number;
+            /**
+             * Format: int64
+             * @description Only for generation_limit_reached.
+             */
+            shotId?: number;
+            /** @description Only for generation_limit_reached. */
+            shotPosition?: number;
+            /**
+             * @description Only for generation_limit_reached.
+             * @enum {string}
+             */
+            step?: "keyframe" | "action" | "talking";
+            /**
+             * Format: int64
+             * @description Only for purge_deadline.
+             */
+            videoVersionId?: number;
+            /** @description The Video Version's number. Only for purge_deadline. */
+            videoVersion?: number;
+            /**
+             * @description Only for purge_deadline.
+             * @enum {string}
+             */
+            stage?: "day_5" | "overdue";
             /** Format: date-time */
             createdAt: string;
             /** Format: date-time */
@@ -4141,12 +4165,15 @@ export interface components {
          *     not counted under Segregation of Duties); the page is the QC queue. final_video_qc is the same for Video Versions waiting
          *     for Final Video QC (an External Finish the user uploaded is not counted), also on the QC queue page. storyboard_draft is a draft Storyboard Version to
          *     lock, one per Variant. shot_without_pass counts the Shots of a Variant, whose latest Storyboard Version is locked,
-         *     that have no Take with QC PASS. notification is one unread notification, with its Shot. The Campaign, Ad and Variant
-         *     fields are present for every kind except the two QC kinds.
+         *     that have no Take with QC PASS. notification is one unread generation-limit notification, with its Shot. purge_overdue is a Video
+         *     Version that is past its Purge Deadline and not Purged yet, for an Agency Admin, one item per Video Version. It appears once the hourly
+         *     sweep has sent the overdue reminder (so it follows the deadline by up to an hour) and stays until the
+         *     Video Version is Purged, whether or not its reminder was read. The Campaign, Ad and Variant fields are present for every kind except the
+         *     two QC kinds.
          */
         WorkItem: {
             /** @enum {string} */
-            kind: "take_qc" | "final_video_qc" | "storyboard_draft" | "shot_without_pass" | "notification";
+            kind: "take_qc" | "final_video_qc" | "storyboard_draft" | "shot_without_pass" | "notification" | "purge_overdue";
             count: number;
             /** @description Only for take_qc and final_video_qc. More wait than the QC queue lists (it shows the first 100), so count is a lower bound. */
             more?: boolean;
@@ -4168,6 +4195,13 @@ export interface components {
             shotId?: number;
             /** @description Only for a notification. */
             shotPosition?: number;
+            /**
+             * Format: int64
+             * @description Only for purge_overdue.
+             */
+            videoVersionId?: number;
+            /** @description The Video Version's number. Only for purge_overdue. */
+            videoVersion?: number;
         };
         DashboardCampaigns: {
             campaigns: components["schemas"]["DashboardCampaign"][];
@@ -4437,6 +4471,11 @@ export interface components {
             purgedAt?: string;
             /** @description The email of the Agency Admin who Purged it. Present once Purged. */
             purgedBy?: string;
+            /**
+             * Format: date-time
+             * @description The Purge Deadline: 7 days after the earliest time a Post of this Video Version went live (an API publication or a manually recorded Post). Computed on read; absent while no Post is live.
+             */
+            purgeDeadline?: string;
             /** @description The Video Version's poster (a JPEG frame), under the same policy as its stream. Absent when it has none: an older Video Version, or a failed extraction. */
             posterUrl?: string;
         };

@@ -86,14 +86,22 @@ export function AppLayout() {
       notifications={
         <NotificationBell
           unread={inbox.unread}
-          items={inbox.notifications.map((n) => ({
-            id: n.id,
-            title: `Shot ${n.shotPosition} mencapai batas generasi`,
-            detail: `Variant ${n.variantPosition}, ${n.campaignName}, ${n.brandName}`,
-            createdAt: n.createdAt,
-            to: `/brands/${n.brandId}/campaigns/${n.campaignId}/storyboards/${n.adId}?variant=${n.variantId}#shot-${n.shotId}`,
-            read: n.readAt != null,
-          }))}
+          items={inbox.notifications.map((n) => {
+            const variant = `/brands/${n.brandId}/campaigns/${n.campaignId}/storyboards/${n.adId}?variant=${n.variantId}`;
+            const purge = n.kind === "purge_deadline";
+            return {
+              id: n.id,
+              title: purge
+                ? n.stage === "overdue"
+                  ? `Video Version ${n.videoVersion} melewati Purge Deadline`
+                  : `Video Version ${n.videoVersion} harus di-Purge dalam 2 hari`
+                : `Shot ${n.shotPosition} mencapai batas generasi`,
+              detail: `Variant ${n.variantPosition}, ${n.campaignName}, ${n.brandName}`,
+              createdAt: n.createdAt,
+              to: purge ? `${variant}&tab=video` : `${variant}#shot-${n.shotId}`,
+              read: n.readAt != null,
+            };
+          })}
           onSelect={(n) => void api.POST("/notifications/{notificationId}/read", { params: { path: { notificationId: n.id } } }).then(() => revalidate())}
         />
       }

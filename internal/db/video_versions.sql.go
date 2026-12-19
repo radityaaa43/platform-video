@@ -356,7 +356,9 @@ func (q *Queries) ListVersionSKUIDs(ctx context.Context, arg ListVersionSKUIDsPa
 
 const listVideoVersions = `-- name: ListVideoVersions :many
 SELECT v.id, v.version, v.origin, v.selection_key, v.checksum, v.size_bytes, v.duration_ms, v.manifest, v.created_at, v.poster_uri,
-       v.purge_state, v.purged_at, COALESCE(u.email, '')::text AS purged_by
+       v.purge_state, v.purged_at, COALESCE(u.email, '')::text AS purged_by,
+       (SELECT min(i.published_at) FROM publication_intents i JOIN publication_packages p ON p.id = i.package_id AND p.brand_id = i.brand_id
+        WHERE p.video_version_id = v.id AND p.brand_id = v.brand_id AND i.status = 'published')::timestamptz AS first_live_at
 FROM video_versions v LEFT JOIN users u ON u.id = v.purged_by
 WHERE v.storyboard_version_id = $1 AND v.brand_id = $2 ORDER BY v.version DESC
 `
@@ -380,6 +382,7 @@ type ListVideoVersionsRow struct {
 	PurgeState   string
 	PurgedAt     pgtype.Timestamptz
 	PurgedBy     string
+	FirstLiveAt  pgtype.Timestamptz
 }
 
 func (q *Queries) ListVideoVersions(ctx context.Context, arg ListVideoVersionsParams) ([]ListVideoVersionsRow, error) {
@@ -405,6 +408,7 @@ func (q *Queries) ListVideoVersions(ctx context.Context, arg ListVideoVersionsPa
 			&i.PurgeState,
 			&i.PurgedAt,
 			&i.PurgedBy,
+			&i.FirstLiveAt,
 		); err != nil {
 			return nil, err
 		}

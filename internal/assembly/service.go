@@ -58,6 +58,8 @@ type VideoVersion struct {
 	PurgeState string
 	PurgedAt   *time.Time
 	PurgedBy   string
+	// PurgeDeadline is 7 days after the first Post of the Video Version went live; nil while none is live.
+	PurgeDeadline *time.Time
 }
 
 // Failure is why the assembly of the current Selected Takes gave up: a code, and the Take at fault when there is one.
@@ -115,6 +117,10 @@ func (s *Service) List(ctx context.Context, actor access.Actor, brandID, version
 			PurgeState: r.PurgeState, PurgedBy: r.PurgedBy}
 		if r.PurgedAt.Valid {
 			v.PurgedAt = &r.PurgedAt.Time
+		}
+		if r.FirstLiveAt.Valid {
+			d := purge.Deadline(r.FirstLiveAt.Time).UTC()
+			v.PurgeDeadline = &d
 		}
 		if r.Origin == "external" {
 			v.External = new(ExternalFinish)

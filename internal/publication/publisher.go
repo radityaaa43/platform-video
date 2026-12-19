@@ -69,6 +69,7 @@ func NewPublisher(svc *Service, ch Channel, poll time.Duration) (*Publisher, err
 	workers := river.NewWorkers()
 	river.AddWorker(workers, &publishWorker{p: p})
 	river.AddWorker(workers, &insightsWorker{p: p})
+	river.AddWorker(workers, &purgeSweepWorker{p: p})
 	c, err := river.NewClient(riverpgxv5.New(svc.Pool), &river.Config{
 		Queues:            map[string]river.QueueConfig{QueueName: {MaxWorkers: 5}},
 		Workers:           workers,
@@ -78,7 +79,7 @@ func NewPublisher(svc *Service, ch Channel, poll time.Duration) (*Publisher, err
 	return p, err
 }
 
-// Start works the queue and, every 20 polls (twenty seconds in the worker), sweeps the live posts for lost rights and claims and queues the day's Insights syncs. The
+// Start works the queue and, every 20 polls (twenty seconds in the worker), sweeps the live posts for lost rights and claims and queues the day's Insights syncs and the hour's Purge Deadline sweep. The
 // sweep is a loop of the worker, not a River periodic job: only the elected leader runs those, and the render worker may be it.
 func (p *Publisher) Start(ctx context.Context) error {
 	if err := p.Client.Start(ctx); err != nil {
@@ -95,6 +96,9 @@ func (p *Publisher) Start(ctx context.Context) error {
 				}
 				if err := p.EnqueueInsights(ctx); err != nil && ctx.Err() == nil {
 					slog.ErrorContext(ctx, "queueing the insights sync", "error", err)
+				}
+				if err := p.EnqueuePurgeSweep(ctx); err != nil && ctx.Err() == nil {
+					slog.ErrorContext(ctx, "queueing the purge deadline sweep", "error", err)
 				}
 			case <-p.quit:
 				return

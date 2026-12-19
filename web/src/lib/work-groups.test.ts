@@ -34,6 +34,13 @@ describe("groupWork", () => {
     expect(groupWork(items, false).map((g) => g.first.kind)).toEqual(["storyboard_draft", "take_qc"]);
   });
 
+  it("puts an overdue Purge first for an Agency Admin and last for a QC Reviewer", () => {
+    const overdue: WorkItem = { ...lock(1, 2), kind: "purge_overdue", videoVersionId: 9, videoVersion: 2 };
+    const items = [lock(1, 1), qc(1), overdue];
+    expect(groupWork(items, false).map((g) => g.first.kind)).toEqual(["purge_overdue", "storyboard_draft", "take_qc"]);
+    expect(groupWork(items, true).map((g) => g.first.kind)).toEqual(["take_qc", "storyboard_draft", "purge_overdue"]);
+  });
+
   it("puts the bigger group first among equals", () => {
     const groups = groupWork([lock(1, 1), lock(1, 2), lock(2, 2)], false);
     expect(groups.map((g) => g.campaignId)).toEqual([2, 1]);

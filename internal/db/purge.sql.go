@@ -7,7 +7,30 @@ package db
 
 import (
 	"context"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
+
+const getVideoVersionFirstLive = `-- name: GetVideoVersionFirstLive :one
+SELECT min(i.published_at)::timestamptz AS first_live_at
+FROM publication_intents i
+JOIN publication_packages p ON p.id = i.package_id AND p.brand_id = i.brand_id
+WHERE p.video_version_id = $1 AND p.brand_id = $2 AND i.status = 'published'
+`
+
+type GetVideoVersionFirstLiveParams struct {
+	VideoVersionID int64
+	BrandID        int64
+}
+
+// When the first Post of the Video Version went live: the earliest published_at of its published intents (a manual upload proof sets it to the
+// time the person posted). NULL while no Post is live. The Purge Deadline is computed from it, never stored.
+func (q *Queries) GetVideoVersionFirstLive(ctx context.Context, arg GetVideoVersionFirstLiveParams) (pgtype.Timestamptz, error) {
+	row := q.db.QueryRow(ctx, getVideoVersionFirstLive, arg.VideoVersionID, arg.BrandID)
+	var first_live_at pgtype.Timestamptz
+	err := row.Scan(&first_live_at)
+	return first_live_at, err
+}
 
 const getVideoVersionPurge = `-- name: GetVideoVersionPurge :one
 SELECT id, version, purge_state FROM video_versions WHERE id = $1 AND brand_id = $2
@@ -67,6 +90,44 @@ func (q *Queries) ListUnsentIntentsOfVideoVersions(ctx context.Context, arg List
 	return items, nil
 }
 
+const listVideoVersionsPastDay5 = `-- name: ListVideoVersionsPastDay5 :many
+SELECT v.id, v.brand_id, min(i.published_at)::timestamptz AS first_live_at
+FROM video_versions v
+JOIN publication_packages p ON p.video_version_id = v.id AND p.brand_id = v.brand_id
+JOIN publication_intents i ON i.package_id = p.id AND i.brand_id = p.brand_id AND i.status = 'published'
+WHERE v.purge_state <> 'purged'
+GROUP BY v.id, v.brand_id
+HAVING min(i.published_at) <= $1::timestamptz
+ORDER BY v.id
+`
+
+type ListVideoVersionsPastDay5Row struct {
+	ID          int64
+	BrandID     int64
+	FirstLiveAt pgtype.Timestamptz
+}
+
+// The Video Versions that are not Purged and whose first Post went live at or before the cutoff.
+func (q *Queries) ListVideoVersionsPastDay5(ctx context.Context, cutoff pgtype.Timestamptz) ([]ListVideoVersionsPastDay5Row, error) {
+	rows, err := q.db.Query(ctx, listVideoVersionsPastDay5, cutoff)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListVideoVersionsPastDay5Row
+	for rows.Next() {
+		var i ListVideoVersionsPastDay5Row
+		if err := rows.Scan(&i.ID, &i.BrandID, &i.FirstLiveAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockVideoVersionPurge = `-- name: LockVideoVersionPurge :one
 SELECT id, version, purge_state FROM video_versions WHERE id = $1 AND brand_id = $2 FOR UPDATE
 `
@@ -88,4 +149,26 @@ func (q *Queries) LockVideoVersionPurge(ctx context.Context, arg LockVideoVersio
 	var i LockVideoVersionPurgeRow
 	err := row.Scan(&i.ID, &i.Version, &i.PurgeState)
 	return i, err
+}
+
+const notifyAgencyAdminsOfPurgeDeadline = `-- name: NotifyAgencyAdminsOfPurgeDeadline :execrows
+INSERT INTO notifications (user_id, brand_id, kind, video_version_id, stage)
+SELECT u.id, $1::bigint, 'purge_deadline', $2::bigint, $3::text
+FROM users u WHERE u.agency_role = 'agency_admin' AND u.disabled_at IS NULL
+ON CONFLICT (user_id, video_version_id, stage) WHERE kind = 'purge_deadline' DO NOTHING
+`
+
+type NotifyAgencyAdminsOfPurgeDeadlineParams struct {
+	BrandID        int64
+	VideoVersionID int64
+	Stage          string
+}
+
+// One notification per Agency Admin, Video Version and stage; the unique index makes a second run tell nobody twice.
+func (q *Queries) NotifyAgencyAdminsOfPurgeDeadline(ctx context.Context, arg NotifyAgencyAdminsOfPurgeDeadlineParams) (int64, error) {
+	result, err := q.db.Exec(ctx, notifyAgencyAdminsOfPurgeDeadline, arg.BrandID, arg.VideoVersionID, arg.Stage)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }

@@ -33,6 +33,10 @@ type notificationsJSON struct {
 		Version int64  `json:"versionId"`
 		Step    string `json:"step"`
 		ReadAt  any    `json:"readAt"`
+		// A Purge Deadline reminder points at a Video Version instead of a Shot.
+		VideoVersionID int64  `json:"videoVersionId"`
+		VideoVersion   int    `json:"videoVersion"`
+		Stage          string `json:"stage"`
 	} `json:"notifications"`
 }
 

@@ -584,6 +584,8 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 		writeError(w, http.StatusConflict, "already_purged")
 	case errors.Is(err, publication.ErrVideoPurged):
 		writeError(w, http.StatusConflict, "video_version_purged")
+	case errors.Is(err, publication.ErrAfterPurgeDeadline):
+		writeError(w, http.StatusConflict, "after_purge_deadline")
 	case errors.As(err, &invalid):
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid_input", "fields": invalid.Fields})
 	case errors.As(err, &invalidPolicy):

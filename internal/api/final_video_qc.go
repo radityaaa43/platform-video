@@ -101,6 +101,9 @@ func videoVersionJSON(brandID int64, v assembly.VideoVersion) map[string]any {
 	if v.PurgedAt != nil {
 		out["purgedAt"], out["purgedBy"] = v.PurgedAt, v.PurgedBy
 	}
+	if v.PurgeDeadline != nil {
+		out["purgeDeadline"] = v.PurgeDeadline
+	}
 	if c := v.QC; c != nil {
 		qc := map[string]any{"id": c.ID, "kind": c.Kind, "result": c.Result, "mandateVersion": c.MandateVersion, "notes": c.Notes, "aspects": c.Aspects, "createdAt": c.CreatedAt}
 		if c.Reviewer != "" {

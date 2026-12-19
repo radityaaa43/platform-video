@@ -71,6 +71,63 @@ func (q *Queries) ListDraftStoryboardVersions(ctx context.Context, arg ListDraft
 	return items, nil
 }
 
+const listOverduePurges = `-- name: ListOverduePurges :many
+SELECT vv.id AS video_version_id, vv.version, b.id AS brand_id, b.name AS brand_name, c.id AS campaign_id, c.name AS campaign_name,
+       a.id AS ad_id, var.id AS variant_id, var.position AS variant_position
+FROM notifications n
+JOIN video_versions vv ON vv.id = n.video_version_id
+JOIN brands b ON b.id = n.brand_id
+JOIN storyboard_versions sv ON sv.id = vv.storyboard_version_id
+JOIN variants var ON var.id = sv.variant_id
+JOIN ads a ON a.id = var.ad_id
+JOIN campaigns c ON c.id = a.campaign_id
+WHERE n.user_id = $1 AND n.kind = 'purge_deadline' AND n.stage = 'overdue' AND vv.purge_state <> 'purged'
+ORDER BY n.id
+`
+
+type ListOverduePurgesRow struct {
+	VideoVersionID  int64
+	Version         int32
+	BrandID         int64
+	BrandName       string
+	CampaignID      int64
+	CampaignName    string
+	AdID            int64
+	VariantID       int64
+	VariantPosition int32
+}
+
+// The Video Versions a person was told are past their Purge Deadline (the overdue reminder) and that are not Purged yet.
+func (q *Queries) ListOverduePurges(ctx context.Context, userID int64) ([]ListOverduePurgesRow, error) {
+	rows, err := q.db.Query(ctx, listOverduePurges, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListOverduePurgesRow
+	for rows.Next() {
+		var i ListOverduePurgesRow
+		if err := rows.Scan(
+			&i.VideoVersionID,
+			&i.Version,
+			&i.BrandID,
+			&i.BrandName,
+			&i.CampaignID,
+			&i.CampaignName,
+			&i.AdID,
+			&i.VariantID,
+			&i.VariantPosition,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listVariantsWithShotsWithoutPassTake = `-- name: ListVariantsWithShotsWithoutPassTake :many
 SELECT sv.brand_id, b.name AS brand_name, ca.id AS campaign_id, ca.name AS campaign_name, a.id AS ad_id, v.id AS variant_id,
        v.position AS variant_position, count(*)::int AS shots

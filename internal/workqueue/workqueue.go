@@ -21,7 +21,8 @@ const (
 	FinalVideoQC    = "final_video_qc"    // Video Versions waiting for Final Video QC, one item per Brand
 	StoryboardDraft = "storyboard_draft"  // a draft Storyboard Version to lock, one item per Variant
 	ShotWithoutPass = "shot_without_pass" // Shots of a locked Variant without a PASS Take, one item per Variant
-	UnreadNotice    = "notification"      // an unread notification, one item per notification
+	UnreadNotice    = "notification"      // an unread generation-limit notification, one item per notification
+	PurgeOverdue    = "purge_overdue"     // a Video Version past its Purge Deadline and not Purged, one item per Video Version, for an Agency Admin
 )
 
 // Item is one thing to do. The Campaign, Ad, Variant and Shot fields are zero for a kind that does not point at one.
@@ -32,6 +33,8 @@ type Item struct {
 	BrandName, CampaignName                      string
 	VariantPosition, ShotPosition                int32
 	More                                         bool // QC kinds only: more wait than the QC queue lists, so Count is a lower bound
+	VideoVersionID                               int64
+	VideoVersion                                 int32 // PurgeOverdue only: the Video Version's number
 }
 
 type Service struct {
@@ -99,9 +102,19 @@ func (s *Service) Queue(ctx context.Context, actor access.Actor) ([]Item, error)
 		return nil, err
 	}
 	for _, n := range inbox.Items {
-		if n.ReadAt == nil {
+		if n.ReadAt == nil && n.Kind == notification.GenerationLimitReached {
 			out = append(out, Item{Kind: UnreadNotice, Count: 1, BrandID: n.BrandID, BrandName: n.BrandName, CampaignID: n.CampaignID, CampaignName: n.CampaignName,
 				AdID: n.AdID, VariantID: n.VariantID, VariantPosition: n.VariantPosition, ShotID: n.ShotID, ShotPosition: n.ShotPosition})
+		}
+	}
+	if access.SeesEveryBrand(actor) { // the overdue reminder is only ever sent to Agency Admins; one who lost the role keeps none of the work
+		overdue, err := q.ListOverduePurges(ctx, actor.UserID)
+		if err != nil {
+			return nil, err
+		}
+		for _, o := range overdue {
+			out = append(out, Item{Kind: PurgeOverdue, Count: 1, BrandID: o.BrandID, BrandName: o.BrandName, CampaignID: o.CampaignID, CampaignName: o.CampaignName, AdID: o.AdID,
+				VariantID: o.VariantID, VariantPosition: int32(o.VariantPosition), VideoVersionID: o.VideoVersionID, VideoVersion: o.Version})
 		}
 	}
 	return out, nil

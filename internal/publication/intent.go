@@ -20,6 +20,7 @@ import (
 	"github.com/radityaaa43/platform-video/internal/audit"
 	"github.com/radityaaa43/platform-video/internal/db"
 	"github.com/radityaaa43/platform-video/internal/mandate"
+	"github.com/radityaaa43/platform-video/internal/purge"
 )
 
 // The reasons a Publication Hold or a Takedown Task gives. "Expired" and "revoked" are one reason each: a Usage Grant that was
@@ -37,6 +38,8 @@ var (
 	ErrNotApproved = errors.New("publication package is not approved")
 	// ErrVideoPurged: the media of the package's Video Version was Purged, so there is no file to publish.
 	ErrVideoPurged = errors.New("video version has been purged")
+	// ErrAfterPurgeDeadline: the time is after the Purge Deadline of the package's Video Version, so its Post would outlive the file.
+	ErrAfterPurgeDeadline = errors.New("schedule is after the purge deadline")
 	// ErrAlreadyScheduled: the package version has a live Publication Intent (scheduled, upload_ready, sent, published or uncertain).
 	ErrAlreadyScheduled = errors.New("publication package is already scheduled")
 	// ErrNotRetryable: only an uncertain or failed intent is retried, and only an open Takedown Task is closed.
@@ -181,6 +184,13 @@ func (s *Service) Schedule(ctx context.Context, actor access.Actor, brandID, pac
 			return ErrNotApproved
 		case !s.deliverable(c):
 			return ErrNotConnected
+		}
+		firstLive, err := q.GetVideoVersionFirstLive(ctx, db.GetVideoVersionFirstLiveParams{VideoVersionID: c.VideoVersionID, BrandID: brandID})
+		if err != nil {
+			return err
+		}
+		if firstLive.Valid && at.After(purge.Deadline(firstLive.Time)) {
+			return ErrAfterPurgeDeadline
 		}
 		id, err = q.InsertIntent(ctx, db.InsertIntentParams{BrandID: brandID, PackageID: packageID, PackageVersionID: newest.ID, AccountID: c.AccountID,
 			LocalTime: pgtype.Timestamp{Time: local, Valid: true}, TimeZone: strings.TrimSpace(in.TimeZone), ScheduledAt: timestamptz(at), CreatedBy: actor.UserID})

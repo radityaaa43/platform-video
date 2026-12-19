@@ -75,9 +75,14 @@ func (s *server) listNotifications(w http.ResponseWriter, r *http.Request) {
 }
 
 func notificationJSON(n notification.Item) map[string]any {
-	return map[string]any{"id": n.ID, "kind": n.Kind, "brandId": n.BrandID, "brandName": n.BrandName, "campaignId": n.CampaignID, "campaignName": n.CampaignName, "adId": n.AdID, "variantId": n.VariantID,
-		"variantPosition": n.VariantPosition, "versionId": n.VersionID, "shotId": n.ShotID, "shotPosition": n.ShotPosition, "step": n.Step,
-		"createdAt": n.CreatedAt, "readAt": n.ReadAt}
+	out := map[string]any{"id": n.ID, "kind": n.Kind, "brandId": n.BrandID, "brandName": n.BrandName, "campaignId": n.CampaignID, "campaignName": n.CampaignName, "adId": n.AdID, "variantId": n.VariantID,
+		"variantPosition": n.VariantPosition, "createdAt": n.CreatedAt, "readAt": n.ReadAt}
+	if n.Kind == notification.PurgeDeadline {
+		out["videoVersionId"], out["videoVersion"], out["stage"] = n.VideoVersionID, n.VideoVersion, n.Stage
+	} else {
+		out["versionId"], out["shotId"], out["shotPosition"], out["step"] = n.VersionID, n.ShotID, n.ShotPosition, n.Step
+	}
+	return out
 }
 
 func (s *server) readNotification(w http.ResponseWriter, r *http.Request) {

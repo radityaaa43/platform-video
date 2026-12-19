@@ -34,3 +34,17 @@ WHERE sv.locked_at IS NOT NULL
 GROUP BY sv.id, sv.brand_id, b.name, ca.id, ca.name, a.id, v.id, v.position
 ORDER BY sv.id DESC
 LIMIT 50;
+
+-- name: ListOverduePurges :many
+-- The Video Versions a person was told are past their Purge Deadline (the overdue reminder) and that are not Purged yet.
+SELECT vv.id AS video_version_id, vv.version, b.id AS brand_id, b.name AS brand_name, c.id AS campaign_id, c.name AS campaign_name,
+       a.id AS ad_id, var.id AS variant_id, var.position AS variant_position
+FROM notifications n
+JOIN video_versions vv ON vv.id = n.video_version_id
+JOIN brands b ON b.id = n.brand_id
+JOIN storyboard_versions sv ON sv.id = vv.storyboard_version_id
+JOIN variants var ON var.id = sv.variant_id
+JOIN ads a ON a.id = var.ad_id
+JOIN campaigns c ON c.id = a.campaign_id
+WHERE n.user_id = @user_id AND n.kind = 'purge_deadline' AND n.stage = 'overdue' AND vv.purge_state <> 'purged'
+ORDER BY n.id;

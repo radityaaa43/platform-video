@@ -15,6 +15,8 @@ type workItemJSON struct {
 	VariantID       int64  `json:"variantId"`
 	VariantPosition int    `json:"variantPosition"`
 	ShotPosition    int    `json:"shotPosition"`
+	VideoVersionID  int64  `json:"videoVersionId"`
+	VideoVersion    int    `json:"videoVersion"`
 }
 
 func (b *browser) workQueue() []workItemJSON {
