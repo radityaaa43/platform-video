@@ -631,7 +631,8 @@ paths:
       summary: |
         What the Purge of a Video Version would delete: its name (the text an Agency Admin types to confirm), the number of
         media rows of each kind, and how many unsent Publication Intents would be held. Only the Video Version's own media file is
-        deleted; its Takes and the Brand-owned asset versions stay (ADR-0007). Agency Admin only,
+        deleted; its Takes and the Brand-owned asset versions stay (ADR-0007). It also lists the Posts of the Video Version that are
+        still live (published Publication Intents), each with its Takedown Task if one exists; a live Post never blocks the Purge. Agency Admin only,
         with or without a Brand Assignment; another role that holds a role on the Brand gets 403, anyone else 404. A Video
         Version that is Purged already is 409 already_purged.
       responses:
@@ -640,6 +641,28 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/VideoVersionPurgePreview" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /brands/{brandId}/publication-intents/{intentId}/takedown-tasks:
+    parameters:
+      - { name: brandId, in: path, required: true, schema: { type: integer, format: int64 } }
+      - { name: intentId, in: path, required: true, schema: { type: integer, format: int64 } }
+    post:
+      operationId: openPurgeTakedownTask
+      summary: |
+        Opens a Takedown Task for a live Post (a published Publication Intent) from the Purge confirmation, with the reason
+        media_purged. The Publisher takes the post down on the channel; the platform never does. It is the task the live-post sweep
+        opens, so the Publisher sees it on the intent. 409 not_live for an intent that is not published, 409 takedown_task_exists
+        when it has a task already, open or done. Agency Admin only, with or without a Brand Assignment (403 for another role of
+        the Brand, 404 for a Brand the caller cannot see). Records takedown_task.created. Needs X-CSRF-Token.
+      responses:
+        "201":
+          description: The task that was opened.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PurgeTakedownTask" }
         "401": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
@@ -3037,7 +3060,7 @@ components:
               id: { type: integer, format: int64 }
               reasons:
                 type: array
-                items: { type: string, enum: [usage_grant_expired, claim_revoked, approval_withdrawn, qc_failed] }
+                items: { type: string, enum: [usage_grant_expired, claim_revoked, approval_withdrawn, qc_failed, media_purged] }
               externalPostId: { type: string }
               status: { type: string, enum: [open, done] }
               createdAt: { type: string, format: date-time }
@@ -4591,14 +4614,39 @@ components:
       properties:
         kind: { type: string, enum: [video_version, take, reference_file, scene_version, voice_version, character_image, character_check] }
         count: { type: integer }
+    PurgeTakedownTask:
+      type: object
+      required: [id, intentId, status]
+      properties:
+        id: { type: integer, format: int64 }
+        intentId: { type: integer, format: int64 }
+        status: { type: string, enum: [open, done] }
+    PurgeLivePost:
+      type: object
+      required: [intentId, channel, handle, publishedAt, takedownTask]
+      properties:
+        intentId: { type: integer, format: int64 }
+        channel: { type: string, enum: [instagram, tiktok] }
+        handle: { type: string, description: "The Brand Account the Post is on." }
+        publishedAt: { type: string, format: date-time, description: "The live date." }
+        takedownTask:
+          description: The Takedown Task of the Post, open or done; null when it has none.
+          oneOf:
+            - type: "null"
+            - type: object
+              required: [id, status]
+              properties:
+                id: { type: integer, format: int64 }
+                status: { type: string, enum: [open, done] }
     VideoVersionPurgePreview:
       type: object
-      required: [name, purgeState, objects, unsentIntents]
+      required: [name, purgeState, objects, unsentIntents, livePosts]
       properties:
         name: { type: string, description: "The text that confirms the Purge, such as `Video Version 2`." }
         purgeState: { type: string, enum: [available, purge_pending], description: "purge_pending: an earlier Purge stopped half-way; running it again finishes it." }
         objects: { type: array, items: { $ref: "#/components/schemas/PurgeCount" } }
         unsentIntents: { type: integer, description: "Publication Intents of this Video Version's packages that would get a Publication Hold." }
+        livePosts: { type: array, items: { $ref: "#/components/schemas/PurgeLivePost" }, description: "Posts of this Video Version that are still live. They never block the Purge." }
     VideoVersionPurgeResult:
       type: object
       required: [objects, objectsRemoved]

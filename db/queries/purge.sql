@@ -40,3 +40,14 @@ INSERT INTO notifications (user_id, brand_id, kind, video_version_id, stage)
 SELECT u.id, @brand_id::bigint, 'purge_deadline', @video_version_id::bigint, @stage::text
 FROM users u WHERE u.agency_role = 'agency_admin' AND u.disabled_at IS NULL
 ON CONFLICT (user_id, video_version_id, stage) WHERE kind = 'purge_deadline' DO NOTHING;
+
+-- name: ListLivePostsOfVideoVersion :many
+-- The Posts (published Publication Intents) of the Video Version's packages, oldest first, with the account each is on and the Takedown Task
+-- it has, if any (open or done: the Post stays published, the task says whether a person took it down).
+SELECT i.id AS intent_id, a.channel, a.handle, i.published_at, t.id AS takedown_task_id, t.status AS takedown_status
+FROM publication_intents i
+JOIN publication_packages p ON p.id = i.package_id AND p.brand_id = i.brand_id
+JOIN brand_accounts a ON a.id = i.account_id AND a.brand_id = i.brand_id
+LEFT JOIN takedown_tasks t ON t.intent_id = i.id
+WHERE i.brand_id = @brand_id AND p.video_version_id = @video_version_id AND i.status = 'published'
+ORDER BY i.published_at, i.id;

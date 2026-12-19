@@ -44,6 +44,10 @@ var (
 	ErrAlreadyScheduled = errors.New("publication package is already scheduled")
 	// ErrNotRetryable: only an uncertain or failed intent is retried, and only an open Takedown Task is closed.
 	ErrNotRetryable = errors.New("nothing to retry or close")
+	// ErrTakedownExists: the intent has a Takedown Task already, open or done. HTTP 409.
+	ErrTakedownExists = errors.New("publication intent has a takedown task already")
+	// ErrNotLive: only a published intent (a Post) has material to take down. HTTP 409.
+	ErrNotLive = errors.New("publication intent is not live")
 )
 
 // queue holds the insert-only River client that scheduling uses; the publish worker has its own (Publisher).
@@ -408,6 +412,50 @@ func (s *Service) CompleteTakedown(ctx context.Context, actor access.Actor, bran
 		return Intent{}, err
 	}
 	return s.oneIntent(ctx, brandID, intentID)
+}
+
+// openTakedownTask opens the Takedown Task of a live intent and audits it (actorID 0: the system). ErrTakedownExists when it has one already.
+func openTakedownTask(ctx context.Context, q *db.Queries, in db.LockIntentRow, reasons []string, actorID int64) (int64, error) {
+	post := in.ExternalPostID.String
+	if post == "" {
+		post = in.ExternalRef.String
+	}
+	id, err := q.InsertTakedownTask(ctx, db.InsertTakedownTaskParams{BrandID: in.BrandID, IntentID: in.ID, Reasons: reasons, ExternalPostID: post})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, ErrTakedownExists
+	} else if err != nil {
+		return 0, err
+	}
+	return id, audit.Record(ctx, q, audit.Event{Actor: actorID, Action: "takedown_task.created", Brand: in.BrandID, SubjectType: "takedown_task", SubjectID: id,
+		Metadata: map[string]string{"intent_id": itoa(in.ID), "reasons": join(reasons)}})
+}
+
+// OpenPurgeTakedownTask opens a Takedown Task for a Post whose media is being Purged, at the request of an Agency Admin (ADR-0007). The
+// Publisher takes the post down on the channel; the platform never does. It is the same task the sweep opens, with the reason media_purged.
+func (s *Service) OpenPurgeTakedownTask(ctx context.Context, actor access.Actor, brandID, intentID int64) (int64, error) {
+	var id int64
+	err := pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
+		q := db.New(tx)
+		brand, err := brandAccess(ctx, q, actor, brandID)
+		if err != nil {
+			return err
+		}
+		if err := access.AuthorizePurge(actor, brand.HeldRoles); err != nil {
+			return err
+		}
+		in, err := q.LockIntent(ctx, db.LockIntentParams{ID: intentID, BrandID: brandID})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return access.ErrNotVisible
+		} else if err != nil {
+			return err
+		}
+		if in.Status != "published" {
+			return ErrNotLive
+		}
+		id, err = openTakedownTask(ctx, q, in, []string{purge.ReasonPurged}, actor.UserID)
+		return err
+	})
+	return id, err
 }
 
 // revalidate says why a package version must not go out, or stay out, at the given time: an empty list means every dependency

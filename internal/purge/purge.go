@@ -153,6 +153,7 @@ type Preview struct {
 	State         string
 	Objects       []Count
 	UnsentIntents int
+	LivePosts     []db.ListLivePostsOfVideoVersionRow // never blocks the Purge: the Agency Admin may open a Takedown Task for any of them
 }
 
 // PreviewVideoVersion says what a Purge of the Video Version would delete, to an Agency Admin. It changes nothing.
@@ -178,7 +179,11 @@ func (s *Service) PreviewVideoVersion(ctx context.Context, actor access.Actor, b
 	if err != nil {
 		return Preview{}, err
 	}
-	return Preview{Name: Name(vv.Version), State: vv.PurgeState, Objects: plan.Counts(), UnsentIntents: len(intents)}, nil
+	posts, err := q.ListLivePostsOfVideoVersion(ctx, db.ListLivePostsOfVideoVersionParams{BrandID: brandID, VideoVersionID: id})
+	if err != nil {
+		return Preview{}, err
+	}
+	return Preview{Name: Name(vv.Version), State: vv.PurgeState, Objects: plan.Counts(), UnsentIntents: len(intents), LivePosts: posts}, nil
 }
 
 // Result is what a finished Purge removed.
