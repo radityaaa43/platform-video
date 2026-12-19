@@ -140,6 +140,12 @@ const router = createBrowserRouter([
             ErrorBoundary: PageError,
           },
           {
+            // No page of its own: "Purge" on a Video Version loads its preview here and posts the confirmation.
+            path: ":brandId/video-versions/:videoVersionId/purge",
+            lazy: () => import("@/routes/purge").then((m) => ({ loader: m.purgePreviewLoader, action: m.purgeVideoVersionAction })),
+            ErrorBoundary: PageError,
+          },
+          {
             // No page of its own: "Unggah External Finish" puts the upload here.
             path: ":brandId/storyboard-versions/:versionId/external-finishes",
             lazy: () => import("@/routes/final-video-qc").then((m) => ({ action: m.externalFinishAction })),

@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { lockConditions, variantStage } from "@/routes/variant-stage";
 
 const shots = [{ id: 1 }, { id: 2 }];
-const take = (shotId: number, extra: { qc?: "PASS" | "FAIL"; selected?: boolean } = {}) => ({ id: shotId * 10, shotId, kind: "video" as const, source: "generated" as const, createdAt: "2026-01-01T00:00:00Z", ...extra });
+const take = (shotId: number, extra: { qc?: "PASS" | "FAIL"; selected?: boolean } = {}) => ({ id: shotId * 10, shotId, kind: "video" as const, source: "generated" as const, purgeState: "available" as const, createdAt: "2026-01-01T00:00:00Z", ...extra });
 const production = (takes: ReturnType<typeof take>[], extra: { pending?: boolean; awaiting?: boolean } = {}) => ({
   renderJobs: [],
   takes,

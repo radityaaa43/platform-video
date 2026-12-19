@@ -62,6 +62,7 @@ function TakeTile({
   const fetcher = useFetcher<{ error?: string }>();
   const qc = qcLabels[take.qc ?? ""];
   const label = `Take ${number}`;
+  const available = take.purgeState === "available"; // a Purged Take has no file to play or compare
   const compareToggle = useRef<HTMLButtonElement>(null);
   // Pilih disappears once the Take is selected: keep the keyboard focus on the tile, but only when it was lost with the
   // button. A person who has moved on (pressing a tab, say) keeps their focus; stealing it scrolls the panel under their pointer.
@@ -73,6 +74,7 @@ function TakeTile({
       label={label}
       poster={take.posterUrl}
       onPlay={onPlay}
+      playable={available}
       selected={take.selected}
       player={playing ? <VideoPlayer label={label} src={`/api/v1/brands/${brandId}/takes/${take.id}/stream`} poster={take.posterUrl} autoPlay /> : undefined}
       meta={`${sourceLabels[take.source]}, ${time.format(new Date(take.createdAt))}`}
@@ -80,11 +82,12 @@ function TakeTile({
         <>
           {take.selected ? <StatusBadge tone="info">Selected Take</StatusBadge> : null}
           <StatusBadge tone={qc.tone}>{qc.label}</StatusBadge>
+          {available ? null : <StatusBadge tone="neutral">Media sudah di-Purge</StatusBadge>}
         </>
       }
       actions={
         <>
-          {canManage && take.qc === "PASS" && !take.selected ? (
+          {canManage && available && take.qc === "PASS" && !take.selected ? (
             <Button
               variant="outline"
               size="sm"
@@ -96,10 +99,12 @@ function TakeTile({
               Pilih
             </Button>
           ) : null}
-          <Toggle ref={compareToggle} variant="outline" size="sm" className="max-md:h-11" pressed={comparing} onPressedChange={onCompare} aria-label={`Bandingkan ${label}`}>
-            <ColumnsIcon data-icon="inline-start" />
-            Bandingkan
-          </Toggle>
+          {available ? (
+            <Toggle ref={compareToggle} variant="outline" size="sm" className="max-md:h-11" pressed={comparing} onPressedChange={onCompare} aria-label={`Bandingkan ${label}`}>
+              <ColumnsIcon data-icon="inline-start" />
+              Bandingkan
+            </Toggle>
+          ) : null}
           {playing ? (
             <Button variant="outline" size="sm" className="max-md:h-11" onClick={onPlay} aria-label={`Tutup pemutar ${label}`}>
               <XIcon data-icon="inline-start" />
