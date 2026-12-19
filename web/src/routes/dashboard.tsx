@@ -1,4 +1,4 @@
-import { BellIcon, ClapperboardIcon, ClipboardCheckIcon, FilmIcon, LockIcon } from "lucide-react";
+import { BellIcon, ClapperboardIcon, ClipboardCheckIcon, FilmIcon, LockIcon, Trash2Icon } from "lucide-react";
 import { useState } from "react";
 import { Link, redirect, useLoaderData, useRouteLoaderData, useSearchParams, type LoaderFunctionArgs } from "react-router";
 
@@ -43,6 +43,8 @@ const phrase = (i: WorkItem, n: number) => {
       return `${n} Shot belum punya Take yang lulus`;
     case "notification":
       return `${n} batas generasi tercapai`;
+    case "purge_overdue":
+      return `${n} Video Version melewati Purge Deadline, belum di-Purge`;
   }
 };
 
@@ -53,7 +55,7 @@ function describe(g: WorkGroup) {
   for (const i of g.items) sums.set(i.kind, { item: i, count: (sums.get(i.kind)?.count ?? 0) + i.count });
   const text = [...sums.values()].map((s) => phrase(s.item, s.count)).join(", ");
   if (!g.campaignId) return { icon: first.kind === "take_qc" ? ClipboardCheckIcon : ClapperboardIcon, title: text, meta: g.brandName, to: "/qc" };
-  const icon = { storyboard_draft: LockIcon, shot_without_pass: FilmIcon, notification: BellIcon }[first.kind as "storyboard_draft"] ?? LockIcon;
+  const icon = { storyboard_draft: LockIcon, shot_without_pass: FilmIcon, notification: BellIcon, purge_overdue: Trash2Icon }[first.kind as "storyboard_draft"] ?? LockIcon;
   const to =
     g.items.length > 1
       ? `/brands/${g.brandId}/campaigns/${g.campaignId}`
@@ -61,7 +63,9 @@ function describe(g: WorkGroup) {
         ? `${variantPage(first)}&tab=take`
         : first.kind === "notification"
           ? `${variantPage(first)}#shot-${first.shotId}`
-          : variantPage(first);
+          : first.kind === "purge_overdue"
+            ? `${variantPage(first)}&tab=video`
+            : variantPage(first);
   return { icon, title: g.campaignName, meta: `${g.brandName}, ${text}`, to };
 }
 
