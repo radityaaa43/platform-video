@@ -1,6 +1,6 @@
 -- +goose Up
--- M4: Purge (ADR-0007, amended 19 December 2026). A Purge deletes the media files of a Video Version, and of the Takes and Brand-owned
--- asset versions nothing else still uses, but never a row: every ID, object key, checksum, Cost Entry, Approval and Post stays. Each media row
+-- M4: Purge (ADR-0007, amended 19 December 2026). A Purge of a Video Version deletes its own media file; Takes and Brand-owned asset
+-- versions carry the same state for the Brand Purge. A Purge never deletes a row: every ID, object key, checksum, Cost Entry, Approval and Post stays. Each media row
 -- carries a Purge state. 'purge_pending' is set in the transaction that starts a Purge and 'purged' in the one that follows the deletion
 -- of the objects, so a Purge that stopped half-way is found and finished by running it again. Purged-at and Purged-by are set exactly when
 -- the state is 'purged'. A hold with the reason 'media_purged' stops a publication intent whose file is gone.

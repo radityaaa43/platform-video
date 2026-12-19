@@ -630,8 +630,8 @@ paths:
       operationId: previewVideoVersionPurge
       summary: |
         What the Purge of a Video Version would delete: its name (the text an Agency Admin types to confirm), the number of
-        media rows of each kind, and how many unsent Publication Intents would be held. The Video Version's file is deleted
-        with every Take and Brand-owned asset version no other Video Version that is not Purged still uses. Agency Admin only,
+        media rows of each kind, and how many unsent Publication Intents would be held. Only the Video Version's own media file is
+        deleted; its Takes and the Brand-owned asset versions stay (ADR-0007). Agency Admin only,
         with or without a Brand Assignment; another role that holds a role on the Brand gets 403, anyone else 404. A Video
         Version that is Purged already is 409 already_purged.
       responses:
@@ -651,8 +651,8 @@ paths:
     post:
       operationId: purgeVideoVersion
       summary: |
-        Purges a Video Version (ADR-0007): deletes its media file, and every Take and Brand-owned asset version no other Video
-        Version that is not Purged still uses, and keeps every record. `name` must be the exact name the preview returned
+        Purges a Video Version (ADR-0007): deletes its own media file only, never its Takes or Brand-owned asset versions,
+        and keeps every record. `name` must be the exact name the preview returned
         (else 422 name_mismatch). Unsent Publication Intents of the Video Version get a Publication Hold (media_purged). One
         transaction marks the rows Purge Pending, each object is then deleted through Storage, and a second transaction marks
         the rows Purged: a failure in between answers 500 and leaves the rows Purge Pending, and running the Purge again

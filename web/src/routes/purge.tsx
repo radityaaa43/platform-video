@@ -87,7 +87,7 @@ export function PurgeVideoVersion({ brandId, videoVersionId }: { brandId: number
               ))}
             </ul>
             <p className="text-meta text-muted-foreground">
-              Take dan aset yang masih dipakai Video Version lain tidak dihapus.
+              Take dan aset Brand (referensi SKU, Character, Voice) tidak ikut dihapus.
               {p.unsentIntents > 0 ? ` ${p.unsentIntents} jadwal publikasi yang belum terkirim ditahan dengan Publication Hold.` : ""}
             </p>
           </div>

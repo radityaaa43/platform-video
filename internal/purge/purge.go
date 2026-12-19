@@ -34,7 +34,8 @@ var (
 // ReasonPurged is the Publication Hold placed on an intent whose file is gone.
 const ReasonPurged = "media_purged"
 
-// Kind is a table of media rows. Each has a purge_state, purged_at and purged_by.
+// Kind is a table of media rows. Each has a purge_state, purged_at and purged_by. A Video Version Purge plans only VideoVersion rows; the
+// other kinds are for the Brand Purge and for EnsureAvailable.
 type Kind string
 
 const (
@@ -180,8 +181,8 @@ type Result struct {
 	ObjectsRemoved int
 }
 
-// PurgeVideoVersion Purges a Video Version after the exact name is typed: its file, and every Take and Brand-owned asset version no
-// other Video Version that is not Purged still uses. Running it again on a Video Version left Purge Pending finishes the job.
+// PurgeVideoVersion Purges a Video Version after the exact name is typed: its own media file, never its Takes or assets. Running it
+// again on a Video Version left Purge Pending finishes the job.
 func (s *Service) PurgeVideoVersion(ctx context.Context, actor access.Actor, brandID, id int64, typedName string) (Result, error) {
 	var plan Plan
 	var keys []string
@@ -216,7 +217,7 @@ func (s *Service) PurgeVideoVersion(ctx context.Context, actor access.Actor, bra
 
 // begin is step one: it marks the Plan's rows Purge Pending, holds the intents of the Video Versions it names that are not sent yet and
 // audits. It returns the keys step two deletes: those of the Plan no other media row that is not Purged still owns, because an object's
-// key is its content, so two rows of a Brand with the same file share it.
+// key is its content, so two rows of a Brand with the same file share it (two assemblies with identical output, say).
 func begin(ctx context.Context, tx pgx.Tx, actor access.Actor, brandID int64, scope string, targetID int64, plan Plan, now time.Time) ([]string, error) {
 	for _, kind := range kinds {
 		if ids := plan.ids(kind); len(ids) > 0 {
@@ -305,77 +306,14 @@ func (s *Service) finish(ctx context.Context, actor access.Actor, brandID int64,
 	return Result{Objects: plan.Counts(), ObjectsRemoved: len(keys)}, nil
 }
 
-// planVideoVersion is the Video Version, and the Takes and Brand-owned asset versions it uses that no other Video Version still
-// available uses. What an assembled Video Version uses: the Takes its manifest names, and the reference files, Scene versions and
-// Character images and Voice versions of its Storyboard Version's Shots and Ad. An External Finish uses only its own file.
+// planVideoVersion is the Video Version's own media file, and nothing else (ADR-0007, amended 19 December 2026): its Takes and the
+// Brand-owned asset versions stay Available, because the Video Version can be reassembled from them and the next Campaign may use them.
 func planVideoVersion(ctx context.Context, d db.DBTX, brandID, id int64) (Plan, error) {
-	rows, err := d.Query(ctx, `
-WITH uses (vv_id, kind, id) AS (
-    SELECT v.id, 'take', t.id
-    FROM video_versions v
-    CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(v.manifest->'shots') = 'array' THEN v.manifest->'shots' ELSE '[]'::jsonb END) s
-    CROSS JOIN LATERAL (VALUES ((s->>'selectedTakeId')::bigint), ((s->'audio'->>'takeId')::bigint)) t (id)
-    WHERE v.brand_id = $1 AND v.origin = 'assembled' AND t.id IS NOT NULL
-  UNION ALL
-    SELECT v.id, 'reference_file', r.id
-    FROM video_versions v
-    JOIN storyboard_shots ss ON ss.storyboard_version_id = v.storyboard_version_id AND ss.brand_id = v.brand_id
-    JOIN shots sh ON sh.id = ss.shot_id AND sh.brand_id = ss.brand_id
-    CROSS JOIN LATERAL (SELECT sh.sku_asset_id AS id UNION SELECT a.reference_file_id FROM shot_source_assets a WHERE a.shot_id = sh.id AND a.brand_id = sh.brand_id) r
-    WHERE v.brand_id = $1 AND v.origin = 'assembled' AND r.id IS NOT NULL
-  UNION ALL
-    SELECT v.id, 'scene_version', sh.scene_version_id
-    FROM video_versions v
-    JOIN storyboard_shots ss ON ss.storyboard_version_id = v.storyboard_version_id AND ss.brand_id = v.brand_id
-    JOIN shots sh ON sh.id = ss.shot_id AND sh.brand_id = ss.brand_id
-    WHERE v.brand_id = $1 AND v.origin = 'assembled' AND sh.scene_version_id IS NOT NULL
-  UNION ALL
-    SELECT v.id, 'character_image', ci.id
-    FROM video_versions v
-    JOIN storyboard_versions sv ON sv.id = v.storyboard_version_id AND sv.brand_id = v.brand_id
-    JOIN variants va ON va.id = sv.variant_id AND va.brand_id = sv.brand_id
-    JOIN ads ad ON ad.id = va.ad_id AND ad.brand_id = va.brand_id
-    JOIN character_images ci ON ci.character_version_id = ad.character_version_id AND ci.brand_id = v.brand_id
-    WHERE v.brand_id = $1 AND v.origin = 'assembled'
-  UNION ALL
-    SELECT v.id, 'voice_version', vo.id
-    FROM video_versions v
-    JOIN storyboard_versions sv ON sv.id = v.storyboard_version_id AND sv.brand_id = v.brand_id
-    JOIN variants va ON va.id = sv.variant_id AND va.brand_id = sv.brand_id
-    JOIN ads ad ON ad.id = va.ad_id AND ad.brand_id = va.brand_id
-    JOIN character_checks cc ON cc.character_version_id = ad.character_version_id AND cc.voice_version_id IS NOT NULL
-    JOIN voice_versions vo ON vo.id = cc.voice_version_id AND vo.brand_id = v.brand_id
-    WHERE v.brand_id = $1 AND v.origin = 'assembled'
-), free AS (
-    SELECT DISTINCT m.kind, m.id FROM uses m
-    WHERE m.vv_id = $2 AND NOT EXISTS (
-        SELECT 1 FROM uses u JOIN video_versions w ON w.id = u.vv_id
-        WHERE u.vv_id <> $2 AND w.purge_state = 'available' AND u.kind = m.kind AND u.id = m.id)
-)
-SELECT 'video_version', v.id, array_remove(ARRAY[v.uri, v.subtitles_uri, v.poster_uri], '')
-  FROM video_versions v WHERE v.id = $2 AND v.brand_id = $1
-UNION ALL SELECT 'take', t.id, array_remove(ARRAY[t.uri, t.poster_uri], '')
-  FROM takes t JOIN free f ON f.kind = 'take' AND f.id = t.id WHERE t.brand_id = $1 AND t.purge_state <> 'purged'
-UNION ALL SELECT 'reference_file', r.id, ARRAY[r.object_key]
-  FROM reference_files r JOIN free f ON f.kind = 'reference_file' AND f.id = r.id WHERE r.brand_id = $1 AND r.purge_state <> 'purged'
-UNION ALL SELECT 'scene_version', s.id, ARRAY[s.object_key]
-  FROM scene_versions s JOIN free f ON f.kind = 'scene_version' AND f.id = s.id WHERE s.brand_id = $1 AND s.purge_state <> 'purged'
-UNION ALL SELECT 'voice_version', o.id, ARRAY[o.object_key]
-  FROM voice_versions o JOIN free f ON f.kind = 'voice_version' AND f.id = o.id WHERE o.brand_id = $1 AND o.purge_state <> 'purged'
-UNION ALL SELECT 'character_image', c.id, ARRAY[c.object_key]
-  FROM character_images c JOIN free f ON f.kind = 'character_image' AND f.id = c.id WHERE c.brand_id = $1 AND c.purge_state <> 'purged'
-ORDER BY 1, 2`, brandID, id)
+	var it Item
+	it.Kind, it.ID = VideoVersion, id
+	err := d.QueryRow(ctx, `SELECT array_remove(ARRAY[uri, subtitles_uri, poster_uri], '') FROM video_versions WHERE id = $1 AND brand_id = $2`, id, brandID).Scan(&it.Keys)
 	if err != nil {
 		return Plan{}, err
 	}
-	defer rows.Close()
-	var plan Plan
-	for rows.Next() {
-		var it Item
-		if err := rows.Scan(&it.Kind, &it.ID, &it.Keys); err != nil {
-			return Plan{}, err
-		}
-		plan.Items = append(plan.Items, it)
-	}
-	return plan, rows.Err()
+	return Plan{Items: []Item{it}}, nil
 }
