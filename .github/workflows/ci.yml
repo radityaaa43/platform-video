@@ -66,7 +66,7 @@ jobs:
       - name: Quality gate
         run: scripts/check.sh
         env:
-          GOTESTFLAGS: -race -timeout 20m # internal/api under -race passed the 10 min default at #56
+          GOTESTFLAGS: -race -timeout 30m # internal/api under -race passed the 10 min default at #56 and 20 min at #178
           PLAYWRIGHT_INSTALL_FLAGS: --with-deps
       - name: Playwright report
         if: failure()
