@@ -4,6 +4,7 @@ import { redirect, useLoaderData, type ActionFunctionArgs, type LoaderFunctionAr
 import { api } from "@/api/client";
 import { EmptyState } from "@/design-system/components/empty-state";
 import { PageHeader } from "@/design-system/components/page-header";
+import { PurgedMedia } from "@/design-system/components/purged-media";
 import { AspectRatio } from "@/design-system/ui/aspect-ratio";
 import { Badge } from "@/design-system/ui/badge";
 import { buttonVariants } from "@/design-system/ui/button";
@@ -80,7 +81,9 @@ export function SkuPage() {
             <li key={r.version} className="flex">
               <Card className="w-full">
                 <AspectRatio ratio={16 / 9} className="bg-muted">
-                  {r.kind === "image" ? (
+                  {r.purgeState !== "available" ? (
+                    <PurgedMedia />
+                  ) : r.kind === "image" ? (
                     <img src={`${base}/${r.version}/preview`} alt={`Pratinjau ${r.filename}, versi ${r.version}`} className="absolute inset-0 size-full object-contain" />
                   ) : (
                     <video src={`${base}/${r.version}/preview`} controls preload="metadata" aria-label={`Video ${r.filename}, versi ${r.version}`} className="absolute inset-0 size-full object-contain" />
@@ -99,12 +102,14 @@ export function SkuPage() {
                 <CardContent className="text-sm text-muted-foreground">
                   Diimpor oleh <span className="break-all text-foreground">{r.importedBy}</span> pada {dateTime.format(new Date(r.importedAt))}
                 </CardContent>
-                <CardFooter className="mt-auto">
-                  <a href={`${base}/${r.version}/download`} className={buttonVariants({ variant: "outline", size: "sm", className: "max-md:h-11" })} aria-label={`Unduh ${r.filename}, versi ${r.version}`}>
-                    <DownloadIcon data-icon="inline-start" />
-                    Unduh
-                  </a>
-                </CardFooter>
+                {r.purgeState === "available" ? (
+                  <CardFooter className="mt-auto">
+                    <a href={`${base}/${r.version}/download`} className={buttonVariants({ variant: "outline", size: "sm", className: "max-md:h-11" })} aria-label={`Unduh ${r.filename}, versi ${r.version}`}>
+                      <DownloadIcon data-icon="inline-start" />
+                      Unduh
+                    </a>
+                  </CardFooter>
+                ) : null}
               </Card>
             </li>
           ))}

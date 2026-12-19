@@ -5,6 +5,7 @@ import { api } from "@/api/client";
 import { EmptyState } from "@/design-system/components/empty-state";
 import { EntityGrid } from "@/design-system/components/entity-card";
 import { PageHeader } from "@/design-system/components/page-header";
+import { PurgedMedia } from "@/design-system/components/purged-media";
 import { StatusBadge } from "@/design-system/components/status-badge";
 import { AspectRatio } from "@/design-system/ui/aspect-ratio";
 import { Button } from "@/design-system/ui/button";
@@ -104,7 +105,9 @@ export function CharactersPage() {
               <li key={c.id} className="flex">
                 <Card className="w-full pt-0">
                   <AspectRatio ratio={4 / 5} className="bg-muted">
-                    {latest.master ? (
+                    {latest.master && latest.master.purgeState !== "available" ? (
+                      <PurgedMedia />
+                    ) : latest.master ? (
                       <img
                         src={`/api/v1/brands/${brand.id}/characters/${c.id}/versions/${latest.version}/images/${latest.master.id}/preview`}
                         alt={`Potret master ${c.name}`}

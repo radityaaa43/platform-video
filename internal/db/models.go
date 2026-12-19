@@ -185,6 +185,9 @@ type CharacterCheck struct {
 	Sha256             pgtype.Text
 	RecordedBy         int64
 	RecordedAt         pgtype.Timestamptz
+	PurgeState         string
+	PurgedAt           pgtype.Timestamptz
+	PurgedBy           pgtype.Int8
 }
 
 type CharacterImage struct {

@@ -73,6 +73,7 @@ type CharacterImage struct {
 	Height      int32
 	CreatedBy   string
 	CreatedAt   time.Time
+	PurgeState  string // available, purge_pending or purged: anything but available has no file
 }
 
 // CharacterCheck is one recorded gate check: who recorded it and its evidence, a file or a saved Voice Version.
@@ -89,6 +90,7 @@ type CharacterCheck struct {
 	Size           int64
 	RecordedBy     string
 	RecordedAt     time.Time
+	PurgeState     string // of the evidence file
 }
 
 // CharacterVersion is a draft until it is locked; a locked one never changes again.
@@ -156,7 +158,7 @@ func loadCharacters(ctx context.Context, q *db.Queries, owner Owner) ([]Characte
 	for _, i := range images {
 		v := byVersion[i.CharacterVersionID]
 		img := CharacterImage{ID: i.ID, Kind: i.Kind, Filename: i.OriginalFilename, ContentType: i.ContentType, Size: i.SizeBytes, SHA256: i.Sha256,
-			Width: i.Width, Height: i.Height, CreatedBy: i.CreatedBy, CreatedAt: i.CreatedAt.Time}
+			Width: i.Width, Height: i.Height, CreatedBy: i.CreatedBy, CreatedAt: i.CreatedAt.Time, PurgeState: i.PurgeState}
 		if i.Kind == "master" {
 			v.Master = &img
 		} else {
@@ -168,7 +170,7 @@ func loadCharacters(ctx context.Context, q *db.Queries, owner Owner) ([]Characte
 		v := byVersion[k.CharacterVersionID]
 		v.Checks = append(v.Checks, CharacterCheck{ID: k.ID, Check: k.CheckKey, SceneID: k.SceneID.Int64, SceneName: k.SceneName.String,
 			VoiceVersionID: k.VoiceVersionID.Int64, VoiceName: k.VoiceName.String, VoiceVersion: k.VoiceVersion.Int32, Filename: k.OriginalFilename.String,
-			ContentType: k.ContentType.String, Size: k.SizeBytes.Int64, RecordedBy: k.RecordedBy, RecordedAt: k.RecordedAt.Time})
+			ContentType: k.ContentType.String, Size: k.SizeBytes.Int64, RecordedBy: k.RecordedBy, RecordedAt: k.RecordedAt.Time, PurgeState: k.PurgeState})
 		if recorded[v.ID] == nil {
 			recorded[v.ID] = map[string]int64{}
 		}
@@ -477,6 +479,9 @@ func (s *Service) OpenCharacterEvidence(ctx context.Context, actor access.Actor,
 	}
 	if err != nil {
 		return "", nil, err
+	}
+	if row.PurgeState != "available" {
+		return "", nil, purge.ErrPurged
 	}
 	return row.ContentType.String, &objectReader{ctx: ctx, store: s.Storage, key: row.ObjectKey.String, size: row.SizeBytes.Int64}, nil
 }

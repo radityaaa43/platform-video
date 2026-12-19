@@ -19,6 +19,7 @@ import { useIsReadOnly } from "@/lib/brand-roles";
 import { errorMessage } from "@/messages";
 import type { appLoader } from "@/routes/app-layout";
 import { AccountsSection } from "@/routes/brand-accounts";
+import { PurgeBrand } from "@/routes/purge";
 import { accountHandle, invalidHandle, maxHandle, publicationSummary, type PackageResult } from "@/routes/publication-form";
 
 export async function brandSettingsLoader({ params }: LoaderFunctionArgs) {
@@ -160,6 +161,16 @@ export function BrandSettingsPage() {
       {reduced || !accounts ? null : <AccountsSection accounts={accounts.accounts} canManage={accounts.canManage} canConnect={accounts.canConnect} />}
       {/* A new version remounts the form, so its state always starts from the version in force. */}
       <MandateForm key={version.version} mandate={mandate} error={result && "error" in result ? result.error : undefined} />
+      {agencyRole === "agency_admin" ? (
+        <Section title="Purge media">
+          <p className="text-sm text-muted-foreground">
+            Hapus semua file media Brand ini dari penyimpanan, misalnya setelah kontrak Client berakhir. Catatan tetap tersimpan, dan Character dan Voice milik Agency tidak ikut dihapus.
+          </p>
+          <div>
+            <PurgeBrand brandId={brand.id} />
+          </div>
+        </Section>
+      ) : null}
     </div>
   );
 }

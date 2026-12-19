@@ -22,7 +22,7 @@ RETURNING id, version;
 -- Every Voice of the owner with all its versions: Voices by name, versions newest first. A Voice with no version
 -- yet still appears, with a NULL version.
 SELECT v.id AS voice_id, v.name, v.created_at AS voice_created_at, vv.id AS version_id, vv.version, vv.language, vv.original_filename,
-       vv.content_type, vv.size_bytes, vv.sha256, u.email AS created_by, vv.created_at
+       vv.content_type, vv.size_bytes, vv.sha256, u.email AS created_by, vv.created_at, COALESCE(vv.purge_state, 'available')::text AS purge_state
 FROM voices v
 LEFT JOIN voice_versions vv ON vv.voice_id = v.id
 LEFT JOIN users u ON u.id = vv.created_by

@@ -28,6 +28,7 @@ type VoiceVersion struct {
 	SHA256      string
 	CreatedBy   string
 	CreatedAt   time.Time
+	PurgeState  string // available, purge_pending or purged: anything but available has no file
 }
 
 // Voice is a named synthetic voice with its versions, newest first.
@@ -68,7 +69,7 @@ func (s *Service) ListVoices(ctx context.Context, actor access.Actor, owner Owne
 		if r.VersionID.Valid {
 			last.Versions = append(last.Versions, VoiceVersion{ID: r.VersionID.Int64, Version: r.Version.Int32, Language: r.Language.String,
 				Filename: r.OriginalFilename.String, ContentType: r.ContentType.String, Size: r.SizeBytes.Int64, SHA256: r.Sha256.String,
-				CreatedBy: r.CreatedBy.String, CreatedAt: r.CreatedAt.Time})
+				CreatedBy: r.CreatedBy.String, CreatedAt: r.CreatedAt.Time, PurgeState: r.PurgeState})
 		}
 	}
 	return out, nil
@@ -146,7 +147,7 @@ func (s *Service) LockVoiceVersion(ctx context.Context, actor access.Actor, owne
 			return err
 		}
 		out = VoiceVersion{ID: row.ID, Version: row.Version, Language: row.Language, Filename: row.OriginalFilename, ContentType: row.ContentType,
-			Size: row.SizeBytes, SHA256: row.Sha256, CreatedBy: row.CreatedBy, CreatedAt: row.CreatedAt.Time}
+			Size: row.SizeBytes, SHA256: row.Sha256, CreatedBy: row.CreatedBy, CreatedAt: row.CreatedAt.Time, PurgeState: "available"}
 		return audit.Record(ctx, q, audit.Event{Actor: actor.UserID, Action: "voice.version_locked", Brand: owner.auditBrand(), SubjectType: "voice_version", SubjectID: ins.ID,
 			Metadata: map[string]string{"voice_id": strconv.FormatInt(voiceID, 10), "version": strconv.Itoa(int(ins.Version)), "language": lang}})
 	})

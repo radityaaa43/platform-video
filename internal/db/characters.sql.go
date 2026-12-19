@@ -95,7 +95,7 @@ func (q *Queries) CreateCharacterDraft(ctx context.Context, arg CreateCharacterD
 }
 
 const getCharacterEvidence = `-- name: GetCharacterEvidence :one
-SELECT k.object_key, k.content_type, k.size_bytes
+SELECT k.object_key, k.content_type, k.size_bytes, k.purge_state
 FROM character_checks k
 JOIN character_versions v ON v.id = k.character_version_id
 WHERE k.id = $1 AND v.character_id = $2 AND v.version = $3 AND k.object_key IS NOT NULL
@@ -113,6 +113,7 @@ type GetCharacterEvidenceRow struct {
 	ObjectKey   pgtype.Text
 	ContentType pgtype.Text
 	SizeBytes   pgtype.Int8
+	PurgeState  string
 }
 
 func (q *Queries) GetCharacterEvidence(ctx context.Context, arg GetCharacterEvidenceParams) (GetCharacterEvidenceRow, error) {
@@ -123,7 +124,12 @@ func (q *Queries) GetCharacterEvidence(ctx context.Context, arg GetCharacterEvid
 		arg.BrandID,
 	)
 	var i GetCharacterEvidenceRow
-	err := row.Scan(&i.ObjectKey, &i.ContentType, &i.SizeBytes)
+	err := row.Scan(
+		&i.ObjectKey,
+		&i.ContentType,
+		&i.SizeBytes,
+		&i.PurgeState,
+	)
 	return i, err
 }
 
@@ -228,7 +234,7 @@ func (q *Queries) InsertCharacterImage(ctx context.Context, arg InsertCharacterI
 
 const listOwnerCharacterChecks = `-- name: ListOwnerCharacterChecks :many
 SELECT k.id, k.character_version_id, k.check_key, k.scene_id, s.name AS scene_name, k.voice_version_id, vv.version AS voice_version,
-       vo.name AS voice_name, k.original_filename, k.content_type, k.size_bytes, u.email AS recorded_by, k.recorded_at
+       vo.name AS voice_name, k.original_filename, k.content_type, k.size_bytes, u.email AS recorded_by, k.recorded_at, k.purge_state
 FROM character_checks k
 JOIN users u ON u.id = k.recorded_by
 LEFT JOIN scenes s ON s.id = k.scene_id
@@ -252,6 +258,7 @@ type ListOwnerCharacterChecksRow struct {
 	SizeBytes          pgtype.Int8
 	RecordedBy         string
 	RecordedAt         pgtype.Timestamptz
+	PurgeState         string
 }
 
 func (q *Queries) ListOwnerCharacterChecks(ctx context.Context, brandID pgtype.Int8) ([]ListOwnerCharacterChecksRow, error) {
@@ -277,6 +284,7 @@ func (q *Queries) ListOwnerCharacterChecks(ctx context.Context, brandID pgtype.I
 			&i.SizeBytes,
 			&i.RecordedBy,
 			&i.RecordedAt,
+			&i.PurgeState,
 		); err != nil {
 			return nil, err
 		}
@@ -290,7 +298,7 @@ func (q *Queries) ListOwnerCharacterChecks(ctx context.Context, brandID pgtype.I
 
 const listOwnerCharacterImages = `-- name: ListOwnerCharacterImages :many
 SELECT i.id, i.character_version_id, i.kind, i.original_filename, i.content_type, i.size_bytes, i.sha256, i.width, i.height,
-       u.email AS created_by, i.created_at
+       u.email AS created_by, i.created_at, i.purge_state
 FROM character_images i
 JOIN users u ON u.id = i.created_by
 WHERE i.brand_id = $1::bigint OR ($1::bigint IS NULL AND i.brand_id IS NULL)
@@ -309,6 +317,7 @@ type ListOwnerCharacterImagesRow struct {
 	Height             int32
 	CreatedBy          string
 	CreatedAt          pgtype.Timestamptz
+	PurgeState         string
 }
 
 func (q *Queries) ListOwnerCharacterImages(ctx context.Context, brandID pgtype.Int8) ([]ListOwnerCharacterImagesRow, error) {
@@ -332,6 +341,7 @@ func (q *Queries) ListOwnerCharacterImages(ctx context.Context, brandID pgtype.I
 			&i.Height,
 			&i.CreatedBy,
 			&i.CreatedAt,
+			&i.PurgeState,
 		); err != nil {
 			return nil, err
 		}

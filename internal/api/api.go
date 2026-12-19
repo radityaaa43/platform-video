@@ -154,6 +154,8 @@ func New(cfg Config, ids *identity.Service) http.Handler {
 			r.Get("/brands/{brandID}/video-versions/{videoVersionID}/subtitles", s.serveVideo(true, false))
 			r.Get("/brands/{brandID}/video-versions/{videoVersionID}/purge-preview", s.previewVideoVersionPurge)
 			r.Post("/brands/{brandID}/video-versions/{videoVersionID}/purge", s.purgeVideoVersion)
+			r.Get("/brands/{brandID}/purge-preview", s.previewBrandPurge)
+			r.Post("/brands/{brandID}/purge", s.purgeBrand)
 			r.Get("/brands/{brandID}/accounts", s.listAccounts)
 			r.Post("/brands/{brandID}/accounts", s.recordAccount)
 			r.Post("/brands/{brandID}/instagram-connections", s.startInstagramConnection)
