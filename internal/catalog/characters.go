@@ -16,6 +16,7 @@ import (
 	"github.com/radityaaa43/platform-video/internal/access"
 	"github.com/radityaaa43/platform-video/internal/audit"
 	"github.com/radityaaa43/platform-video/internal/db"
+	"github.com/radityaaa43/platform-video/internal/purge"
 )
 
 const maxPersona = 2000
@@ -457,6 +458,9 @@ func (s *Service) OpenCharacterImage(ctx context.Context, actor access.Actor, ow
 	}
 	if err != nil {
 		return "", nil, err
+	}
+	if row.PurgeState != "available" {
+		return "", nil, purge.ErrPurged
 	}
 	return row.ContentType, &objectReader{ctx: ctx, store: s.Storage, key: row.ObjectKey, size: row.SizeBytes}, nil
 }

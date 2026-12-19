@@ -5,7 +5,7 @@ SELECT pv.id AS version_id, pv.package_id, pv.version, pv.status AS version_stat
        COALESCE(m.approval_and_qc_required, true)::boolean AS approval_required,
        EXISTS (SELECT 1 FROM package_approvals d WHERE d.package_version_id = pv.id AND d.brand_id = pv.brand_id AND d.decision = 'revision_requested')::boolean AS revised,
        EXISTS (SELECT 1 FROM package_approvals d WHERE d.package_version_id = pv.id AND d.brand_id = pv.brand_id AND d.completes)::boolean AS approved,
-       vv.id AS video_version_id, vv.uri AS video_uri, vv.storyboard_version_id,
+       vv.id AS video_version_id, vv.uri AS video_uri, vv.storyboard_version_id, vv.purge_state AS video_purge_state,
        a.id AS account_id, a.channel, a.mode, c.token_expires_at,
        r.result AS final_qc_result
 FROM publication_package_versions pv

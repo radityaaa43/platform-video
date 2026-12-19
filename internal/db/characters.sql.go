@@ -128,7 +128,7 @@ func (q *Queries) GetCharacterEvidence(ctx context.Context, arg GetCharacterEvid
 }
 
 const getCharacterImage = `-- name: GetCharacterImage :one
-SELECT i.object_key, i.content_type, i.size_bytes
+SELECT i.object_key, i.content_type, i.size_bytes, i.purge_state
 FROM character_images i
 JOIN character_versions v ON v.id = i.character_version_id
 WHERE i.id = $1 AND v.character_id = $2 AND v.version = $3
@@ -146,6 +146,7 @@ type GetCharacterImageRow struct {
 	ObjectKey   string
 	ContentType string
 	SizeBytes   int64
+	PurgeState  string
 }
 
 func (q *Queries) GetCharacterImage(ctx context.Context, arg GetCharacterImageParams) (GetCharacterImageRow, error) {
@@ -156,7 +157,12 @@ func (q *Queries) GetCharacterImage(ctx context.Context, arg GetCharacterImagePa
 		arg.BrandID,
 	)
 	var i GetCharacterImageRow
-	err := row.Scan(&i.ObjectKey, &i.ContentType, &i.SizeBytes)
+	err := row.Scan(
+		&i.ObjectKey,
+		&i.ContentType,
+		&i.SizeBytes,
+		&i.PurgeState,
+	)
 	return i, err
 }
 

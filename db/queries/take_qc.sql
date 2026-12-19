@@ -48,7 +48,7 @@ FROM takes t LEFT JOIN render_jobs j ON j.id = t.render_job_id
 WHERE t.id = @id AND t.brand_id = @brand_id AND t.shot_id IS NOT NULL;
 
 -- name: GetTakeMedia :one
-SELECT uri, size_bytes, poster_uri FROM takes WHERE id = @id AND brand_id = @brand_id AND kind = 'video' AND shot_id IS NOT NULL;
+SELECT id, uri, size_bytes, poster_uri FROM takes WHERE id = @id AND brand_id = @brand_id AND kind = 'video' AND shot_id IS NOT NULL;
 
 -- name: InsertTakeReview :one
 -- Returns pgx.ErrNoRows when the Take was reviewed already.

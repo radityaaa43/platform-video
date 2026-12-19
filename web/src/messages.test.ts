@@ -19,7 +19,7 @@ const recordedActions = [
   "publication_package.approved", "publication_package.revision_requested",
   "publication_intent.scheduled", "publication_intent.send_started", "publication_intent.sent", "publication_intent.upload_ready", "manual_upload_proof.recorded", "publication_intent.published", "publication_intent.held",
   "publication_intent.failed", "publication_intent.uncertain", "publication_intent.reconciled", "publication_intent.retry_requested",
-  "takedown_task.created", "takedown_task.completed",
+  "takedown_task.created", "takedown_task.completed", "purge.started", "purge.completed",
 ];
 
 describe("audit trail labels", () => {
@@ -59,7 +59,7 @@ describe("audit trail labels", () => {
   });
 
   it("gives every recorded action a detail that holds no raw key", () => {
-    const meta = { name: "N", email: "a@b.test", role: "editor", route: "/api/v1/brands/{brandID}/products", method: "GET", status: "403", version: "1", previousVersion: "1", mandateVersion: "2", completes: "true", mode: "ai", variants: "2", step: "action", check: "lip_sync", assetKind: "voice" };
+    const meta = { name: "N", email: "a@b.test", role: "editor", route: "/api/v1/brands/{brandID}/products", method: "GET", status: "403", version: "1", previousVersion: "1", mandateVersion: "2", completes: "true", mode: "ai", variants: "2", step: "action", check: "lip_sync", assetKind: "voice", scope: "video_version", objects: "3" };
     for (const action of recordedActions) expect(auditDetail(action, meta), action).not.toMatch(/\{|\/api|_id|undefined|#\d/);
   });
 });

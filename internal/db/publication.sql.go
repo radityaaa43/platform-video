@@ -243,7 +243,7 @@ func (q *Queries) GetPackageCaptionContext(ctx context.Context, arg GetPackageCa
 }
 
 const getPackageVideo = `-- name: GetPackageVideo :one
-SELECT vv.uri, vv.subtitles_uri, vv.size_bytes
+SELECT vv.uri, vv.subtitles_uri, vv.size_bytes, vv.purge_state
 FROM publication_packages p JOIN video_versions vv ON vv.id = p.video_version_id AND vv.brand_id = p.brand_id
 WHERE p.id = $1 AND p.brand_id = $2
 `
@@ -257,13 +257,19 @@ type GetPackageVideoRow struct {
 	Uri          string
 	SubtitlesUri string
 	SizeBytes    int64
+	PurgeState   string
 }
 
 // Where the video of a package is stored, for the people who may see the package.
 func (q *Queries) GetPackageVideo(ctx context.Context, arg GetPackageVideoParams) (GetPackageVideoRow, error) {
 	row := q.db.QueryRow(ctx, getPackageVideo, arg.ID, arg.BrandID)
 	var i GetPackageVideoRow
-	err := row.Scan(&i.Uri, &i.SubtitlesUri, &i.SizeBytes)
+	err := row.Scan(
+		&i.Uri,
+		&i.SubtitlesUri,
+		&i.SizeBytes,
+		&i.PurgeState,
+	)
 	return i, err
 }
 

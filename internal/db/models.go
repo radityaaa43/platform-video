@@ -201,6 +201,9 @@ type CharacterImage struct {
 	Height             int32
 	CreatedBy          int64
 	CreatedAt          pgtype.Timestamptz
+	PurgeState         string
+	PurgedAt           pgtype.Timestamptz
+	PurgedBy           pgtype.Int8
 }
 
 type CharacterVersion struct {
@@ -434,6 +437,9 @@ type ReferenceFile struct {
 	DurationMs       pgtype.Int4
 	ImportedBy       int64
 	ImportedAt       pgtype.Timestamptz
+	PurgeState       string
+	PurgedAt         pgtype.Timestamptz
+	PurgedBy         pgtype.Int8
 }
 
 type RenderJob struct {
@@ -496,6 +502,9 @@ type SceneVersion struct {
 	Height           int32
 	CreatedBy        int64
 	CreatedAt        pgtype.Timestamptz
+	PurgeState       string
+	PurgedAt         pgtype.Timestamptz
+	PurgedBy         pgtype.Int8
 }
 
 type SelectedTake struct {
@@ -623,6 +632,9 @@ type Take struct {
 	ImportedBy  pgtype.Int8
 	SizeBytes   int64
 	PosterUri   string
+	PurgeState  string
+	PurgedAt    pgtype.Timestamptz
+	PurgedBy    pgtype.Int8
 }
 
 type TakeQcCheck struct {
@@ -721,6 +733,9 @@ type VideoVersion struct {
 	Origin              string
 	CreatedBy           pgtype.Int8
 	PosterUri           string
+	PurgeState          string
+	PurgedAt            pgtype.Timestamptz
+	PurgedBy            pgtype.Int8
 }
 
 type VideoVersionReview struct {
@@ -762,4 +777,7 @@ type VoiceVersion struct {
 	Sha256           string
 	CreatedBy        int64
 	CreatedAt        pgtype.Timestamptz
+	PurgeState       string
+	PurgedAt         pgtype.Timestamptz
+	PurgedBy         pgtype.Int8
 }

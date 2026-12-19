@@ -693,14 +693,14 @@ func (q *Queries) ListAdSKUs(ctx context.Context, arg ListAdSKUsParams) ([]ListA
 }
 
 const listAdVariantVideos = `-- name: ListAdVariantVideos :many
-SELECT var.id AS variant_id, vv.id, vv.version, (vv.poster_uri <> '')::boolean AS has_poster,
+SELECT var.id AS variant_id, vv.id, vv.version, (vv.poster_uri <> '' AND vv.purge_state = 'available')::boolean AS has_poster,
        COALESCE(r.result, '')::text AS qc,
        COALESCE(pk.approval, '')::text AS approval, COALESCE(pk.publication, '')::text AS publication
 FROM variants var
 JOIN storyboard_versions sv ON sv.variant_id = var.id AND sv.brand_id = var.brand_id
              AND sv.version = (SELECT max(x.version) FROM storyboard_versions x WHERE x.variant_id = var.id)
 JOIN LATERAL (
-    SELECT n.id, n.version, n.poster_uri FROM video_versions n
+    SELECT n.id, n.version, n.poster_uri, n.purge_state FROM video_versions n
     WHERE n.storyboard_version_id = sv.id AND n.brand_id = sv.brand_id ORDER BY n.version DESC LIMIT 1
 ) vv ON true
 LEFT JOIN video_version_reviews r ON r.video_version_id = vv.id AND r.brand_id = var.brand_id

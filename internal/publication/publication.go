@@ -24,6 +24,7 @@ import (
 	"github.com/radityaaa43/platform-video/internal/db"
 	"github.com/radityaaa43/platform-video/internal/mandate"
 	"github.com/radityaaa43/platform-video/internal/provider"
+	"github.com/radityaaa43/platform-video/internal/purge"
 	"github.com/radityaaa43/platform-video/internal/rights"
 )
 
@@ -888,6 +889,9 @@ func (s *Service) Video(ctx context.Context, actor access.Actor, brandID, packag
 	v, err := q.GetPackageVideo(ctx, db.GetPackageVideoParams{ID: packageID, BrandID: brandID})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return v, access.ErrNotVisible
+	}
+	if err == nil && v.PurgeState != "available" {
+		return v, purge.ErrPurged
 	}
 	return v, err
 }

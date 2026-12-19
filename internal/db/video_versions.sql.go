@@ -355,8 +355,10 @@ func (q *Queries) ListVersionSKUIDs(ctx context.Context, arg ListVersionSKUIDsPa
 }
 
 const listVideoVersions = `-- name: ListVideoVersions :many
-SELECT id, version, origin, selection_key, checksum, size_bytes, duration_ms, manifest, created_at, poster_uri
-FROM video_versions WHERE storyboard_version_id = $1 AND brand_id = $2 ORDER BY version DESC
+SELECT v.id, v.version, v.origin, v.selection_key, v.checksum, v.size_bytes, v.duration_ms, v.manifest, v.created_at, v.poster_uri,
+       v.purge_state, v.purged_at, COALESCE(u.email, '')::text AS purged_by
+FROM video_versions v LEFT JOIN users u ON u.id = v.purged_by
+WHERE v.storyboard_version_id = $1 AND v.brand_id = $2 ORDER BY v.version DESC
 `
 
 type ListVideoVersionsParams struct {
@@ -375,6 +377,9 @@ type ListVideoVersionsRow struct {
 	Manifest     []byte
 	CreatedAt    pgtype.Timestamptz
 	PosterUri    string
+	PurgeState   string
+	PurgedAt     pgtype.Timestamptz
+	PurgedBy     string
 }
 
 func (q *Queries) ListVideoVersions(ctx context.Context, arg ListVideoVersionsParams) ([]ListVideoVersionsRow, error) {
@@ -397,6 +402,9 @@ func (q *Queries) ListVideoVersions(ctx context.Context, arg ListVideoVersionsPa
 			&i.Manifest,
 			&i.CreatedAt,
 			&i.PosterUri,
+			&i.PurgeState,
+			&i.PurgedAt,
+			&i.PurgedBy,
 		); err != nil {
 			return nil, err
 		}

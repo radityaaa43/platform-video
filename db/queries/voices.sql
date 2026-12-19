@@ -30,7 +30,7 @@ WHERE v.brand_id = sqlc.narg('brand_id')::bigint OR (sqlc.narg('brand_id')::bigi
 ORDER BY lower(v.name), v.id, vv.version DESC;
 
 -- name: GetVoiceVersionAudio :one
-SELECT vv.object_key, vv.content_type, vv.size_bytes
+SELECT vv.object_key, vv.content_type, vv.size_bytes, vv.purge_state
 FROM voice_versions vv
 WHERE vv.voice_id = @voice_id AND vv.version = @version
   AND (vv.brand_id = sqlc.narg('brand_id')::bigint OR (sqlc.narg('brand_id')::bigint IS NULL AND vv.brand_id IS NULL));

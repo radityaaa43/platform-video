@@ -203,7 +203,7 @@ func (s *server) getStoryboardVersion(w http.ResponseWriter, r *http.Request) {
 func (s *server) importFootage(w http.ResponseWriter, r *http.Request) {
 	s.receiveUpload(w, r, func(fields map[string]string, filename string, file io.Reader) (any, error) {
 		t, err := s.prod.ImportFootage(r.Context(), actor(r), brandID(r), pathID(r, "shotID"), filename, fields["license"], file)
-		return map[string]any{"id": t.ID, "shotId": t.ShotID.Int64, "kind": t.Kind, "source": t.Source, "createdAt": t.CreatedAt.Time}, err
+		return map[string]any{"id": t.ID, "shotId": t.ShotID.Int64, "kind": t.Kind, "source": t.Source, "createdAt": t.CreatedAt.Time, "purgeState": "available"}, err
 	})
 }
 
@@ -283,7 +283,7 @@ func productionJSON(brandID int64, p *storyboard.Production) map[string]any {
 	}
 	takes := make([]map[string]any, len(p.Takes))
 	for i, t := range p.Takes {
-		takes[i] = map[string]any{"id": t.ID, "shotId": t.ShotID, "kind": t.Kind, "source": t.Source, "createdAt": t.CreatedAt, "selected": t.Selected}
+		takes[i] = map[string]any{"id": t.ID, "shotId": t.ShotID, "kind": t.Kind, "source": t.Source, "createdAt": t.CreatedAt, "selected": t.Selected, "purgeState": t.PurgeState}
 		if t.QC != "" {
 			takes[i]["qc"] = t.QC
 		}

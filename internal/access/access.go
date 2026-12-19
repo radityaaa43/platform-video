@@ -199,6 +199,18 @@ func AuthorizeReport(actor Actor, held []string) error {
 	return ErrNotVisible
 }
 
+// AuthorizePurge checks who may Purge a Brand's media: only an Agency Admin, with or without a Brand Assignment, as for the
+// Performance Report. Anyone else who holds no role on the Brand may not know it exists (ErrNotVisible); one who does gets ErrForbidden.
+func AuthorizePurge(actor Actor, held []string) error {
+	switch {
+	case actor.AgencyRole == "agency_admin":
+		return nil
+	case len(held) == 0:
+		return ErrNotVisible
+	}
+	return ErrForbidden
+}
+
 // RolesFor returns the Brand roles AuthorizeBrand lets perform action, for queries that scope many Brands at once.
 func RolesFor(action BrandAction) []string {
 	return slices.DeleteFunc(slices.Clone(BrandRoles), func(r string) bool { return AuthorizeBrand([]string{r}, action) != nil })

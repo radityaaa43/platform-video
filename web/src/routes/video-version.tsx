@@ -1,6 +1,6 @@
 import { DownloadIcon } from "lucide-react";
 import { useState } from "react";
-import { redirect, useFetcher, type ActionFunctionArgs } from "react-router";
+import { redirect, useFetcher, useRouteLoaderData, type ActionFunctionArgs } from "react-router";
 
 import { api } from "@/api/client";
 
@@ -17,6 +17,8 @@ import { ToggleGroup, ToggleGroupItem } from "@/design-system/ui/toggle-group";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/design-system/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { FinalQCPanel } from "@/routes/final-video-qc";
+import { PurgeVideoVersion } from "@/routes/purge";
+import type { appLoader } from "@/routes/app-layout";
 import { roleLabels, type Shot } from "@/routes/storyboard-form";
 
 type Video = components["schemas"]["StoryboardVideo"];
@@ -83,8 +85,10 @@ function AssemblyFailure({ versionId, brandId, failure, canRetry, takeName }: { 
  */
 export function VideoVersionSection({ brandId, versionId, video, production, shots }: { brandId: number; versionId: number; video: Video; production?: Production; shots: Shot[] }) {
   const [picked, setPicked] = useState<number | null>(null);
+  const agencyRole = useRouteLoaderData<typeof appLoader>("app")?.user.agencyRole;
   const current = video.versions.find((v) => v.id === picked) ?? video.versions[0];
   const base = current ? `/api/v1/brands/${brandId}/video-versions/${current.id}` : "";
+  const gone = !!current && current.purgeState !== "available"; // Purged, or a Purge that stopped half-way: there is no file to play
   const take = (shotId: number, takeId: number) => production?.takes.filter((t) => t.shotId === shotId && t.kind === "video").findIndex((t) => t.id === takeId) ?? -1;
   const latest = video.versions[0];
   const failedTake = video.failure?.takeId ? production?.takes.find((t) => t.id === video.failure?.takeId) : undefined;
@@ -106,11 +110,11 @@ export function VideoVersionSection({ brandId, versionId, video, production, sho
       <div className="grid gap-5 md:grid-cols-[min(18rem,max(13rem,calc((100dvh-34rem)*9/16)))_minmax(0,1fr)]">
         <VideoPlayer
           label={current ? `Video Version ${current.version}` : "Video Version"}
-          src={current ? `${base}/stream` : undefined}
+          src={current && !gone ? `${base}/stream` : undefined}
           poster={current?.posterUrl}
-          captions={current?.manifest ? `${base}/subtitles` : undefined}
+          captions={current?.manifest && !gone ? `${base}/subtitles` : undefined}
           busy={video.assembling}
-          placeholder={video.assembling ? "Merakit video..." : video.failure ? "Video belum tersedia." : "Belum ada Video Version."}
+          placeholder={gone ? "Media sudah di-Purge." : video.assembling ? "Merakit video..." : video.failure ? "Video belum tersedia." : "Belum ada Video Version."}
         />
         <div className="flex min-w-0 flex-col gap-4">
           {video.failure ? <AssemblyFailure versionId={versionId} brandId={brandId} failure={video.failure} canRetry={video.canRetry} takeName={failedName} /> : null}
@@ -132,11 +136,22 @@ export function VideoVersionSection({ brandId, versionId, video, production, sho
                 ) : (
                   <span />
                 )}
-                <a href={`${base}/download`} download className={cn(buttonVariants({ variant: "outline" }), "max-md:h-11")}>
-                  <DownloadIcon aria-hidden="true" />
-                  Unduh MP4
-                </a>
+                <div className="flex flex-wrap gap-2">
+                  {gone ? null : (
+                    <a href={`${base}/download`} download className={cn(buttonVariants({ variant: "outline" }), "max-md:h-11")}>
+                      <DownloadIcon aria-hidden="true" />
+                      Unduh MP4
+                    </a>
+                  )}
+                  {agencyRole === "agency_admin" && current.purgeState !== "purged" ? <PurgeVideoVersion key={current.id} brandId={brandId} videoVersionId={current.id} /> : null}
+                </div>
               </div>
+              {gone ? (
+                <div className="flex flex-wrap items-center gap-2">
+                  <StatusBadge tone={current.purgeState === "purged" ? "neutral" : "waiting"}>{current.purgeState === "purged" ? "Media sudah di-Purge" : "Purge belum selesai"}</StatusBadge>
+                  {current.purgedAt ? <span className="text-meta text-muted-foreground">{`${when.format(new Date(current.purgedAt))}, oleh ${current.purgedBy}`}</span> : null}
+                </div>
+              ) : null}
               <DetailList
                 items={[
                   { label: "Durasi", value: `${clock(current.durationMs)} (${seconds.format(current.durationMs / 1000)} detik)` },

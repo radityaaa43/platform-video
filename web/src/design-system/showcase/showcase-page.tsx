@@ -12,6 +12,7 @@ import { FoldedGroup } from "@/design-system/components/folded-group";
 import { CostLabel } from "@/design-system/components/cost-label";
 import { EntityCard, EntityGrid } from "@/design-system/components/entity-card";
 import { MediaGrid, MediaTile } from "@/design-system/components/media-tile";
+import { TypedConfirmDialog } from "@/design-system/components/typed-confirm-dialog";
 import { Monogram, monogramTiles } from "@/design-system/components/monogram";
 import { PageHeader } from "@/design-system/components/page-header";
 import { GateChecklist } from "@/design-system/components/gate-checklist";
@@ -81,6 +82,21 @@ const roles = [
  * Every component in one theme. The wrapper class scopes the tokens, so both themes show side by side
  * whatever the page theme is; overlays (dialog, sheet, menus) open in the page theme.
  */
+/** A TypedConfirmDialog behind a button; the name to type is "Contoh 1". */
+function ShowcaseTypedConfirm() {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Button variant="destructive" onClick={() => setOpen(true)}>
+        Hapus contoh
+      </Button>
+      <TypedConfirmDialog open={open} onOpenChange={setOpen} title="Hapus Contoh 1?" description="Contoh ini dihapus dan tidak bisa dikembalikan." name="Contoh 1" confirmLabel="Hapus" onConfirm={() => setOpen(false)}>
+        <p className="text-meta text-muted-foreground">Yang terdampak: 1 contoh.</p>
+      </TypedConfirmDialog>
+    </>
+  );
+}
+
 function ThemePanel({ theme, label }: { theme: "light" | "dark"; label: string }) {
   const uid = useId();
   const [picked, setPicked] = useState(1);
@@ -672,8 +688,13 @@ function ThemePanel({ theme, label }: { theme: "light" | "dark"; label: string }
           <MediaTile label="Contoh video" poster={SAMPLE_POSTER} onPlay={() => undefined} meta="Dihasilkan Provider, 14 Des 09.30" badges={<StatusBadge tone="pass">QC lulus</StatusBadge>} actions={<Button variant="outline" size="sm">Pilih</Button>} />
           <MediaTile label="Contoh terpilih" poster={SAMPLE_POSTER} onPlay={() => undefined} selected badges={<StatusBadge tone="info">Terpilih</StatusBadge>} />
           <MediaTile label="Contoh tanpa poster" onPlay={() => undefined} badges={<StatusBadge tone="waiting">Belum ditinjau</StatusBadge>} />
+          <MediaTile label="Contoh di-Purge" onPlay={() => undefined} playable={false} badges={<StatusBadge tone="neutral">Media sudah di-Purge</StatusBadge>} />
           <MediaTile label="Contoh diputar" onPlay={() => undefined} player={<VideoPlayer label="Contoh diputar" src={SAMPLE_VIDEO} poster={SAMPLE_POSTER} />} />
         </MediaGrid>
+      </Section>
+
+      <Section title="TypedConfirmDialog">
+        <ShowcaseTypedConfirm />
       </Section>
 
       <Section title="EmptyState">

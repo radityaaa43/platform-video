@@ -97,7 +97,7 @@ UPDATE character_versions SET locked_by = @locked_by, locked_at = now() WHERE id
 SELECT id, brand_id FROM scenes WHERE id = $1;
 
 -- name: GetCharacterImage :one
-SELECT i.object_key, i.content_type, i.size_bytes
+SELECT i.object_key, i.content_type, i.size_bytes, i.purge_state
 FROM character_images i
 JOIN character_versions v ON v.id = i.character_version_id
 WHERE i.id = @id AND v.character_id = @character_id AND v.version = @version

@@ -55,6 +55,7 @@ const messages: Record<string, string> = {
   already_decided: "Anda sudah memutuskan Package ini. Keputusan tidak bisa diubah; muat ulang halaman untuk melihatnya.",
   package_revision_requested: "Brand Approver lain sudah meminta revisi untuk Package ini, jadi Package tidak bisa disetujui. Muat ulang halaman, lalu tunggu versi baru.",
   package_not_approved: "Package ini belum disetujui, jadi belum bisa dijadwalkan. Selesaikan Approval terlebih dahulu.",
+  video_version_purged: "Media Video Version ini sudah di-Purge, jadi Package-nya tidak bisa dijadwalkan.",
   already_scheduled: "Versi Package ini sudah dijadwalkan atau sudah tayang. Muat ulang halaman untuk melihat jadwalnya.",
   not_upload_ready: "Package ini tidak sedang menunggu unggah manual: belum waktunya, ditahan, atau buktinya sudah dicatat. Muat ulang halaman untuk melihat keadaan terbarunya.",
   revalidation_failed: "Hak, klaim, Approval atau QC package ini tidak lagi berlaku, jadi paket tidak diberikan. Perbaiki penyebabnya, lalu jadwalkan lagi.",
@@ -147,6 +148,8 @@ const auditActions: Record<string, string> = {
   "manual_upload_proof.recorded": "Bukti unggah manual dicatat",
   "publication_intent.published": "Tayang di Instagram",
   "publication_intent.held": "Publication Hold dipasang",
+  "purge.started": "Purge dimulai",
+  "purge.completed": "Purge selesai",
   "publication_intent.failed": "Pengiriman ditolak",
   "publication_intent.uncertain": "Hasil pengiriman belum pasti",
   "publication_intent.reconciled": "Hasil pengiriman dicocokkan",
@@ -247,6 +250,8 @@ const reviewedDetail = (subject: string) => (m: Metadata) => {
   return failed.length ? `${subject} gagal QC pada ${failed.join(", ")}.` : `${subject} gagal QC.`;
 };
 
+const purgeScope = (scope?: string) => (scope === "video_version" ? "Video Version" : "media");
+
 /** Why a Publication Hold or Takedown Task exists, in words for a Publisher. */
 const holdReasons: Record<string, string> = {
   usage_grant_expired: "Usage Grant sudah berakhir",
@@ -254,6 +259,7 @@ const holdReasons: Record<string, string> = {
   approval_withdrawn: "Approval ditarik",
   qc_failed: "Final Video QC tidak lagi lulus",
   account_unavailable: "Akun Instagram tidak tersedia",
+  media_purged: "Media sudah di-Purge",
 };
 export const holdReason = (code: string) => holdReasons[code] ?? "Alasan lain";
 
@@ -300,6 +306,8 @@ const auditDetails: Record<string, (m: Metadata, subjectId?: number | null) => s
   "publication_intent.upload_ready": () => "Paket unggah disiapkan setelah hak dan klaim diperiksa ulang. Belum ada yang tayang sampai Publisher mencatat bukti.",
   "manual_upload_proof.recorded": () => "Publisher mencatat tautan dan waktu posting. Postingan dianggap tayang berdasarkan bukti ini.",
   "publication_intent.published": () => "Instagram mengonfirmasi bahwa Reel sudah tayang.",
+  "purge.started": (m) => `Purge ${purgeScope(m.scope)} dimulai: ${m.objects} file akan dihapus.`,
+  "purge.completed": (m) => `Purge ${purgeScope(m.scope)} selesai: ${m.objects} file dihapus. Catatan tetap tersimpan.`,
   "publication_intent.held": (m) => `Ditahan: ${(m.reasons ?? "").split(",").filter(Boolean).map((r) => holdReason(r)).join(", ") || "alasan lain"}.`,
   "publication_intent.failed": () => "Instagram menolak kiriman. Tidak ada yang tayang.",
   "publication_intent.uncertain": () => "Instagram tidak menjawab. Hasilnya dicocokkan lebih dulu sebelum ada percobaan lain.",

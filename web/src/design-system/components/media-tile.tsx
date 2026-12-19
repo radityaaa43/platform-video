@@ -13,6 +13,7 @@ export function MediaTile({
   poster,
   player,
   onPlay,
+  playable = true,
   selected,
   meta,
   badges,
@@ -22,6 +23,8 @@ export function MediaTile({
   poster?: string;
   player?: React.ReactNode;
   onPlay: () => void;
+  /** False when the file is gone (Purged): the tile shows no play button. */
+  playable?: boolean;
   selected?: boolean;
   meta?: React.ReactNode;
   badges?: React.ReactNode;
@@ -37,16 +40,18 @@ export function MediaTile({
           ) : (
             <ClapperboardIcon aria-hidden="true" className="absolute left-1/2 top-1/2 size-8 -translate-x-1/2 -translate-y-1/2 text-muted-foreground" />
           )}
-          <button
-            type="button"
-            onClick={onPlay}
-            aria-label={`Putar ${label}`}
-            className="group absolute inset-0 flex items-center justify-center focus-visible:outline-offset-[-2px]"
-          >
-            <span className="flex size-12 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lift transition-colors group-hover:opacity-90">
-              <PlayIcon aria-hidden="true" className="size-5" />
-            </span>
-          </button>
+          {playable ? (
+            <button
+              type="button"
+              onClick={onPlay}
+              aria-label={`Putar ${label}`}
+              className="group absolute inset-0 flex items-center justify-center focus-visible:outline-offset-[-2px]"
+            >
+              <span className="flex size-12 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lift transition-colors group-hover:opacity-90">
+                <PlayIcon aria-hidden="true" className="size-5" />
+              </span>
+            </button>
+          ) : null}
         </AspectRatio>
       )}
       <div className="flex min-w-0 flex-col gap-1">

@@ -52,7 +52,7 @@ func (q *Queries) GetScene(ctx context.Context, arg GetSceneParams) (int64, erro
 
 const getSceneVersion = `-- name: GetSceneVersion :one
 SELECT v.version, v.object_key, v.original_filename, v.content_type, v.size_bytes, v.sha256,
-       v.width, v.height, u.email AS created_by, v.created_at
+       v.width, v.height, u.email AS created_by, v.created_at, v.purge_state
 FROM scene_versions v
 JOIN users u ON u.id = v.created_by
 WHERE v.scene_id = $1 AND v.brand_id = $2 AND v.version = $3
@@ -75,6 +75,7 @@ type GetSceneVersionRow struct {
 	Height           int32
 	CreatedBy        string
 	CreatedAt        pgtype.Timestamptz
+	PurgeState       string
 }
 
 func (q *Queries) GetSceneVersion(ctx context.Context, arg GetSceneVersionParams) (GetSceneVersionRow, error) {
@@ -91,6 +92,7 @@ func (q *Queries) GetSceneVersion(ctx context.Context, arg GetSceneVersionParams
 		&i.Height,
 		&i.CreatedBy,
 		&i.CreatedAt,
+		&i.PurgeState,
 	)
 	return i, err
 }

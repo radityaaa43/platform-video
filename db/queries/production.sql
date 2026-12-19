@@ -57,7 +57,8 @@ WHERE j.brand_id = @brand_id
 ORDER BY j.shot_id, j.id;
 
 -- name: ListVersionTakes :many
-SELECT t.id, t.shot_id, t.kind, t.source, COALESCE(t.render_job_id, 0)::bigint AS render_job_id, t.created_at, t.poster_uri
+SELECT t.id, t.shot_id, t.kind, t.source, COALESCE(t.render_job_id, 0)::bigint AS render_job_id, t.created_at,
+       CASE WHEN t.purge_state = 'available' THEN t.poster_uri ELSE '' END::text AS poster_uri, t.purge_state
 FROM takes t
 WHERE t.brand_id = @brand_id
   AND t.shot_id IN (SELECT shot_id FROM storyboard_shots WHERE storyboard_version_id = @version_id AND brand_id = @brand_id)
