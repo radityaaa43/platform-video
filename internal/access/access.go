@@ -25,8 +25,9 @@ const (
 	RenameClient
 	SetRetentionPolicy // a Client's contract end date and retention months
 	CreateBrand
-	ManageUsers // list accounts and disable them
-	ViewAudit   // browse the audit trail
+	ManageUsers    // list accounts and disable them
+	ViewAudit      // browse the audit trail
+	ViewPurgeReady // the "Siap di-Purge" list
 	// ManageAgencyLibrary covers the Characters and Voices the Agency owns, which no Brand owns.
 	ManageAgencyLibrary
 )
@@ -38,7 +39,7 @@ func Authorize(actor Actor, action Action) error {
 		if actor.AgencyRole == "agency_admin" || actor.AgencyRole == "account_manager" {
 			return nil
 		}
-	case ManageUsers, ViewAudit, SetRetentionPolicy:
+	case ManageUsers, ViewAudit, SetRetentionPolicy, ViewPurgeReady:
 		if actor.AgencyRole == "agency_admin" {
 			return nil
 		}
