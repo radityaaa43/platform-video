@@ -4522,7 +4522,7 @@ export interface components {
             /** Format: int64 */
             intentId: number;
             /** @enum {string} */
-            status: "open" | "done";
+            status: "open";
         };
         PurgeLivePost: {
             /** Format: int64 */

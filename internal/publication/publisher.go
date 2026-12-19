@@ -459,10 +459,11 @@ func (s *Service) SweepLive(ctx context.Context, brandID int64) error {
 			if in.Status == "upload_ready" { // nothing is posted yet: the package is held, not taken down
 				return s.hold(ctx, q, in, reasons, s.now())
 			}
-			if _, err := openTakedownTask(ctx, q, in, reasons, 0); !errors.Is(err, ErrTakedownExists) { // the intent has its task already
-				return err
+			_, err = openTakedownTask(ctx, q, in, reasons, 0)
+			if errors.Is(err, ErrTakedownExists) { // the intent has its task already
+				return nil
 			}
-			return nil
+			return err
 		})
 		if err != nil {
 			return err
