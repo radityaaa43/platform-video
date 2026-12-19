@@ -283,6 +283,7 @@ const router = createBrowserRouter([
       { path: "search", lazy: () => import("@/routes/search").then((m) => ({ Component: m.SearchPage, loader: m.searchLoader })), handle: { crumb: () => "Cari" } satisfies CrumbHandle, ErrorBoundary: PageError },
       { path: "qc", lazy: () => import("@/routes/qc").then((m) => ({ Component: m.QCPage, loader: m.qcLoader, action: m.qcAction })), handle: { crumb: () => "Antrean QC" } satisfies CrumbHandle, ErrorBoundary: PageError },
       { path: "audit", lazy: () => import("@/routes/audit").then((m) => ({ Component: m.AuditPage, loader: m.auditLoader })), handle: { crumb: () => "Jejak audit" } satisfies CrumbHandle, ErrorBoundary: PageError },
+      { path: "purge-ready", lazy: () => import("@/routes/purge-ready").then((m) => ({ Component: m.PurgeReadyPage, loader: m.purgeReadyLoader })), handle: { crumb: () => "Siap di-Purge" } satisfies CrumbHandle, ErrorBoundary: PageError },
       { path: "users", lazy: () => import("@/routes/users").then((m) => ({ Component: m.UsersPage, loader: m.usersLoader, action: m.usersAction })), handle: { crumb: () => "Pengguna" } satisfies CrumbHandle, ErrorBoundary: PageError },
       {
         path: "clients",

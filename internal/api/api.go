@@ -152,6 +152,7 @@ func New(cfg Config, ids *identity.Service) http.Handler {
 			r.Get("/brands/{brandID}/video-versions/{videoVersionID}/poster", s.serveVideoPoster)
 			r.Get("/brands/{brandID}/video-versions/{videoVersionID}/download", s.serveVideo(false, true))
 			r.Get("/brands/{brandID}/video-versions/{videoVersionID}/subtitles", s.serveVideo(true, false))
+			r.Get("/purge-ready", s.purgeReady)
 			r.Get("/brands/{brandID}/video-versions/{videoVersionID}/purge-preview", s.previewVideoVersionPurge)
 			r.Post("/brands/{brandID}/video-versions/{videoVersionID}/purge", s.purgeVideoVersion)
 			r.Get("/brands/{brandID}/purge-preview", s.previewBrandPurge)
