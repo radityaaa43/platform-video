@@ -1,7 +1,8 @@
 -- +goose Up
 -- M4 Purge 4 (#170): the Purge Deadline reminder is a notification to an Agency Admin about a Video Version, in a stage (day_5 or
 -- overdue). A person is told once per Video Version and stage: the unique index lets the sweep run again without telling twice.
--- Data impact: additive (two nullable columns, one index); the Shot columns become nullable and a CHECK keeps each kind complete.
+-- Data impact: additive (two nullable columns, one foreign key, two indexes); the Shot columns become nullable and the kind CHECK is rebuilt so each
+-- kind keeps its columns complete. The table is small, so the rebuild locks it only briefly.
 -- Recovery is the Down section, which deletes the reminders.
 ALTER TABLE notifications DROP CONSTRAINT notifications_kind_check;
 ALTER TABLE notifications ALTER COLUMN shot_id DROP NOT NULL, ALTER COLUMN version_id DROP NOT NULL, ALTER COLUMN step DROP NOT NULL;

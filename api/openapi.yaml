@@ -4320,7 +4320,8 @@ components:
         for Final Video QC (an External Finish the user uploaded is not counted), also on the QC queue page. storyboard_draft is a draft Storyboard Version to
         lock, one per Variant. shot_without_pass counts the Shots of a Variant, whose latest Storyboard Version is locked,
         that have no Take with QC PASS. notification is one unread generation-limit notification, with its Shot. purge_overdue is a Video
-        Version of the Brand that is past its Purge Deadline and not Purged yet, for an Agency Admin, one item per Video Version; it stays until the
+        Version that is past its Purge Deadline and not Purged yet, for an Agency Admin, one item per Video Version. It appears once the hourly
+        sweep has sent the overdue reminder (so it follows the deadline by up to an hour) and stays until the
         Video Version is Purged, whether or not its reminder was read. The Campaign, Ad and Variant fields are present for every kind except the
         two QC kinds.
       properties:
