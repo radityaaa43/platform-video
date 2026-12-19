@@ -34,11 +34,12 @@ type referenceJSON struct {
 	DurationMs  *int32    `json:"durationMs,omitempty"`
 	ImportedBy  string    `json:"importedBy"`
 	ImportedAt  time.Time `json:"importedAt"`
+	PurgeState  string    `json:"purgeState"`
 }
 
 func toReferenceJSON(f catalog.ReferenceFile) referenceJSON {
 	out := referenceJSON{Version: f.Version, Kind: f.Kind, Filename: f.OriginalFilename, ContentType: f.ContentType, Size: f.SizeBytes, SHA256: f.Sha256,
-		Width: f.Width, Height: f.Height, ImportedBy: f.ImportedBy, ImportedAt: f.ImportedAt.Time}
+		Width: f.Width, Height: f.Height, ImportedBy: f.ImportedBy, ImportedAt: f.ImportedAt.Time, PurgeState: f.PurgeState}
 	if f.DurationMs.Valid {
 		out.DurationMs = &f.DurationMs.Int32
 	}

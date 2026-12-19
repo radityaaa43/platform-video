@@ -23,6 +23,7 @@ type sceneVersionJSON struct {
 	UsageCount  int32     `json:"usageCount"`
 	CreatedBy   string    `json:"createdBy"`
 	CreatedAt   time.Time `json:"createdAt"`
+	PurgeState  string    `json:"purgeState"`
 }
 
 type sceneJSON struct {
@@ -34,7 +35,7 @@ type sceneJSON struct {
 
 func toSceneVersionJSON(v catalog.SceneVersion) sceneVersionJSON {
 	return sceneVersionJSON{Version: v.Version, Filename: v.OriginalFilename, ContentType: v.ContentType, Size: v.SizeBytes, SHA256: v.Sha256,
-		Width: v.Width, Height: v.Height, UsageCount: v.UsageCount, CreatedBy: v.CreatedBy, CreatedAt: v.CreatedAt.Time}
+		Width: v.Width, Height: v.Height, UsageCount: v.UsageCount, CreatedBy: v.CreatedBy, CreatedAt: v.CreatedAt.Time, PurgeState: v.PurgeState}
 }
 
 func toSceneJSON(s catalog.Scene) sceneJSON {

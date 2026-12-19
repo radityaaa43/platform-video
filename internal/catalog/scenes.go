@@ -57,7 +57,7 @@ func (s *Service) ListScenes(ctx context.Context, actor access.Actor, brandID in
 		last := &out.Scenes[len(out.Scenes)-1]
 		last.Versions = append(last.Versions, SceneVersion{GetSceneVersionRow: db.GetSceneVersionRow{
 			Version: r.Version, ObjectKey: r.ObjectKey, OriginalFilename: r.OriginalFilename, ContentType: r.ContentType, SizeBytes: r.SizeBytes,
-			Sha256: r.Sha256, Width: r.Width, Height: r.Height, CreatedBy: r.CreatedBy, CreatedAt: r.CreatedAt}})
+			Sha256: r.Sha256, Width: r.Width, Height: r.Height, CreatedBy: r.CreatedBy, CreatedAt: r.CreatedAt, PurgeState: r.PurgeState}})
 	}
 	return out, nil
 }

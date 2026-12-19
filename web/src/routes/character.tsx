@@ -5,6 +5,7 @@ import { api } from "@/api/client";
 import { DataList, DataListRow } from "@/design-system/components/data-list";
 import { PageHeader } from "@/design-system/components/page-header";
 import { Section } from "@/design-system/components/section";
+import { PurgedMedia } from "@/design-system/components/purged-media";
 import { StatusBadge } from "@/design-system/components/status-badge";
 import { AspectRatio } from "@/design-system/ui/aspect-ratio";
 import { Alert, AlertDescription, AlertTitle } from "@/design-system/ui/alert";
@@ -168,11 +169,15 @@ export function CharacterPage() {
           {images.map((img) => (
             <li key={img.id} className="flex flex-col gap-1.5">
               <AspectRatio ratio={4 / 5} className="overflow-hidden rounded-lg bg-muted">
-                <img
-                  src={image(img.id)}
-                  alt={img.kind === "master" ? `Potret master ${character.name}` : `Sudut referensi ${character.name}: ${img.filename}`}
-                  className="absolute inset-0 size-full object-cover"
-                />
+                {img.purgeState === "available" ? (
+                  <img
+                    src={image(img.id)}
+                    alt={img.kind === "master" ? `Potret master ${character.name}` : `Sudut referensi ${character.name}: ${img.filename}`}
+                    className="absolute inset-0 size-full object-cover"
+                  />
+                ) : (
+                  <PurgedMedia />
+                )}
               </AspectRatio>
               <span className="text-meta text-muted-foreground break-words">{img.kind === "master" ? "Potret master" : img.filename}</span>
             </li>
@@ -203,11 +208,16 @@ type Version = Loaded["character"]["versions"][number];
 function GateRow({ g, v, brandId, base, editable, hidden, scenes, voices }: { g: (typeof gate)[number]; brandId: number; v: Version; base: string; editable: boolean; hidden: Record<string, string>; scenes: Loaded["scenes"]; voices: Loaded["voices"] }) {
   const recorded = v.checks.filter((k) => k.check === g.key);
   const satisfied = g.key === "scene_test" ? recorded.length >= 2 : recorded.length >= 1;
-  const evidence = (id: number, name: string) => (
-    <a href={`${base}/checks/${id}/evidence`} target="_blank" rel="noreferrer" className="underline underline-offset-2">
-      {name}
-    </a>
-  );
+  const evidence = (k: Version["checks"][number], name: string) =>
+    k.purgeState === "available" ? (
+      <a href={`${base}/checks/${k.id}/evidence`} target="_blank" rel="noreferrer" className="underline underline-offset-2">
+        {name}
+      </a>
+    ) : (
+      <>
+        {name} <StatusBadge tone="neutral">Media sudah di-Purge</StatusBadge>
+      </>
+    );
   const voiceOptions = voices.flatMap((vo) => vo.versions.map((ver) => ({ value: String(ver.id), label: `${vo.name}, versi ${ver.version} (${ver.language})` })));
   const sceneOptions = scenes.map((s) => ({ value: String(s.id), label: s.name }));
   const choices = g.key === "voice_version" ? voiceOptions : g.key === "scene_test" ? sceneOptions : null;
@@ -235,7 +245,7 @@ function GateRow({ g, v, brandId, base, editable, hidden, scenes, voices }: { g:
             {recorded.map((k) => (
               <span key={k.id} className="block break-words">
                 {k.sceneName ? `${k.sceneName}: ` : ""}
-                {k.filename ? evidence(k.id, k.filename) : `${k.voiceName}, versi ${k.voiceVersion}`}
+                {k.filename ? evidence(k, k.filename) : `${k.voiceName}, versi ${k.voiceVersion}`}
                 {" · "}
                 dicatat oleh <span className="break-all">{k.recordedBy}</span> pada {dateTime.format(new Date(k.recordedAt))}
               </span>

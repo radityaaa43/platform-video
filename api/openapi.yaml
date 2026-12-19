@@ -679,6 +679,59 @@ paths:
         "404": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
         "422": { $ref: "#/components/responses/Error" }
+  /brands/{brandId}/purge-preview:
+    parameters:
+      - { name: brandId, in: path, required: true, schema: { type: integer, format: int64 } }
+    get:
+      operationId: previewBrandPurge
+      summary: |
+        What the Purge of a whole Brand would delete: the Brand's name (the text an Agency Admin types to confirm), the number of
+        media rows of each kind (Video Versions, Takes, and the Brand's own SKU reference files, Scene, Voice and Character versions
+        and Gate check evidence files), and how many unsent Publication Intents would be held. Agency-owned Characters and Voices
+        belong to no Brand and are never counted. Same rules as the Video Version preview: Agency Admin only, with or without a Brand
+        Assignment; another role that holds a role on the Brand gets 403, anyone else 404. A Brand with no media left to Purge is 409
+        already_purged.
+      responses:
+        "200":
+          description: What the Purge would delete.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/VideoVersionPurgePreview" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /brands/{brandId}/purge:
+    parameters:
+      - { name: brandId, in: path, required: true, schema: { type: integer, format: int64 } }
+    post:
+      operationId: purgeBrand
+      summary: |
+        Purges a whole Brand (ADR-0007): deletes every media file of the Brand and keeps every record. `name` must be the exact
+        name of the Brand (else 422 name_mismatch). The three steps, the Publication Holds, the re-run behaviour, the roles and the
+        audit entries (scope `brand`) are those of the Video Version Purge. Agency-owned Characters and Voices stay Available.
+        Needs X-CSRF-Token.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, description: "The exact name of the Brand, as the preview returns it." }
+      responses:
+        "200":
+          description: The Brand's media is Purged.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/VideoVersionPurgeResult" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
   /brands/{brandId}/accounts:
     parameters:
       - { name: brandId, in: path, required: true, schema: { type: integer, format: int64 } }
@@ -3417,7 +3470,7 @@ components:
         name: { type: string }
     ReferenceFile:
       type: object
-      required: [version, kind, filename, contentType, size, sha256, width, height, importedBy, importedAt]
+      required: [version, kind, filename, contentType, size, sha256, width, height, importedBy, importedAt, purgeState]
       properties:
         version: { type: integer, format: int32, description: Starts at 1 for each SKU; never reused or changed. }
         kind: { type: string, enum: [image, video] }
@@ -3430,6 +3483,7 @@ components:
         durationMs: { type: integer, format: int32, description: Videos only. }
         importedBy: { type: string, description: Email of the person who imported it. }
         importedAt: { type: string, format: date-time }
+        purgeState: { $ref: "#/components/schemas/PurgeState" }
     ReferenceList:
       type: object
       required: [canManage, references]
@@ -3441,7 +3495,7 @@ components:
           items: { $ref: "#/components/schemas/ReferenceFile" }
     SceneVersion:
       type: object
-      required: [version, filename, contentType, size, sha256, width, height, usageCount, createdBy, createdAt]
+      required: [version, filename, contentType, size, sha256, width, height, usageCount, createdBy, createdAt, purgeState]
       properties:
         version: { type: integer, format: int32, description: Starts at 1 for each Scene; never reused or changed. }
         filename: { type: string, description: The name the image was uploaded with. }
@@ -3453,6 +3507,7 @@ components:
         usageCount: { type: integer, format: int32, description: How many Shots use this version; 0 until Shots exist. }
         createdBy: { type: string, description: Email of the person who uploaded it. }
         createdAt: { type: string, format: date-time }
+        purgeState: { $ref: "#/components/schemas/PurgeState" }
     Scene:
       type: object
       required: [id, name, createdAt, versions]
@@ -3495,7 +3550,7 @@ components:
           items: { $ref: "#/components/schemas/GateGap" }
     CharacterImage:
       type: object
-      required: [id, kind, filename, contentType, size, sha256, width, height, createdBy, createdAt]
+      required: [id, kind, filename, contentType, size, sha256, width, height, createdBy, createdAt, purgeState]
       properties:
         id: { type: integer, format: int64 }
         kind: { type: string, enum: [master, angle] }
@@ -3507,9 +3562,10 @@ components:
         height: { type: integer, format: int32 }
         createdBy: { type: string, description: Email of the person who uploaded it. }
         createdAt: { type: string, format: date-time }
+        purgeState: { $ref: "#/components/schemas/PurgeState" }
     CharacterCheck:
       type: object
-      required: [id, check, recordedBy, recordedAt]
+      required: [id, check, recordedBy, recordedAt, purgeState]
       properties:
         id: { type: integer, format: int64 }
         check: { $ref: "#/components/schemas/GateCheckKey" }
@@ -3523,6 +3579,7 @@ components:
         size: { type: integer, format: int64 }
         recordedBy: { type: string, description: Email of the person who recorded it. }
         recordedAt: { type: string, format: date-time }
+        purgeState: { $ref: "#/components/schemas/PurgeState" }
     CharacterVersion:
       type: object
       required: [id, version, locked, createdBy, createdAt, angles, checks, missing]
@@ -3579,7 +3636,7 @@ components:
           items: { $ref: "#/components/schemas/Character" }
     VoiceVersion:
       type: object
-      required: [id, version, language, filename, contentType, size, sha256, createdBy, createdAt]
+      required: [id, version, language, filename, contentType, size, sha256, createdBy, createdAt, purgeState]
       properties:
         id: { type: integer, format: int64 }
         version: { type: integer, format: int32, description: Starts at 1 for each Voice; never reused or changed. }
@@ -3590,6 +3647,7 @@ components:
         sha256: { type: string }
         createdBy: { type: string }
         createdAt: { type: string, format: date-time }
+        purgeState: { $ref: "#/components/schemas/PurgeState" }
     Voice:
       type: object
       required: [id, name, createdAt, versions]
@@ -4510,11 +4568,15 @@ components:
         purgedAt: { type: string, format: date-time, description: Present once Purged. }
         purgedBy: { type: string, description: "The email of the Agency Admin who Purged it. Present once Purged." }
         posterUrl: { type: string, description: "The Video Version's poster (a JPEG frame), under the same policy as its stream. Absent when it has none: an older Video Version, or a failed extraction." }
+    PurgeState:
+      type: string
+      enum: [available, purge_pending, purged]
+      description: "Anything but available: the file is gone or going (410 media_purged), so it is not played, previewed or downloaded."
     PurgeCount:
       type: object
       required: [kind, count]
       properties:
-        kind: { type: string, enum: [video_version, take, reference_file, scene_version, voice_version, character_image] }
+        kind: { type: string, enum: [video_version, take, reference_file, scene_version, voice_version, character_image, character_check] }
         count: { type: integer }
     VideoVersionPurgePreview:
       type: object

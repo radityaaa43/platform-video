@@ -39,3 +39,29 @@ func (s *server) purgeVideoVersion(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"objects": countsJSON(res.Objects), "objectsRemoved": res.ObjectsRemoved})
 }
+
+// previewBrandPurge says what the Purge of a whole Brand would delete. Agency Admin only.
+func (s *server) previewBrandPurge(w http.ResponseWriter, r *http.Request) {
+	p, err := s.purge.PreviewBrand(r.Context(), actor(r), brandID(r))
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"name": p.Name, "purgeState": p.State, "objects": countsJSON(p.Objects), "unsentIntents": p.UnsentIntents})
+}
+
+// purgeBrand deletes every media file of a Brand once its exact name is typed. Agency Admin only.
+func (s *server) purgeBrand(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Name string `json:"name"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	res, err := s.purge.PurgeBrand(r.Context(), actor(r), brandID(r), in.Name)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"objects": countsJSON(res.Objects), "objectsRemoved": res.ObjectsRemoved})
+}

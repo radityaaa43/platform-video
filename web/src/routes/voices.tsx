@@ -139,13 +139,19 @@ export function VoicesPage() {
                         <span className="block">
                           Disimpan oleh <span className="break-all">{ver.createdBy}</span> pada {dateTime.format(new Date(ver.createdAt))}
                         </span>
-                        <audio
-                          controls
-                          preload="none"
-                          aria-label={`Pratinjau ${voice.name}, versi ${ver.version}`}
-                          src={`/api/v1/brands/${brand.id}/voices/${voice.id}/versions/${ver.version}/audio`}
-                          className="mt-2 w-full max-w-md"
-                        />
+                        {ver.purgeState === "available" ? (
+                          <audio
+                            controls
+                            preload="none"
+                            aria-label={`Pratinjau ${voice.name}, versi ${ver.version}`}
+                            src={`/api/v1/brands/${brand.id}/voices/${voice.id}/versions/${ver.version}/audio`}
+                            className="mt-2 w-full max-w-md"
+                          />
+                        ) : (
+                          <span className="mt-2 block">
+                            <StatusBadge tone="neutral">Media sudah di-Purge</StatusBadge>
+                          </span>
+                        )}
                       </>
                     }
                   />

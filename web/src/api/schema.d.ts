@@ -624,6 +624,56 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/brands/{brandId}/purge-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+            };
+            cookie?: never;
+        };
+        /**
+         * What the Purge of a whole Brand would delete: the Brand's name (the text an Agency Admin types to confirm), the number of
+         *     media rows of each kind (Video Versions, Takes, and the Brand's own SKU reference files, Scene, Voice and Character versions
+         *     and Gate check evidence files), and how many unsent Publication Intents would be held. Agency-owned Characters and Voices
+         *     belong to no Brand and are never counted. Same rules as the Video Version preview: Agency Admin only, with or without a Brand
+         *     Assignment; another role that holds a role on the Brand gets 403, anyone else 404. A Brand with no media left to Purge is 409
+         *     already_purged.
+         */
+        get: operations["previewBrandPurge"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/brands/{brandId}/purge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Purges a whole Brand (ADR-0007): deletes every media file of the Brand and keeps every record. `name` must be the exact
+         *     name of the Brand (else 422 name_mismatch). The three steps, the Publication Holds, the re-run behaviour, the roles and the
+         *     audit entries (scope `brand`) are those of the Video Version Purge. Agency-owned Characters and Voices stay Available.
+         *     Needs X-CSRF-Token.
+         */
+        post: operations["purgeBrand"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/brands/{brandId}/accounts": {
         parameters: {
             query?: never;
@@ -3175,6 +3225,7 @@ export interface components {
             importedBy: string;
             /** Format: date-time */
             importedAt: string;
+            purgeState: components["schemas"]["PurgeState"];
         };
         ReferenceList: {
             /** @description The user may import references into this SKU. */
@@ -3212,6 +3263,7 @@ export interface components {
             createdBy: string;
             /** Format: date-time */
             createdAt: string;
+            purgeState: components["schemas"]["PurgeState"];
         };
         Scene: {
             /** Format: int64 */
@@ -3264,6 +3316,7 @@ export interface components {
             createdBy: string;
             /** Format: date-time */
             createdAt: string;
+            purgeState: components["schemas"]["PurgeState"];
         };
         CharacterCheck: {
             /** Format: int64 */
@@ -3293,6 +3346,7 @@ export interface components {
             recordedBy: string;
             /** Format: date-time */
             recordedAt: string;
+            purgeState: components["schemas"]["PurgeState"];
         };
         CharacterVersion: {
             /** Format: int64 */
@@ -3356,6 +3410,7 @@ export interface components {
             createdBy: string;
             /** Format: date-time */
             createdAt: string;
+            purgeState: components["schemas"]["PurgeState"];
         };
         Voice: {
             /** Format: int64 */
@@ -4385,9 +4440,14 @@ export interface components {
             /** @description The Video Version's poster (a JPEG frame), under the same policy as its stream. Absent when it has none: an older Video Version, or a failed extraction. */
             posterUrl?: string;
         };
+        /**
+         * @description Anything but available: the file is gone or going (410 media_purged), so it is not played, previewed or downloaded.
+         * @enum {string}
+         */
+        PurgeState: "available" | "purge_pending" | "purged";
         PurgeCount: {
             /** @enum {string} */
-            kind: "video_version" | "take" | "reference_file" | "scene_version" | "voice_version" | "character_image";
+            kind: "video_version" | "take" | "reference_file" | "scene_version" | "voice_version" | "character_image" | "character_check";
             count: number;
         };
         VideoVersionPurgePreview: {
@@ -5435,6 +5495,67 @@ export interface operations {
         };
         responses: {
             /** @description The Video Version is Purged. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VideoVersionPurgeResult"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    previewBrandPurge: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What the Purge would delete. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VideoVersionPurgePreview"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    purgeBrand: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description The exact name of the Brand, as the preview returns it. */
+                    name: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The Brand's media is Purged. */
             200: {
                 headers: {
                     [name: string]: unknown;

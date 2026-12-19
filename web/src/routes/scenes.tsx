@@ -6,6 +6,7 @@ import { DataList, DataListRow } from "@/design-system/components/data-list";
 import { EmptyState } from "@/design-system/components/empty-state";
 import { EntityGrid } from "@/design-system/components/entity-card";
 import { PageHeader } from "@/design-system/components/page-header";
+import { PurgedMedia } from "@/design-system/components/purged-media";
 import { StatusBadge } from "@/design-system/components/status-badge";
 import { AspectRatio } from "@/design-system/ui/aspect-ratio";
 import { Button } from "@/design-system/ui/button";
@@ -123,7 +124,11 @@ export function ScenesPage() {
               <li key={s.id} className="flex">
                 <Card className="w-full pt-0">
                   <AspectRatio ratio={16 / 10} className="bg-muted">
-                    <img src={preview(s, latest.version)} alt={`Gambar Scene ${s.name}, versi ${latest.version}`} className="absolute inset-0 size-full object-cover" />
+                    {latest.purgeState === "available" ? (
+                      <img src={preview(s, latest.version)} alt={`Gambar Scene ${s.name}, versi ${latest.version}`} className="absolute inset-0 size-full object-cover" />
+                    ) : (
+                      <PurgedMedia />
+                    )}
                   </AspectRatio>
                   <CardHeader>
                     <CardTitle className="break-words">{s.name}</CardTitle>
@@ -198,20 +203,27 @@ function VersionsDialog({ scene, preview }: { scene: Scene; preview: (scene: Sce
                   <span className="block">
                     Diunggah oleh <span className="break-all">{v.createdBy}</span> pada {dateTime.format(new Date(v.createdAt))}
                   </span>
+                  {v.purgeState === "available" ? null : (
+                    <span className="mt-1 block">
+                      <StatusBadge tone="neutral">Media sudah di-Purge</StatusBadge>
+                    </span>
+                  )}
                 </>
               }
               leading={
-                <a
-                  href={preview(scene, v.version)}
-                  target="_blank"
-                  rel="noreferrer"
-                  aria-label={`Buka gambar ${v.filename}, versi ${v.version}`}
-                  className="block w-24 shrink-0 self-start rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-                >
-                  <AspectRatio ratio={16 / 10} className="overflow-hidden rounded-lg bg-muted">
-                    <img src={preview(scene, v.version)} alt="" className="absolute inset-0 size-full object-cover" />
-                  </AspectRatio>
-                </a>
+                v.purgeState !== "available" ? undefined : (
+                  <a
+                    href={preview(scene, v.version)}
+                    target="_blank"
+                    rel="noreferrer"
+                    aria-label={`Buka gambar ${v.filename}, versi ${v.version}`}
+                    className="block w-24 shrink-0 self-start rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                  >
+                    <AspectRatio ratio={16 / 10} className="overflow-hidden rounded-lg bg-muted">
+                      <img src={preview(scene, v.version)} alt="" className="absolute inset-0 size-full object-cover" />
+                    </AspectRatio>
+                  </a>
+                )
               }
             />
           ))}

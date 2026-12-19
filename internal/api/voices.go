@@ -30,6 +30,7 @@ type voiceVersionJSON struct {
 	SHA256      string    `json:"sha256"`
 	CreatedBy   string    `json:"createdBy"`
 	CreatedAt   time.Time `json:"createdAt"`
+	PurgeState  string    `json:"purgeState"`
 }
 
 type voiceJSON struct {
@@ -41,7 +42,7 @@ type voiceJSON struct {
 
 func toVoiceVersionJSON(v catalog.VoiceVersion) voiceVersionJSON {
 	return voiceVersionJSON{ID: v.ID, Version: v.Version, Language: v.Language, Filename: v.Filename, ContentType: v.ContentType, Size: v.Size,
-		SHA256: v.SHA256, CreatedBy: v.CreatedBy, CreatedAt: v.CreatedAt}
+		SHA256: v.SHA256, CreatedBy: v.CreatedBy, CreatedAt: v.CreatedAt, PurgeState: v.PurgeState}
 }
 
 func toVoiceJSON(v catalog.Voice) voiceJSON {

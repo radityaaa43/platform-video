@@ -19,7 +19,7 @@ RETURNING id, version;
 -- name: ListBrandSceneVersions :many
 -- Every version of every Scene in the Brand: Scenes by name, versions newest first.
 SELECT s.id AS scene_id, s.name, s.created_at AS scene_created_at, v.version, v.object_key, v.original_filename, v.content_type,
-       v.size_bytes, v.sha256, v.width, v.height, u.email AS created_by, v.created_at
+       v.size_bytes, v.sha256, v.width, v.height, u.email AS created_by, v.created_at, v.purge_state
 FROM scenes s
 JOIN scene_versions v ON v.scene_id = s.id AND v.brand_id = s.brand_id
 JOIN users u ON u.id = v.created_by

@@ -2,7 +2,7 @@
 // rows and the object keys behind them, carried out in three steps so a failure never leaves a row Purged while its file remains:
 // one transaction marks the rows Purge Pending, places Publication Holds and audits; each object is then deleted through Storage;
 // a second transaction marks the rows Purged. Running a Purge again on rows left Pending finishes it. A scope (one Video Version
-// now, a whole Brand later) only has to make a Plan; begin and finish are shared.
+// or a whole Brand) only has to make a Plan; begin and finish are shared.
 package purge
 
 import (
@@ -45,14 +45,20 @@ const (
 	SceneVersion   Kind = "scene_version"
 	VoiceVersion   Kind = "voice_version"
 	CharacterImage Kind = "character_image"
+	CharacterCheck Kind = "character_check" // the evidence file of a Gate check
 )
 
 // kinds is the order in which a Purge touches the tables, the same for every Purge so two of them never lock rows crosswise.
-var kinds = []Kind{VideoVersion, Take, ReferenceFile, SceneVersion, VoiceVersion, CharacterImage}
+var kinds = []Kind{VideoVersion, Take, ReferenceFile, SceneVersion, VoiceVersion, CharacterImage, CharacterCheck}
 
 // tables are fixed names, never input: they are put into SQL by concatenation because a table name cannot be a parameter.
 var tables = map[Kind]string{VideoVersion: "video_versions", Take: "takes", ReferenceFile: "reference_files", SceneVersion: "scene_versions",
-	VoiceVersion: "voice_versions", CharacterImage: "character_images"}
+	VoiceVersion: "voice_versions", CharacterImage: "character_images", CharacterCheck: "character_checks"}
+
+// keyExprs are the object keys a row of each table owns, for the Brand Purge's Plan. Fixed SQL, never input.
+var keyExprs = map[Kind]string{VideoVersion: "array_remove(ARRAY[uri, subtitles_uri, poster_uri], '')", Take: "array_remove(ARRAY[uri, poster_uri], '')",
+	ReferenceFile: "ARRAY[object_key]", SceneVersion: "ARRAY[object_key]", VoiceVersion: "ARRAY[object_key]", CharacterImage: "ARRAY[object_key]",
+	CharacterCheck: "ARRAY[object_key]"}
 
 // Item is one media row of a Plan and the object keys it owns.
 type Item struct {
@@ -131,14 +137,14 @@ func EnsureAvailable(ctx context.Context, d db.DBTX, kind Kind, id int64) error 
 
 func ts(t time.Time) pgtype.Timestamptz { return pgtype.Timestamptz{Time: t, Valid: true} }
 
-func (s *Service) authorize(ctx context.Context, q *db.Queries, actor access.Actor, brandID int64) error {
+func (s *Service) authorize(ctx context.Context, q *db.Queries, actor access.Actor, brandID int64) (db.GetBrandAccessRow, error) {
 	b, err := q.GetBrandAccess(ctx, db.GetBrandAccessParams{UserID: actor.UserID, BrandID: brandID})
 	if errors.Is(err, pgx.ErrNoRows) {
-		return access.ErrNotVisible
+		return b, access.ErrNotVisible
 	} else if err != nil {
-		return err
+		return b, err
 	}
-	return access.AuthorizePurge(actor, b.HeldRoles)
+	return b, access.AuthorizePurge(actor, b.HeldRoles)
 }
 
 // Preview is what the Purge of a Video Version would delete.
@@ -152,7 +158,7 @@ type Preview struct {
 // PreviewVideoVersion says what a Purge of the Video Version would delete, to an Agency Admin. It changes nothing.
 func (s *Service) PreviewVideoVersion(ctx context.Context, actor access.Actor, brandID, id int64) (Preview, error) {
 	q := db.New(s.Pool)
-	if err := s.authorize(ctx, q, actor, brandID); err != nil {
+	if _, err := s.authorize(ctx, q, actor, brandID); err != nil {
 		return Preview{}, err
 	}
 	vv, err := q.GetVideoVersionPurge(ctx, db.GetVideoVersionPurgeParams{ID: id, BrandID: brandID})
@@ -188,7 +194,7 @@ func (s *Service) PurgeVideoVersion(ctx context.Context, actor access.Actor, bra
 	var keys []string
 	err := pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
 		q := db.New(tx)
-		if err := s.authorize(ctx, q, actor, brandID); err != nil {
+		if _, err := s.authorize(ctx, q, actor, brandID); err != nil {
 			return err
 		}
 		vv, err := q.LockVideoVersionPurge(ctx, db.LockVideoVersionPurgeParams{ID: id, BrandID: brandID})
@@ -272,7 +278,7 @@ func unshared(ctx context.Context, tx pgx.Tx, brandID int64, keys []string) ([]s
 		OR EXISTS (SELECT 1 FROM scene_versions WHERE brand_id = $2 AND purge_state = 'available' AND object_key = k)
 		OR EXISTS (SELECT 1 FROM voice_versions WHERE brand_id = $2 AND purge_state = 'available' AND object_key = k)
 		OR EXISTS (SELECT 1 FROM character_images WHERE brand_id = $2 AND purge_state = 'available' AND object_key = k)
-		OR EXISTS (SELECT 1 FROM character_checks WHERE brand_id = $2 AND object_key = k))`, keys, brandID)
+		OR EXISTS (SELECT 1 FROM character_checks WHERE brand_id = $2 AND purge_state = 'available' AND object_key = k))`, keys, brandID)
 	if err != nil {
 		return nil, err
 	}
@@ -316,4 +322,88 @@ func planVideoVersion(ctx context.Context, d db.DBTX, brandID, id int64) (Plan, 
 		return Plan{}, err
 	}
 	return Plan{Items: []Item{it}}, nil
+}
+
+// PreviewBrand says what a Purge of the whole Brand would delete, to an Agency Admin. It changes nothing.
+func (s *Service) PreviewBrand(ctx context.Context, actor access.Actor, brandID int64) (Preview, error) {
+	b, err := s.authorize(ctx, db.New(s.Pool), actor, brandID)
+	if err != nil {
+		return Preview{}, err
+	}
+	plan, pending, err := planBrand(ctx, s.Pool, brandID)
+	if err != nil {
+		return Preview{}, err
+	}
+	if len(plan.Items) == 0 {
+		return Preview{}, ErrAlreadyPurged
+	}
+	intents, err := db.New(s.Pool).ListUnsentIntentsOfVideoVersions(ctx, db.ListUnsentIntentsOfVideoVersionsParams{BrandID: brandID, VideoVersionIds: plan.ids(VideoVersion)})
+	if err != nil {
+		return Preview{}, err
+	}
+	state := "available"
+	if pending {
+		state = "purge_pending"
+	}
+	return Preview{Name: b.Name, State: state, Objects: plan.Counts(), UnsentIntents: len(intents)}, nil
+}
+
+// PurgeBrand Purges every media file of the Brand after its exact name is typed: Video Versions, Takes and the Brand's own asset versions.
+// Agency-owned Characters and Voices belong to no Brand and are never planned. Running it again on a Brand left Purge Pending finishes the job.
+func (s *Service) PurgeBrand(ctx context.Context, actor access.Actor, brandID int64, typedName string) (Result, error) {
+	var plan Plan
+	var keys []string
+	err := pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
+		b, err := s.authorize(ctx, db.New(tx), actor, brandID)
+		if err != nil {
+			return err
+		}
+		// NO KEY UPDATE: two Purges of one Brand run one after the other, while rows that point at the Brand can still be inserted.
+		if _, err := tx.Exec(ctx, "SELECT 1 FROM brands WHERE id = $1 FOR NO KEY UPDATE", brandID); err != nil {
+			return err
+		}
+		if typedName != b.Name {
+			return ErrNameMismatch
+		}
+		if plan, _, err = planBrand(ctx, tx, brandID); err != nil {
+			return err
+		}
+		if len(plan.Items) == 0 {
+			return ErrAlreadyPurged
+		}
+		keys, err = begin(ctx, tx, actor, brandID, "brand", brandID, plan, s.now())
+		return err
+	})
+	if err != nil {
+		return Result{}, err
+	}
+	return s.finish(ctx, actor, brandID, "brand", brandID, plan, keys)
+}
+
+// planBrand is every media row of the Brand not Purged yet, and whether an earlier Purge left some of them Pending. Rows with no brand_id
+// (the Agency's Characters and Voices) never match.
+func planBrand(ctx context.Context, d db.DBTX, brandID int64) (plan Plan, pending bool, err error) {
+	for _, kind := range kinds {
+		where := ""
+		if kind == CharacterCheck {
+			where = " AND object_key IS NOT NULL" // the voice_version check keeps no file
+		}
+		rows, err := d.Query(ctx, "SELECT id, "+keyExprs[kind]+", purge_state = 'purge_pending' FROM "+tables[kind]+" WHERE brand_id = $1 AND purge_state <> 'purged'"+where+" ORDER BY id", brandID)
+		if err != nil {
+			return Plan{}, false, err
+		}
+		for rows.Next() {
+			it, p := Item{Kind: kind}, false
+			if err := rows.Scan(&it.ID, &it.Keys, &p); err != nil {
+				rows.Close()
+				return Plan{}, false, err
+			}
+			plan.Items, pending = append(plan.Items, it), pending || p
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return Plan{}, false, err
+		}
+	}
+	return plan, pending, nil
 }

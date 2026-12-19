@@ -24,6 +24,7 @@ type characterImageJSON struct {
 	Height      int32     `json:"height"`
 	CreatedBy   string    `json:"createdBy"`
 	CreatedAt   time.Time `json:"createdAt"`
+	PurgeState  string    `json:"purgeState"`
 }
 
 type characterCheckJSON struct {
@@ -39,6 +40,7 @@ type characterCheckJSON struct {
 	Size           int64     `json:"size,omitempty"`
 	RecordedBy     string    `json:"recordedBy"`
 	RecordedAt     time.Time `json:"recordedAt"`
+	PurgeState     string    `json:"purgeState"`
 }
 
 type gateGapJSON struct {
@@ -71,7 +73,7 @@ type characterJSON struct {
 
 func toCharacterImageJSON(i catalog.CharacterImage) characterImageJSON {
 	return characterImageJSON{ID: i.ID, Kind: i.Kind, Filename: i.Filename, ContentType: i.ContentType, Size: i.Size, SHA256: i.SHA256,
-		Width: i.Width, Height: i.Height, CreatedBy: i.CreatedBy, CreatedAt: i.CreatedAt}
+		Width: i.Width, Height: i.Height, CreatedBy: i.CreatedBy, CreatedAt: i.CreatedAt, PurgeState: i.PurgeState}
 }
 
 func toGapsJSON(gaps []catalog.GateGap) []gateGapJSON {
@@ -97,7 +99,7 @@ func toCharacterVersionJSON(v catalog.CharacterVersion) characterVersionJSON {
 	}
 	for _, k := range v.Checks {
 		out.Checks = append(out.Checks, characterCheckJSON{ID: k.ID, Check: k.Check, SceneID: k.SceneID, SceneName: k.SceneName, VoiceVersionID: k.VoiceVersionID,
-			VoiceName: k.VoiceName, VoiceVersion: k.VoiceVersion, Filename: k.Filename, ContentType: k.ContentType, Size: k.Size, RecordedBy: k.RecordedBy, RecordedAt: k.RecordedAt})
+			VoiceName: k.VoiceName, VoiceVersion: k.VoiceVersion, Filename: k.Filename, ContentType: k.ContentType, Size: k.Size, RecordedBy: k.RecordedBy, RecordedAt: k.RecordedAt, PurgeState: k.PurgeState})
 	}
 	return out
 }

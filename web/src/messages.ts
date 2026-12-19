@@ -250,7 +250,7 @@ const reviewedDetail = (subject: string) => (m: Metadata) => {
   return failed.length ? `${subject} gagal QC pada ${failed.join(", ")}.` : `${subject} gagal QC.`;
 };
 
-const purgeScope = (scope?: string) => (scope === "video_version" ? "Video Version" : "media");
+const purgeScope = (scope?: string) => (scope === "video_version" ? "Video Version" : scope === "brand" ? "Brand" : "media");
 
 /** Why a Publication Hold or Takedown Task exists, in words for a Publisher. */
 const holdReasons: Record<string, string> = {

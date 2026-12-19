@@ -31,7 +31,7 @@ ORDER BY v.character_id, v.version DESC;
 
 -- name: ListOwnerCharacterImages :many
 SELECT i.id, i.character_version_id, i.kind, i.original_filename, i.content_type, i.size_bytes, i.sha256, i.width, i.height,
-       u.email AS created_by, i.created_at
+       u.email AS created_by, i.created_at, i.purge_state
 FROM character_images i
 JOIN users u ON u.id = i.created_by
 WHERE i.brand_id = sqlc.narg('brand_id')::bigint OR (sqlc.narg('brand_id')::bigint IS NULL AND i.brand_id IS NULL)
@@ -39,7 +39,7 @@ ORDER BY i.character_version_id, i.kind, i.id;
 
 -- name: ListOwnerCharacterChecks :many
 SELECT k.id, k.character_version_id, k.check_key, k.scene_id, s.name AS scene_name, k.voice_version_id, vv.version AS voice_version,
-       vo.name AS voice_name, k.original_filename, k.content_type, k.size_bytes, u.email AS recorded_by, k.recorded_at
+       vo.name AS voice_name, k.original_filename, k.content_type, k.size_bytes, u.email AS recorded_by, k.recorded_at, k.purge_state
 FROM character_checks k
 JOIN users u ON u.id = k.recorded_by
 LEFT JOIN scenes s ON s.id = k.scene_id
@@ -104,7 +104,7 @@ WHERE i.id = @id AND v.character_id = @character_id AND v.version = @version
   AND (v.brand_id = sqlc.narg('brand_id')::bigint OR (sqlc.narg('brand_id')::bigint IS NULL AND v.brand_id IS NULL));
 
 -- name: GetCharacterEvidence :one
-SELECT k.object_key, k.content_type, k.size_bytes
+SELECT k.object_key, k.content_type, k.size_bytes, k.purge_state
 FROM character_checks k
 JOIN character_versions v ON v.id = k.character_version_id
 WHERE k.id = @id AND v.character_id = @character_id AND v.version = @version AND k.object_key IS NOT NULL

@@ -12,6 +12,7 @@ import { FoldedGroup } from "@/design-system/components/folded-group";
 import { CostLabel } from "@/design-system/components/cost-label";
 import { EntityCard, EntityGrid } from "@/design-system/components/entity-card";
 import { MediaGrid, MediaTile } from "@/design-system/components/media-tile";
+import { PurgedMedia } from "@/design-system/components/purged-media";
 import { TypedConfirmDialog } from "@/design-system/components/typed-confirm-dialog";
 import { Monogram, monogramTiles } from "@/design-system/components/monogram";
 import { PageHeader } from "@/design-system/components/page-header";
@@ -691,6 +692,14 @@ function ThemePanel({ theme, label }: { theme: "light" | "dark"; label: string }
           <MediaTile label="Contoh di-Purge" onPlay={() => undefined} playable={false} badges={<StatusBadge tone="neutral">Media sudah di-Purge</StatusBadge>} />
           <MediaTile label="Contoh diputar" onPlay={() => undefined} player={<VideoPlayer label="Contoh diputar" src={SAMPLE_VIDEO} poster={SAMPLE_POSTER} />} />
         </MediaGrid>
+      </Section>
+
+      <Section title="PurgedMedia">
+        <div className="w-48">
+          <AspectRatio ratio={16 / 10} className="overflow-hidden rounded-lg bg-muted">
+            <PurgedMedia />
+          </AspectRatio>
+        </div>
       </Section>
 
       <Section title="TypedConfirmDialog">

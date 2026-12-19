@@ -142,7 +142,7 @@ func (q *Queries) InsertSceneVersion(ctx context.Context, arg InsertSceneVersion
 
 const listBrandSceneVersions = `-- name: ListBrandSceneVersions :many
 SELECT s.id AS scene_id, s.name, s.created_at AS scene_created_at, v.version, v.object_key, v.original_filename, v.content_type,
-       v.size_bytes, v.sha256, v.width, v.height, u.email AS created_by, v.created_at
+       v.size_bytes, v.sha256, v.width, v.height, u.email AS created_by, v.created_at, v.purge_state
 FROM scenes s
 JOIN scene_versions v ON v.scene_id = s.id AND v.brand_id = s.brand_id
 JOIN users u ON u.id = v.created_by
@@ -164,6 +164,7 @@ type ListBrandSceneVersionsRow struct {
 	Height           int32
 	CreatedBy        string
 	CreatedAt        pgtype.Timestamptz
+	PurgeState       string
 }
 
 // Every version of every Scene in the Brand: Scenes by name, versions newest first.
@@ -190,6 +191,7 @@ func (q *Queries) ListBrandSceneVersions(ctx context.Context, brandID int64) ([]
 			&i.Height,
 			&i.CreatedBy,
 			&i.CreatedAt,
+			&i.PurgeState,
 		); err != nil {
 			return nil, err
 		}
