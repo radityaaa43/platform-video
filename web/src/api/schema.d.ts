@@ -583,13 +583,40 @@ export interface paths {
         /**
          * What the Purge of a Video Version would delete: its name (the text an Agency Admin types to confirm), the number of
          *     media rows of each kind, and how many unsent Publication Intents would be held. Only the Video Version's own media file is
-         *     deleted; its Takes and the Brand-owned asset versions stay (ADR-0007). Agency Admin only,
+         *     deleted; its Takes and the Brand-owned asset versions stay (ADR-0007). It also lists the Posts of the Video Version that are
+         *     still live (published Publication Intents), each with its Takedown Task if one exists; a live Post never blocks the Purge. Agency Admin only,
          *     with or without a Brand Assignment; another role that holds a role on the Brand gets 403, anyone else 404. A Video
          *     Version that is Purged already is 409 already_purged.
          */
         get: operations["previewVideoVersionPurge"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/brands/{brandId}/publication-intents/{intentId}/takedown-tasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                intentId: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Opens a Takedown Task for a live Post (a published Publication Intent) from the Purge confirmation, with the reason
+         *     media_purged. The Publisher takes the post down on the channel; the platform never does. It is the task the live-post sweep
+         *     opens, so the Publisher sees it on the intent. 409 not_live for an intent that is not published, 409 takedown_task_exists
+         *     when it has a task already, open or done. Agency Admin only, with or without a Brand Assignment (403 for another role of
+         *     the Brand, 404 for a Brand the caller cannot see). Records takedown_task.created. Needs X-CSRF-Token.
+         */
+        post: operations["openPurgeTakedownTask"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2782,7 +2809,7 @@ export interface components {
             takedownTasks: {
                 /** Format: int64 */
                 id: number;
-                reasons: ("usage_grant_expired" | "claim_revoked" | "approval_withdrawn" | "qc_failed")[];
+                reasons: ("usage_grant_expired" | "claim_revoked" | "approval_withdrawn" | "qc_failed" | "media_purged")[];
                 externalPostId: string;
                 /** @enum {string} */
                 status: "open" | "done";
@@ -4489,6 +4516,34 @@ export interface components {
             kind: "video_version" | "take" | "reference_file" | "scene_version" | "voice_version" | "character_image" | "character_check";
             count: number;
         };
+        PurgeTakedownTask: {
+            /** Format: int64 */
+            id: number;
+            /** Format: int64 */
+            intentId: number;
+            /** @enum {string} */
+            status: "open";
+        };
+        PurgeLivePost: {
+            /** Format: int64 */
+            intentId: number;
+            /** @enum {string} */
+            channel: "instagram" | "tiktok";
+            /** @description The Brand Account the Post is on. */
+            handle: string;
+            /**
+             * Format: date-time
+             * @description The live date.
+             */
+            publishedAt: string;
+            /** @description The Takedown Task of the Post, open or done; null when it has none. */
+            takedownTask: null | {
+                /** Format: int64 */
+                id: number;
+                /** @enum {string} */
+                status: "open" | "done";
+            };
+        };
         VideoVersionPurgePreview: {
             /** @description The text that confirms the Purge, such as `Video Version 2`. */
             name: string;
@@ -4500,6 +4555,8 @@ export interface components {
             objects: components["schemas"]["PurgeCount"][];
             /** @description Publication Intents of this Video Version's packages that would get a Publication Hold. */
             unsentIntents: number;
+            /** @description Posts of this Video Version that are still live. They never block the Purge. */
+            livePosts: components["schemas"]["PurgeLivePost"][];
         };
         VideoVersionPurgeResult: {
             objects: components["schemas"]["PurgeCount"][];
@@ -5506,6 +5563,33 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["VideoVersionPurgePreview"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    openPurgeTakedownTask: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                intentId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The task that was opened. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PurgeTakedownTask"];
                 };
             };
             401: components["responses"]["Error"];

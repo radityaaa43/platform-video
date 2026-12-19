@@ -156,6 +156,7 @@ func New(cfg Config, ids *identity.Service) http.Handler {
 			r.Post("/brands/{brandID}/video-versions/{videoVersionID}/purge", s.purgeVideoVersion)
 			r.Get("/brands/{brandID}/purge-preview", s.previewBrandPurge)
 			r.Post("/brands/{brandID}/purge", s.purgeBrand)
+			r.Post("/brands/{brandID}/publication-intents/{intentID}/takedown-tasks", s.openPurgeTakedownTask)
 			r.Get("/brands/{brandID}/accounts", s.listAccounts)
 			r.Post("/brands/{brandID}/accounts", s.recordAccount)
 			r.Post("/brands/{brandID}/instagram-connections", s.startInstagramConnection)
@@ -636,6 +637,10 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 		writeError(w, http.StatusConflict, "already_scheduled")
 	case errors.Is(err, publication.ErrNotRetryable):
 		writeError(w, http.StatusConflict, "not_retryable")
+	case errors.Is(err, publication.ErrTakedownExists):
+		writeError(w, http.StatusConflict, "takedown_task_exists")
+	case errors.Is(err, publication.ErrNotLive):
+		writeError(w, http.StatusConflict, "not_live")
 	case errors.Is(err, publication.ErrNotUploadReady):
 		writeError(w, http.StatusConflict, "not_upload_ready")
 	case errors.Is(err, publication.ErrRevalidationFailed):

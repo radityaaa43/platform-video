@@ -55,6 +55,59 @@ func (q *Queries) GetVideoVersionPurge(ctx context.Context, arg GetVideoVersionP
 	return i, err
 }
 
+const listLivePostsOfVideoVersion = `-- name: ListLivePostsOfVideoVersion :many
+SELECT i.id AS intent_id, a.channel, a.handle, i.published_at, t.id AS takedown_task_id, t.status AS takedown_status
+FROM publication_intents i
+JOIN publication_packages p ON p.id = i.package_id AND p.brand_id = i.brand_id
+JOIN brand_accounts a ON a.id = i.account_id AND a.brand_id = i.brand_id
+LEFT JOIN takedown_tasks t ON t.intent_id = i.id
+WHERE i.brand_id = $1 AND p.video_version_id = $2 AND i.status = 'published'
+ORDER BY i.published_at, i.id
+`
+
+type ListLivePostsOfVideoVersionParams struct {
+	BrandID        int64
+	VideoVersionID int64
+}
+
+type ListLivePostsOfVideoVersionRow struct {
+	IntentID       int64
+	Channel        string
+	Handle         string
+	PublishedAt    pgtype.Timestamptz
+	TakedownTaskID pgtype.Int8
+	TakedownStatus pgtype.Text
+}
+
+// The Posts (published Publication Intents) of the Video Version's packages, oldest first, with the account each is on and the Takedown Task
+// it has, if any (open or done: the Post stays published, the task says whether a person took it down).
+func (q *Queries) ListLivePostsOfVideoVersion(ctx context.Context, arg ListLivePostsOfVideoVersionParams) ([]ListLivePostsOfVideoVersionRow, error) {
+	rows, err := q.db.Query(ctx, listLivePostsOfVideoVersion, arg.BrandID, arg.VideoVersionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListLivePostsOfVideoVersionRow
+	for rows.Next() {
+		var i ListLivePostsOfVideoVersionRow
+		if err := rows.Scan(
+			&i.IntentID,
+			&i.Channel,
+			&i.Handle,
+			&i.PublishedAt,
+			&i.TakedownTaskID,
+			&i.TakedownStatus,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listUnsentIntentsOfVideoVersions = `-- name: ListUnsentIntentsOfVideoVersions :many
 SELECT i.id
 FROM publication_intents i
