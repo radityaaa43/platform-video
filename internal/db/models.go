@@ -215,9 +215,11 @@ type CharacterVersion struct {
 }
 
 type Client struct {
-	ID        int64
-	Name      string
-	CreatedAt pgtype.Timestamptz
+	ID              int64
+	Name            string
+	CreatedAt       pgtype.Timestamptz
+	ContractEndDate pgtype.Date
+	RetentionMonths pgtype.Int4
 }
 
 type CostEntry struct {

@@ -9,7 +9,13 @@ GROUP BY c.id
 ORDER BY c.name, c.id;
 
 -- name: GetClient :one
-SELECT id, name FROM clients WHERE id = $1;
+SELECT id, name, contract_end_date, retention_months FROM clients WHERE id = $1;
+
+-- name: LockClient :one
+SELECT id, name, contract_end_date, retention_months FROM clients WHERE id = $1 FOR UPDATE;
+
+-- name: SetClientRetentionPolicy :exec
+UPDATE clients SET contract_end_date = $2, retention_months = $3 WHERE id = $1;
 
 -- name: ListVisibleBrands :many
 -- campaign_count: the Brand's Campaigns. approval_count: submitted packages whose newest version still waits for its Approval

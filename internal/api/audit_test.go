@@ -242,7 +242,7 @@ var auditedActions = []string{
 	"access.denied", "auth.sign_in", "auth.sign_out",
 	"brand.created", "brand_assignment.granted", "brand_assignment.revoked", "brand_assignment.self_assigned", "brand_mandate.changed",
 	"campaign.created", "campaign.updated",
-	"client.created", "client.renamed",
+	"client.created", "client.renamed", "client.retention_policy_changed",
 	"invitation.accepted", "invitation.created", "invitation.issued", "invitation.revoked",
 	"character.check_recorded", "character.created", "character.image_added", "character.version_locked",
 	"claim.created", "claim.revoked", "claim.versioned",
@@ -272,6 +272,9 @@ func (e *env) driveEveryAuditedAction() (secrets []string) {
 	c := admin.createClient("Acme")                                                                                                       // client.created
 	if st := admin.do("PATCH", fmt.Sprintf("/api/v1/clients/%d", c.ID), map[string]string{"name": "Acme Co"}, nil); st != http.StatusOK { // client.renamed
 		t.Fatalf("rename: status %d", st)
+	}
+	if st := admin.do("PATCH", fmt.Sprintf("/api/v1/clients/%d", c.ID), map[string]any{"contractEndDate": "2027-06-30", "retentionMonths": 12}, nil); st != http.StatusOK { // client.retention_policy_changed
+		t.Fatalf("retention policy: status %d", st)
 	}
 	brand := admin.createBrand(c.ID, "Aurora")  // brand.created
 	admin.grant(brand.ID, adminEmail, "editor") // brand_assignment.self_assigned

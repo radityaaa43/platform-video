@@ -23,6 +23,7 @@ const (
 	ListClients Action = iota
 	CreateClient
 	RenameClient
+	SetRetentionPolicy // a Client's contract end date and retention months
 	CreateBrand
 	ManageUsers // list accounts and disable them
 	ViewAudit   // browse the audit trail
@@ -37,7 +38,7 @@ func Authorize(actor Actor, action Action) error {
 		if actor.AgencyRole == "agency_admin" || actor.AgencyRole == "account_manager" {
 			return nil
 		}
-	case ManageUsers, ViewAudit:
+	case ManageUsers, ViewAudit, SetRetentionPolicy:
 		if actor.AgencyRole == "agency_admin" {
 			return nil
 		}

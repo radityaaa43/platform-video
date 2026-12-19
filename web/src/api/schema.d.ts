@@ -111,8 +111,13 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Rename a Client. Agency Admin and Account Manager only. */
-        patch: operations["renameClient"];
+        /**
+         * Rename a Client and/or change its Retention Policy (the contract end date and the retention months). Send at least one
+         *     field: a field left out stays as it is, and null clears a Retention Policy field. Renaming is for an Agency Admin and an
+         *     Account Manager. A request that names a Retention Policy field is for an Agency Admin only; anyone else gets 403.
+         *     Each change of the policy records client.retention_policy_changed with the old and the new values.
+         */
+        patch: operations["updateClient"];
         trace?: never;
     };
     "/clients/{clientId}/brands": {
@@ -3331,10 +3336,34 @@ export interface components {
             /** @description By name. */
             products: components["schemas"]["Product"][];
         };
+        ClientUpdate: {
+            /** @description Trimmed by the server; unique ignoring case. */
+            name?: string;
+            /**
+             * Format: date
+             * @description The day the contract ends (YYYY-MM-DD). null clears it. 400 invalid_input names it in fields when it is not a real date.
+             */
+            contractEndDate?: string | null;
+            /**
+             * Format: int32
+             * @description Months media is kept after the contract ends. null clears it. 400 invalid_input names it in fields when it is not a positive whole number.
+             */
+            retentionMonths?: number | null;
+        };
         ClientDetail: {
             /** Format: int64 */
             id: number;
             name: string;
+            /**
+             * Format: date
+             * @description The Retention Policy's contract end date; null when not set.
+             */
+            contractEndDate: string | null;
+            /**
+             * Format: int32
+             * @description The Retention Policy's retention months; null when not set.
+             */
+            retentionMonths: number | null;
             /** @description The total of the Brands the user may see cost for. */
             cost: components["schemas"]["CostTotals"];
             brands: (components["schemas"]["Brand"] & {
@@ -4715,7 +4744,7 @@ export interface operations {
             404: components["responses"]["Error"];
         };
     };
-    renameClient: {
+    updateClient: {
         parameters: {
             query?: never;
             header?: never;
@@ -4726,11 +4755,11 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["Name"];
+                "application/json": components["schemas"]["ClientUpdate"];
             };
         };
         responses: {
-            /** @description Renamed. */
+            /** @description Updated. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -4739,7 +4768,7 @@ export interface operations {
                     "application/json": components["schemas"]["Client"];
                 };
             };
-            400: components["responses"]["Error"];
+            400: components["responses"]["InvalidCampaign"];
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];

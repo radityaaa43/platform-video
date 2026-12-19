@@ -82,6 +82,25 @@ test("Agency Admin sets up the pilot shape: Client A with Brands A1 and A2, Clie
     await expectNoHorizontalOverflow(page);
   });
 
+  await test.step("Client A: record the Retention Policy, refuse a bad value, keep the saved one", async () => {
+    const months = page.getByLabel("Masa simpan (bulan)");
+    const save = page.getByRole("button", { name: "Simpan Retention Policy" });
+    await months.fill("0");
+    await save.click();
+    await expect(page.getByText("Isi masa simpan dengan bilangan bulat positif, dalam bulan.")).toBeVisible();
+    await expectNoAxeViolations(page);
+
+    await page.getByLabel("Tanggal akhir kontrak").fill("2027-06-30");
+    await months.fill("12");
+    await save.click();
+    await expect(page.getByText("Retention Policy tersimpan.")).toBeVisible();
+    await page.reload();
+    await expect(page.getByLabel("Tanggal akhir kontrak")).toHaveValue("2027-06-30");
+    await expect(months).toHaveValue("12");
+    await expectNoAxeViolations(page);
+    await expectNoHorizontalOverflow(page);
+  });
+
   await test.step("Client B: add Brand B1; the list counts Brands per Client", async () => {
     await page.getByRole("link", { name: "Client", exact: true }).first().click();
     await page.getByRole("link", { name: /^Glow Lab/ }).click();

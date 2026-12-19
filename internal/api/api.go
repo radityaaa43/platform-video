@@ -124,7 +124,7 @@ func New(cfg Config, ids *identity.Service) http.Handler {
 			r.Get("/clients", s.listClients)
 			r.Post("/clients", s.createClient)
 			r.Get("/clients/{clientID}", s.getClient)
-			r.Patch("/clients/{clientID}", s.renameClient)
+			r.Patch("/clients/{clientID}", s.updateClient)
 			r.Post("/clients/{clientID}/brands", s.createBrand)
 			r.Post("/invitations/claim", s.claimInvitation)
 			r.Get("/brands/{brandID}/members", s.listBrandMembers)
@@ -484,7 +484,7 @@ func (s *server) getClient(w http.ResponseWriter, r *http.Request) {
 		}
 		brands = append(brands, card)
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"id": c.ID, "name": c.Name, "cost": clientTotals[c.ID], "brands": brands})
+	writeJSON(w, http.StatusOK, map[string]any{"id": c.ID, "name": c.Name, "contractEndDate": c.ContractEndDate, "retentionMonths": c.RetentionMonths, "cost": clientTotals[c.ID], "brands": brands})
 }
 
 func (s *server) createClient(w http.ResponseWriter, r *http.Request) {
@@ -500,12 +500,13 @@ func (s *server) createClient(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, clientJSON{ID: c.ID, Name: c.Name})
 }
 
-func (s *server) renameClient(w http.ResponseWriter, r *http.Request) {
-	var in nameBody
+// updateClient renames the Client and/or changes its Retention Policy; a field left out stays, null clears a Retention Policy field.
+func (s *server) updateClient(w http.ResponseWriter, r *http.Request) {
+	var in organization.ClientUpdate
 	if !decode(w, r, &in) {
 		return
 	}
-	c, err := s.org.RenameClient(r.Context(), actor(r), clientID(r), in.Name)
+	c, err := s.org.UpdateClient(r.Context(), actor(r), clientID(r), in)
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -549,6 +550,7 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 	var rejection catalog.Rejection
 	var gate *catalog.GateError
 	var invalid *campaign.InvalidError
+	var invalidPolicy *organization.InvalidError
 	var invalidShot *storyboard.InvalidError
 	var draftErr *storyboard.DraftError
 	var claimsErr *assembly.ClaimsError
@@ -569,6 +571,8 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 		writeError(w, http.StatusNotFound, "not_found")
 	case errors.As(err, &invalid):
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid_input", "fields": invalid.Fields})
+	case errors.As(err, &invalidPolicy):
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid_input", "fields": invalidPolicy.Fields})
 	case errors.As(err, &invalidMetrics):
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid_input", "fields": invalidMetrics.Fields})
 	case errors.As(err, &invalidShot):

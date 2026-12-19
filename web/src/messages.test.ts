@@ -6,7 +6,7 @@ import { auditActionLabel, auditDetail, qcAspectLabel } from "@/messages";
 const recordedActions = [
   "access.denied", "auth.sign_in", "auth.sign_out", "brand.created", "brand_assignment.granted", "brand_assignment.revoked",
   "brand_assignment.self_assigned", "brand_mandate.changed", "campaign.created", "campaign.updated", "character.check_recorded", "character.created", "character.image_added",
-  "character.version_locked", "claim.created", "claim.revoked", "claim.versioned", "client.created", "client.renamed",
+  "character.version_locked", "claim.created", "claim.revoked", "claim.versioned", "client.created", "client.renamed", "client.retention_policy_changed",
   "invitation.accepted", "invitation.created", "invitation.issued", "invitation.revoked", "product.created", "reference.downloaded",
   "reference.imported", "scene.created", "scene.version_created", "shot.duplicated", "shot.forked", "shot.limit_extended", "shot.updated",
   "sku.created", "storyboard.created", "storyboard.draft_failed", "storyboard.locked", "storyboard.reordered", "take.imported",
