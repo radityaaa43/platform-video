@@ -21,6 +21,9 @@ func (s *server) getWorkQueue(w http.ResponseWriter, r *http.Request) {
 		if it.ShotID != 0 {
 			m["shotId"], m["shotPosition"] = it.ShotID, it.ShotPosition
 		}
+		if it.VideoVersionID != 0 {
+			m["videoVersionId"], m["videoVersion"] = it.VideoVersionID, it.VideoVersion
+		}
 		out[i] = m
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"items": out})

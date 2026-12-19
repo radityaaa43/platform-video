@@ -42,7 +42,7 @@ WHERE ba.brand_id = @brand_id::bigint AND ba.role = 'editor';
 
 -- name: ResolveLimitNotifications :exec
 UPDATE notifications SET read_at = now()
-WHERE shot_id = @shot_id AND step = @step AND kind = 'generation_limit_reached' AND read_at IS NULL;
+WHERE shot_id = @shot_id::bigint AND step = @step::text AND kind = 'generation_limit_reached' AND read_at IS NULL;
 
 -- name: ListVersionShotLimits :many
 SELECT sl.shot_id, sl.step, sl.extra_attempts, sl.awaiting_extension FROM shot_limits sl
@@ -50,24 +50,27 @@ JOIN storyboard_shots ss ON ss.shot_id = sl.shot_id AND ss.brand_id = sl.brand_i
 WHERE ss.storyboard_version_id = @version_id AND ss.brand_id = @brand_id;
 
 -- name: ListNotifications :many
--- A person's newest notifications, only for Brands they are still assigned to.
-SELECT n.id, n.kind, n.brand_id, b.name AS brand_name, n.shot_id, n.version_id, n.step, n.created_at, n.read_at,
-       c.id AS campaign_id, c.name AS campaign_name, a.id AS ad_id, v.id AS variant_id, v.position AS variant_position, ss.position AS shot_position
+-- A person's newest notifications, only for Brands they are still assigned to (an Agency Admin sees every Brand). A limit notice points at
+-- its Shot; a Purge Deadline reminder at a Video Version, reached through the Storyboard Version that holds it.
+SELECT n.id, n.kind, n.brand_id, b.name AS brand_name, n.shot_id, n.version_id, n.step, n.video_version_id, n.stage, n.created_at, n.read_at,
+       c.id AS campaign_id, c.name AS campaign_name, a.id AS ad_id, v.id AS variant_id, v.position AS variant_position, ss.position AS shot_position,
+       vv.version AS video_version
 FROM notifications n
 JOIN brands b ON b.id = n.brand_id
-JOIN storyboard_versions sv ON sv.id = n.version_id
+LEFT JOIN video_versions vv ON vv.id = n.video_version_id
+JOIN storyboard_versions sv ON sv.id = COALESCE(n.version_id, vv.storyboard_version_id)
 JOIN variants v ON v.id = sv.variant_id
 JOIN ads a ON a.id = v.ad_id
 JOIN campaigns c ON c.id = a.campaign_id
-JOIN storyboard_shots ss ON ss.storyboard_version_id = n.version_id AND ss.shot_id = n.shot_id
-WHERE n.user_id = @user_id AND EXISTS (SELECT 1 FROM brand_assignments ba WHERE ba.user_id = n.user_id AND ba.brand_id = n.brand_id)
+LEFT JOIN storyboard_shots ss ON ss.storyboard_version_id = n.version_id AND ss.shot_id = n.shot_id
+WHERE n.user_id = @user_id AND (@sees_every_brand::boolean OR EXISTS (SELECT 1 FROM brand_assignments ba WHERE ba.user_id = n.user_id AND ba.brand_id = n.brand_id))
 ORDER BY n.id DESC
 LIMIT 20;
 
 -- name: CountUnreadNotifications :one
 SELECT count(*)::int FROM notifications n
 WHERE n.user_id = @user_id AND n.read_at IS NULL
-  AND EXISTS (SELECT 1 FROM brand_assignments ba WHERE ba.user_id = n.user_id AND ba.brand_id = n.brand_id);
+  AND (@sees_every_brand::boolean OR EXISTS (SELECT 1 FROM brand_assignments ba WHERE ba.user_id = n.user_id AND ba.brand_id = n.brand_id));
 
 -- name: MarkNotificationRead :execrows
 UPDATE notifications SET read_at = COALESCE(read_at, now()) WHERE id = @id AND user_id = @user_id;

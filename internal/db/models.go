@@ -323,15 +323,17 @@ type MetricSyncRun struct {
 }
 
 type Notification struct {
-	ID        int64
-	UserID    int64
-	BrandID   int64
-	Kind      string
-	ShotID    int64
-	VersionID int64
-	Step      string
-	CreatedAt pgtype.Timestamptz
-	ReadAt    pgtype.Timestamptz
+	ID             int64
+	UserID         int64
+	BrandID        int64
+	Kind           string
+	ShotID         pgtype.Int8
+	VersionID      pgtype.Int8
+	Step           pgtype.Text
+	CreatedAt      pgtype.Timestamptz
+	ReadAt         pgtype.Timestamptz
+	VideoVersionID pgtype.Int8
+	Stage          pgtype.Text
 }
 
 type PackageApproval struct {

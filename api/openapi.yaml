@@ -1091,7 +1091,7 @@ paths:
         the publish worker acts on (400 invalid_input for a time that is not in the future, a zone that is not an IANA name or a
         local time that is not "YYYY-MM-DDTHH:MM"). The version must be submitted (409 package_not_submitted) and approved, or
         need no Approval (409 package_not_approved), and its account must be an Instagram account connected through the API or a
-        manual TikTok account (409 not_connected); a due TikTok intent becomes upload_ready, not sent. A version has one live intent at a time (409 already_scheduled); one that is held or failed leaves
+        manual TikTok account (409 not_connected); a due TikTok intent becomes upload_ready, not sent. A time after the Video Version's Purge Deadline (7 days after its first Post went live) is refused (409 after_purge_deadline), and a Purged Video Version too (409 video_version_purged). A version has one live intent at a time (409 already_scheduled); one that is held or failed leaves
         room for a new intent. The worker revalidates just before sending. Account Manager and Publisher only. Records
         publication_intent.scheduled. Needs X-CSRF-Token.
       requestBody:
@@ -4287,10 +4287,14 @@ components:
         regenerationMicros: { type: integer, format: int64 }
     Notification:
       type: object
-      required: [id, kind, brandId, brandName, campaignId, campaignName, adId, variantId, variantPosition, versionId, shotId, shotPosition, step, createdAt]
+      required: [id, kind, brandId, brandName, campaignId, campaignName, adId, variantId, variantPosition, createdAt]
+      description: |
+        generation_limit_reached points at a Shot (versionId, shotId, shotPosition and step are present). purge_deadline is a Purge
+        Deadline reminder for an Agency Admin and points at a Video Version (videoVersionId, videoVersion and stage are present):
+        day_5 five days after its first Post went live, overdue once the Purge Deadline has passed.
       properties:
         id: { type: integer, format: int64 }
-        kind: { type: string, enum: [generation_limit_reached] }
+        kind: { type: string, enum: [generation_limit_reached, purge_deadline] }
         brandId: { type: integer, format: int64 }
         brandName: { type: string }
         campaignId: { type: integer, format: int64 }
@@ -4298,10 +4302,13 @@ components:
         adId: { type: integer, format: int64 }
         variantId: { type: integer, format: int64 }
         variantPosition: { type: integer }
-        versionId: { type: integer, format: int64, description: The Storyboard Version whose page shows the Shot. }
-        shotId: { type: integer, format: int64 }
-        shotPosition: { type: integer }
-        step: { type: string, enum: [keyframe, action, talking] }
+        versionId: { type: integer, format: int64, description: The Storyboard Version whose page shows the Shot. Only for generation_limit_reached. }
+        shotId: { type: integer, format: int64, description: Only for generation_limit_reached. }
+        shotPosition: { type: integer, description: Only for generation_limit_reached. }
+        step: { type: string, enum: [keyframe, action, talking], description: Only for generation_limit_reached. }
+        videoVersionId: { type: integer, format: int64, description: Only for purge_deadline. }
+        videoVersion: { type: integer, description: The Video Version's number. Only for purge_deadline. }
+        stage: { type: string, enum: [day_5, overdue], description: Only for purge_deadline. }
         createdAt: { type: string, format: date-time }
         readAt: { type: [string, "null"], format: date-time }
     WorkItem:
@@ -4312,10 +4319,12 @@ components:
         not counted under Segregation of Duties); the page is the QC queue. final_video_qc is the same for Video Versions waiting
         for Final Video QC (an External Finish the user uploaded is not counted), also on the QC queue page. storyboard_draft is a draft Storyboard Version to
         lock, one per Variant. shot_without_pass counts the Shots of a Variant, whose latest Storyboard Version is locked,
-        that have no Take with QC PASS. notification is one unread notification, with its Shot. The Campaign, Ad and Variant
-        fields are present for every kind except the two QC kinds.
+        that have no Take with QC PASS. notification is one unread generation-limit notification, with its Shot. purge_overdue is a Video
+        Version of the Brand that is past its Purge Deadline and not Purged yet, for an Agency Admin, one item per Video Version; it stays until the
+        Video Version is Purged, whether or not its reminder was read. The Campaign, Ad and Variant fields are present for every kind except the
+        two QC kinds.
       properties:
-        kind: { type: string, enum: [take_qc, final_video_qc, storyboard_draft, shot_without_pass, notification] }
+        kind: { type: string, enum: [take_qc, final_video_qc, storyboard_draft, shot_without_pass, notification, purge_overdue] }
         count: { type: integer }
         more: { type: boolean, description: "Only for take_qc and final_video_qc. More wait than the QC queue lists (it shows the first 100), so count is a lower bound." }
         brandId: { type: integer, format: int64 }
@@ -4327,6 +4336,8 @@ components:
         variantPosition: { type: integer }
         shotId: { type: integer, format: int64, description: Only for a notification. }
         shotPosition: { type: integer, description: Only for a notification. }
+        videoVersionId: { type: integer, format: int64, description: Only for purge_overdue. }
+        videoVersion: { type: integer, description: The Video Version's number. Only for purge_overdue. }
     DashboardCampaigns:
       type: object
       required: [campaigns, totals, owners]
@@ -4567,6 +4578,7 @@ components:
         purgeState: { type: string, enum: [available, purge_pending, purged], description: "purged or purge_pending: the file is gone or going, so it cannot be played, downloaded or scheduled (410 media_purged, 409 video_version_purged)." }
         purgedAt: { type: string, format: date-time, description: Present once Purged. }
         purgedBy: { type: string, description: "The email of the Agency Admin who Purged it. Present once Purged." }
+        purgeDeadline: { type: string, format: date-time, description: "The Purge Deadline: 7 days after the earliest time a Post of this Video Version went live (an API publication or a manually recorded Post). Computed on read; absent while no Post is live." }
         posterUrl: { type: string, description: "The Video Version's poster (a JPEG frame), under the same policy as its stream. Absent when it has none: an older Video Version, or a failed extraction." }
     PurgeState:
       type: string

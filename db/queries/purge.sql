@@ -14,3 +14,29 @@ JOIN publication_packages p ON p.id = i.package_id AND p.brand_id = i.brand_id
 WHERE i.brand_id = @brand_id AND p.video_version_id = ANY(@video_version_ids::bigint[]) AND i.status IN ('scheduled', 'upload_ready')
 ORDER BY i.id
 FOR UPDATE OF i;
+
+-- name: GetVideoVersionFirstLive :one
+-- When the first Post of the Video Version went live: the earliest published_at of its published intents (a manual upload proof sets it to the
+-- time the person posted). NULL while no Post is live. The Purge Deadline is computed from it, never stored.
+SELECT min(i.published_at)::timestamptz AS first_live_at
+FROM publication_intents i
+JOIN publication_packages p ON p.id = i.package_id AND p.brand_id = i.brand_id
+WHERE p.video_version_id = @video_version_id AND p.brand_id = @brand_id AND i.status = 'published';
+
+-- name: ListVideoVersionsPastDay5 :many
+-- The Video Versions that are not Purged and whose first Post went live at or before the cutoff.
+SELECT v.id, v.brand_id, min(i.published_at)::timestamptz AS first_live_at
+FROM video_versions v
+JOIN publication_packages p ON p.video_version_id = v.id AND p.brand_id = v.brand_id
+JOIN publication_intents i ON i.package_id = p.id AND i.brand_id = p.brand_id AND i.status = 'published'
+WHERE v.purge_state <> 'purged'
+GROUP BY v.id, v.brand_id
+HAVING min(i.published_at) <= @cutoff::timestamptz
+ORDER BY v.id;
+
+-- name: NotifyAgencyAdminsOfPurgeDeadline :execrows
+-- One notification per Agency Admin, Video Version and stage; the unique index makes a second run tell nobody twice.
+INSERT INTO notifications (user_id, brand_id, kind, video_version_id, stage)
+SELECT u.id, @brand_id::bigint, 'purge_deadline', @video_version_id::bigint, @stage::text
+FROM users u WHERE u.agency_role = 'agency_admin' AND u.disabled_at IS NULL
+ON CONFLICT (user_id, video_version_id, stage) WHERE kind = 'purge_deadline' DO NOTHING;
