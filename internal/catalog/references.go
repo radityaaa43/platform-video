@@ -19,6 +19,7 @@ import (
 	"github.com/radityaaa43/platform-video/internal/access"
 	"github.com/radityaaa43/platform-video/internal/audit"
 	"github.com/radityaaa43/platform-video/internal/db"
+	"github.com/radityaaa43/platform-video/internal/purge"
 	"github.com/radityaaa43/platform-video/internal/storage"
 )
 
@@ -202,6 +203,9 @@ func (s *Service) OpenReference(ctx context.Context, actor access.Actor, brandID
 	ref, err := getReference(ctx, q, brandID, skuID, version)
 	if err != nil {
 		return ref, nil, err
+	}
+	if ref.PurgeState != "available" {
+		return ref, nil, purge.ErrPurged
 	}
 	if download {
 		if err := audit.Record(ctx, q, audit.Event{Actor: actor.UserID, Action: "reference.downloaded", Brand: brandID, SubjectType: "reference_file", SubjectID: ref.ID,

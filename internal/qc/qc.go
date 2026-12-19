@@ -21,6 +21,7 @@ import (
 	"github.com/radityaaa43/platform-video/internal/catalog"
 	"github.com/radityaaa43/platform-video/internal/db"
 	"github.com/radityaaa43/platform-video/internal/mandate"
+	"github.com/radityaaa43/platform-video/internal/purge"
 	"github.com/radityaaa43/platform-video/internal/storage"
 )
 
@@ -120,6 +121,9 @@ func (s *Service) Open(ctx context.Context, actor access.Actor, brandID, id int6
 	} else if err != nil {
 		return nil, err
 	}
+	if err := purge.EnsureAvailable(ctx, s.Pool, purge.Take, m.ID); err != nil {
+		return nil, err
+	}
 	if m.SizeBytes == 0 { // shortcut: a Take stored before its size was kept is measured on each request; drop this once none is left
 		r, err := s.Storage.Open(ctx, m.Uri, 0, -1)
 		if err != nil {
@@ -144,6 +148,9 @@ func (s *Service) OpenPoster(ctx context.Context, actor access.Actor, brandID, i
 	if errors.Is(err, pgx.ErrNoRows) || err == nil && m.PosterUri == "" {
 		return nil, access.ErrNotVisible
 	} else if err != nil {
+		return nil, err
+	}
+	if err := purge.EnsureAvailable(ctx, s.Pool, purge.Take, m.ID); err != nil {
 		return nil, err
 	}
 	return catalog.OpenPoster(ctx, s.Storage, m.PosterUri)

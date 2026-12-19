@@ -169,7 +169,7 @@ RETURNING id;
 
 -- name: GetPackageVideo :one
 -- Where the video of a package is stored, for the people who may see the package.
-SELECT vv.uri, vv.subtitles_uri, vv.size_bytes
+SELECT vv.uri, vv.subtitles_uri, vv.size_bytes, vv.purge_state
 FROM publication_packages p JOIN video_versions vv ON vv.id = p.video_version_id AND vv.brand_id = p.brand_id
 WHERE p.id = @id AND p.brand_id = @brand_id;
 

@@ -33,6 +33,7 @@ import (
 	"github.com/radityaaa43/platform-video/internal/organization"
 	"github.com/radityaaa43/platform-video/internal/production"
 	"github.com/radityaaa43/platform-video/internal/publication"
+	"github.com/radityaaa43/platform-video/internal/purge"
 	"github.com/radityaaa43/platform-video/internal/qc"
 	"github.com/radityaaa43/platform-video/internal/rights"
 	"github.com/radityaaa43/platform-video/internal/storage"
@@ -86,6 +87,7 @@ type server struct {
 	video  *assembly.Service
 	work   *workqueue.Service
 	pub    *publication.Service
+	purge  *purge.Service
 }
 
 // New returns the HTTP handler for /api/v1.
@@ -100,6 +102,7 @@ func New(cfg Config, ids *identity.Service) http.Handler {
 	s.work = &workqueue.Service{Pool: ids.Pool, QC: s.qc, Notes: s.notes}
 	s.pub = &publication.Service{Pool: ids.Pool, Rights: s.rights, Captioner: cfg.Captioner, Instagram: cfg.Instagram, TokenKey: cfg.TokenKey, RedirectURI: s.origin + instagramCallbackPath, Now: ids.Now}
 	s.qc.Packages = s.pub
+	s.purge = &purge.Service{Pool: ids.Pool, Storage: cfg.Storage, Now: ids.Now}
 	s.video = &assembly.Service{Pool: ids.Pool, Storage: cfg.Storage, Catalog: s.cat, Rights: s.rights}
 	if q, ok := cfg.Production.(assembly.Queue); ok {
 		s.video.Queue = q
@@ -149,6 +152,8 @@ func New(cfg Config, ids *identity.Service) http.Handler {
 			r.Get("/brands/{brandID}/video-versions/{videoVersionID}/poster", s.serveVideoPoster)
 			r.Get("/brands/{brandID}/video-versions/{videoVersionID}/download", s.serveVideo(false, true))
 			r.Get("/brands/{brandID}/video-versions/{videoVersionID}/subtitles", s.serveVideo(true, false))
+			r.Get("/brands/{brandID}/video-versions/{videoVersionID}/purge-preview", s.previewVideoVersionPurge)
+			r.Post("/brands/{brandID}/video-versions/{videoVersionID}/purge", s.purgeVideoVersion)
 			r.Get("/brands/{brandID}/accounts", s.listAccounts)
 			r.Post("/brands/{brandID}/accounts", s.recordAccount)
 			r.Post("/brands/{brandID}/instagram-connections", s.startInstagramConnection)
@@ -569,6 +574,14 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 		writeError(w, http.StatusForbidden, "forbidden")
 	case errors.Is(err, organization.ErrNotFound):
 		writeError(w, http.StatusNotFound, "not_found")
+	case errors.Is(err, purge.ErrPurged):
+		writeError(w, http.StatusGone, "media_purged")
+	case errors.Is(err, purge.ErrNameMismatch):
+		writeError(w, http.StatusUnprocessableEntity, "name_mismatch")
+	case errors.Is(err, purge.ErrAlreadyPurged):
+		writeError(w, http.StatusConflict, "already_purged")
+	case errors.Is(err, publication.ErrVideoPurged):
+		writeError(w, http.StatusConflict, "video_version_purged")
 	case errors.As(err, &invalid):
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid_input", "fields": invalid.Fields})
 	case errors.As(err, &invalidPolicy):

@@ -35,6 +35,8 @@ const (
 var (
 	// ErrNotApproved: the package version still waits for Approval, or a Revision Request blocks it.
 	ErrNotApproved = errors.New("publication package is not approved")
+	// ErrVideoPurged: the media of the package's Video Version was Purged, so there is no file to publish.
+	ErrVideoPurged = errors.New("video version has been purged")
 	// ErrAlreadyScheduled: the package version has a live Publication Intent (scheduled, upload_ready, sent, published or uncertain).
 	ErrAlreadyScheduled = errors.New("publication package is already scheduled")
 	// ErrNotRetryable: only an uncertain or failed intent is retried, and only an open Takedown Task is closed.
@@ -171,6 +173,8 @@ func (s *Service) Schedule(ctx context.Context, actor access.Actor, brandID, pac
 			return err
 		}
 		switch {
+		case c.VideoPurgeState != "available":
+			return ErrVideoPurged
 		case c.VersionStatus != "submitted":
 			return ErrNotSubmitted
 		case c.ApprovalRequired && (c.Revised || !c.Approved):
@@ -218,7 +222,7 @@ func (s *Service) autoSchedule(ctx context.Context, tx pgx.Tx, q *db.Queries, ac
 	if err != nil {
 		return err
 	}
-	if c.VersionStatus != "submitted" || c.ApprovalRequired && (c.Revised || !c.Approved) {
+	if c.VideoPurgeState != "available" || c.VersionStatus != "submitted" || c.ApprovalRequired && (c.Revised || !c.Approved) {
 		return nil
 	}
 	if !s.deliverable(c) {

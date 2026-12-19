@@ -252,8 +252,8 @@ var auditedActions = []string{
 	"voice.created", "voice.version_locked",
 }
 
-// auditedByVideoTests are recorded by assembly and Final Video QC, which need the render worker and real clips: video_versions_test.go and final_video_qc_test.go drive them.
-var auditedByVideoTests = []string{"video_version.assembled", "video_version.assembly_failed", "video_version.downloaded", "video_version.external_finish_uploaded", "video_version.reassembly_requested", "video_version.reviewed"}
+// auditedByVideoTests are recorded by assembly and Final Video QC, which need the render worker and real clips: video_versions_test.go, final_video_qc_test.go and purge_test.go drive them.
+var auditedByVideoTests = []string{"video_version.assembled", "video_version.assembly_failed", "video_version.downloaded", "video_version.external_finish_uploaded", "video_version.reassembly_requested", "video_version.reviewed", "purge.started", "purge.completed"}
 
 // auditedByPublicationTests are recorded when a Video Version passes Final Video QC, which needs real clips (publication_test.go and approval_test.go drive them), or by connecting an Instagram account (connection_test.go), or by scheduling and publishing (publish_test.go, tiktok_test.go and metrics_test.go, which need the publish worker).
 var auditedByPublicationTests = []string{"brand_account.recorded", "brand_account.connected", "brand_account.renewed", "brand_account.revoked", "publication_package.created", "publication_package.submitted", "publication_package.caption_drafted", "publication_package.caption_failed", "publication_package.approved", "publication_package.revision_requested",

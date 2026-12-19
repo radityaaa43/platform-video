@@ -75,7 +75,7 @@ func (q *Queries) GetVoiceVersion(ctx context.Context, id int64) (GetVoiceVersio
 }
 
 const getVoiceVersionAudio = `-- name: GetVoiceVersionAudio :one
-SELECT vv.object_key, vv.content_type, vv.size_bytes
+SELECT vv.object_key, vv.content_type, vv.size_bytes, vv.purge_state
 FROM voice_versions vv
 WHERE vv.voice_id = $1 AND vv.version = $2
   AND (vv.brand_id = $3::bigint OR ($3::bigint IS NULL AND vv.brand_id IS NULL))
@@ -91,12 +91,18 @@ type GetVoiceVersionAudioRow struct {
 	ObjectKey   string
 	ContentType string
 	SizeBytes   int64
+	PurgeState  string
 }
 
 func (q *Queries) GetVoiceVersionAudio(ctx context.Context, arg GetVoiceVersionAudioParams) (GetVoiceVersionAudioRow, error) {
 	row := q.db.QueryRow(ctx, getVoiceVersionAudio, arg.VoiceID, arg.Version, arg.BrandID)
 	var i GetVoiceVersionAudioRow
-	err := row.Scan(&i.ObjectKey, &i.ContentType, &i.SizeBytes)
+	err := row.Scan(
+		&i.ObjectKey,
+		&i.ContentType,
+		&i.SizeBytes,
+		&i.PurgeState,
+	)
 	return i, err
 }
 

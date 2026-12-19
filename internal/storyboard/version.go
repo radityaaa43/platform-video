@@ -117,6 +117,7 @@ type Take struct {
 	QC                      string // "PASS", "FAIL", or "" until its Take QC is recorded
 	Selected                bool   // the Shot's Selected Take: one per Shot, the same in every Variant that lists it
 	HasPoster               bool
+	PurgeState              string // "available", "purge_pending" or "purged": the file is gone unless it is available
 }
 
 type Production struct {
@@ -190,7 +191,7 @@ func loadProduction(ctx context.Context, q *db.Queries, brandID, versionID int64
 		}
 	}
 	for i, t := range takes {
-		out.Takes[i] = Take{ID: t.ID, ShotID: t.ShotID.Int64, RenderJobID: t.RenderJobID, Kind: t.Kind, Source: t.Source, CreatedAt: t.CreatedAt.Time, QC: qcOf[t.ID].Qc, Selected: qcOf[t.ID].Selected, HasPoster: t.PosterUri != ""}
+		out.Takes[i] = Take{ID: t.ID, ShotID: t.ShotID.Int64, RenderJobID: t.RenderJobID, Kind: t.Kind, Source: t.Source, CreatedAt: t.CreatedAt.Time, QC: qcOf[t.ID].Qc, Selected: qcOf[t.ID].Selected, HasPoster: t.PosterUri != "", PurgeState: t.PurgeState}
 	}
 	out.Pending = pending(shots, out.RenderJobs)
 	return out, nil

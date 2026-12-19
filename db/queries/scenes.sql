@@ -28,7 +28,7 @@ ORDER BY lower(s.name), s.id, v.version DESC;
 
 -- name: GetSceneVersion :one
 SELECT v.version, v.object_key, v.original_filename, v.content_type, v.size_bytes, v.sha256,
-       v.width, v.height, u.email AS created_by, v.created_at
+       v.width, v.height, u.email AS created_by, v.created_at, v.purge_state
 FROM scene_versions v
 JOIN users u ON u.id = v.created_by
 WHERE v.scene_id = $1 AND v.brand_id = $2 AND v.version = $3;

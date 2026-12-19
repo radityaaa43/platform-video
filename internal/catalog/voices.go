@@ -14,6 +14,7 @@ import (
 	"github.com/radityaaa43/platform-video/internal/access"
 	"github.com/radityaaa43/platform-video/internal/audit"
 	"github.com/radityaaa43/platform-video/internal/db"
+	"github.com/radityaaa43/platform-video/internal/purge"
 )
 
 // VoiceVersion is one locked, immutable snapshot of a Voice: its language and preview audio.
@@ -164,6 +165,9 @@ func (s *Service) OpenVoiceVersion(ctx context.Context, actor access.Actor, owne
 	}
 	if err != nil {
 		return "", nil, err
+	}
+	if row.PurgeState != "available" {
+		return "", nil, purge.ErrPurged
 	}
 	return row.ContentType, &objectReader{ctx: ctx, store: s.Storage, key: row.ObjectKey, size: row.SizeBytes}, nil
 }

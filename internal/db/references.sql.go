@@ -13,7 +13,7 @@ import (
 
 const getReferenceFile = `-- name: GetReferenceFile :one
 SELECT r.id, r.version, r.kind, r.object_key, r.original_filename, r.content_type, r.size_bytes, r.sha256,
-       r.width, r.height, r.duration_ms, u.email AS imported_by, r.imported_at
+       r.width, r.height, r.duration_ms, u.email AS imported_by, r.imported_at, r.purge_state
 FROM reference_files r
 JOIN users u ON u.id = r.imported_by
 WHERE r.sku_id = $1 AND r.brand_id = $2 AND r.version = $3
@@ -39,6 +39,7 @@ type GetReferenceFileRow struct {
 	DurationMs       pgtype.Int4
 	ImportedBy       string
 	ImportedAt       pgtype.Timestamptz
+	PurgeState       string
 }
 
 func (q *Queries) GetReferenceFile(ctx context.Context, arg GetReferenceFileParams) (GetReferenceFileRow, error) {
@@ -58,6 +59,7 @@ func (q *Queries) GetReferenceFile(ctx context.Context, arg GetReferenceFilePara
 		&i.DurationMs,
 		&i.ImportedBy,
 		&i.ImportedAt,
+		&i.PurgeState,
 	)
 	return i, err
 }
@@ -111,7 +113,7 @@ func (q *Queries) InsertReferenceFile(ctx context.Context, arg InsertReferenceFi
 
 const listSKUReferenceFiles = `-- name: ListSKUReferenceFiles :many
 SELECT r.id, r.version, r.kind, r.object_key, r.original_filename, r.content_type, r.size_bytes, r.sha256,
-       r.width, r.height, r.duration_ms, u.email AS imported_by, r.imported_at
+       r.width, r.height, r.duration_ms, u.email AS imported_by, r.imported_at, r.purge_state
 FROM reference_files r
 JOIN users u ON u.id = r.imported_by
 WHERE r.sku_id = $1 AND r.brand_id = $2
@@ -137,6 +139,7 @@ type ListSKUReferenceFilesRow struct {
 	DurationMs       pgtype.Int4
 	ImportedBy       string
 	ImportedAt       pgtype.Timestamptz
+	PurgeState       string
 }
 
 func (q *Queries) ListSKUReferenceFiles(ctx context.Context, arg ListSKUReferenceFilesParams) ([]ListSKUReferenceFilesRow, error) {
@@ -162,6 +165,7 @@ func (q *Queries) ListSKUReferenceFiles(ctx context.Context, arg ListSKUReferenc
 			&i.DurationMs,
 			&i.ImportedBy,
 			&i.ImportedAt,
+			&i.PurgeState,
 		); err != nil {
 			return nil, err
 		}

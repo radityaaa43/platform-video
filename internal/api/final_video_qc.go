@@ -94,8 +94,12 @@ func videoVersionJSON(brandID int64, v assembly.VideoVersion) map[string]any {
 	} else {
 		out["manifest"] = v.Manifest
 	}
-	if v.HasPoster {
+	if v.HasPoster && v.PurgeState == "available" {
 		out["posterUrl"] = posterURL("video-versions", brandID, v.ID)
+	}
+	out["purgeState"] = v.PurgeState
+	if v.PurgedAt != nil {
+		out["purgedAt"], out["purgedBy"] = v.PurgedAt, v.PurgedBy
 	}
 	if c := v.QC; c != nil {
 		qc := map[string]any{"id": c.ID, "kind": c.Kind, "result": c.Result, "mandateVersion": c.MandateVersion, "notes": c.Notes, "aspects": c.Aspects, "createdAt": c.CreatedAt}

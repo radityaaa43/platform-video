@@ -570,6 +570,60 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/brands/{brandId}/video-versions/{videoVersionId}/purge-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                videoVersionId: number;
+            };
+            cookie?: never;
+        };
+        /**
+         * What the Purge of a Video Version would delete: its name (the text an Agency Admin types to confirm), the number of
+         *     media rows of each kind, and how many unsent Publication Intents would be held. The Video Version's file is deleted
+         *     with every Take and Brand-owned asset version no other Video Version that is not Purged still uses. Agency Admin only,
+         *     with or without a Brand Assignment; another role that holds a role on the Brand gets 403, anyone else 404. A Video
+         *     Version that is Purged already is 409 already_purged.
+         */
+        get: operations["previewVideoVersionPurge"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/brands/{brandId}/video-versions/{videoVersionId}/purge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                videoVersionId: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Purges a Video Version (ADR-0007): deletes its media file, and every Take and Brand-owned asset version no other Video
+         *     Version that is not Purged still uses, and keeps every record. `name` must be the exact name the preview returned
+         *     (else 422 name_mismatch). Unsent Publication Intents of the Video Version get a Publication Hold (media_purged). One
+         *     transaction marks the rows Purge Pending, each object is then deleted through Storage, and a second transaction marks
+         *     the rows Purged: a failure in between answers 500 and leaves the rows Purge Pending, and running the Purge again
+         *     finishes it. Agency Admin only, with or without a Brand Assignment (403 for another role of the Brand, 404 for a Brand the
+         *     caller cannot see). Records purge.started and purge.completed. Needs X-CSRF-Token.
+         */
+        post: operations["purgeVideoVersion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/brands/{brandId}/accounts": {
         parameters: {
             query?: never;
@@ -2670,7 +2724,7 @@ export interface components {
             /** @description Why the intent was not sent. */
             holds: {
                 /** @enum {string} */
-                reason: "usage_grant_expired" | "claim_revoked" | "approval_withdrawn" | "qc_failed" | "account_unavailable";
+                reason: "usage_grant_expired" | "claim_revoked" | "approval_withdrawn" | "qc_failed" | "account_unavailable" | "media_purged";
                 /** Format: date-time */
                 createdAt: string;
             }[];
@@ -3876,6 +3930,11 @@ export interface components {
             selected?: boolean;
             /** @description The Take's poster (a JPEG frame), under the same policy as its stream. Absent when it has none: an audio Take, an older Take, or a failed extraction. */
             posterUrl?: string;
+            /**
+             * @description Anything but available: the Take's file is gone or going (410 media_purged), so it is not played.
+             * @enum {string}
+             */
+            purgeState: "available" | "purge_pending" | "purged";
         };
         /** @description A video Take waiting for QC, with the Shot it answers and where it belongs. */
         QCTake: {
@@ -4311,8 +4370,42 @@ export interface components {
             external?: components["schemas"]["ExternalFinish"];
             qc?: components["schemas"]["FinalVideoQC"];
             packageable: boolean;
+            /**
+             * @description purged or purge_pending: the file is gone or going, so it cannot be played, downloaded or scheduled (410 media_purged, 409 video_version_purged).
+             * @enum {string}
+             */
+            purgeState: "available" | "purge_pending" | "purged";
+            /**
+             * Format: date-time
+             * @description Present once Purged.
+             */
+            purgedAt?: string;
+            /** @description The email of the Agency Admin who Purged it. Present once Purged. */
+            purgedBy?: string;
             /** @description The Video Version's poster (a JPEG frame), under the same policy as its stream. Absent when it has none: an older Video Version, or a failed extraction. */
             posterUrl?: string;
+        };
+        PurgeCount: {
+            /** @enum {string} */
+            kind: "video_version" | "take" | "reference_file" | "scene_version" | "voice_version" | "character_image";
+            count: number;
+        };
+        VideoVersionPurgePreview: {
+            /** @description The text that confirms the Purge, such as `Video Version 2`. */
+            name: string;
+            /**
+             * @description purge_pending: an earlier Purge stopped half-way; running it again finishes it.
+             * @enum {string}
+             */
+            purgeState: "available" | "purge_pending";
+            objects: components["schemas"]["PurgeCount"][];
+            /** @description Publication Intents of this Video Version's packages that would get a Publication Hold. */
+            unsentIntents: number;
+        };
+        VideoVersionPurgeResult: {
+            objects: components["schemas"]["PurgeCount"][];
+            /** @description Files deleted from storage; an object two rows share is deleted with the last of them. */
+            objectsRemoved: number;
         };
         /**
          * @description The Video Versions of a locked version, newest first. Present only for roles that may see video (Agency staff).
@@ -5184,6 +5277,7 @@ export interface operations {
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
+            410: components["responses"]["Error"];
             416: components["responses"]["RangeNotSatisfiable"];
         };
     };
@@ -5203,6 +5297,7 @@ export interface operations {
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
+            410: components["responses"]["Error"];
         };
     };
     streamVideoVersion: {
@@ -5222,6 +5317,7 @@ export interface operations {
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
+            410: components["responses"]["Error"];
             416: components["responses"]["RangeNotSatisfiable"];
         };
     };
@@ -5241,6 +5337,7 @@ export interface operations {
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
+            410: components["responses"]["Error"];
         };
     };
     downloadVideoVersion: {
@@ -5260,6 +5357,7 @@ export interface operations {
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
+            410: components["responses"]["Error"];
             416: components["responses"]["RangeNotSatisfiable"];
         };
     };
@@ -5287,6 +5385,70 @@ export interface operations {
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
+            410: components["responses"]["Error"];
+        };
+    };
+    previewVideoVersionPurge: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                videoVersionId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What the Purge would delete. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VideoVersionPurgePreview"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    purgeVideoVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                videoVersionId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description The exact name of the Video Version, as the preview returns it. */
+                    name: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The Video Version is Purged. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VideoVersionPurgeResult"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
         };
     };
     listBrandAccounts: {
@@ -5621,6 +5783,7 @@ export interface operations {
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
+            410: components["responses"]["Error"];
             416: components["responses"]["RangeNotSatisfiable"];
         };
     };
@@ -5648,6 +5811,7 @@ export interface operations {
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
+            410: components["responses"]["Error"];
         };
     };
     decidePublicationPackage: {
@@ -6332,6 +6496,7 @@ export interface operations {
             206: components["responses"]["ReferenceContent"];
             401: components["responses"]["Error"];
             404: components["responses"]["Error"];
+            410: components["responses"]["Error"];
             416: components["responses"]["RangeNotSatisfiable"];
         };
     };
@@ -6352,6 +6517,7 @@ export interface operations {
             206: components["responses"]["ReferenceContent"];
             401: components["responses"]["Error"];
             404: components["responses"]["Error"];
+            410: components["responses"]["Error"];
             416: components["responses"]["RangeNotSatisfiable"];
         };
     };
@@ -6497,6 +6663,7 @@ export interface operations {
             206: components["responses"]["ReferenceContent"];
             401: components["responses"]["Error"];
             404: components["responses"]["Error"];
+            410: components["responses"]["Error"];
             416: components["responses"]["RangeNotSatisfiable"];
         };
     };
@@ -6891,6 +7058,7 @@ export interface operations {
             206: components["responses"]["ReferenceContent"];
             401: components["responses"]["Error"];
             404: components["responses"]["Error"];
+            410: components["responses"]["Error"];
             416: components["responses"]["RangeNotSatisfiable"];
         };
     };
@@ -7104,6 +7272,7 @@ export interface operations {
             206: components["responses"]["ReferenceContent"];
             401: components["responses"]["Error"];
             404: components["responses"]["Error"];
+            410: components["responses"]["Error"];
             416: components["responses"]["RangeNotSatisfiable"];
         };
     };

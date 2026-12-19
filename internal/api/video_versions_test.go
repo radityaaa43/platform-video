@@ -27,6 +27,9 @@ type videoVersionJSON struct {
 	Manifest   assembly.Manifest
 	Origin     string `json:"origin"`
 	PosterURL  string `json:"posterUrl"`
+	PurgeState string `json:"purgeState"`
+	PurgedAt   string `json:"purgedAt"`
+	PurgedBy   string `json:"purgedBy"`
 	// Packageable is true only after a Final Video QC PASS.
 	Packageable bool `json:"packageable"`
 	QC          *struct {

@@ -12,6 +12,7 @@ import (
 	"github.com/radityaaa43/platform-video/internal/access"
 	"github.com/radityaaa43/platform-video/internal/audit"
 	"github.com/radityaaa43/platform-video/internal/db"
+	"github.com/radityaaa43/platform-video/internal/purge"
 )
 
 // SceneVersion is one immutable image of a Scene.
@@ -165,6 +166,9 @@ func (s *Service) OpenSceneVersion(ctx context.Context, actor access.Actor, bran
 	}
 	if err != nil {
 		return SceneVersion{}, nil, err
+	}
+	if row.PurgeState != "available" {
+		return SceneVersion{}, nil, purge.ErrPurged
 	}
 	return SceneVersion{GetSceneVersionRow: row}, &objectReader{ctx: ctx, store: s.Storage, key: row.ObjectKey, size: row.SizeBytes}, nil
 }

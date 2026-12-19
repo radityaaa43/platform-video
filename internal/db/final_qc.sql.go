@@ -164,7 +164,7 @@ JOIN campaigns ca ON ca.id = a.campaign_id AND ca.brand_id = a.brand_id
 JOIN LATERAL (
     SELECT x.segregation_of_duties FROM brand_mandate_versions x WHERE x.brand_id = v.brand_id ORDER BY x.version DESC LIMIT 1
 ) m ON true
-WHERE NOT EXISTS (SELECT 1 FROM video_version_reviews r WHERE r.video_version_id = v.id)
+WHERE NOT EXISTS (SELECT 1 FROM video_version_reviews r WHERE r.video_version_id = v.id) AND v.purge_state = 'available'
   AND (v.origin = 'external' OR NOT EXISTS (
       SELECT 1 FROM video_versions n WHERE n.storyboard_version_id = v.storyboard_version_id AND n.origin = 'assembled' AND n.version > v.version))
 ORDER BY v.id

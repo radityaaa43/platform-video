@@ -16,6 +16,7 @@ import (
 	"github.com/radityaaa43/platform-video/internal/audit"
 	"github.com/radityaaa43/platform-video/internal/catalog"
 	"github.com/radityaaa43/platform-video/internal/db"
+	"github.com/radityaaa43/platform-video/internal/purge"
 	"github.com/radityaaa43/platform-video/internal/rights"
 	"github.com/radityaaa43/platform-video/internal/storage"
 )
@@ -53,6 +54,10 @@ type VideoVersion struct {
 	QC         *FinalQC
 	CreatedAt  time.Time
 	HasPoster  bool
+	// PurgeState is "available", "purge_pending" or "purged"; PurgedAt and PurgedBy (an email) are set once it is purged.
+	PurgeState string
+	PurgedAt   *time.Time
+	PurgedBy   string
 }
 
 // Failure is why the assembly of the current Selected Takes gave up: a code, and the Take at fault when there is one.
@@ -106,7 +111,11 @@ func (s *Service) List(ctx context.Context, actor access.Actor, brandID, version
 	}
 	latestAssembled := -1 // rows are newest first; an External Finish selects no Takes, so it does not say what was last assembled
 	for i, r := range rows {
-		v := VideoVersion{ID: r.ID, Version: r.Version, Origin: r.Origin, Checksum: r.Checksum, SizeBytes: r.SizeBytes, DurationMs: r.DurationMs, CreatedAt: r.CreatedAt.Time, QC: reviews[r.ID], HasPoster: r.PosterUri != ""}
+		v := VideoVersion{ID: r.ID, Version: r.Version, Origin: r.Origin, Checksum: r.Checksum, SizeBytes: r.SizeBytes, DurationMs: r.DurationMs, CreatedAt: r.CreatedAt.Time, QC: reviews[r.ID], HasPoster: r.PosterUri != "",
+			PurgeState: r.PurgeState, PurgedBy: r.PurgedBy}
+		if r.PurgedAt.Valid {
+			v.PurgedAt = &r.PurgedAt.Time
+		}
 		if r.Origin == "external" {
 			v.External = new(ExternalFinish)
 			if err := json.Unmarshal(r.Manifest, v.External); err != nil {
@@ -214,6 +223,9 @@ func (s *Service) Open(ctx context.Context, actor access.Actor, brandID, id int6
 	} else if err != nil {
 		return nil, 0, err
 	}
+	if err := purge.EnsureAvailable(ctx, s.Pool, purge.VideoVersion, vv.ID); err != nil {
+		return nil, 0, err
+	}
 	if subtitles {
 		if vv.SubtitlesUri == "" { // an External Finish has no sidecar file: its subtitles, if any, are in the video
 			return nil, 0, access.ErrNotVisible
@@ -240,6 +252,9 @@ func (s *Service) OpenPoster(ctx context.Context, actor access.Actor, brandID, i
 	if errors.Is(err, pgx.ErrNoRows) || err == nil && vv.PosterUri == "" {
 		return nil, access.ErrNotVisible
 	} else if err != nil {
+		return nil, err
+	}
+	if err := purge.EnsureAvailable(ctx, s.Pool, purge.VideoVersion, vv.ID); err != nil {
 		return nil, err
 	}
 	return catalog.OpenPoster(ctx, s.Storage, vv.PosterUri)

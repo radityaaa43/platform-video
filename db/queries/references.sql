@@ -10,7 +10,7 @@ RETURNING id, version;
 
 -- name: ListSKUReferenceFiles :many
 SELECT r.id, r.version, r.kind, r.object_key, r.original_filename, r.content_type, r.size_bytes, r.sha256,
-       r.width, r.height, r.duration_ms, u.email AS imported_by, r.imported_at
+       r.width, r.height, r.duration_ms, u.email AS imported_by, r.imported_at, r.purge_state
 FROM reference_files r
 JOIN users u ON u.id = r.imported_by
 WHERE r.sku_id = $1 AND r.brand_id = $2
@@ -18,7 +18,7 @@ ORDER BY r.version DESC;
 
 -- name: GetReferenceFile :one
 SELECT r.id, r.version, r.kind, r.object_key, r.original_filename, r.content_type, r.size_bytes, r.sha256,
-       r.width, r.height, r.duration_ms, u.email AS imported_by, r.imported_at
+       r.width, r.height, r.duration_ms, u.email AS imported_by, r.imported_at, r.purge_state
 FROM reference_files r
 JOIN users u ON u.id = r.imported_by
 WHERE r.sku_id = $1 AND r.brand_id = $2 AND r.version = $3;

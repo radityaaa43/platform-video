@@ -299,7 +299,7 @@ func (q *Queries) InsertCostEntry(ctx context.Context, arg InsertCostEntryParams
 const insertImportedTake = `-- name: InsertImportedTake :one
 INSERT INTO takes (kind, uri, checksum, duration_ms, size_bytes, brand_id, shot_id, source, license_note, imported_by, poster_uri)
 VALUES ('video', $1, $2, $3, $4, $5, $6, 'imported', $7, $8, $9)
-RETURNING id, render_job_id, kind, uri, checksum, duration_ms, created_at, brand_id, shot_id, source, license_note, imported_by, size_bytes, poster_uri
+RETURNING id, render_job_id, kind, uri, checksum, duration_ms, created_at, brand_id, shot_id, source, license_note, imported_by, size_bytes, poster_uri, purge_state, purged_at, purged_by
 `
 
 type InsertImportedTakeParams struct {
@@ -342,6 +342,9 @@ func (q *Queries) InsertImportedTake(ctx context.Context, arg InsertImportedTake
 		&i.ImportedBy,
 		&i.SizeBytes,
 		&i.PosterUri,
+		&i.PurgeState,
+		&i.PurgedAt,
+		&i.PurgedBy,
 	)
 	return i, err
 }
@@ -500,7 +503,8 @@ func (q *Queries) ListVersionRenderJobs(ctx context.Context, arg ListVersionRend
 }
 
 const listVersionTakes = `-- name: ListVersionTakes :many
-SELECT t.id, t.shot_id, t.kind, t.source, COALESCE(t.render_job_id, 0)::bigint AS render_job_id, t.created_at, t.poster_uri
+SELECT t.id, t.shot_id, t.kind, t.source, COALESCE(t.render_job_id, 0)::bigint AS render_job_id, t.created_at,
+       CASE WHEN t.purge_state = 'available' THEN t.poster_uri ELSE '' END::text AS poster_uri, t.purge_state
 FROM takes t
 WHERE t.brand_id = $1
   AND t.shot_id IN (SELECT shot_id FROM storyboard_shots WHERE storyboard_version_id = $2 AND brand_id = $1)
@@ -520,6 +524,7 @@ type ListVersionTakesRow struct {
 	RenderJobID int64
 	CreatedAt   pgtype.Timestamptz
 	PosterUri   string
+	PurgeState  string
 }
 
 func (q *Queries) ListVersionTakes(ctx context.Context, arg ListVersionTakesParams) ([]ListVersionTakesRow, error) {
@@ -539,6 +544,7 @@ func (q *Queries) ListVersionTakes(ctx context.Context, arg ListVersionTakesPara
 			&i.RenderJobID,
 			&i.CreatedAt,
 			&i.PosterUri,
+			&i.PurgeState,
 		); err != nil {
 			return nil, err
 		}
