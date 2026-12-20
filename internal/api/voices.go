@@ -31,6 +31,9 @@ type voiceVersionJSON struct {
 	CreatedBy   string    `json:"createdBy"`
 	CreatedAt   time.Time `json:"createdAt"`
 	PurgeState  string    `json:"purgeState"`
+	// null on a version saved before voice IDs were asked for
+	Provider        *string `json:"provider"`
+	ProviderVoiceID *string `json:"providerVoiceId"`
 }
 
 type voiceJSON struct {
@@ -42,7 +45,14 @@ type voiceJSON struct {
 
 func toVoiceVersionJSON(v catalog.VoiceVersion) voiceVersionJSON {
 	return voiceVersionJSON{ID: v.ID, Version: v.Version, Language: v.Language, Filename: v.Filename, ContentType: v.ContentType, Size: v.Size,
-		SHA256: v.SHA256, CreatedBy: v.CreatedBy, CreatedAt: v.CreatedAt, PurgeState: v.PurgeState}
+		SHA256: v.SHA256, CreatedBy: v.CreatedBy, CreatedAt: v.CreatedAt, PurgeState: v.PurgeState, Provider: orNull(v.Provider), ProviderVoiceID: orNull(v.ProviderVoiceID)}
+}
+
+func orNull(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
 }
 
 func toVoiceJSON(v catalog.Voice) voiceJSON {
@@ -88,10 +98,10 @@ func (s *server) createVoice(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, toVoiceJSON(v))
 }
 
-// lockVoiceVersion takes the multipart text field "language", which must come before the part "file".
+// lockVoiceVersion takes the multipart text fields "language" and "providerVoiceId", which must come before the part "file".
 func (s *server) lockVoiceVersion(w http.ResponseWriter, r *http.Request) {
 	s.receiveUpload(w, r, func(fields map[string]string, filename string, file io.Reader) (any, error) {
-		v, err := s.cat.LockVoiceVersion(r.Context(), actor(r), ownerOf(r), pathID(r, "voiceID"), fields["language"], filename, file)
+		v, err := s.cat.LockVoiceVersion(r.Context(), actor(r), ownerOf(r), pathID(r, "voiceID"), fields["language"], fields["providerVoiceId"], filename, file)
 		return toVoiceVersionJSON(v), err
 	})
 }

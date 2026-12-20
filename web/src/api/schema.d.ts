@@ -2017,9 +2017,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Save a Voice Version: the preview audio (WAV or MP3, at most 50 MiB) and its language, such as "id-ID",
-         *     sent as a text field before the file part. A saved Voice Version is locked and immutable from the start;
-         *     a change is a new version. Editor and Account Manager only. Needs X-CSRF-Token.
+         * Save a Voice Version: the preview audio (WAV or MP3, at most 50 MiB), its language, such as "id-ID", and
+         *     the ElevenLabs voice ID that speaks it, sent as text fields before the file part. A saved Voice Version is
+         *     locked and immutable from the start; a change is a new version. Editor and Account Manager only. Needs
+         *     X-CSRF-Token.
          */
         post: operations["lockVoiceVersion"];
         delete?: never;
@@ -3488,6 +3489,13 @@ export interface components {
              * @description Starts at 1 for each Voice; never reused or changed.
              */
             version: number;
+            /**
+             * @description null on a version saved before voice IDs were asked for; it makes no new speech.
+             * @enum {string|null}
+             */
+            provider: "elevenlabs" | null;
+            /** @description The ElevenLabs voice ID speech sends; null with provider. */
+            providerVoiceId: string | null;
             /** @example id-ID */
             language: string;
             filename: string;
@@ -4691,7 +4699,7 @@ export interface components {
         };
         StoryboardGateGap: {
             /** @enum {string} */
-            check: "timeline" | "shot_purpose" | "shot_assets" | "claim" | "hook" | "cta";
+            check: "timeline" | "shot_purpose" | "shot_assets" | "voice" | "claim" | "hook" | "cta";
             /** @description What is unmet, in Indonesian. */
             message: string;
             /**
@@ -7640,6 +7648,8 @@ export interface operations {
                 "multipart/form-data": {
                     /** @example id-ID */
                     language: string;
+                    /** @example 21m00Tcm4TlvDq8ikWAM */
+                    providerVoiceId: string;
                     /** Format: binary */
                     file: string;
                 };

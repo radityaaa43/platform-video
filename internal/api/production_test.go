@@ -9,6 +9,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/textproto"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -609,6 +610,40 @@ func TestTalkingShotsMakeLockedAudioFirstThenTwoTalkingCandidatesAsSeparateTakes
 	}
 	if n := f.e.count(`SELECT count(DISTINCT checksum) FROM takes WHERE shot_id = $1 AND kind = 'video'`, hook); n != 2 {
 		t.Errorf("%d distinct talking Takes", n)
+	}
+}
+
+// Speech sends the ElevenLabs voice ID imported with the Voice Version, and the pinned model, and the voice Render Job
+// records both. A Voice Version saved before voice IDs were asked for makes no new speech: the lock says why.
+func TestSpeechSendsTheImportedElevenLabsVoiceIDAndAVoiceVersionWithoutOneIsRefused(t *testing.T) {
+	f := newProductionFixture(t, nil)
+	v := f.shotsForProduction(f.ad(f.other, "Pesan", 1), nil)[0]
+	hook, cta := v.Shots[0].ID, v.Shots[4].ID // every Shot speaks: the hook and CTA talk, the others have a voice-over
+	f.e.exec(`UPDATE voice_versions SET provider = NULL, provider_voice_id = NULL`)
+
+	_, st := f.other.lockStoryboard(f.brandID, v.ID)
+	g := f.other.refusal()
+	if st != http.StatusConflict || !slices.Equal(g.checks(), []string{"voice", "voice", "voice", "voice", "voice"}) || g.Missing[0].ShotID != hook || g.Missing[4].ShotID != cta {
+		t.Fatalf("lock with a Voice Version without a voice ID: status %d, %s", st, f.other.body)
+	}
+	if want := "Shot 1, Hook: Voice Version Character ini belum punya ElevenLabs voice ID. Impor Voice Version baru dengan voice ID-nya."; g.Missing[0].Message != want {
+		t.Errorf("reason %q, want %q", g.Missing[0].Message, want)
+	}
+	if n := f.e.count(`SELECT count(*) FROM render_jobs`); n != 0 {
+		t.Fatalf("a refused lock queued %d Render Jobs", n)
+	}
+
+	voice, _ := f.other.createVoice(f.brandID, "Nadia")
+	vv, st := f.other.importVoiceVersion(f.brandID, voice.ID, map[string]string{"language": "id", "providerVoiceId": "21m00Tcm4TlvDq8ikWAM"}, "nadia.wav", wavFile(5))
+	if st != http.StatusCreated || vv.Provider != "elevenlabs" || vv.ProviderVoiceID != "21m00Tcm4TlvDq8ikWAM" {
+		t.Fatalf("import: status %d, %+v", st, vv)
+	}
+	f.e.exec(`UPDATE character_checks SET voice_version_id = $1 WHERE check_key = 'voice_version'`, vv.ID)
+	f.lock(v)
+	f.await(v.ID, 22)
+	if n := f.e.count(`SELECT count(*) FROM render_jobs WHERE step = 'voice' AND status = 'succeeded' AND (input->>'voice_version_id')::bigint = $1
+		AND input->>'voice_id' = '21m00Tcm4TlvDq8ikWAM' AND input->>'model' = 'eleven_v3' AND input->>'language' = 'id'`, vv.ID); n != 5 {
+		t.Errorf("%d voice jobs sent the imported voice ID with the pinned model, want 5", n)
 	}
 }
 
