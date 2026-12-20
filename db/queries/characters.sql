@@ -22,7 +22,8 @@ WHERE c.brand_id = sqlc.narg('brand_id')::bigint OR (sqlc.narg('brand_id')::bigi
 ORDER BY lower(c.name), c.id;
 
 -- name: ListOwnerCharacterVersions :many
-SELECT v.id, v.character_id, v.version, v.created_at, v.locked_at, cu.email AS created_by, lu.email AS locked_by
+SELECT v.id, v.character_id, v.version, v.created_at, v.locked_at, cu.email AS created_by, lu.email AS locked_by,
+       v.subject, v.pronouns, v.physical_description
 FROM character_versions v
 JOIN users cu ON cu.id = v.created_by
 LEFT JOIN users lu ON lu.id = v.locked_by
@@ -89,6 +90,14 @@ RETURNING id;
 -- name: CountCharacterChecks :many
 -- Recorded checks per key; the Scene test counts one per distinct Scene.
 SELECT check_key, count(*) AS recorded FROM character_checks WHERE character_version_id = $1 GROUP BY check_key;
+
+-- name: SetCharacterVersionIdentity :exec
+-- Only a draft changes; the caller holds its row lock.
+UPDATE character_versions SET subject = @subject, pronouns = @pronouns, physical_description = @physical_description
+WHERE id = @id AND locked_at IS NULL;
+
+-- name: GetCharacterVersionIdentity :one
+SELECT subject, pronouns FROM character_versions WHERE id = $1;
 
 -- name: SetCharacterVersionLocked :exec
 UPDATE character_versions SET locked_by = @locked_by, locked_at = now() WHERE id = @id AND locked_at IS NULL;

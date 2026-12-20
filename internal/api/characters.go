@@ -60,6 +60,10 @@ type characterVersionJSON struct {
 	Angles    []characterImageJSON `json:"angles"`
 	Checks    []characterCheckJSON `json:"checks"`
 	Missing   []gateGapJSON        `json:"missing"`
+
+	Subject             string  `json:"subject"`
+	Pronouns            string  `json:"pronouns"`
+	PhysicalDescription *string `json:"physicalDescription,omitempty"` // absent for Client roles
 }
 
 type characterJSON struct {
@@ -86,7 +90,8 @@ func toGapsJSON(gaps []catalog.GateGap) []gateGapJSON {
 
 func toCharacterVersionJSON(v catalog.CharacterVersion) characterVersionJSON {
 	out := characterVersionJSON{ID: v.ID, Version: v.Version, Locked: v.Locked, LockedBy: v.LockedBy, CreatedBy: v.CreatedBy, CreatedAt: v.CreatedAt,
-		Angles: []characterImageJSON{}, Checks: []characterCheckJSON{}, Missing: toGapsJSON(v.Missing)}
+		Angles: []characterImageJSON{}, Checks: []characterCheckJSON{}, Missing: toGapsJSON(v.Missing),
+		Subject: v.Subject, Pronouns: v.Pronouns, PhysicalDescription: v.PhysicalDescription}
 	if v.Locked {
 		out.LockedAt = &v.LockedAt
 	}
@@ -198,6 +203,26 @@ func (s *server) recordCharacterCheck(w http.ResponseWriter, r *http.Request) {
 			v, err := s.cat.RecordFileCheck(r.Context(), actor(r), ownerOf(r), characterID, version, check, sceneID, filename, file)
 			return toCharacterVersionJSON(v), err
 		})
+	})
+}
+
+// setCharacterIdentity sets a draft version's subject, pronouns and physical description.
+func (s *server) setCharacterIdentity(w http.ResponseWriter, r *http.Request) {
+	s.withVersion(w, r, func(version int32) {
+		var body struct {
+			Subject             string `json:"subject"`
+			Pronouns            string `json:"pronouns"`
+			PhysicalDescription string `json:"physicalDescription"`
+		}
+		if !decode(w, r, &body) {
+			return
+		}
+		v, err := s.cat.SetCharacterIdentity(r.Context(), actor(r), ownerOf(r), pathID(r, "characterID"), version, body.Subject, body.Pronouns, body.PhysicalDescription)
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, toCharacterVersionJSON(v))
 	})
 }
 

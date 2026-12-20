@@ -210,14 +210,17 @@ type CharacterImage struct {
 }
 
 type CharacterVersion struct {
-	ID          int64
-	BrandID     pgtype.Int8
-	CharacterID int64
-	Version     int32
-	CreatedBy   int64
-	CreatedAt   pgtype.Timestamptz
-	LockedBy    pgtype.Int8
-	LockedAt    pgtype.Timestamptz
+	ID                  int64
+	BrandID             pgtype.Int8
+	CharacterID         int64
+	Version             int32
+	CreatedBy           int64
+	CreatedAt           pgtype.Timestamptz
+	LockedBy            pgtype.Int8
+	LockedAt            pgtype.Timestamptz
+	Subject             string
+	Pronouns            string
+	PhysicalDescription string
 }
 
 type Client struct {

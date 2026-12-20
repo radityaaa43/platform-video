@@ -1,8 +1,9 @@
-import { ImagePlusIcon, LockIcon, PlusIcon } from "lucide-react";
+import { ImagePlusIcon, LockIcon, PencilIcon, PlusIcon } from "lucide-react";
 import { Link, redirect, useFetcher, useLoaderData, type ActionFunctionArgs, type LoaderFunctionArgs } from "react-router";
 
 import { api } from "@/api/client";
 import { DataList, DataListRow } from "@/design-system/components/data-list";
+import { DetailList } from "@/design-system/components/detail-list";
 import { PageHeader } from "@/design-system/components/page-header";
 import { Section } from "@/design-system/components/section";
 import { PurgedMedia } from "@/design-system/components/purged-media";
@@ -11,6 +12,7 @@ import { AspectRatio } from "@/design-system/ui/aspect-ratio";
 import { Alert, AlertDescription, AlertTitle } from "@/design-system/ui/alert";
 import { Button } from "@/design-system/ui/button";
 import { errorMessage } from "@/messages";
+import { pronounOptions, saveIdentity } from "@/routes/character-identity-form";
 import { FormDialog, type FieldSpec, type FormResult } from "@/routes/library-dialog";
 import { evidenceMessages, fileFailure, imageMessages, pickFile, uploadBody } from "@/routes/library-upload";
 
@@ -44,12 +46,14 @@ export type GateResult = FormResult | { gate: { check: string; message: string }
 const invalidScene = "Pilih Scene yang diuji.";
 const invalidVoice = "Pilih Voice Version yang sudah disimpan.";
 
-/** The form's `intent` says which request this is: add an image, record a gate check, or lock the version. */
+/** The form's `intent` says which request this is: set the identity, add an image, record a gate check, or lock the version. */
 export async function characterAction({ params, request }: ActionFunctionArgs): Promise<GateResult> {
   const form = await request.formData();
   const intent = form.get("intent");
   const path = { brandId: Number(params.brandId), characterId: Number(params.characterId), version: Number(form.get("version")) };
   const versionLocked = { error: errorMessage("version_locked") };
+
+  if (intent === "identity") return saveIdentity(path, form);
 
   if (intent === "lock") {
     const { error, response } = await api.POST("/brands/{brandId}/characters/{characterId}/versions/{version}/lock", { params: { path } });
@@ -127,6 +131,8 @@ export function CharacterPage() {
           </StatusBadge>
         }
       />
+
+      <IdentitySection v={v} editable={editable} hidden={hidden} />
 
       <Section
         title="Potret dan sudut referensi"
@@ -283,6 +289,53 @@ function GateRow({ g, v, brandId, base, editable, hidden, scenes, voices }: { g:
   );
 }
 
+/** Who the Prompt Templates describe: subject, pronouns and, for Agency staff only, the physical description. */
+function IdentitySection({ v, editable, hidden }: { v: Version; editable: boolean; hidden: Record<string, string> }) {
+  const pronouns = pronounOptions.find((o) => o.value === v.pronouns)?.label;
+  const description = v.physicalDescription;
+  return (
+    <Section
+      title="Identitas untuk prompt"
+      action={
+        editable ? (
+          <FormDialog
+            title="Ubah identitas"
+            description="Subjek dan kata ganti mengisi setiap Prompt Template. Keduanya wajib diisi sebelum versi dikunci."
+            submitLabel="Simpan identitas"
+            savedMessage="Identitas tersimpan."
+            hidden={{ ...hidden, intent: "identity" }}
+            fields={[
+              { type: "text", name: "subject", label: "Subjek", defaultValue: v.subject, hint: 'Kata benda bahasa Inggris, misalnya "woman", "man", atau "older man". Paling banyak 100 karakter.' },
+              { type: "select", name: "pronouns", label: "Kata ganti", options: [...pronounOptions], defaultValue: v.pronouns || undefined },
+              {
+                type: "textarea",
+                name: "physicalDescription",
+                label: "Deskripsi fisik",
+                defaultValue: description ?? "",
+                hint: "Wajah, kulit, rambut, dan ciri khas. Paling banyak 4000 karakter. Tidak terlihat oleh Brand Approver dan Client Viewer.",
+              },
+            ]}
+            trigger={
+              <Button variant="outline" size="sm" className="max-md:h-11">
+                <PencilIcon data-icon="inline-start" />
+                Ubah identitas
+              </Button>
+            }
+          />
+        ) : undefined
+      }
+    >
+      <DetailList
+        items={[
+          { label: "Subjek", value: v.subject || "Belum diisi" },
+          { label: "Kata ganti", value: pronouns ?? "Belum dipilih" },
+          ...(description !== undefined ? [{ label: "Deskripsi fisik", value: <span className="whitespace-pre-line">{description || "Belum diisi"}</span> }] : []),
+        ]}
+      />
+    </Section>
+  );
+}
+
 function LockPanel({ v, editable }: { v: Version; editable: boolean }) {
   const fetcher = useFetcher<GateResult>();
   const gaps = fetcher.data && "gate" in fetcher.data ? fetcher.data.gate : [];
@@ -302,7 +355,7 @@ function LockPanel({ v, editable }: { v: Version; editable: boolean }) {
   return (
     <Section title="Kunci versi">
       <p className="max-w-[70ch] text-muted-foreground">
-        Mengunci menetapkan potret dan sudut referensi ini sebagai Character Version {v.version}. Setelah terkunci, versi ini tidak bisa diubah lagi, dan hanya bisa dikunci jika kelima pemeriksaan sudah tercatat.
+        Mengunci menetapkan potret dan sudut referensi ini sebagai Character Version {v.version}. Setelah terkunci, versi ini tidak bisa diubah lagi, dan hanya bisa dikunci jika subjek dan kata ganti sudah diisi dan kelima pemeriksaan sudah tercatat.
       </p>
       {gaps.length > 0 ? (
         <Alert variant="destructive" role="alert">

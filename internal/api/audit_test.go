@@ -244,7 +244,7 @@ var auditedActions = []string{
 	"campaign.created", "campaign.updated",
 	"client.created", "client.renamed", "client.retention_policy_changed",
 	"invitation.accepted", "invitation.created", "invitation.issued", "invitation.revoked",
-	"character.check_recorded", "character.created", "character.image_added", "character.version_locked",
+	"character.check_recorded", "character.created", "character.image_added", "character.version_locked", "character.version_updated",
 	"claim.created", "claim.revoked", "claim.versioned",
 	"product.created", "reference.downloaded", "reference.imported", "scene.created", "scene.version_created", "shot.duplicated", "shot.forked", "shot.limit_extended", "shot.updated", "sku.created",
 	"storyboard.created", "storyboard.draft_failed", "storyboard.locked", "storyboard.reordered", "take.imported", "take.reviewed", "take.selected",
@@ -516,6 +516,9 @@ func (e *env) passGate(b *browser, brandID, sceneID int64) {
 	}
 	if _, st := b.recordCheck(brandID, char.ID, "lip_sync", nil, "lipsync.mp4", goodVideo(t)); st != http.StatusCreated {
 		t.Fatalf("lip-sync: status %d", st)
+	}
+	if _, st := b.setIdentity(brandID, char.ID, "woman", "she_her", ""); st != http.StatusOK { // character.version_updated
+		t.Fatalf("identity: status %d", st)
 	}
 	if _, _, st := b.lockCharacter(brandID, char.ID); st != http.StatusOK { // character.version_locked
 		t.Fatalf("lock: status %d", st)

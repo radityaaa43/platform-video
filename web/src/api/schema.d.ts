@@ -1940,12 +1940,38 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Lock a Character Version. It succeeds only when all five gate checks are recorded (the Scene test in two
-         *     distinct Scenes); otherwise it answers 409 gate_failed listing each missing check in Indonesian. A locked
+         * Lock a Character Version. It succeeds only when its subject and pronouns are set and all five gate checks are
+         *     recorded (the Scene test in two distinct Scenes); otherwise it answers 409 gate_failed listing each missing
+         *     item in Indonesian. A locked
          *     version never changes again; locking it twice answers 409 version_locked. Editor and Account Manager only.
          *     Needs X-CSRF-Token.
          */
         post: operations["lockCharacterVersion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/brands/{brandId}/characters/{characterId}/versions/{version}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                characterId: number;
+                version: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set a draft Character Version's subject, pronouns and physical description, which fill the Prompt Templates.
+         *     Subject and pronouns may stay empty on a draft; the lock needs both. Text is trimmed. A locked version answers
+         *     409 version_locked. Editor and Account Manager only. Needs X-CSRF-Token.
+         */
+        put: operations["setCharacterIdentity"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -3337,7 +3363,11 @@ export interface components {
          */
         GateCheckKey: "skin_texture" | "reference_angles" | "scene_test" | "voice_version" | "lip_sync";
         GateGap: {
-            check: components["schemas"]["GateCheckKey"];
+            /**
+             * @description The Character Version's subject and pronouns, then the gate checks (GateCheckKey).
+             * @enum {string}
+             */
+            check: "subject" | "pronouns" | "skin_texture" | "reference_angles" | "scene_test" | "voice_version" | "lip_sync";
             /** @description What is still missing, in Indonesian. */
             message: string;
         };
@@ -3417,6 +3447,15 @@ export interface components {
             checks: components["schemas"]["CharacterCheck"][];
             /** @description The gate checks not yet satisfied; empty once the version can be locked, and always empty when it is locked. */
             missing: components["schemas"]["GateGap"][];
+            /** @description The noun the Prompt Templates name, such as "woman"; empty until set. Locked versions from before it existed read "person". */
+            subject: string;
+            /**
+             * @description Empty until chosen.
+             * @enum {string}
+             */
+            pronouns: "" | "she_her" | "he_him" | "they_them";
+            /** @description Absent for a Brand Approver or Client Viewer. */
+            physicalDescription?: string;
         };
         Character: {
             /** Format: int64 */
@@ -7483,6 +7522,45 @@ export interface operations {
                     "application/json": components["schemas"]["GateFailure"];
                 };
             };
+        };
+    };
+    setCharacterIdentity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                characterId: number;
+                version: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description A free English noun, such as "woman", "man" or "older man". */
+                    subject: string;
+                    /** @enum {string} */
+                    pronouns: "" | "she_her" | "he_him" | "they_them";
+                    physicalDescription: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Saved. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CharacterVersion"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
         };
     };
     listVoices: {

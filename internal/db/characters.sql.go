@@ -172,6 +172,22 @@ func (q *Queries) GetCharacterImage(ctx context.Context, arg GetCharacterImagePa
 	return i, err
 }
 
+const getCharacterVersionIdentity = `-- name: GetCharacterVersionIdentity :one
+SELECT subject, pronouns FROM character_versions WHERE id = $1
+`
+
+type GetCharacterVersionIdentityRow struct {
+	Subject  string
+	Pronouns string
+}
+
+func (q *Queries) GetCharacterVersionIdentity(ctx context.Context, id int64) (GetCharacterVersionIdentityRow, error) {
+	row := q.db.QueryRow(ctx, getCharacterVersionIdentity, id)
+	var i GetCharacterVersionIdentityRow
+	err := row.Scan(&i.Subject, &i.Pronouns)
+	return i, err
+}
+
 const getSceneBrand = `-- name: GetSceneBrand :one
 SELECT id, brand_id FROM scenes WHERE id = $1
 `
@@ -354,7 +370,8 @@ func (q *Queries) ListOwnerCharacterImages(ctx context.Context, brandID pgtype.I
 }
 
 const listOwnerCharacterVersions = `-- name: ListOwnerCharacterVersions :many
-SELECT v.id, v.character_id, v.version, v.created_at, v.locked_at, cu.email AS created_by, lu.email AS locked_by
+SELECT v.id, v.character_id, v.version, v.created_at, v.locked_at, cu.email AS created_by, lu.email AS locked_by,
+       v.subject, v.pronouns, v.physical_description
 FROM character_versions v
 JOIN users cu ON cu.id = v.created_by
 LEFT JOIN users lu ON lu.id = v.locked_by
@@ -363,13 +380,16 @@ ORDER BY v.character_id, v.version DESC
 `
 
 type ListOwnerCharacterVersionsRow struct {
-	ID          int64
-	CharacterID int64
-	Version     int32
-	CreatedAt   pgtype.Timestamptz
-	LockedAt    pgtype.Timestamptz
-	CreatedBy   string
-	LockedBy    pgtype.Text
+	ID                  int64
+	CharacterID         int64
+	Version             int32
+	CreatedAt           pgtype.Timestamptz
+	LockedAt            pgtype.Timestamptz
+	CreatedBy           string
+	LockedBy            pgtype.Text
+	Subject             string
+	Pronouns            string
+	PhysicalDescription string
 }
 
 func (q *Queries) ListOwnerCharacterVersions(ctx context.Context, brandID pgtype.Int8) ([]ListOwnerCharacterVersionsRow, error) {
@@ -389,6 +409,9 @@ func (q *Queries) ListOwnerCharacterVersions(ctx context.Context, brandID pgtype
 			&i.LockedAt,
 			&i.CreatedBy,
 			&i.LockedBy,
+			&i.Subject,
+			&i.Pronouns,
+			&i.PhysicalDescription,
 		); err != nil {
 			return nil, err
 		}
@@ -469,6 +492,29 @@ func (q *Queries) LockCharacterVersion(ctx context.Context, arg LockCharacterVer
 	var i LockCharacterVersionRow
 	err := row.Scan(&i.ID, &i.LockedAt)
 	return i, err
+}
+
+const setCharacterVersionIdentity = `-- name: SetCharacterVersionIdentity :exec
+UPDATE character_versions SET subject = $1, pronouns = $2, physical_description = $3
+WHERE id = $4 AND locked_at IS NULL
+`
+
+type SetCharacterVersionIdentityParams struct {
+	Subject             string
+	Pronouns            string
+	PhysicalDescription string
+	ID                  int64
+}
+
+// Only a draft changes; the caller holds its row lock.
+func (q *Queries) SetCharacterVersionIdentity(ctx context.Context, arg SetCharacterVersionIdentityParams) error {
+	_, err := q.db.Exec(ctx, setCharacterVersionIdentity,
+		arg.Subject,
+		arg.Pronouns,
+		arg.PhysicalDescription,
+		arg.ID,
+	)
+	return err
 }
 
 const setCharacterVersionLocked = `-- name: SetCharacterVersionLocked :exec

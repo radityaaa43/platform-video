@@ -57,6 +57,7 @@ async function choose(page: Page, label: string, option: string | RegExp) {
 }
 
 test("an Account Manager builds a Voice and a Character, passes the five checks and locks the version", async ({ browser }) => {
+  test.slow(); // one long journey: two people, a dozen uploads and several axe scans
   const portrait = picture("nadia.png", "testsrc=size=512x640");
   const portraitNew = picture("nadia-new.png", "testsrc2=size=512x640");
   const sideAngle = picture("side.png", "testsrc2=size=400x500");
@@ -153,6 +154,8 @@ test("an Account Manager builds a Voice and a Character, passes the five checks 
     await m.getByRole("button", { name: "Kunci Character Version" }).click();
     const alert = m.getByRole("alert").filter({ hasText: "Belum bisa dikunci" });
     for (const line of [
+      "Subjek belum diisi.",
+      "Kata ganti belum dipilih.",
       "Tekstur kulit realistis belum dicatat.",
       "Sudut referensi belum dicatat.",
       "Uji di sedikitnya dua Scene berbeda belum dicatat.",
@@ -163,6 +166,24 @@ test("an Account Manager builds a Voice and a Character, passes the five checks 
     }
     await expectNoAxeViolations(m);
     await shot(m, "character-gate-refused");
+  });
+
+  await test.step("the subject, pronouns and physical description are set on the draft", async () => {
+    const identity = m.getByRole("region", { name: "Identitas untuk prompt" });
+    await expect(identity.getByText("Belum diisi").first()).toBeVisible();
+    await m.getByRole("button", { name: "Ubah identitas" }).click();
+    const dialog = m.getByRole("dialog");
+    await dialog.getByLabel("Subjek").fill("woman");
+    await choose(m, "Kata ganti", "she/her");
+    await expect(m.getByRole("listbox")).toBeHidden();
+    await dialog.getByLabel("Deskripsi fisik").fill("Late 20s, warm olive skin, shoulder-length dark brown hair.");
+    await expectNoAxeViolations(m);
+    await dialog.getByRole("button", { name: "Simpan identitas" }).click();
+    await expect(dialog).toBeHidden();
+    for (const value of ["woman", "she/her", "Late 20s, warm olive skin, shoulder-length dark brown hair."]) {
+      await expect(identity.getByText(value, { exact: true })).toBeVisible();
+    }
+    await shot(m, "character-identity");
   });
 
   await test.step("the master portrait is replaced and an angle is added to the draft", async () => {
@@ -215,7 +236,7 @@ test("an Account Manager builds a Voice and a Character, passes the five checks 
     await m.getByRole("button", { name: "Kunci Character Version" }).click();
     await expect(m.getByText("Versi 1 terkunci").first()).toBeVisible();
     await expect(m.getByText("Versi yang terkunci tidak bisa diubah lagi.")).toBeVisible();
-    for (const name of [/Kunci Character Version/, /Ganti potret master/, /Tambah sudut/, /^Catat/]) {
+    for (const name of [/Kunci Character Version/, /Ubah identitas/, /Ganti potret master/, /Tambah sudut/, /^Catat/]) {
       await expect(m.getByRole("button", { name })).toHaveCount(0);
     }
     await expectNoAxeViolations(m);
@@ -256,7 +277,11 @@ test("an Account Manager builds a Voice and a Character, passes the five checks 
     await expect(v.getByRole("button", { name: "Tambah Character" })).toHaveCount(0);
     await v.goto(characterUrl);
     await expect(v.getByText("Versi 1 terkunci").first()).toBeVisible();
-    await expect(v.getByRole("button", { name: /Catat|Kunci|Ganti|Tambah/ })).toHaveCount(0);
+    await expect(v.getByRole("button", { name: /Catat|Kunci|Ganti|Tambah|Ubah/ })).toHaveCount(0);
+    // A Client role sees who the Character is, never the physical description.
+    await expect(v.getByText("woman", { exact: true })).toBeVisible();
+    await expect(v.getByText("Deskripsi fisik")).toHaveCount(0);
+    await expect(v.getByText(/warm olive skin/)).toHaveCount(0);
     await expectNoAxeViolations(v);
     await v.getByRole("navigation", { name: "Library" }).getByRole("link", { name: "Voice", exact: true }).click();
     await expect(v.getByText("Anda hanya bisa melihat Voice milik Brand Katalog.")).toBeVisible();

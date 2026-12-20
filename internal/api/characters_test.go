@@ -52,6 +52,10 @@ type characterVersionJSON struct {
 	Angles    []characterImageJSON `json:"angles"`
 	Checks    []characterCheckJSON `json:"checks"`
 	Missing   []gateGapJSON        `json:"missing"`
+
+	Subject             string  `json:"subject"`
+	Pronouns            string  `json:"pronouns"`
+	PhysicalDescription *string `json:"physicalDescription"`
 }
 
 type characterJSON struct {
@@ -144,6 +148,14 @@ func (b *browser) lockCharacter(brandID, characterID int64) (v characterVersionJ
 	return v, missing, status
 }
 
+// setIdentity sets the subject, pronouns and physical description of version 1.
+func (b *browser) setIdentity(brandID, characterID int64, subject, pronouns, description string) (characterVersionJSON, int) {
+	b.e.t.Helper()
+	var v characterVersionJSON
+	st := b.do("PUT", versionPath(brandID, characterID, 1), map[string]string{"subject": subject, "pronouns": pronouns, "physicalDescription": description}, &v)
+	return v, st
+}
+
 func (b *browser) characterBytes(path string, byteRange string) int {
 	b.e.t.Helper()
 	hdr := map[string]string{}
@@ -170,7 +182,7 @@ func TestEditorCreatesACharacterWithPersonaPortraitAndAngles(t *testing.T) {
 	v := c.Versions[0]
 	if v.Version != 1 || v.Locked || v.Master == nil || v.Master.Kind != "master" || v.Master.Filename != "nadia.png" || v.Master.ContentType != "image/png" ||
 		v.Master.SHA256 != sha(portrait) || v.Master.Width != 512 || v.Master.Height != 640 || v.Master.CreatedBy != "editor@mitra.test" ||
-		len(v.Angles) != 0 || len(v.Checks) != 0 || fmt.Sprint(v.Missing) != fmt.Sprint(gateMessages) {
+		len(v.Angles) != 0 || len(v.Checks) != 0 || fmt.Sprint(v.Missing) != fmt.Sprint(append(identityGaps, gateMessages...)) || v.Subject != "" || v.Pronouns != "" {
 		t.Fatalf("draft version: %+v", v)
 	}
 
@@ -276,6 +288,9 @@ func newGateFixture(t *testing.T) *gateFixture {
 		t.Fatalf("voice version: status %d", st)
 	}
 	f.voiceVersionID = vv.ID
+	if _, st := editor.setIdentity(brandID, f.character.ID, "woman", "she_her", ""); st != http.StatusOK {
+		t.Fatalf("identity: status %d", st)
+	}
 	return f
 }
 
@@ -408,6 +423,9 @@ func TestALockedCharacterVersionNeverChanges(t *testing.T) {
 	if _, st := f.scene(f.editor, f.sceneA); st != http.StatusConflict {
 		t.Errorf("re-record a Scene test on a locked version: status %d, want 409", st)
 	}
+	if _, st := f.editor.setIdentity(f.brandID, f.character.ID, "man", "he_him", "Changed after the lock."); st != http.StatusConflict || !strings.Contains(f.editor.body, "version_locked") {
+		t.Errorf("change the identity of a locked version: status %d, body %s", st, f.editor.body)
+	}
 	if _, missing, st := f.editor.lockCharacter(f.brandID, f.character.ID); st != http.StatusConflict || missing != nil || !strings.Contains(f.editor.body, "version_locked") {
 		t.Errorf("lock again: status %d, body %s", st, f.editor.body)
 	}
@@ -468,6 +486,84 @@ func TestGateCheckInputIsValidated(t *testing.T) {
 	}
 	if n := f.e.count(`SELECT count(*) FROM character_checks`); n != 0 {
 		t.Errorf("refused checks left %d rows", n)
+	}
+}
+
+// identityGaps are the Indonesian lines for a missing subject and missing pronouns, which come before the five checks.
+var identityGaps = []gateGapJSON{{"subject", "Subjek belum diisi."}, {"pronouns", "Kata ganti belum dipilih."}}
+
+func TestEditorSetsTheIdentityOfADraftCharacterVersion(t *testing.T) {
+	f := newGateFixture(t)
+	manager := f.e.joined(f.admin, f.brandID, "manager@mitra.test", "account_manager")
+	approver := f.e.joined(f.admin, f.brandID, "approver@mitra.test", "brand_approver")
+	description := "Late 20s, warm olive skin, shoulder-length dark brown hair, faint freckles across the nose."
+
+	v, st := f.editor.setIdentity(f.brandID, f.character.ID, "  older man ", "he_him", description)
+	if st != http.StatusOK || v.Subject != "older man" || v.Pronouns != "he_him" || v.PhysicalDescription == nil || *v.PhysicalDescription != description || v.Locked {
+		t.Fatalf("set: status %d, %+v", st, v)
+	}
+	v, st = manager.setIdentity(f.brandID, f.character.ID, "person", "they_them", strings.Repeat("a", 4000))
+	if st != http.StatusOK || v.Subject != "person" || v.Pronouns != "they_them" || len(*v.PhysicalDescription) != 4000 {
+		t.Fatalf("change by an Account Manager: status %d, %+v", st, v)
+	}
+	v, _ = f.editor.setIdentity(f.brandID, f.character.ID, "woman", "she_her", description)
+	if list, _ := f.editor.characters(f.brandID); list.Characters[0].Versions[0].Subject != "woman" || *list.Characters[0].Versions[0].PhysicalDescription != description {
+		t.Fatalf("editor's list: %+v", list.Characters[0].Versions[0])
+	}
+
+	// Client roles see who the Character is, never the physical description.
+	for name, b := range map[string]*browser{"Client Viewer": f.viewer, "Brand Approver": approver} {
+		list, st := b.characters(f.brandID)
+		got := list.Characters[0].Versions[0]
+		if st != http.StatusOK || got.Subject != "woman" || got.Pronouns != "she_her" || got.PhysicalDescription != nil || strings.Contains(b.body, "freckles") {
+			t.Errorf("%s's list: status %d, %+v", name, st, got)
+		}
+	}
+
+	for _, c := range []struct {
+		name                    string
+		who                     *browser
+		subject, pronouns, desc string
+		want                    int
+	}{
+		{"pronouns outside the three sets", f.editor, "woman", "it_its", "", http.StatusBadRequest},
+		{"a subject over 100 characters", f.editor, strings.Repeat("a", 101), "she_her", "", http.StatusBadRequest},
+		{"a description over 4000 characters", f.editor, "woman", "she_her", strings.Repeat("é", 4001), http.StatusBadRequest},
+		{"a Client Viewer", f.viewer, "man", "he_him", "", http.StatusForbidden},
+		{"a Brand Approver", approver, "man", "he_him", "", http.StatusForbidden},
+	} {
+		if _, st := c.who.setIdentity(f.brandID, f.character.ID, c.subject, c.pronouns, c.desc); st != c.want {
+			t.Errorf("%s: status %d, want %d", c.name, st, c.want)
+		}
+	}
+	if list, _ := f.editor.characters(f.brandID); list.Characters[0].Versions[0].Subject != "woman" || *list.Characters[0].Versions[0].PhysicalDescription != description {
+		t.Errorf("a refused change was kept: %+v", list.Characters[0].Versions[0])
+	}
+}
+
+func TestLockingNeedsSubjectAndPronouns(t *testing.T) {
+	f := newGateFixture(t)
+	for _, check := range []string{"skin_texture", "reference_angles", "voice_version", "lip_sync"} {
+		f.record(f.editor, check)
+	}
+	f.scene(f.editor, f.sceneA)
+	f.scene(f.editor, f.sceneB)
+
+	v, st := f.editor.setIdentity(f.brandID, f.character.ID, " ", "", "")
+	if st != http.StatusOK || fmt.Sprint(v.Missing) != fmt.Sprint(identityGaps) {
+		t.Fatalf("clear: status %d, missing %v", st, v.Missing)
+	}
+	if _, missing, st := f.editor.lockCharacter(f.brandID, f.character.ID); st != http.StatusConflict || fmt.Sprint(missing) != fmt.Sprint(identityGaps) {
+		t.Fatalf("lock without subject and pronouns: status %d, missing %v", st, missing)
+	}
+	f.editor.setIdentity(f.brandID, f.character.ID, "woman", "", "")
+	if _, missing, st := f.editor.lockCharacter(f.brandID, f.character.ID); st != http.StatusConflict || fmt.Sprint(missing) != fmt.Sprint(identityGaps[1:]) {
+		t.Fatalf("lock without pronouns: status %d, missing %v", st, missing)
+	}
+	f.editor.setIdentity(f.brandID, f.character.ID, "woman", "she_her", "")
+	locked, _, st := f.editor.lockCharacter(f.brandID, f.character.ID)
+	if st != http.StatusOK || !locked.Locked || locked.Subject != "woman" || locked.Pronouns != "she_her" {
+		t.Fatalf("lock with both: status %d, %+v", st, locked)
 	}
 }
 
