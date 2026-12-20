@@ -1,6 +1,7 @@
 package provider
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -11,6 +12,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/radityaaa43/platform-video/internal/storage"
 )
 
 func TestWAVDuration(t *testing.T) {
@@ -128,6 +131,63 @@ func TestHeyGenSubmitConflictIsAmbiguous(t *testing.T) {
 	h := &HeyGen{BaseURL: srv.URL, HTTP: srv.Client()}
 	if _, err := h.Submit(context.Background(), TalkingVideo{ImagePath: img, AudioPath: img, IdempotencyKey: "op"}); !errors.Is(err, ErrAmbiguous) {
 		t.Fatalf("want ErrAmbiguous, got %v", err)
+	}
+}
+
+// In the worker a Take's still and audio are Storage keys, not files.
+func TestHeyGenUploadsTheStillAndAudioFromStorage(t *testing.T) {
+	store, err := storage.NewFilesystem(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	store.Put(context.Background(), "brands/1/takes/still.png", strings.NewReader("png bytes"))
+	store.Put(context.Background(), "brands/1/takes/audio.wav", bytes.NewReader(SilentWAV(1000)))
+	var uploaded []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v3/assets" {
+			f, _, _ := r.FormFile("file")
+			b, _ := io.ReadAll(f)
+			uploaded = append(uploaded, string(b[:4]))
+			w.Write([]byte(`{"data":{"asset_id":"a"}}`))
+			return
+		}
+		w.Write([]byte(`{"data":{"video_id":"vid-1"}}`))
+	}))
+	defer srv.Close()
+	h := &HeyGen{BaseURL: srv.URL, HTTP: srv.Client(), Storage: store}
+	if _, err := h.Submit(context.Background(), TalkingVideo{ImagePath: "brands/1/takes/still.png", AudioPath: "brands/1/takes/audio.wav", IdempotencyKey: "op"}); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(uploaded, ",") != "png ,RIFF" {
+		t.Fatalf("uploaded %q", uploaded)
+	}
+}
+
+// HeyGen has no lookup by idempotency key, so Submit titles the video with it and Find lists videos by that title: an
+// uncertain submit is reconciled, never sent twice. The title filter matches substrings, so only an exact title counts.
+func TestHeyGenFindsAnUncertainSubmitByItsTitle(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		if r.URL.Path != "/v3/videos" || r.Header.Get("x-api-key") != "k" {
+			t.Errorf("unexpected %s", r.URL)
+		}
+		switch {
+		case q.Get("title") == "op-1" && q.Get("token") == "":
+			w.Write([]byte(`{"data":[{"id":"vid-10","title":"op-10"}],"has_more":true,"next_token":"p2"}`))
+		case q.Get("title") == "op-1" && q.Get("token") == "p2":
+			w.Write([]byte(`{"data":[{"id":"vid-7","title":"op-1"}],"has_more":false,"next_token":null}`))
+		default:
+			w.Write([]byte(`{"data":[],"has_more":false,"next_token":null}`))
+		}
+	}))
+	defer srv.Close()
+	h := &HeyGen{APIKey: "k", BaseURL: srv.URL, HTTP: srv.Client()}
+	if id, found, err := h.Find(context.Background(), "op-1"); err != nil || !found || id != "vid-7" {
+		t.Fatalf("op-1: %q %v %v", id, found, err)
+	}
+	if id, found, err := h.Find(context.Background(), "op-2"); err != nil || found {
+		t.Fatalf("op-2 was never received: %q %v %v", id, found, err)
 	}
 }
 

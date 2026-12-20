@@ -369,6 +369,30 @@ func TestCostNeverBlocksAJob(t *testing.T) {
 	}
 }
 
+// The per-call ceiling of live Providers (PROVIDER_MAX_CALL_USD, ADR-0015) is no budget: it refuses one call whose own
+// estimate is above it, before anything is sent, and the Render Job fails at no cost and says why.
+func TestAStillAboveThePerCallCeilingIsRefusedBeforeItIsSentAndItsJobSaysWhy(t *testing.T) {
+	f := newProductionFixture(t, func(k *provider.FakeKeyframes) production.KeyframeProvider {
+		kf, _, _, _ := production.CallCeiling(5_000_000, expensiveStills{k}, nil, nil, nil)
+		return kf
+	})
+	v := f.shotsForProduction(f.ad(f.other, "Pesan", 1), nil)[0]
+	f.lock(v)
+	p := f.await(v.ID, 12) // ten refused stills, and the two voice jobs; no still, so no action or talking job
+	for _, j := range p.Production.RenderJobs {
+		if j.Step == "keyframe" && (j.Status != "failed" || j.ActualMicros == nil || *j.ActualMicros != 0) {
+			t.Errorf("job %+v", j)
+		}
+	}
+	if n := f.kf.Calls(); n != 0 {
+		t.Errorf("%d stills reached the Provider", n)
+	}
+	if n := f.e.count(`SELECT count(*) FROM render_jobs WHERE brand_id = $1 AND step = 'keyframe' AND failure_code = 'rejected'
+		AND failure_message = 'estimate US$5000000.0000 is above PROVIDER_MAX_CALL_USD US$5.0000: nothing was sent to fake'`, f.brandID); n != 10 {
+		t.Errorf("%d keyframe jobs say why they were refused, want 10", n)
+	}
+}
+
 func (b *browser) importFootage(brandID, shotID int64, license, filename string, content []byte, out any) int {
 	b.e.t.Helper()
 	var body bytes.Buffer
