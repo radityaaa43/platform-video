@@ -177,7 +177,7 @@ func TestAutomatedQCPassesTakesSelectsTheFirstPassAndPackagesWithoutAnyPerson(t 
 func TestWithTheWaiverOffNoAutomatedQCRuns(t *testing.T) {
 	f := newAutoFixture(t, false)
 	f.start(1)
-	f.await(f.vs[0].ID, 19)
+	f.await(f.vs[0].ID, 22)
 	time.Sleep(500 * time.Millisecond) // a job that was going to run has had its chance
 	if n := f.e.count(`SELECT count(*) FROM take_reviews`); n != 0 {
 		t.Errorf("%d reviews, want none", n)
@@ -196,7 +196,7 @@ func TestAnAutomatedFailCountsTowardTheLimitAndStartsTheNextAttempt(t *testing.T
 	demo := f.vs[0].Shots[2].ID
 	f.failTakes(demo, func(earlier int) bool { return earlier == 0 }) // the first attempt fails, the next one passes
 	f.lockAll()
-	p := f.await(f.vs[0].ID, 20) // 19 jobs, and the one the FAIL asked for
+	p := f.await(f.vs[0].ID, 23) // 22 jobs, and the one the FAIL asked for
 	if last := lastJob(p, demo); last.Step != "image_to_video" || last.Status != "succeeded" {
 		t.Fatalf("the next attempt: %+v", last)
 	}
@@ -229,7 +229,7 @@ func TestAtTheLimitTheShotWaitsForAnEditorExtension(t *testing.T) {
 	var allow atomic.Bool
 	f.failTakes(reveal, func(int) bool { return !allow.Load() })
 	f.lockAll()
-	f.await(f.vs[0].ID, 20) // the limit is 2 attempts: both failed
+	f.await(f.vs[0].ID, 23) // the limit is 2 attempts: both failed
 	f.waitFor("the Shot to wait", func() bool { return f.shotProduction(f.vs[0].ID, reveal).AwaitingExtension })
 	if s := f.shotProduction(f.vs[0].ID, reveal); s.Attempts != 2 {
 		t.Errorf("%+v", s)
@@ -280,7 +280,7 @@ func TestAnImportedClipAndAnExternalFinishAreJudgedAutomaticallyToo(t *testing.T
 	f.fill(1, map[string]string{"demonstration": "real_footage"})
 	demo := f.vs[0].Shots[2].ID
 	f.lockAll()
-	f.await(f.vs[0].ID, 16)
+	f.await(f.vs[0].ID, 18)
 	var take takeJSON
 	if st := f.other.importFootage(f.brandID, demo, "Lisensi stok #42", "clip.mp4", goodVideo(t), &take); st != http.StatusCreated {
 		t.Fatalf("import: status %d, %s", st, f.other.body)
@@ -353,7 +353,7 @@ func TestTheVideoSectionIsPendingWhileAutomatedQCIsDueAndSettlesAfterIt(t *testi
 func TestTheVideoSectionIsNotPendingWhenHumanQCIsRequired(t *testing.T) {
 	f := newAutoFixture(t, false)
 	f.start(1)
-	f.await(f.vs[0].ID, 19)
+	f.await(f.vs[0].ID, 22)
 	f.waitFor("the Automated QC jobs to be over", func() bool {
 		return f.e.count(`SELECT count(*) FROM river_job WHERE kind = 'auto_qc' AND state NOT IN ('completed', 'cancelled', 'discarded')`) == 0
 	})

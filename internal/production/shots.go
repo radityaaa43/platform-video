@@ -74,7 +74,8 @@ type Estimator interface {
 }
 
 // ShotPlan is what a Shot needs from Providers: Keyframes stills, then one Action job (a step name, or "" for none). A
-// Talking Shot has a Voice job instead, and Talking candidates once its audio and a still exist.
+// Talking Shot has a Voice job instead, and Talking candidates once its audio and a still exist. A voice-over Shot has
+// both a Voice job and its Action job.
 type ShotPlan struct {
 	Keyframes int
 	Action    string
@@ -88,10 +89,10 @@ func PlanFor(route, audioMode string) ShotPlan {
 	if route == "real_footage" {
 		return ShotPlan{}
 	}
-	p := ShotPlan{Keyframes: KeyframeCandidates}
+	p := ShotPlan{Keyframes: KeyframeCandidates, Voice: audioMode == "talking" || audioMode == "voice_over"} // audio first (SOP Step 10)
 	switch {
 	case audioMode == "talking":
-		p.Voice, p.Talking = true, TalkingCandidates
+		p.Talking = TalkingCandidates
 	case route == "motion_transfer":
 		p.Action = StepMotionTransfer
 	default:
@@ -208,8 +209,8 @@ func (r *Runner) StartVersion(ctx context.Context, tx pgx.Tx, brandID, versionID
 	return nil
 }
 
-// startVoice queues the voice Render Job of a Talking Shot: its dialogue, in the Campaign's language, spoken with the
-// Voice Version the Character Version's gate pinned. Talking jobs wait for the audio it makes.
+// startVoice queues the voice Render Job of a talking or voice-over Shot: its dialogue, in the Campaign's language,
+// spoken with the Voice Version the Character Version's gate pinned. Talking jobs wait for the audio it makes.
 func (r *Runner) startVoice(ctx context.Context, tx pgx.Tx, o jobOwner, shotID int64) error {
 	v, err := db.New(tx).GetShotVoice(ctx, db.GetShotVoiceParams{ID: shotID, BrandID: o.brandID})
 	if err != nil {
