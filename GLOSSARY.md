@@ -97,8 +97,12 @@ A synthetic persona (face and voice) that appears as the presenter in videos. Ow
 _Avoid_: avatar, model, AI influencer, persona (persona is the description field of a Character, not a separate concept)
 
 **Character Version**:
-A locked snapshot of a **Character**'s master portrait and angle references, locked only after the Character acceptance gate passes: realistic skin texture, reference angles, a test in at least two **Scenes**, a saved **Voice Version** and a lip-sync test. A **Campaign** pins one Character Version as its default; a **Variant** may override it with another Character Version available to the same **Brand**. Updates happen only explicitly.
+A locked snapshot of a **Character**'s subject (for example "woman" or "older man"), pronouns, physical description, master portrait and angle references, locked only after the Character acceptance gate passes: realistic skin texture, reference angles, a test in at least two **Scenes**, a saved **Voice Version** and a lip-sync test. A **Campaign** pins one Character Version as its default; a **Variant** may override it with another Character Version available to the same **Brand**. Updates happen only explicitly.
 _Avoid_: revisi karakter, karakter terbaru
+
+**Character Study**:
+One immutable result generated in Studio while preparing a draft **Character Version**: a master portrait, an angle, a **Scene** test, a voice preview or a lip-sync test. An **Editor** may choose it as the master portrait, an angle, a **Voice Version** or evidence for the Character acceptance gate; imported files serve the same roles.
+_Avoid_: candidate, kandidat, draft image
 
 **Voice**:
 A synthetic voice used by a **Character**, with its own versions and usage rights.
@@ -158,20 +162,24 @@ _Avoid_: storyboard final, shot list
 A scene unit owned by an **Ad**, with its own duration, visuals, dialogue or voice-over, and **Production Route**. It can be referenced by the **Storyboard Versions** of several **Variants**. Its creative specification is never changed: a change to dialogue, action or visuals creates a new Shot recorded as a fork of the original Shot, whereas a change to trim, order or **Selected Take** does not change the Shot.
 _Avoid_: scene, klip, segmen
 
+**Product State**:
+The condition of the **SKU** in a **Shot**: closed, open or in use. Part of the **Shot**'s creative specification.
+_Avoid_: kondisi kemasan, cap state
+
 **Talking Shot**:
 A **Shot** in which a presenter speaks to camera. An AI **Character** uses audio generated first from a locked **Voice Version**, while the Real Footage fallback uses the licensed actor’s own voice.
 _Avoid_: talking head, lip-sync shot, avatar shot
 
 **Take**:
-One generation result or media import for a **Shot**. One **Shot** has many Takes; a Take is never overwritten.
+One generation result or media import for a **Shot**: a keyframe still, audio, an action clip, a talking clip or imported footage. One **Shot** has many Takes; a Take is never overwritten.
 _Avoid_: kandidat, output, render
 
 **Selected Take**:
-The **Take** chosen for a **Shot** in one **Storyboard Version**. During production a **Shot** may not have one yet; when ready for assembly it must have exactly one.
+The **Take** chosen for a **Shot** in one **Storyboard Version**; choosing it there leaves the **Shot**'s Selected Take in every other **Storyboard Version** unchanged. During production a **Shot** may not have one yet; when ready for assembly it must have exactly one.
 _Avoid_: take final, pemenang
 
 **Render Job**:
-One paid generation request to a **Provider** to produce one **Take**, with an input snapshot, cost estimate, external job ID, status and actual cost. An uncertain status is reconciled before the next attempt.
+One paid generation request to a **Provider** to produce one **Take** or one **Character Study**, with an input snapshot, the **Prompt Template** it used, cost estimate, external job ID, status and actual cost. An uncertain status is reconciled before the next attempt.
 _Avoid_: task, request, generation
 
 **Production Route**:
@@ -185,6 +193,10 @@ _Avoid_: re-render, regenerate all
 **Provider**:
 An external service or model that performs one generation step (image, voice, talking video, motion). It can be replaced without changing the production workflow.
 _Avoid_: vendor, engine
+
+**Prompt Template**:
+A versioned prompt from the Production SOP for one generation step, filled from the **Character Version**, **Shot**, **SKU** and **Scene**. Its structure and wording follow the SOP; only the subject, pronouns, product, action and setting change.
+_Avoid_: resep prompt, prompt preset
 
 ## Release
 
