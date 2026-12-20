@@ -457,10 +457,10 @@ func TestAJobIsCancelledBeforeAnySubmitWhenTheAssignmentThatAskedForItIsGone(t *
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
-	if n := f.e.count(`SELECT count(*) FROM render_jobs WHERE brand_id = $1 AND status = 'cancelled' AND failure_code = 'assignment_revoked' AND actual_cost_micros = 0`, f.brandID); n != 12 {
-		t.Errorf("%d cancelled jobs, want the 10 keyframes and 2 voices", n)
+	if n := f.e.count(`SELECT count(*) FROM render_jobs WHERE brand_id = $1 AND status = 'cancelled' AND failure_code = 'assignment_revoked' AND actual_cost_micros = 0`, f.brandID); n != 15 {
+		t.Errorf("%d cancelled jobs, want the 10 keyframes and 5 voices", n)
 	}
-	if n := f.e.count(`SELECT count(*) FROM cost_entries WHERE actual_micros = 0`); n != 12 {
+	if n := f.e.count(`SELECT count(*) FROM cost_entries WHERE actual_micros = 0`); n != 15 {
 		t.Errorf("%d Cost Entries closed at 0", n)
 	}
 	if g := f.kf.Generations() + f.act.Generations() + f.voice.Generations() + f.talking.Generations(); g != 0 {
@@ -513,11 +513,11 @@ func TestOneWorkerCancelsTheJobsOfTheBrandWhoseRequesterLostTheAssignmentAndSubm
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
-	if n := f.e.count(`SELECT count(*) FROM render_jobs WHERE brand_id = $1 AND status = 'cancelled' AND failure_code = 'assignment_revoked' AND actual_cost_micros = 0`, f.brandID); n != 12 {
-		t.Errorf("%d of Brand A's jobs cancelled for the lost assignment, want the 10 keyframes and 2 voices", n)
+	if n := f.e.count(`SELECT count(*) FROM render_jobs WHERE brand_id = $1 AND status = 'cancelled' AND failure_code = 'assignment_revoked' AND actual_cost_micros = 0`, f.brandID); n != 15 {
+		t.Errorf("%d of Brand A's jobs cancelled for the lost assignment, want the 10 keyframes and 5 voices", n)
 	}
-	if n := f.e.count(`SELECT count(*) FROM render_jobs WHERE brand_id = $1`, f.brandID); n != 12 {
-		t.Errorf("Brand A has %d jobs, want only the 12 that were cancelled", n)
+	if n := f.e.count(`SELECT count(*) FROM render_jobs WHERE brand_id = $1`, f.brandID); n != 15 {
+		t.Errorf("Brand A has %d jobs, want only the 15 that were cancelled", n)
 	}
 	if n := f.e.count(`SELECT count(*) FROM render_jobs WHERE brand_id = $1 AND status <> 'succeeded'`, glow.ID); n != 0 {
 		t.Errorf("%d of Brand B's jobs did not succeed", n)
@@ -603,14 +603,14 @@ func TestATimeoutOfTheVoiceProviderIsNeverRetriedAndStartsNoTalkingJob(t *testin
 	f.lock(v)
 
 	deadline := time.Now().Add(20 * time.Second)
-	for f.e.count(`SELECT count(*) FROM render_jobs WHERE step = 'voice' AND status = 'needs_reconciliation'`) < 2 {
+	for f.e.count(`SELECT count(*) FROM render_jobs WHERE step = 'voice' AND status = 'needs_reconciliation'`) < 5 {
 		if time.Now().After(deadline) {
 			t.Fatal("the voice jobs never waited for reconciliation")
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
 	time.Sleep(500 * time.Millisecond) // a worker that retried would have called again by now
-	if f.voice.Calls() != 2 || f.e.count(`SELECT count(*) FROM render_jobs WHERE step = 'talking_video'`) != 0 {
+	if f.voice.Calls() != 5 || f.e.count(`SELECT count(*) FROM render_jobs WHERE step = 'talking_video'`) != 0 {
 		t.Errorf("%d voice calls, talking jobs queued without audio", f.voice.Calls())
 	}
 }

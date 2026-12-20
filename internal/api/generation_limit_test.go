@@ -131,8 +131,8 @@ func TestTheGenerationLimitStopsAShotCountingFailedAttemptsAndNotifiesTheEditor(
 			t.Fatalf("at the limit: status %d, %s", st, f.other.body)
 		}
 	}
-	if n := f.e.count(`SELECT count(*) FROM render_jobs WHERE shot_id = $1`, reveal); n != 4 {
-		t.Errorf("%d Render Jobs for the Shot, want 4 (2 stills, 2 videos)", n)
+	if n := f.e.count(`SELECT count(*) FROM render_jobs WHERE shot_id = $1`, reveal); n != 5 {
+		t.Errorf("%d Render Jobs for the Shot, want 5 (2 stills, its voice, 2 videos)", n)
 	}
 	if s := f.shotProduction(v.ID, reveal); !s.AwaitingExtension || s.Attempts != 2 || s.Limit != 2 {
 		t.Errorf("the stopped Shot: %+v", s)
@@ -273,7 +273,7 @@ func TestRegenerationWaitsForTheAttemptInFlight(t *testing.T) {
 	if st := f.other.regenerate(f.brandID, v.ID, v.Shots[0].ID, nil); st != http.StatusConflict {
 		t.Errorf("status %d, want 409 while a still is queued: %s", st, f.other.body)
 	}
-	if n := f.e.count(`SELECT count(*) FROM render_jobs`); n != 12 {
+	if n := f.e.count(`SELECT count(*) FROM render_jobs`); n != 15 {
 		t.Errorf("%d jobs", n)
 	}
 }

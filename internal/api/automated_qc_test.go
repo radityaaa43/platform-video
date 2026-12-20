@@ -216,8 +216,8 @@ func TestAnAutomatedFailCountsTowardTheLimitAndStartsTheNextAttempt(t *testing.T
 	if s := f.shotProduction(f.vs[0].ID, demo); s.Attempts != 2 || s.AwaitingExtension {
 		t.Errorf("the failed attempt counts: %+v", s)
 	}
-	if n := f.e.count(`SELECT count(*) FROM render_jobs j JOIN storyboard_versions sv ON sv.id = $2 WHERE j.shot_id = $1 AND j.requested_by = sv.locked_by`, demo, f.vs[0].ID); n != 4 {
-		t.Errorf("%d jobs of the Shot asked for by the Editor who locked, want 4", n) // 2 stills and 2 clips
+	if n := f.e.count(`SELECT count(*) FROM render_jobs j JOIN storyboard_versions sv ON sv.id = $2 WHERE j.shot_id = $1 AND j.requested_by = sv.locked_by`, demo, f.vs[0].ID); n != 5 {
+		t.Errorf("%d jobs of the Shot asked for by the Editor who locked, want 5", n) // 2 stills, its voice and 2 clips
 	}
 	f.waitFor("the Video Version to pass", func() bool { return f.final("automated", "PASS") == 1 })
 }
