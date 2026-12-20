@@ -246,69 +246,75 @@ func (r *Runner) createJob(ctx context.Context, tx pgx.Tx, o jobOwner, shotID in
 	return err
 }
 
-// afterKeyframe starts the action job of a Shot once none of its stills is still being made and at least one succeeded.
-// The first succeeded still is the start frame: choosing among candidates belongs to Take QC.
+// afterKeyframe starts the action job, or the talking candidates, of a Shot from the first of its stills that passed Take
+// QC; while none has passed it does nothing. It runs when a still or the voice job ends.
 func (r *Runner) afterKeyframe(ctx context.Context, job db.RenderJob) error {
-	q := db.New(r.Pool)
-	stills, err := q.ListShotKeyframes(ctx, job.ShotID)
+	return pgx.BeginFunc(ctx, r.Pool, func(tx pgx.Tx) error { return r.animate(ctx, tx, job) })
+}
+
+// QueueAnimation starts the action job or talking candidates of the Shot whose keyframe Take just passed Take QC, in the
+// transaction that records the PASS. Only the first still to pass is animated: the jobs' operation IDs exist after it.
+func (r *Runner) QueueAnimation(ctx context.Context, tx pgx.Tx, brandID, takeID int64) error {
+	q := db.New(tx)
+	take, err := q.GetTake(ctx, takeID)
 	if err != nil {
 		return err
 	}
-	var first int64
-	for _, k := range stills {
-		switch k.Status {
-		case "succeeded":
-			if first == 0 {
-				first = k.TakeID
-			}
-		case "failed", "cancelled":
-		default:
-			return nil // another candidate is still running; its worker decides
-		}
+	job, err := q.GetRenderJob(ctx, take.RenderJobID.Int64)
+	if err != nil {
+		return err
+	}
+	return r.animate(ctx, tx, job)
+}
+
+// animate is afterKeyframe in tx, for the Shot of job (a keyframe or voice Render Job, whose owner the new jobs keep).
+func (r *Runner) animate(ctx context.Context, tx pgx.Tx, job db.RenderJob) error {
+	q := db.New(tx)
+	// A still's PASS and the end of the voice job may race: each waits for the other to commit, so the later one sees both.
+	if _, err := q.LockShotForAttempt(ctx, db.LockShotForAttemptParams{ID: job.ShotID.Int64, BrandID: job.BrandID.Int64}); err != nil {
+		return err
+	}
+	first, err := q.GetShotFirstPassedKeyframe(ctx, job.ShotID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil // no still has passed: nothing is animated from an unreviewed or failed one
+	} else if err != nil {
+		return err
 	}
 	sh, err := q.GetShotForProduction(ctx, db.GetShotForProductionParams{ID: job.ShotID.Int64, BrandID: job.BrandID.Int64})
 	if err != nil {
 		return err
 	}
+	owner := jobOwner{job.BrandID.Int64, job.CampaignID.Int64, job.VariantID.Int64, job.RequestedBy.Int64}
 	if PlanFor(sh.ProductionRoute, sh.AudioMode).Talking > 0 {
-		return r.startTalking(ctx, job, sh, first)
+		return r.startTalking(ctx, tx, owner, sh, first)
 	}
 	step := PlanFor(sh.ProductionRoute, sh.AudioMode).Action
-	if first == 0 || step == "" {
+	if step == "" {
 		return nil
 	}
 	in := ActionInput{ShotID: sh.ID, KeyframeTakeID: first, Prompt: prompt(sh.Framing, sh.Action), DurationSeconds: int(sh.DurationSeconds), SourceAssetIDs: sh.SourceAssetIds}
 	est := r.Actions.EstimateActionMicros(provider.ActionVideo{Route: step, DurationSeconds: in.DurationSeconds})
-	owner := jobOwner{job.BrandID.Int64, job.CampaignID.Int64, job.VariantID.Int64, job.RequestedBy.Int64}
-	return pgx.BeginFunc(ctx, r.Pool, func(tx pgx.Tx) error {
-		return r.createJob(ctx, tx, owner, sh.ID, step, fmt.Sprintf("shot-%d-%s", sh.ID, step), r.Actions.Name(), est, in)
-	})
+	return r.createJob(ctx, tx, owner, sh.ID, step, fmt.Sprintf("shot-%d-%s", sh.ID, step), r.Actions.Name(), est, in)
 }
 
-// startTalking queues the talking candidates of a Shot from its locked audio and its first succeeded still. It runs when
-// a still or the voice job ends; whichever ends last finds both and creates the jobs, the other finds one missing and does
+// startTalking queues the talking candidates of a Shot from its locked audio and its passed still. It runs when the still
+// passes or the voice job ends; whichever comes last finds both and creates the jobs, the other finds one missing and does
 // nothing.
-func (r *Runner) startTalking(ctx context.Context, job db.RenderJob, sh shotRow, still int64) error {
-	if still == 0 {
-		return nil
-	}
-	audio, err := db.New(r.Pool).GetShotAudioTake(ctx, db.GetShotAudioTakeParams{ShotID: job.ShotID, BrandID: job.BrandID})
+func (r *Runner) startTalking(ctx context.Context, tx pgx.Tx, owner jobOwner, sh shotRow, still int64) error {
+	audio, err := db.New(tx).GetShotAudioTake(ctx, db.GetShotAudioTakeParams{ShotID: pgInt(sh.ID), BrandID: pgInt(owner.brandID)})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil
 	} else if err != nil {
 		return err
 	}
 	est := r.Talking.EstimateVideoMicros(provider.TalkingVideo{AudioDurationMs: audio.DurationMs})
-	owner := jobOwner{job.BrandID.Int64, job.CampaignID.Int64, job.VariantID.Int64, job.RequestedBy.Int64}
-	return pgx.BeginFunc(ctx, r.Pool, func(tx pgx.Tx) error {
-		for c := 1; c <= TalkingCandidates; c++ {
-			in := TalkingShotInput{ShotID: sh.ID, Candidate: c, AudioTakeID: audio.ID, KeyframeTakeID: still}
-			if err := r.createJob(ctx, tx, owner, sh.ID, StepTalkingVideo, fmt.Sprintf("shot-%d-talking-%d", sh.ID, c), r.Talking.Name(), est, in); err != nil {
-				return err
-			}
+	for c := 1; c <= TalkingCandidates; c++ {
+		in := TalkingShotInput{ShotID: sh.ID, Candidate: c, AudioTakeID: audio.ID, KeyframeTakeID: still}
+		if err := r.createJob(ctx, tx, owner, sh.ID, StepTalkingVideo, fmt.Sprintf("shot-%d-talking-%d", sh.ID, c), r.Talking.Name(), est, in); err != nil {
+			return err
 		}
-		return nil
-	})
+	}
+	return nil
 }
 
 // ImportFootage stores a licensed clip as a Take of a Real Footage Shot, in place of a Render Job. The clip is checked

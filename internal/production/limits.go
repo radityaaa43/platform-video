@@ -61,15 +61,15 @@ func limitSteps(step string) []string {
 	return []string{StepImageToVideo, StepMotionTransfer}
 }
 
-// NextStep is the step a regeneration of a Shot runs: its action clip once a still exists to animate, else a still. ""
-// means the Shot makes nothing here (Real Footage).
-func NextStep(plan ShotPlan, stillSucceeded, audioReady bool) string {
+// NextStep is the step a regeneration of a Shot runs: its action clip once a still has passed Take QC to animate, else a
+// still. "" means the Shot makes nothing here (Real Footage).
+func NextStep(plan ShotPlan, stillPassed, audioReady bool) string {
 	switch {
 	case plan.Keyframes == 0:
 		return ""
-	case plan.Talking > 0 && stillSucceeded && audioReady:
+	case plan.Talking > 0 && stillPassed && audioReady:
 		return LimitTalking
-	case plan.Action != "" && stillSucceeded:
+	case plan.Action != "" && stillPassed:
 		return LimitAction
 	}
 	return LimitKeyframe
@@ -183,19 +183,16 @@ func (r *Runner) authorize(ctx context.Context, q *db.Queries, actor access.Acto
 
 // nextStep picks what a regeneration of the Shot makes, from the plan of its route and its stills.
 func (r *Runner) nextStep(ctx context.Context, q *db.Queries, brandID int64, sh shotRow) (string, error) {
-	stills, err := q.ListShotKeyframes(ctx, pgInt(sh.ID))
-	if err != nil {
+	_, err := q.GetShotFirstPassedKeyframe(ctx, pgInt(sh.ID))
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return "", err
 	}
-	made := false
-	for _, k := range stills {
-		made = made || k.Status == "succeeded"
-	}
+	passed := err == nil
 	_, audioErr := q.GetShotAudioTake(ctx, db.GetShotAudioTakeParams{ShotID: pgInt(sh.ID), BrandID: pgInt(brandID)})
 	if audioErr != nil && !errors.Is(audioErr, pgx.ErrNoRows) {
 		return "", audioErr
 	}
-	step := NextStep(PlanFor(sh.ProductionRoute, sh.AudioMode), made, audioErr == nil)
+	step := NextStep(PlanFor(sh.ProductionRoute, sh.AudioMode), passed, audioErr == nil)
 	if step == "" {
 		return "", ErrNotRegenerable
 	}
@@ -246,16 +243,9 @@ func (r *Runner) startAttempt(ctx context.Context, tx pgx.Tx, o jobOwner, sh sho
 			SceneVersionID: sh.SceneVersionID.Int64, SKUAssetID: sh.SkuAssetID.Int64}
 		est = r.Keyframes.EstimateKeyframeMicros(provider.Keyframe{})
 	} else {
-		stills, err := q.ListShotKeyframes(ctx, pgInt(sh.ID))
-		if err != nil {
+		first, err := q.GetShotFirstPassedKeyframe(ctx, pgInt(sh.ID)) // 0 while no still has passed Take QC
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return db.RenderJob{}, err
-		}
-		var first int64
-		for _, k := range stills {
-			if k.Status == "succeeded" {
-				first = k.TakeID
-				break
-			}
 		}
 		if step == LimitTalking {
 			audio, err := q.GetShotAudioTake(ctx, db.GetShotAudioTakeParams{ShotID: pgInt(sh.ID), BrandID: pgInt(o.brandID)})

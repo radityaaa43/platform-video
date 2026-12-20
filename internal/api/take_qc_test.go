@@ -16,6 +16,7 @@ import (
 
 type qcQueueItemJSON struct {
 	ID        int64  `json:"id"`
+	Kind      string `json:"kind"`
 	BrandID   int64  `json:"brandId"`
 	BrandName string `json:"brandName"`
 	ShotID    int64  `json:"shotId"`
@@ -77,6 +78,9 @@ func (b *browser) selectTake(brandID, shotID, takeID int64) int {
 	return b.do("PUT", fmt.Sprintf("/api/v1/brands/%d/shots/%d/selected-take", brandID, shotID), map[string]any{"takeId": takeID}, nil)
 }
 
+// videoReviews counts the QC decisions on video Takes: the keyframe stills production passed are not this test's.
+const videoReviews = `SELECT count(*) FROM take_reviews r JOIN takes t ON t.id = r.take_id WHERE t.kind = 'video'`
+
 // passAll is a PASS for every aspect that applies to a Take that is not of a Talking Shot: lip-sync does not apply to it.
 func passAll() map[string]string {
 	return map[string]string{"identity": "PASS", "anatomy": "PASS", "contact": "PASS", "sku_colour_logo": "PASS", "claims": "PASS", "rights": "PASS"}
@@ -136,7 +140,7 @@ func (f *qcFixture) settled(versionID int64) {
 		if err := json.Unmarshal([]byte(f.other.body), &p); err != nil {
 			f.e.t.Fatal(err)
 		}
-		if p.Production != nil && len(p.Production.RenderJobs) > 0 && !p.Production.Pending {
+		if p.Production != nil && len(p.Production.RenderJobs) > 0 && !p.Production.Pending && f.passKeyframes() == 0 {
 			return
 		}
 		if time.Now().After(deadline) {
@@ -250,7 +254,7 @@ func TestInvalidAspectsAreRefusedBeforeAnythingIsStored(t *testing.T) {
 			t.Errorf("%s: status %d, want 400", name, st)
 		}
 	}
-	if n := f.e.count(`SELECT count(*) FROM take_reviews`); n != 0 {
+	if n := f.e.count(videoReviews); n != 0 {
 		t.Errorf("%d reviews stored", n)
 	}
 }
@@ -277,7 +281,7 @@ func TestSegregationOfDutiesStopsTheCreatorOfATakeFromReviewingIt(t *testing.T) 
 	if _, st := f.other.reviewTake(f.brandID, f.plain[0].ID, passAll()); st != http.StatusForbidden {
 		t.Errorf("creator reviews: status %d, want 403", st)
 	}
-	if n := f.e.count(`SELECT count(*) FROM take_reviews`); n != 0 {
+	if n := f.e.count(videoReviews); n != 0 {
 		t.Errorf("%d reviews stored after a refusal", n)
 	}
 	if a := f.e.auditActions(f.brandID, "access.denied"); len(a) == 0 {
@@ -371,7 +375,8 @@ func TestOnlyAPassTakeBecomesTheSelectedTakeAndEveryVariantOfTheAdReusesIt(t *te
 	if n := f.e.count(`SELECT count(*) FROM selected_takes WHERE shot_id = $1 AND take_id = $2`, other.ShotID, second); n != 1 {
 		t.Errorf("Shot has %d rows for the new Take", n)
 	}
-	if a := f.e.auditActions(f.brandID, "take."); !slices.Equal(a, []string{"take.reviewed", "take.reviewed", "take.selected", "take.reviewed", "take.selected"}) {
+	stills := f.e.count(`SELECT count(*) FROM takes WHERE kind = 'image'`) // passed while production settled, before anything here
+	if a := f.e.auditActions(f.brandID, "take."); !slices.Equal(a[stills:], []string{"take.reviewed", "take.reviewed", "take.selected", "take.reviewed", "take.selected"}) {
 		t.Errorf("audit trail %v", a)
 	}
 	if n := f.e.count(`SELECT count(*) FROM audit_events WHERE action = 'take.selected' AND metadata->>'previous_take_id' = $1`, fmt.Sprint(other.ID)); n != 1 {
@@ -440,7 +445,7 @@ func TestLipSyncAppliesOnlyToTakesOfATalkingShot(t *testing.T) {
 	if st != http.StatusCreated || r.Result != "PASS" || !slices.Contains(aspectsOf(r.ID), "lip_sync") {
 		t.Errorf("talking Take with lip-sync: status %d, %+v, aspects %v", st, r, aspectsOf(r.ID))
 	}
-	if n := f.e.count(`SELECT count(*) FROM take_reviews`); n != 2 {
+	if n := f.e.count(videoReviews); n != 2 {
 		t.Errorf("%d reviews stored, want 2: the refused ones must leave nothing", n)
 	}
 }
@@ -462,7 +467,7 @@ func TestSegregationOfDutiesRefusesATakeNobodyIsRecordedToHaveCreated(t *testing
 	if _, st := f.qc.reviewTake(f.brandID, take.ID, passAll()); st != http.StatusForbidden || !strings.Contains(f.qc.body, "creator_unknown") {
 		t.Errorf("no recorded creator: status %d, %s, want 403 creator_unknown", st, f.qc.body)
 	}
-	if n := f.e.count(`SELECT count(*) FROM take_reviews`); n != 0 {
+	if n := f.e.count(videoReviews); n != 0 {
 		t.Errorf("%d reviews stored after a refusal", n)
 	}
 	// Switched off, the same Take may be reviewed: only the rule refuses it.

@@ -42,6 +42,10 @@ func (l *lazyStarter) QueueAssembly(ctx context.Context, tx pgx.Tx, brandID, ver
 	return l.r.QueueAssembly(ctx, tx, brandID, versionID)
 }
 
+func (l *lazyStarter) QueueAnimation(ctx context.Context, tx pgx.Tx, brandID, takeID int64) error {
+	return l.r.QueueAnimation(ctx, tx, brandID, takeID)
+}
+
 // productionFixture is a Storyboard fixture whose lock queues production through the API's insert-only Runner, as the
 // API does everywhere. A second Runner, which is what cmd/worker runs, works the jobs with fake Providers; start it
 // with work, or leave the jobs queued.
@@ -52,6 +56,28 @@ type productionFixture struct {
 	voice   *provider.Fake
 	talking *provider.FakeTalking
 	runner  *production.Runner
+	// keyframeQC passes the stills waiting in the QC queue while await waits, so a Shot is animated as after a reviewer's
+	// PASS; holdKeyframes leaves them to the test.
+	keyframeQC    *browser
+	holdKeyframes bool
+}
+
+// passKeyframes passes every keyframe still of the Brand that waits for QC and says how many.
+func (f *productionFixture) passKeyframes() (passed int) {
+	f.e.t.Helper()
+	if f.keyframeQC == nil {
+		f.keyframeQC = f.e.joined(f.admin, f.brandID, "keyframes@mitra.test", "qc_reviewer")
+	}
+	queue, _ := f.keyframeQC.qcQueue()
+	for _, q := range queue {
+		if q.Kind == "image" && q.BrandID == f.brandID {
+			if _, st := f.keyframeQC.reviewTake(f.brandID, q.ID, passAll()); st != http.StatusCreated && st != http.StatusConflict {
+				f.e.t.Fatalf("pass still %d: status %d, %s", q.ID, st, f.keyframeQC.body)
+			}
+			passed++
+		}
+	}
+	return passed
 }
 
 func newProductionFixture(t *testing.T, wrap func(*provider.FakeKeyframes) production.KeyframeProvider, opts ...func(*api.Config)) *productionFixture {
@@ -158,6 +184,9 @@ func (f *productionFixture) await(versionID int64, want int) productionView {
 	f.e.t.Helper()
 	deadline := time.Now().Add(20 * time.Second)
 	for {
+		if !f.holdKeyframes {
+			f.passKeyframes()
+		}
 		f.other.storyboard(f.brandID, versionID)
 		var p productionView
 		if err := json.Unmarshal([]byte(f.other.body), &p); err != nil {

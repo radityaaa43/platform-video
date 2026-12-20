@@ -55,7 +55,7 @@ type Service struct {
 	MediaDir string           // where M1 jobs keep their Takes
 	Storage  storage.Storage  // where a Brand's Takes live; nil keeps them in MediaDir
 	Catalog  *catalog.Service // checks and stores an imported clip; needed only by ImportFootage
-	// AutoQC queues Automated QC of each video Take in the transaction that stores it; nil queues none.
+	// AutoQC queues Automated QC of each video Take and keyframe still in the transaction that stores it; nil queues none.
 	AutoQC TakeQCQueue
 }
 
@@ -64,9 +64,9 @@ type TakeQCQueue interface {
 	QueueTakeQC(ctx context.Context, tx pgx.Tx, brandID, takeID int64) error
 }
 
-// queueTakeQC queues Automated QC for a video Take that a Brand's Shot owns.
+// queueTakeQC queues Automated QC for a video Take or keyframe still that a Brand's Shot owns.
 func (s *Service) queueTakeQC(ctx context.Context, tx pgx.Tx, t db.Take) error {
-	if s.AutoQC == nil || t.Kind != "video" || !t.BrandID.Valid || !t.ShotID.Valid {
+	if s.AutoQC == nil || t.Kind != "video" && t.Kind != "image" || !t.BrandID.Valid || !t.ShotID.Valid {
 		return nil
 	}
 	return s.AutoQC.QueueTakeQC(ctx, tx, t.BrandID.Int64, t.ID)

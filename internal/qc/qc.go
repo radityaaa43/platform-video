@@ -45,7 +45,7 @@ var (
 	ErrCreatorUnknown  = errors.New("take creator unknown")
 	ErrInvalidInput    = errors.New("invalid input")
 	ErrAlreadyReviewed = errors.New("take already reviewed")
-	ErrNotReviewable   = errors.New("only a video Take is reviewed")
+	ErrNotReviewable   = errors.New("only a video Take or a keyframe still is reviewed")
 	ErrNotPass         = errors.New("only a Take with QC PASS may be selected")
 	// ErrSuperseded: a newer assembled Video Version replaced this one, so it is no longer reviewed.
 	ErrSuperseded = errors.New("video version superseded")
@@ -58,6 +58,26 @@ type Service struct {
 	Assembly AssemblyQueue
 	// Packages makes a Publication Package per Brand account when a Video Version passes Final Video QC; nil makes none.
 	Packages Packager
+	// Animation starts a Shot's action job or talking candidates in the transaction that passes its keyframe still; nil
+	// starts none.
+	Animation AnimationQueue
+}
+
+// AnimationQueue is the render side of a keyframe still's PASS: it queues the jobs that animate it in tx, so they exist
+// exactly when the PASS does.
+type AnimationQueue interface {
+	QueueAnimation(ctx context.Context, tx pgx.Tx, brandID, takeID int64) error
+}
+
+// reviewable says whether Take QC judges a Take of this kind: a video Take, or a keyframe still before it is animated.
+func reviewable(kind string) bool { return kind == "video" || kind == "image" }
+
+// queueAnimation starts the Shot's animation when the decision is a keyframe still's PASS; any other decision starts nothing.
+func (s *Service) queueAnimation(ctx context.Context, tx pgx.Tx, brandID, takeID int64, kind, result string) error {
+	if s.Animation == nil || kind != "image" || result != "PASS" {
+		return nil
+	}
+	return s.Animation.QueueAnimation(ctx, tx, brandID, takeID)
 }
 
 // AssemblyQueue is the render side of assembly: it inserts the job in tx, so the job exists exactly when the Selected Take does.
@@ -108,33 +128,38 @@ func (s *Service) Queue(ctx context.Context, actor access.Actor) (items []QueueI
 	return items, more, nil
 }
 
-// Open runs the policy and opens a video Take's MP4 for streaming; the caller closes it. Whoever may see Video Versions
+// Open runs the policy and opens a video Take's MP4, or a keyframe still's PNG, for streaming with its content type; the
+// caller closes it. Whoever may see Video Versions
 // may see Takes (Agency staff roles), so a Client Viewer gets access.ErrForbidden and another Brand's Take is not found.
-func (s *Service) Open(ctx context.Context, actor access.Actor, brandID, id int64) (io.ReadSeekCloser, error) {
+func (s *Service) Open(ctx context.Context, actor access.Actor, brandID, id int64) (io.ReadSeekCloser, string, error) {
 	q := db.New(s.Pool)
 	if err := authorize(ctx, q, actor, brandID, access.ReadVideo); err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	m, err := q.GetTakeMedia(ctx, db.GetTakeMediaParams{ID: id, BrandID: pgtype.Int8{Int64: brandID, Valid: true}})
 	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, access.ErrNotVisible
+		return nil, "", access.ErrNotVisible
 	} else if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	if err := purge.EnsureAvailable(ctx, s.Pool, purge.Take, m.ID); err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	if m.SizeBytes == 0 { // shortcut: a Take stored before its size was kept is measured on each request; drop this once none is left
 		r, err := s.Storage.Open(ctx, m.Uri, 0, -1)
 		if err != nil {
-			return nil, err
+			return nil, "", err
 		}
 		defer r.Close()
 		if m.SizeBytes, err = io.Copy(io.Discard, r); err != nil {
-			return nil, err
+			return nil, "", err
 		}
 	}
-	return catalog.NewObjectReader(ctx, s.Storage, m.Uri, m.SizeBytes), nil
+	mime := "video/mp4"
+	if m.Kind == "image" {
+		mime = "image/png"
+	}
+	return catalog.NewObjectReader(ctx, s.Storage, m.Uri, m.SizeBytes), mime, nil
 }
 
 // OpenPoster opens a video Take's poster under the policy of Open. A Take without one (made before posters, or whose
@@ -208,7 +233,7 @@ func (s *Service) Record(ctx context.Context, actor access.Actor, brandID, takeI
 		if mv.SegregationOfDuties && take.CreatorID == actor.UserID {
 			return access.ErrForbidden
 		}
-		if take.Kind != "video" {
+		if !reviewable(take.Kind) {
 			return ErrNotReviewable
 		}
 		result, err := validAspects(aspects, take.Talking)
@@ -236,15 +261,18 @@ func (s *Service) Record(ctx context.Context, actor access.Actor, brandID, takeI
 			}
 		}
 		out = Review{ID: row.ID, TakeID: takeID, Result: result, MandateVersion: mv.Number, CreatedAt: row.CreatedAt.Time}
-		return audit.Record(ctx, q, audit.Event{Actor: actor.UserID, Action: "take.reviewed", Brand: brandID, SubjectType: "take", SubjectID: takeID,
+		if err := audit.Record(ctx, q, audit.Event{Actor: actor.UserID, Action: "take.reviewed", Brand: brandID, SubjectType: "take", SubjectID: takeID,
 			Metadata: map[string]string{"result": result, "kind": "human", "shot_id": fmt.Sprint(take.ShotID.Int64),
-				"mandate_version": fmt.Sprint(mv.Number), "failed_aspects": strings.Join(failed, ",")}})
+				"mandate_version": fmt.Sprint(mv.Number), "failed_aspects": strings.Join(failed, ",")}}); err != nil {
+			return err
+		}
+		return s.queueAnimation(ctx, tx, brandID, takeID, take.Kind, result)
 	})
 	return out, err
 }
 
-// Select makes takeID the Selected Take of a Shot. Only a Take of that Shot with QC PASS qualifies; a FAIL or an
-// unreviewed Take is refused. The choice belongs to the Shot, so every Variant that lists a shared Shot uses it.
+// Select makes takeID the Selected Take of a Shot. Only a video Take of that Shot with QC PASS qualifies; a FAIL or an
+// unreviewed Take is refused, and a keyframe still is no Take of the Shot to select. The choice belongs to the Shot, so every Variant that lists a shared Shot uses it.
 func (s *Service) Select(ctx context.Context, actor access.Actor, brandID, shotID, takeID int64) error {
 	if err := authorize(ctx, db.New(s.Pool), actor, brandID, access.ManageStoryboards); err != nil {
 		return err
@@ -252,7 +280,7 @@ func (s *Service) Select(ctx context.Context, actor access.Actor, brandID, shotI
 	return pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
 		q := db.New(tx)
 		take, err := q.GetTakeForReview(ctx, db.GetTakeForReviewParams{ID: takeID, BrandID: pgtype.Int8{Int64: brandID, Valid: true}})
-		if errors.Is(err, pgx.ErrNoRows) || err == nil && take.ShotID.Int64 != shotID {
+		if errors.Is(err, pgx.ErrNoRows) || err == nil && (take.ShotID.Int64 != shotID || take.Kind != "video") {
 			return access.ErrNotVisible
 		} else if err != nil {
 			return err

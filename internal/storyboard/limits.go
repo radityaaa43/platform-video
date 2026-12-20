@@ -20,7 +20,7 @@ type ShotProduction struct {
 }
 
 // shotProductions fills the Generation Limit state of each Shot that makes something here (Real Footage does not).
-func (s *Service) shotProductions(ctx context.Context, q *db.Queries, brandID, versionID int64, shots []Shot, jobs []RenderJob) ([]ShotProduction, error) {
+func (s *Service) shotProductions(ctx context.Context, q *db.Queries, brandID, versionID int64, shots []Shot, jobs []RenderJob, takes []Take) ([]ShotProduction, error) {
 	m, err := mandate.InForce(ctx, q, brandID)
 	if err != nil {
 		return nil, err
@@ -49,7 +49,6 @@ func (s *Service) shotProductions(ctx context.Context, q *db.Queries, brandID, v
 			switch j.Step {
 			case production.StepKeyframe:
 				attempts[production.LimitKeyframe]++
-				still = still || j.Status == "succeeded"
 			case production.StepVoice:
 				audio = audio || j.Status == "succeeded"
 			case production.StepTalkingVideo:
@@ -57,6 +56,9 @@ func (s *Service) shotProductions(ctx context.Context, q *db.Queries, brandID, v
 			default:
 				attempts[production.LimitAction]++
 			}
+		}
+		for _, t := range takes {
+			still = still || t.ShotID == sh.ID && t.passedStill()
 		}
 		step := production.NextStep(plan, still, audio)
 		if a, ok := awaiting[sh.ID]; ok {

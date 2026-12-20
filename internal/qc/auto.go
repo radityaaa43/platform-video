@@ -37,7 +37,7 @@ func (s *Service) AutomatedTakeAspects(ctx context.Context, brandID, takeID int6
 		return nil, err
 	}
 	take, err := q.GetTakeForReview(ctx, db.GetTakeForReviewParams{ID: takeID, BrandID: pgtype.Int8{Int64: brandID, Valid: true}})
-	if errors.Is(err, pgx.ErrNoRows) || err == nil && take.Kind != "video" {
+	if errors.Is(err, pgx.ErrNoRows) || err == nil && !reviewable(take.Kind) {
 		return nil, nil
 	} else if err != nil {
 		return nil, err
@@ -51,7 +51,8 @@ func (s *Service) AutomatedTakeAspects(ctx context.Context, brandID, takeID int6
 }
 
 // AutoTake is the outcome of an Automated QC decision on a Take. Retry is true when the Shot is left with no Selected Take
-// and no Take still waiting for QC: the next attempt is due, within the Generation Limit.
+// and no Take still waiting for QC, or for a keyframe still with no still that passed or waits: the next attempt is due,
+// within the Generation Limit.
 type AutoTake struct {
 	Review
 	Retry bool
@@ -59,11 +60,12 @@ type AutoTake struct {
 
 // RecordAutomatedTake stores Automated QC's decision for a Take in tx: the aspects, kind 'automated' and the Brand Mandate
 // version in force. The first PASS Take of a Shot becomes its Selected Take, which queues assembly once every Shot has
-// one. A FAIL changes nothing else: it already counts toward the Generation Limit as the attempt that made the Take.
+// one; a keyframe still's PASS starts the Shot's animation instead. A FAIL changes nothing else: it already counts toward
+// the Generation Limit as the attempt that made the Take.
 func (s *Service) RecordAutomatedTake(ctx context.Context, tx pgx.Tx, brandID, takeID int64, aspects map[string]string) (AutoTake, error) {
 	q := db.New(tx)
 	take, err := q.GetTakeForReview(ctx, db.GetTakeForReviewParams{ID: takeID, BrandID: pgtype.Int8{Int64: brandID, Valid: true}})
-	if errors.Is(err, pgx.ErrNoRows) || err == nil && take.Kind != "video" {
+	if errors.Is(err, pgx.ErrNoRows) || err == nil && !reviewable(take.Kind) {
 		return AutoTake{}, ErrNotAutomated
 	} else if err != nil {
 		return AutoTake{}, err
@@ -106,6 +108,14 @@ func (s *Service) RecordAutomatedTake(ctx context.Context, tx pgx.Tx, brandID, t
 		Metadata: map[string]string{"result": result, "kind": "automated", "shot_id": fmt.Sprint(shotID),
 			"mandate_version": fmt.Sprint(mv.Number), "failed_aspects": strings.Join(failed, ",")}}); err != nil {
 		return AutoTake{}, err
+	}
+	if take.Kind == "image" {
+		if result == "PASS" {
+			return out, s.queueAnimation(ctx, tx, brandID, takeID, take.Kind, result)
+		}
+		open, err := q.CountShotOpenKeyframes(ctx, db.CountShotOpenKeyframesParams{ShotID: take.ShotID, BrandID: pgtype.Int8{Int64: brandID, Valid: true}, ExceptID: takeID})
+		out.Retry = err == nil && open == 0
+		return out, err
 	}
 	if result == "PASS" {
 		if _, err := q.LockBrandSelections(ctx, brandID); err != nil {

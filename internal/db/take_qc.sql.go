@@ -11,6 +11,27 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const countShotOpenKeyframes = `-- name: CountShotOpenKeyframes :one
+SELECT count(*)::int FROM takes t
+WHERE t.shot_id = $1 AND t.brand_id = $2 AND t.kind = 'image' AND t.id <> $3
+  AND NOT EXISTS (SELECT 1 FROM take_reviews r WHERE r.take_id = t.id AND r.result = 'FAIL')
+`
+
+type CountShotOpenKeyframesParams struct {
+	ShotID   pgtype.Int8
+	BrandID  pgtype.Int8
+	ExceptID int64
+}
+
+// The Shot's keyframe stills other than @except_id that passed Take QC or still wait for it: while one does, a failed still
+// needs no new attempt.
+func (q *Queries) CountShotOpenKeyframes(ctx context.Context, arg CountShotOpenKeyframesParams) (int32, error) {
+	row := q.db.QueryRow(ctx, countShotOpenKeyframes, arg.ShotID, arg.BrandID, arg.ExceptID)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const countShotUnreviewedTakes = `-- name: CountShotUnreviewedTakes :one
 SELECT count(*)::int FROM takes t
 WHERE t.shot_id = $1 AND t.brand_id = $2 AND t.kind = 'video' AND t.id <> $3
@@ -80,7 +101,7 @@ func (q *Queries) GetTakeForReview(ctx context.Context, arg GetTakeForReviewPara
 }
 
 const getTakeMedia = `-- name: GetTakeMedia :one
-SELECT id, uri, size_bytes, poster_uri FROM takes WHERE id = $1 AND brand_id = $2 AND kind = 'video' AND shot_id IS NOT NULL
+SELECT id, kind, uri, size_bytes, poster_uri FROM takes WHERE id = $1 AND brand_id = $2 AND kind IN ('video', 'image') AND shot_id IS NOT NULL
 `
 
 type GetTakeMediaParams struct {
@@ -90,6 +111,7 @@ type GetTakeMediaParams struct {
 
 type GetTakeMediaRow struct {
 	ID        int64
+	Kind      string
 	Uri       string
 	SizeBytes int64
 	PosterUri string
@@ -100,6 +122,7 @@ func (q *Queries) GetTakeMedia(ctx context.Context, arg GetTakeMediaParams) (Get
 	var i GetTakeMediaRow
 	err := row.Scan(
 		&i.ID,
+		&i.Kind,
 		&i.Uri,
 		&i.SizeBytes,
 		&i.PosterUri,
@@ -210,13 +233,13 @@ const listTakeQCQueue = `-- name: ListTakeQCQueue :many
 WITH my_brands AS (
     SELECT DISTINCT brand_id FROM brand_assignments WHERE user_id = $1::bigint AND role = ANY($2::text[])
 )
-SELECT t.id, t.brand_id, b.name AS brand_name, cl.name AS client_name, t.shot_id, t.source, t.duration_ms, t.created_at, t.poster_uri,
+SELECT t.id, t.kind, t.brand_id, b.name AS brand_name, cl.name AS client_name, t.shot_id, t.source, t.duration_ms, t.created_at, t.poster_uri,
        s.role AS shot_role, s.framing, s.action, s.dialogue, s.duration_seconds,
        a.core_message, ca.name AS campaign_name,
        COALESCE(t.imported_by, j.requested_by, 0)::bigint AS creator_id,
        ((j.step = 'talking_video') IS TRUE)::boolean AS talking,
        COALESCE(p.shot_position, 0)::int AS shot_position, COALESCE(p.variant_position, 0)::int AS variant_position,
-       (SELECT count(*) FROM takes t2 WHERE t2.shot_id = t.shot_id AND t2.kind = 'video' AND t2.id <= t.id)::int AS take_number,
+       (SELECT count(*) FROM takes t2 WHERE t2.shot_id = t.shot_id AND t2.kind = t.kind AND t2.id <= t.id)::int AS take_number,
        m.segregation_of_duties
 FROM takes t
 JOIN my_brands mb ON mb.brand_id = t.brand_id
@@ -238,7 +261,7 @@ LEFT JOIN LATERAL (
     ORDER BY (v.id = j.variant_id) DESC, sv.version DESC, v.position
     LIMIT 1
 ) p ON true
-WHERE t.kind = 'video' AND NOT EXISTS (SELECT 1 FROM take_reviews r WHERE r.take_id = t.id)
+WHERE t.kind IN ('video', 'image') AND NOT EXISTS (SELECT 1 FROM take_reviews r WHERE r.take_id = t.id)
 ORDER BY t.id
 LIMIT 101
 `
@@ -250,6 +273,7 @@ type ListTakeQCQueueParams struct {
 
 type ListTakeQCQueueRow struct {
 	ID                  int64
+	Kind                string
 	BrandID             pgtype.Int8
 	BrandName           string
 	ClientName          string
@@ -273,12 +297,12 @@ type ListTakeQCQueueRow struct {
 	SegregationOfDuties bool
 }
 
-// The video Takes still waiting for human QC in the Brands where @user_id holds one of @roles, oldest first. The Brand
+// The video Takes and keyframe stills still waiting for human QC in the Brands where @user_id holds one of @roles, oldest first. The Brand
 // scope is part of the query, so no row of another Brand is ever read. creator_id is who asked for the Take (the person
 // who locked the version, or who imported the clip; 0 when nothing recorded who): Segregation of Duties compares it with the
 // reviewer and refuses when it is 0. shot_position and variant_position name the Shot as the Variant page does, in the
 // Variant that asked for the Take (for a Shot shared by Variants: the latest Storyboard Version that lists it). take_number
-// counts the Shot's video Takes, oldest first, as the Variant page does. talking is true for a Take of a Talking Shot, the
+// counts the Shot's Takes of the same kind, oldest first, as the Variant page does for video Takes. talking is true for a Take of a Talking Shot, the
 // only one lip-sync applies to.
 // shortcut: the first 100 only (101 are read, to know whether more wait) and no keyset paging; page it when a reviewer's queue outgrows that.
 func (q *Queries) ListTakeQCQueue(ctx context.Context, arg ListTakeQCQueueParams) ([]ListTakeQCQueueRow, error) {
@@ -292,6 +316,7 @@ func (q *Queries) ListTakeQCQueue(ctx context.Context, arg ListTakeQCQueueParams
 		var i ListTakeQCQueueRow
 		if err := rows.Scan(
 			&i.ID,
+			&i.Kind,
 			&i.BrandID,
 			&i.BrandName,
 			&i.ClientName,

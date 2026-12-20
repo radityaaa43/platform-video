@@ -12,6 +12,7 @@ import { Section } from "@/design-system/components/section";
 import { StatusBadge } from "@/design-system/components/status-badge";
 import { VideoPlayer } from "@/design-system/components/video-player";
 import { Alert, AlertDescription, AlertTitle } from "@/design-system/ui/alert";
+import { AspectRatio } from "@/design-system/ui/aspect-ratio";
 import { Button } from "@/design-system/ui/button";
 import { Field, FieldLabel } from "@/design-system/ui/field";
 import { toast } from "@/design-system/ui/sonner";
@@ -56,8 +57,8 @@ export async function qcAction({ request }: ActionFunctionArgs): Promise<SaveRes
 
 const day = new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 const sourceLabels = { generated: "Dihasilkan Provider", imported: "Footage berlisensi" } as const;
-/** "Shot 1, Hook · Take 2": the Shot as the Variant page names it, and which of its Takes. */
-const takeTitle = (t: QCTake) => `Shot ${t.shotPosition}, ${roleLabels[t.shotRole] ?? t.shotRole} · Take ${t.takeNumber}`;
+/** "Shot 1, Hook · Take 2" (or "· Keyframe 2" for a still): the Shot as the Variant page names it, and which of its Takes. */
+const takeTitle = (t: QCTake) => `Shot ${t.shotPosition}, ${roleLabels[t.shotRole] ?? t.shotRole} · ${t.kind === "image" ? "Keyframe" : "Take"} ${t.takeNumber}`;
 const where = (t: QCTake) => `Variant ${t.variantPosition} · ${t.campaignName}`;
 
 function ReviewForm({ take, fetcher, played }: { take: QCTake; fetcher: FetcherWithComponents<SaveResult>; played: boolean }) {
@@ -68,7 +69,9 @@ function ReviewForm({ take, fetcher, played }: { take: QCTake; fetcher: FetcherW
   const busy = fetcher.state !== "idle";
   const verdict =
     result === "PASS"
-      ? "Hasil: Lulus. Take ini bisa dipilih sebagai Selected Take."
+      ? take.kind === "image"
+        ? "Hasil: Lulus. Shot ini dianimasikan dari keyframe pertama yang lulus."
+        : "Hasil: Lulus. Take ini bisa dipilih sebagai Selected Take."
       : result === "FAIL"
         ? "Hasil: Gagal. Satu aspek yang gagal menahan Shot ini."
         : `${missing} aspek belum dinilai.`;
@@ -104,9 +107,11 @@ function ReviewForm({ take, fetcher, played }: { take: QCTake; fetcher: FetcherW
   );
 }
 
-/** The Take's footage above its aspects. `played` turns true once playback starts, and the reviewer's pass-all shortcut waits for it. */
+/** The Take's footage above its aspects. `played` turns true once playback starts, and the reviewer's pass-all shortcut waits for it; a keyframe still is seen at once. */
 function Detail({ take, fetcher }: { take: QCTake; fetcher: FetcherWithComponents<SaveResult> }) {
-  const [played, setPlayed] = useState(false);
+  const still = take.kind === "image";
+  const [played, setPlayed] = useState(still);
+  const src = `/api/v1/brands/${take.brandId}/takes/${take.id}/stream`;
   return (
     <div className="flex flex-col gap-5">
       <div className="flex flex-col gap-1">
@@ -116,7 +121,13 @@ function Detail({ take, fetcher }: { take: QCTake; fetcher: FetcherWithComponent
         </p>
       </div>
       <div className="grid gap-5 md:grid-cols-[13rem_minmax(0,1fr)]">
-        <VideoPlayer label={takeTitle(take)} src={`/api/v1/brands/${take.brandId}/takes/${take.id}/stream`} poster={take.posterUrl} onPlay={() => setPlayed(true)} className="max-md:max-w-52" />
+        {still ? (
+          <AspectRatio ratio={9 / 16} className="w-full overflow-hidden rounded-container bg-muted max-md:max-w-52">
+            <img src={src} alt={takeTitle(take)} className="absolute inset-0 size-full object-contain" />
+          </AspectRatio>
+        ) : (
+          <VideoPlayer label={takeTitle(take)} src={src} poster={take.posterUrl} onPlay={() => setPlayed(true)} className="max-md:max-w-52" />
+        )}
         <DetailList
           items={[
             { label: "Pesan inti", value: take.coreMessage },
@@ -124,7 +135,7 @@ function Detail({ take, fetcher }: { take: QCTake; fetcher: FetcherWithComponent
             { label: "Dialog", value: take.dialogue || "Tidak ada" },
             { label: "Framing", value: framingLabels[take.framing] },
             { label: "Durasi target", value: `${take.durationSeconds} detik` },
-            { label: "Sumber Take", value: `${sourceLabels[take.source]}, ${(take.durationMs / 1000).toFixed(1)} detik` },
+            { label: "Sumber Take", value: still ? sourceLabels[take.source] : `${sourceLabels[take.source]}, ${(take.durationMs / 1000).toFixed(1)} detik` },
           ]}
         />
       </div>
@@ -140,7 +151,7 @@ function Detail({ take, fetcher }: { take: QCTake; fetcher: FetcherWithComponent
   );
 }
 
-/** The QC queue: the video Takes of the Brands where the person is a QC Reviewer, and the one chosen beside it; below it the Video Versions waiting for Final Video QC. */
+/** The QC queue: the video Takes and keyframe stills of the Brands where the person is a QC Reviewer, and the one chosen beside it; below it the Video Versions waiting for Final Video QC. */
 export function QCPage() {
   const { takes, more, videoVersions, videosMore } = useLoaderData<typeof qcLoader>();
   const severalBrands = new Set(takes.map((t) => t.brandId)).size > 1;
@@ -160,11 +171,11 @@ export function QCPage() {
 
   return (
     <div className="flex w-full flex-col gap-6">
-      <PageHeader title="Antrean QC" description="Tinjau Take video dan Video Version dari Brand tempat Anda menjadi QC Reviewer. Satu aspek yang gagal menahan Shot atau video." />
+      <PageHeader title="Antrean QC" description="Tinjau Take video, keyframe, dan Video Version dari Brand tempat Anda menjadi QC Reviewer. Satu aspek yang gagal menahan Shot atau video." />
       {takes.length === 0 && videoVersions.length === 0 ? (
         <EmptyState
           title="Tidak ada Take yang menunggu"
-          description="Take video baru dan Video Version yang siap ditinjau dari Brand tempat Anda menjadi QC Reviewer muncul di sini."
+          description="Take video, keyframe, dan Video Version baru yang siap ditinjau dari Brand tempat Anda menjadi QC Reviewer muncul di sini."
         />
       ) : null}
       {current ? (

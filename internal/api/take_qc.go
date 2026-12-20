@@ -16,7 +16,7 @@ func (s *server) listQCTakes(w http.ResponseWriter, r *http.Request) {
 	}
 	out := make([]map[string]any, len(items))
 	for i, t := range items {
-		out[i] = map[string]any{"id": t.ID, "brandId": t.BrandID.Int64, "brandName": t.BrandName, "clientName": t.ClientName, "campaignName": t.CampaignName,
+		out[i] = map[string]any{"id": t.ID, "kind": t.Kind, "brandId": t.BrandID.Int64, "brandName": t.BrandName, "clientName": t.ClientName, "campaignName": t.CampaignName,
 			"coreMessage": t.CoreMessage, "shotId": t.ShotID.Int64, "shotRole": t.ShotRole, "framing": t.Framing, "action": t.Action, "dialogue": t.Dialogue,
 			"durationSeconds": t.DurationSeconds, "source": t.Source, "durationMs": t.DurationMs, "createdAt": t.CreatedAt.Time, "canReview": t.CanReview,
 			"shotPosition": t.ShotPosition, "variantPosition": t.VariantPosition, "takeNumber": t.TakeNumber, "talking": t.Talking}
@@ -58,16 +58,16 @@ func (s *server) selectTake(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"shotId": shotID, "takeId": in.TakeID})
 }
 
-// serveTake streams a video Take for the QC pane and the Take tab. The policy runs on every call, no URL outlives a
+// serveTake streams a video Take or keyframe still for the QC pane and the Take tab. The policy runs on every call, no URL outlives a
 // revoked assignment, and http.ServeContent answers Range requests so the player can seek. The file is all it sends.
 func (s *server) serveTake(w http.ResponseWriter, r *http.Request) {
-	body, err := s.qc.Open(r.Context(), actor(r), brandID(r), pathID(r, "takeID"))
+	body, mime, err := s.qc.Open(r.Context(), actor(r), brandID(r), pathID(r, "takeID"))
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
 	defer body.Close()
-	w.Header().Set("Content-Type", "video/mp4")
+	w.Header().Set("Content-Type", mime)
 	http.ServeContent(w, r, "", time.Time{}, body)
 }
 

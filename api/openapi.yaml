@@ -528,7 +528,7 @@ paths:
     get:
       operationId: streamTake
       summary: |
-        A video Take's MP4 for the player in the QC queue and on the Take tab, streamed through the API with the policy
+        A video Take's MP4, or a keyframe still's PNG, for the QC queue and the Take tab, streamed through the API with the policy
         checked on every request. Supports HTTP Range (206) so the player can seek. The response is the file and nothing else:
         no cost, no prompt. Agency staff roles only (Account Manager, Editor, QC Reviewer, Publisher); a Client Viewer is
         403 and another Brand's Take is 404. There are no signed URLs: a revoked assignment is refused on the next request.
@@ -4252,10 +4252,11 @@ components:
         purgeState: { type: string, enum: [available, purge_pending, purged], description: "Anything but available: the Take's file is gone or going (410 media_purged), so it is not played." }
     QCTake:
       type: object
-      required: [id, brandId, brandName, clientName, shotId, shotRole, framing, action, dialogue, durationSeconds, campaignName, coreMessage, source, durationMs, createdAt, canReview, shotPosition, variantPosition, takeNumber, talking]
-      description: A video Take waiting for QC, with the Shot it answers and where it belongs.
+      required: [id, kind, brandId, brandName, clientName, shotId, shotRole, framing, action, dialogue, durationSeconds, campaignName, coreMessage, source, durationMs, createdAt, canReview, shotPosition, variantPosition, takeNumber, talking]
+      description: A video Take or keyframe still waiting for QC, with the Shot it answers and where it belongs.
       properties:
         id: { type: integer, format: int64 }
+        kind: { type: string, enum: [video, image], description: "image is a keyframe still: the Shot is animated from the first of its stills that passes." }
         brandId: { type: integer, format: int64 }
         brandName: { type: string }
         clientName: { type: string }
@@ -4273,7 +4274,7 @@ components:
         canReview: { type: boolean, description: "False when Segregation of Duties forbids this reviewer: they created the Take, or nothing records who did." }
         shotPosition: { type: integer, description: "The Shot's number in the Variant that asked for the Take, as the Variant page shows it." }
         variantPosition: { type: integer, description: "The Variant's number in its Ad." }
-        takeNumber: { type: integer, description: "The Take's number among the video Takes of its Shot, oldest first." }
+        takeNumber: { type: integer, description: "The Take's number among the Takes of its kind of its Shot, oldest first." }
         talking: { type: boolean, description: "True for a Take of a Talking Shot, the only kind lip-sync applies to; a PASS needs no lip-sync for any other Take." }
         posterUrl: { type: string, description: "The Take's poster (a JPEG frame), under the same policy as its stream. Absent when it has none." }
     TakeReview:

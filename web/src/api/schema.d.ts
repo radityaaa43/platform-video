@@ -444,7 +444,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * A video Take's MP4 for the player in the QC queue and on the Take tab, streamed through the API with the policy
+         * A video Take's MP4, or a keyframe still's PNG, for the QC queue and the Take tab, streamed through the API with the policy
          *     checked on every request. Supports HTTP Range (206) so the player can seek. The response is the file and nothing else:
          *     no cost, no prompt. Agency staff roles only (Account Manager, Editor, QC Reviewer, Publisher); a Client Viewer is
          *     403 and another Brand's Take is 404. There are no signed URLs: a revoked assignment is refused on the next request.
@@ -4041,10 +4041,15 @@ export interface components {
              */
             purgeState: "available" | "purge_pending" | "purged";
         };
-        /** @description A video Take waiting for QC, with the Shot it answers and where it belongs. */
+        /** @description A video Take or keyframe still waiting for QC, with the Shot it answers and where it belongs. */
         QCTake: {
             /** Format: int64 */
             id: number;
+            /**
+             * @description image is a keyframe still: the Shot is animated from the first of its stills that passes.
+             * @enum {string}
+             */
+            kind: "video" | "image";
             /** Format: int64 */
             brandId: number;
             brandName: string;
@@ -4076,7 +4081,7 @@ export interface components {
             shotPosition: number;
             /** @description The Variant's number in its Ad. */
             variantPosition: number;
-            /** @description The Take's number among the video Takes of its Shot, oldest first. */
+            /** @description The Take's number among the Takes of its kind of its Shot, oldest first. */
             takeNumber: number;
             /** @description True for a Take of a Talking Shot, the only kind lip-sync applies to; a PASS needs no lip-sync for any other Take. */
             talking: boolean;
