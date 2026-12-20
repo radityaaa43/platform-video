@@ -61,26 +61,50 @@ RETURNING id, created_at;
 INSERT INTO take_review_aspects (review_id, aspect, result) VALUES (@review_id, @aspect, @result);
 
 -- name: GetSelectedTakeID :one
-SELECT take_id FROM selected_takes WHERE shot_id = @shot_id AND brand_id = @brand_id;
+SELECT take_id FROM selected_takes WHERE storyboard_version_id = @version_id AND shot_id = @shot_id AND brand_id = @brand_id;
+
+-- name: ShotHasSelectedTake :one
+-- Whether any Storyboard Version that lists the Shot has a Selected Take for it.
+SELECT EXISTS (SELECT 1 FROM selected_takes WHERE shot_id = @shot_id AND brand_id = @brand_id)::boolean;
+
+-- name: ListLockedVersionsListingShot :many
+-- Those of @version_ids that are locked Storyboard Versions of the Brand listing the Shot: the ones it can be selected in.
+SELECT v.id FROM storyboard_versions v
+JOIN storyboard_shots ss ON ss.storyboard_version_id = v.id AND ss.shot_id = @shot_id
+WHERE v.id = ANY(@version_ids::bigint[]) AND v.brand_id = @brand_id AND v.locked_at IS NOT NULL;
 
 -- name: SetSelectedTake :one
 -- The foreign key to take_reviews refuses a Take whose review is not PASS (foreign_key_violation).
-INSERT INTO selected_takes (shot_id, brand_id, take_id, selected_by)
-VALUES (@shot_id, @brand_id, @take_id, @selected_by)
-ON CONFLICT (shot_id) DO UPDATE SET take_id = EXCLUDED.take_id, selected_by = EXCLUDED.selected_by, selected_at = now()
+INSERT INTO selected_takes (storyboard_version_id, shot_id, brand_id, take_id, selected_by)
+VALUES (@version_id, @shot_id, @brand_id, @take_id, @selected_by)
+ON CONFLICT (storyboard_version_id, shot_id) DO UPDATE SET take_id = EXCLUDED.take_id, selected_by = EXCLUDED.selected_by, selected_at = now()
 RETURNING selected_at;
 
 -- name: GetTakeReviewResult :one
 SELECT result FROM take_reviews WHERE take_id = @take_id AND brand_id = @brand_id;
 
 -- name: ListVersionTakeQC :many
--- The QC result ('' when not reviewed) and Selected Take flag of every Take of the Shots a Storyboard Version lists.
+-- The QC result ('' when not reviewed) and Selected Take flag, in this version, of every Take of the Shots it lists.
 SELECT t.id, COALESCE(r.result, '')::text AS qc, (st.take_id IS NOT NULL)::boolean AS selected
 FROM takes t
 LEFT JOIN take_reviews r ON r.take_id = t.id
-LEFT JOIN selected_takes st ON st.take_id = t.id
+LEFT JOIN selected_takes st ON st.take_id = t.id AND st.storyboard_version_id = @version_id
 WHERE t.brand_id = @brand_id
   AND t.shot_id IN (SELECT shot_id FROM storyboard_shots WHERE storyboard_version_id = @version_id AND brand_id = @brand_id);
+
+-- name: ListVersionSiblingSelections :many
+-- For each Shot the Storyboard Version lists, the latest locked Storyboard Version of every other Variant that lists it
+-- too, with its Selected Take for the Shot (0 when it has none): where an Editor may also use a Take (ADR-0016).
+SELECT DISTINCT ON (own.shot_id, va.position) own.shot_id, sv.id AS version_id, sv.version, va.position AS variant_position,
+       COALESCE(st.take_id, 0)::bigint AS selected_take_id
+FROM storyboard_shots own
+JOIN storyboard_versions me ON me.id = own.storyboard_version_id
+JOIN storyboard_shots ss ON ss.shot_id = own.shot_id
+JOIN storyboard_versions sv ON sv.id = ss.storyboard_version_id AND sv.locked_at IS NOT NULL AND sv.variant_id <> me.variant_id
+JOIN variants va ON va.id = sv.variant_id
+LEFT JOIN selected_takes st ON st.storyboard_version_id = sv.id AND st.shot_id = own.shot_id
+WHERE own.storyboard_version_id = @version_id AND own.brand_id = @brand_id
+ORDER BY own.shot_id, va.position, sv.version DESC;
 
 -- name: InsertAutomatedTakeReview :one
 -- Automated QC's decision (ADR 0011): kind 'automated' and no reviewer. Returns pgx.ErrNoRows when the Take was reviewed already.
@@ -89,11 +113,23 @@ VALUES (@take_id, @brand_id, 'automated', @result, @mandate_version_id)
 ON CONFLICT (take_id) DO NOTHING
 RETURNING id, created_at;
 
--- name: SetAutomatedSelectedTake :execrows
--- The first PASS Take of a Shot is its Selected Take, chosen by nobody: a Shot that has one keeps it. 1 when this Take was selected.
-INSERT INTO selected_takes (shot_id, brand_id, take_id)
-VALUES (@shot_id, @brand_id, @take_id)
-ON CONFLICT (shot_id) DO NOTHING;
+-- name: SetAutomatedSelectedTakes :many
+-- Automated QC's selection, chosen by nobody (ADR 0011, ADR-0016): in every locked Storyboard Version that lists the Shot,
+-- each listed Shot without a Selected Take gets its first PASS Take. A version locked after its shared Shots passed so
+-- gets them too; a Shot that has a Selected Take in a version keeps it. Returns what was selected where.
+INSERT INTO selected_takes (storyboard_version_id, shot_id, brand_id, take_id)
+SELECT ss.storyboard_version_id, ss.shot_id, ss.brand_id, first.take_id
+FROM storyboard_versions v
+JOIN storyboard_shots own ON own.storyboard_version_id = v.id AND own.shot_id = @shot_id
+JOIN storyboard_shots ss ON ss.storyboard_version_id = v.id
+JOIN LATERAL (
+    SELECT t.id AS take_id FROM takes t JOIN take_reviews r ON r.take_id = t.id AND r.result = 'PASS'
+    WHERE t.shot_id = ss.shot_id AND t.brand_id = ss.brand_id AND t.kind = 'video'
+    ORDER BY t.id LIMIT 1
+) first ON true
+WHERE v.brand_id = @brand_id AND v.locked_at IS NOT NULL
+ON CONFLICT (storyboard_version_id, shot_id) DO NOTHING
+RETURNING storyboard_version_id, shot_id, take_id;
 
 -- name: CountShotUnreviewedTakes :one
 -- The Shot's video Takes other than @except_id that no QC decision covers yet.

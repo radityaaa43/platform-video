@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -59,9 +60,10 @@ type AutoTake struct {
 }
 
 // RecordAutomatedTake stores Automated QC's decision for a Take in tx: the aspects, kind 'automated' and the Brand Mandate
-// version in force. The first PASS Take of a Shot becomes its Selected Take, which queues assembly once every Shot has
-// one; a keyframe still's PASS starts the Shot's animation instead. A FAIL changes nothing else: it already counts toward
-// the Generation Limit as the attempt that made the Take.
+// version in force. The first PASS Take of a Shot becomes its Selected Take in each locked Storyboard Version that has none
+// for it, which queues assembly of a version once every Shot it lists has one; a keyframe still's PASS starts the Shot's
+// animation instead. A FAIL changes nothing else: it already counts toward the Generation Limit as the attempt that made
+// the Take.
 func (s *Service) RecordAutomatedTake(ctx context.Context, tx pgx.Tx, brandID, takeID int64, aspects map[string]string) (AutoTake, error) {
 	q := db.New(tx)
 	take, err := q.GetTakeForReview(ctx, db.GetTakeForReviewParams{ID: takeID, BrandID: pgtype.Int8{Int64: brandID, Valid: true}})
@@ -121,22 +123,28 @@ func (s *Service) RecordAutomatedTake(ctx context.Context, tx pgx.Tx, brandID, t
 		if _, err := q.LockBrandSelections(ctx, brandID); err != nil {
 			return AutoTake{}, err
 		}
-		n, err := q.SetAutomatedSelectedTake(ctx, db.SetAutomatedSelectedTakeParams{ShotID: shotID, BrandID: brandID, TakeID: takeID})
-		if err != nil || n == 0 { // a Shot that has a Selected Take keeps it
+		selected, err := q.SetAutomatedSelectedTakes(ctx, db.SetAutomatedSelectedTakesParams{ShotID: shotID, BrandID: brandID})
+		if err != nil { // a Storyboard Version that has a Selected Take for a Shot keeps it
 			return out, err
 		}
-		if err := audit.Record(ctx, q, audit.Event{Action: "take.selected", Brand: brandID, SubjectType: "take", SubjectID: takeID,
-			Metadata: map[string]string{"shot_id": fmt.Sprint(shotID), "kind": "automated"}}); err != nil {
-			return AutoTake{}, err
+		var versions []int64
+		for _, sel := range selected {
+			if err := audit.Record(ctx, q, audit.Event{Action: "take.selected", Brand: brandID, SubjectType: "take", SubjectID: sel.TakeID,
+				Metadata: map[string]string{"shot_id": fmt.Sprint(sel.ShotID), "storyboard_version_id": fmt.Sprint(sel.StoryboardVersionID), "kind": "automated"}}); err != nil {
+				return AutoTake{}, err
+			}
+			if !slices.Contains(versions, sel.StoryboardVersionID) {
+				versions = append(versions, sel.StoryboardVersionID)
+			}
 		}
-		return out, s.queueAssembly(ctx, tx, brandID, shotID)
+		return out, s.queueAssembly(ctx, tx, brandID, versions)
 	}
-	if _, err := q.GetSelectedTakeID(ctx, db.GetSelectedTakeIDParams{ShotID: shotID, BrandID: brandID}); errors.Is(err, pgx.ErrNoRows) {
+	if has, err := q.ShotHasSelectedTake(ctx, db.ShotHasSelectedTakeParams{ShotID: shotID, BrandID: brandID}); err != nil {
+		return AutoTake{}, err
+	} else if !has {
 		waiting, err := q.CountShotUnreviewedTakes(ctx, db.CountShotUnreviewedTakesParams{ShotID: take.ShotID, BrandID: pgtype.Int8{Int64: brandID, Valid: true}, ExceptID: takeID})
 		out.Retry = err == nil && waiting == 0
 		return out, err
-	} else if err != nil {
-		return AutoTake{}, err
 	}
 	return out, nil
 }

@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from "react";
-import { ColumnsIcon, PlayIcon, XIcon } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { ColumnsIcon, CopyCheckIcon, PlayIcon, XIcon } from "lucide-react";
 import { redirect, useFetcher, type ActionFunctionArgs } from "react-router";
 
 import { api } from "@/api/client";
@@ -10,11 +10,15 @@ import { StatusBadge, type Tone } from "@/design-system/components/status-badge"
 import { VideoPlayer } from "@/design-system/components/video-player";
 import { Alert, AlertDescription } from "@/design-system/ui/alert";
 import { Button } from "@/design-system/ui/button";
+import { Checkbox } from "@/design-system/ui/checkbox";
+import { Dialog, DialogClose, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/design-system/ui/dialog";
+import { Field, FieldLabel, FieldSet } from "@/design-system/ui/field";
 import { Toggle } from "@/design-system/ui/toggle";
 import { roleLabels, type Shot } from "@/routes/storyboard-form";
 
 type Take = components["schemas"]["ProductionTake"];
 type Production = components["schemas"]["StoryboardProduction"];
+type OtherVariant = Production["otherVariants"][number];
 
 const qcLabels: Record<"PASS" | "FAIL" | "", { label: string; tone: Tone }> = {
   PASS: { label: "QC lulus", tone: "pass" },
@@ -29,19 +33,89 @@ const refusals: Record<number, string> = {
 const sourceLabels = { generated: "Dihasilkan Provider", imported: "Footage berlisensi" } as const;
 const time = new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
-/** Picks a Take as the Selected Take of a Shot. Only a Take with QC PASS qualifies; the API refuses every other. */
+/** The other Variants' versions listing the Take's Shot that do not use the Take yet: where it can also be used. */
+export const otherVariantChoices = (others: OtherVariant[], take: Pick<Take, "id" | "shotId">) =>
+  others.filter((o) => o.shotId === take.shotId && o.selectedTakeId !== take.id);
+
+/**
+ * Picks a Take as the Selected Take of a Shot in each chosen Storyboard Version (ADR-0016): the page's own, or the other
+ * Variants' versions "Pakai juga di Variant lain" names. Only a Take with QC PASS qualifies; the API refuses every other.
+ */
 export async function selectTakeAction({ params, request }: ActionFunctionArgs): Promise<{ error?: string }> {
   const form = await request.formData();
   const { response } = await api.PUT("/brands/{brandId}/shots/{shotId}/selected-take", {
     params: { path: { brandId: Number(params.brandId), shotId: Number(params.shotId) } },
-    body: { takeId: Number(form.get("takeId")) },
+    body: { takeId: Number(form.get("takeId")), storyboardVersionIds: form.getAll("storyboardVersionId").map(Number) },
   });
   if (response.status === 401) throw redirect("/login");
   return response.ok ? {} : { error: refusals[response.status] ?? "Pilihan belum tersimpan. Coba lagi." };
 }
 
+/** "Pakai juga di Variant lain": the Editor ticks the other Variants' versions that should use this Selected Take too. */
+function UseInOtherVariants({ brandId, take, label, choices }: { brandId: number; take: Take; label: string; choices: OtherVariant[] }) {
+  const [open, setOpen] = useState(false);
+  const onDone = useCallback(() => setOpen(false), []);
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger render={<Button variant="outline" size="sm" className="max-md:h-11" aria-label={`Pakai juga ${label} di Variant lain`} />}>
+        <CopyCheckIcon data-icon="inline-start" />
+        Pakai juga di Variant lain
+      </DialogTrigger>
+      <DialogContent className="sm:max-w-sm">
+        <DialogHeader>
+          <DialogTitle>Pakai juga di Variant lain</DialogTitle>
+        </DialogHeader>
+        <UseInOtherVariantsForm brandId={brandId} take={take} choices={choices} onDone={onDone} />
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// Mounted only while the dialog is open, so each opening starts with a fresh fetcher and nothing ticked.
+function UseInOtherVariantsForm({ brandId, take, choices, onDone }: { brandId: number; take: Take; choices: OtherVariant[]; onDone: () => void }) {
+  const [ticked, setTicked] = useState<number[]>([]);
+  const fetcher = useFetcher<{ error?: string }>();
+  const done = fetcher.state === "idle" && fetcher.data && !fetcher.data.error;
+  useEffect(() => {
+    if (done) onDone();
+  }, [done, onDone]);
+  return (
+    <fetcher.Form method="put" action={`/brands/${brandId}/shots/${take.shotId}/selected-take`} className="flex flex-col gap-4">
+      <input type="hidden" name="takeId" value={take.id} />
+      <FieldSet>
+        {choices.map((o) => (
+          <Field key={o.storyboardVersionId} orientation="horizontal">
+            <Checkbox
+              id={`use-take-${take.id}-${o.storyboardVersionId}`}
+              name="storyboardVersionId"
+              value={String(o.storyboardVersionId)}
+              onCheckedChange={(on) => setTicked((t) => (on ? [...t, o.storyboardVersionId] : t.filter((id) => id !== o.storyboardVersionId)))}
+            />
+            <FieldLabel htmlFor={`use-take-${take.id}-${o.storyboardVersionId}`} className="font-normal">
+              {`Variant ${o.variantPosition}, versi ${o.version}`}
+            </FieldLabel>
+          </Field>
+        ))}
+      </FieldSet>
+      {fetcher.data?.error ? (
+        <Alert variant="destructive" role="alert">
+          <AlertDescription>{fetcher.data.error}</AlertDescription>
+        </Alert>
+      ) : null}
+      <DialogFooter>
+        <DialogClose render={<Button variant="outline" className="max-md:h-11" />}>Batal</DialogClose>
+        <Button type="submit" className="max-md:h-11" disabled={ticked.length === 0} loading={fetcher.state !== "idle"}>
+          Pakai
+        </Button>
+      </DialogFooter>
+    </fetcher.Form>
+  );
+}
+
 function TakeTile({
   brandId,
+  versionId,
+  others,
   take,
   number,
   canManage,
@@ -51,6 +125,8 @@ function TakeTile({
   onCompare,
 }: {
   brandId: number;
+  versionId: number;
+  others: OtherVariant[];
   take: Take;
   number: number;
   canManage: boolean;
@@ -64,6 +140,7 @@ function TakeTile({
   const label = `Take ${number}`;
   const available = take.purgeState === "available"; // a Purged Take has no file to play or compare
   const compareToggle = useRef<HTMLButtonElement>(null);
+  const choices = otherVariantChoices(others, take);
   // Pilih disappears once the Take is selected: keep the keyboard focus on the tile, but only when it was lost with the
   // button. A person who has moved on (pressing a tab, say) keeps their focus; stealing it scrolls the panel under their pointer.
   useEffect(() => {
@@ -93,12 +170,15 @@ function TakeTile({
               size="sm"
               className="max-md:h-11"
               loading={fetcher.state !== "idle"}
-              onClick={() => void fetcher.submit({ takeId: String(take.id) }, { method: "put", action: `/brands/${brandId}/shots/${take.shotId}/selected-take` })}
+              onClick={() =>
+                void fetcher.submit({ takeId: String(take.id), storyboardVersionId: String(versionId) }, { method: "put", action: `/brands/${brandId}/shots/${take.shotId}/selected-take` })
+              }
               aria-label={`Pilih ${label} sebagai Selected Take`}
             >
               Pilih
             </Button>
           ) : null}
+          {canManage && take.selected && choices.length > 0 ? <UseInOtherVariants brandId={brandId} take={take} label={label} choices={choices} /> : null}
           {available ? (
             <Toggle ref={compareToggle} variant="outline" size="sm" className="max-md:h-11" pressed={comparing} onPressedChange={onCompare} aria-label={`Bandingkan ${label}`}>
               <ColumnsIcon data-icon="inline-start" />
@@ -125,6 +205,8 @@ function TakeTile({
 /** The Takes of one Shot as tiles. Up to two can be marked for comparison: they then play side by side, started together. */
 function ShotTakes({
   brandId,
+  versionId,
+  others,
   shot,
   takes,
   canManage,
@@ -132,6 +214,8 @@ function ShotTakes({
   setPlaying,
 }: {
   brandId: number;
+  versionId: number;
+  others: OtherVariant[];
   shot: Shot;
   takes: Take[];
   canManage: boolean;
@@ -169,6 +253,8 @@ function ShotTakes({
           <TakeTile
             key={t.id}
             brandId={brandId}
+            versionId={versionId}
+            others={others}
             take={t}
             number={number(t)}
             canManage={canManage}
@@ -184,10 +270,11 @@ function ShotTakes({
 }
 
 /**
- * The video Takes of each Shot as tiles with their poster, QC result and the Selected Take. An Editor picks the Selected Take
- * among Takes with QC PASS; a Shot shared with another Variant keeps one Selected Take, so every Variant shows the same one.
+ * The video Takes of each Shot as tiles with their poster, QC result and the Selected Take of this Storyboard Version. An
+ * Editor picks the Selected Take among Takes with QC PASS; another Variant that lists a shared Shot keeps its own
+ * (ADR-0016) until the Editor uses the Take there too.
  */
-export function TakeSelection({ brandId, production, shots, canManage }: { brandId: number; production: Production; shots: Shot[]; canManage: boolean }) {
+export function TakeSelection({ brandId, versionId, production, shots, canManage }: { brandId: number; versionId: number; production: Production; shots: Shot[]; canManage: boolean }) {
   const [playing, setPlaying] = useState<number>(); // one player in a tile: playing another Take moves it
   const groups = shots
     .map((shot) => ({ shot, takes: production.takes.filter((t) => t.shotId === shot.id && t.kind === "video") }))
@@ -196,11 +283,11 @@ export function TakeSelection({ brandId, production, shots, canManage }: { brand
   return (
     <Section title="Selected Take">
       <p className="text-meta text-muted-foreground">
-        Hanya Take dengan QC lulus yang bisa dipilih. Tandai dua Take dengan Bandingkan untuk memutarnya berdampingan. Shot yang dipakai beberapa Variant memakai Selected Take yang sama di semuanya.
+        Hanya Take dengan QC lulus yang bisa dipilih. Tandai dua Take dengan Bandingkan untuk memutarnya berdampingan.
       </p>
       <div className="flex flex-col gap-6">
         {groups.map(({ shot, takes }) => (
-          <ShotTakes key={shot.id} brandId={brandId} shot={shot} takes={takes} canManage={canManage} playing={playing} setPlaying={setPlaying} />
+          <ShotTakes key={shot.id} brandId={brandId} versionId={versionId} others={production.otherVariants} shot={shot} takes={takes} canManage={canManage} playing={playing} setPlaying={setPlaying} />
         ))}
       </div>
     </Section>

@@ -40,7 +40,7 @@ func (f *qcFixture) assembleVersion(v versionJSON) videoVersionJSON {
 		if f.e.count(`SELECT count(*) FROM take_reviews WHERE take_id = $1`, ids[0]) == 0 { // a Shot both Variants list is passed once
 			f.pass(ids[0])
 		}
-		if st := f.other.selectTake(f.brandID, v.Shots[i].ID, ids[0]); st != http.StatusOK {
+		if st := f.other.selectTake(f.brandID, v.ID, v.Shots[i].ID, ids[0]); st != http.StatusOK {
 			f.e.t.Fatalf("select: status %d, %s", st, f.other.body)
 		}
 	}
@@ -210,7 +210,7 @@ func TestTheFinalQCQueueSkipsAnAssembledVersionAChangedSelectedTakeSuperseded(t 
 		t.Fatal("no Shot has a second Take")
 	}
 	f.pass(takes[spare][1])
-	if st := f.other.selectTake(f.brandID, v.Shots[spare].ID, takes[spare][1]); st != http.StatusOK {
+	if st := f.other.selectTake(f.brandID, v.ID, v.Shots[spare].ID, takes[spare][1]); st != http.StatusOK {
 		t.Fatalf("select: status %d, %s", st, f.other.body)
 	}
 	versions := f.waitForVideoVersions(v.ID, 2)

@@ -299,7 +299,14 @@ func productionJSON(brandID int64, p *storyboard.Production) map[string]any {
 		shots[i] = map[string]any{"shotId": sh.ShotID, "step": sh.Step, "attempts": sh.Attempts, "limit": sh.Limit, "awaitingExtension": sh.AwaitingExtension,
 			"regenerationMicros": sh.RegenerationEstimateMicros}
 	}
-	return map[string]any{"renderJobs": jobs, "takes": takes, "pending": p.Pending, "shots": shots, "canExtendLimit": p.CanExtendLimit}
+	others := make([]map[string]any, len(p.OtherVariants))
+	for i, o := range p.OtherVariants {
+		others[i] = map[string]any{"shotId": o.ShotID, "storyboardVersionId": o.VersionID, "variantPosition": o.VariantPosition, "version": o.Version}
+		if o.SelectedTakeID != 0 {
+			others[i]["selectedTakeId"] = o.SelectedTakeID
+		}
+	}
+	return map[string]any{"renderJobs": jobs, "takes": takes, "pending": p.Pending, "shots": shots, "canExtendLimit": p.CanExtendLimit, "otherVariants": others}
 }
 
 func planJSON(p storyboard.Plan) map[string]any {

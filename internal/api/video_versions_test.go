@@ -155,7 +155,7 @@ func TestAssemblyStartsByItselfWhenTheLastSelectedTakeIsSetAndTheVideoIsTheMaste
 			f.pass(id)
 		}
 		if i < len(takes)-1 {
-			if st := f.other.selectTake(f.brandID, v.Shots[i].ID, ids[0]); st != http.StatusOK {
+			if st := f.other.selectTake(f.brandID, v.ID, v.Shots[i].ID, ids[0]); st != http.StatusOK {
 				t.Fatalf("select: status %d, %s", st, f.other.body)
 			}
 		}
@@ -168,7 +168,7 @@ func TestAssemblyStartsByItselfWhenTheLastSelectedTakeIsSetAndTheVideoIsTheMaste
 	versionsBefore := f.e.count(`SELECT count(*) FROM storyboard_versions`)
 
 	last := len(takes) - 1
-	if st := f.other.selectTake(f.brandID, v.Shots[last].ID, takes[last][0]); st != http.StatusOK {
+	if st := f.other.selectTake(f.brandID, v.ID, v.Shots[last].ID, takes[last][0]); st != http.StatusOK {
 		t.Fatalf("select: status %d, %s", st, f.other.body)
 	}
 	vv := f.waitForVideoVersions(v.ID, 1)[0]
@@ -257,7 +257,7 @@ func TestChangingASelectedTakeMakesANewVideoVersionAndLeavesTheEarlierOneAsItWas
 		for _, id := range ids {
 			f.pass(id)
 		}
-		if st := f.other.selectTake(f.brandID, v.Shots[i].ID, ids[0]); st != http.StatusOK {
+		if st := f.other.selectTake(f.brandID, v.ID, v.Shots[i].ID, ids[0]); st != http.StatusOK {
 			t.Fatalf("select: status %d, %s", st, f.other.body)
 		}
 		if len(ids) > 1 && spare == 0 {
@@ -273,8 +273,8 @@ func TestChangingASelectedTakeMakesANewVideoVersionAndLeavesTheEarlierOneAsItWas
 	_, before := f.get(f.other, path+fmt.Sprint(first.ID)+"/stream")
 
 	// Choosing the Selected Take again changes nothing; choosing another one makes version 2.
-	f.other.selectTake(f.brandID, v.Shots[spare].ID, takes[spare][0])
-	if st := f.other.selectTake(f.brandID, v.Shots[spare].ID, takes[spare][1]); st != http.StatusOK {
+	f.other.selectTake(f.brandID, v.ID, v.Shots[spare].ID, takes[spare][0])
+	if st := f.other.selectTake(f.brandID, v.ID, v.Shots[spare].ID, takes[spare][1]); st != http.StatusOK {
 		t.Fatalf("select: status %d, %s", st, f.other.body)
 	}
 	got := f.waitForVideoVersions(v.ID, 2)
@@ -300,43 +300,15 @@ func TestChangingTheSelectedTakeOfAShotOnlyOneVariantUsesLeavesTheOtherVariantAs
 	f := newQCFixture(t)
 	v1, v2 := f.vs[0], f.vs[1]
 	hook := v1.Shots[0].ID
-	var hookTakes []int64
-	seen := map[int64]bool{} // the three Shots both Variants list are reviewed and selected once
-	for _, v := range f.vs {
-		for i, ids := range f.takesOf(v) {
-			if seen[v.Shots[i].ID] {
-				continue
-			}
-			seen[v.Shots[i].ID] = true
-			for _, id := range ids {
-				f.pass(id)
-			}
-			if st := f.other.selectTake(f.brandID, v.Shots[i].ID, ids[0]); st != http.StatusOK {
-				t.Fatalf("select: status %d, %s", st, f.other.body)
-			}
-			if v.Shots[i].ID == hook {
-				hookTakes = ids
-			}
-		}
-	}
+	f.selectEverywhere()
+	hookTakes := f.takesOf(v1)[0]
 	if len(hookTakes) < 2 {
 		t.Fatalf("the talking hook has %d Takes, want two candidates", len(hookTakes))
 	}
-	f.waitForVideoVersions(v1.ID, 1)
 	before := f.waitForVideoVersions(v2.ID, 1)[0]
-	selected := func(v versionJSON) []int64 {
-		var out []int64
-		for _, tk := range f.takes(f.other, v).Production.Takes {
-			if tk.Selected {
-				out = append(out, tk.ID)
-			}
-		}
-		slices.Sort(out)
-		return out
-	}
-	selectedBefore := selected(v2)
+	selectedBefore := f.selected(v2)
 
-	if st := f.other.selectTake(f.brandID, hook, hookTakes[1]); st != http.StatusOK {
+	if st := f.other.selectTake(f.brandID, v1.ID, hook, hookTakes[1]); st != http.StatusOK {
 		t.Fatalf("select: status %d, %s", st, f.other.body)
 	}
 	if got := f.waitForVideoVersions(v1.ID, 2); got[0].Manifest.Shots[0].SelectedTakeID != hookTakes[1] {
@@ -347,11 +319,123 @@ func TestChangingTheSelectedTakeOfAShotOnlyOneVariantUsesLeavesTheOtherVariantAs
 	if after.ID != before.ID || after.Checksum != before.Checksum || after.Version != before.Version {
 		t.Errorf("Variant 2's Video Version changed: %+v, was %+v", after, before)
 	}
-	if got := selected(v2); !slices.Equal(got, selectedBefore) {
+	if got := f.selected(v2); !slices.Equal(got, selectedBefore) {
 		t.Errorf("Variant 2's Selected Takes %v, were %v", got, selectedBefore)
 	}
 	if n := f.e.count(`SELECT count(*) FROM video_versions WHERE storyboard_version_id = $1`, v2.ID); n != 1 {
 		t.Errorf("%d Video Versions of Variant 2, want 1", n)
+	}
+}
+
+// selectEverywhere passes every video Take, selects each Shot's first Take in every Variant's version and waits for each
+// Variant's first Video Version. It returns a Shot both Variants list.
+func (f *qcFixture) selectEverywhere() (shared int64) {
+	f.e.t.Helper()
+	passed, listed := map[int64]bool{}, map[int64]int{}
+	for _, v := range f.vs {
+		for i, ids := range f.takesOf(v) {
+			for _, id := range ids {
+				if !passed[id] {
+					passed[id] = true
+					f.pass(id)
+				}
+			}
+			if st := f.other.selectTake(f.brandID, v.ID, v.Shots[i].ID, ids[0]); st != http.StatusOK {
+				f.e.t.Fatalf("select: status %d, %s", st, f.other.body)
+			}
+			if listed[v.Shots[i].ID]++; listed[v.Shots[i].ID] == 2 {
+				shared = v.Shots[i].ID
+			}
+		}
+	}
+	for _, v := range f.vs {
+		f.waitForVideoVersions(v.ID, 1)
+	}
+	return shared
+}
+
+// selected lists the Selected Takes a Variant's page shows, sorted.
+func (f *qcFixture) selected(v versionJSON) []int64 {
+	f.e.t.Helper()
+	var out []int64
+	for _, tk := range f.takes(f.other, v).Production.Takes {
+		if tk.Selected {
+			out = append(out, tk.ID)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// newPassTake adds a licensed copy of the Shot's first video Take as a new Take, reviewed PASS: a second Take to choose.
+func (f *qcFixture) newPassTake(shotID int64) int64 {
+	f.e.t.Helper()
+	var id int64
+	if err := f.e.pool.QueryRow(f.e.t.Context(), `INSERT INTO takes (kind, uri, checksum, duration_ms, size_bytes, brand_id, shot_id, source, license_note, imported_by, poster_uri)
+		SELECT kind, uri, checksum, duration_ms, size_bytes, brand_id, shot_id, 'imported', 'Lisensi stok', $2, poster_uri
+		FROM takes WHERE shot_id = $1 AND kind = 'video' ORDER BY id LIMIT 1 RETURNING id`, shotID, f.e.userID("editor@mitra.test")).Scan(&id); err != nil {
+		f.e.t.Fatal(err)
+	}
+	f.pass(id)
+	return id
+}
+
+// ADR-0016: a new Selected Take for a Shot both Variants list, chosen in Variant 1's version, makes Variant 1 its next
+// Video Version and leaves Variant 2's Selected Takes and Video Versions as they were.
+func TestSelectingATakeForASharedShotInOneVariantReassemblesOnlyThatVariant(t *testing.T) {
+	f := newQCFixture(t)
+	v1, v2 := f.vs[0], f.vs[1]
+	shared := f.selectEverywhere()
+	before := f.waitForVideoVersions(v2.ID, 1)[0]
+	selectedBefore := f.selected(v2)
+
+	take := f.newPassTake(shared)
+	if st := f.other.selectTake(f.brandID, v1.ID, shared, take); st != http.StatusOK {
+		t.Fatalf("select: status %d, %s", st, f.other.body)
+	}
+	got := f.waitForVideoVersions(v1.ID, 2)
+	if !slices.ContainsFunc(got[0].Manifest.Shots, func(s assembly.ManifestShot) bool { return s.ShotID == shared && s.SelectedTakeID == take }) {
+		t.Fatalf("Variant 1's new Video Version: %+v", got[0].Manifest.Shots)
+	}
+	time.Sleep(300 * time.Millisecond) // an assembly queued for Variant 2 would have started by now
+	after := f.waitForVideoVersions(v2.ID, 1)[0]
+	if after.ID != before.ID || after.Checksum != before.Checksum || after.Version != before.Version {
+		t.Errorf("Variant 2's Video Version changed: %+v, was %+v", after, before)
+	}
+	if got := f.selected(v2); !slices.Equal(got, selectedBefore) || slices.Contains(got, take) {
+		t.Errorf("Variant 2's Selected Takes %v, were %v", got, selectedBefore)
+	}
+	if n := f.e.count(`SELECT count(*) FROM video_versions WHERE storyboard_version_id = $1`, v2.ID); n != 1 {
+		t.Errorf("%d Video Versions of Variant 2, want 1", n)
+	}
+}
+
+// "Pakai juga di Variant lain": the Editor applies the Take chosen in Variant 1 to Variant 2's version too, and each of
+// them assembles its next Video Version with it.
+func TestUsingATakeInOtherVariantsSetsItThereAndAssemblesEachOfThem(t *testing.T) {
+	f := newQCFixture(t)
+	v1, v2 := f.vs[0], f.vs[1]
+	shared := f.selectEverywhere()
+	take := f.newPassTake(shared)
+
+	if st := f.other.selectTake(f.brandID, v1.ID, shared, take, v2.ID); st != http.StatusOK {
+		t.Fatalf("select: status %d, %s", st, f.other.body)
+	}
+	for _, v := range f.vs {
+		got := f.waitForVideoVersions(v.ID, 2)
+		if !slices.ContainsFunc(got[0].Manifest.Shots, func(s assembly.ManifestShot) bool { return s.ShotID == shared && s.SelectedTakeID == take }) {
+			t.Errorf("version %d's new Video Version: %+v", v.ID, got[0].Manifest.Shots)
+		}
+		if !slices.Contains(f.selected(v), take) {
+			t.Errorf("version %d does not show the Take as selected", v.ID)
+		}
+	}
+	// Variant 1's page now shows Variant 2 using the Take.
+	if got := f.takes(f.other, v1).Production.OtherVariants; !slices.Contains(got, otherVariantJSON{ShotID: shared, StoryboardVersionID: v2.ID, VariantPosition: 2, Version: 1, SelectedTakeID: take}) {
+		t.Errorf("other Variants %+v", got)
+	}
+	if n := f.e.count(`SELECT count(*) FROM audit_events WHERE action = 'take.selected' AND subject_id = $1`, take); n != 2 {
+		t.Errorf("%d selection events, want one per version", n)
 	}
 }
 
@@ -360,7 +444,7 @@ func TestOnlyAgencyStaffOfTheBrandSeeAndDownloadAVideoVersion(t *testing.T) {
 	v := f.vs[0]
 	for i, ids := range f.takesOf(v) {
 		f.pass(ids[0])
-		if st := f.other.selectTake(f.brandID, v.Shots[i].ID, ids[0]); st != http.StatusOK {
+		if st := f.other.selectTake(f.brandID, v.ID, v.Shots[i].ID, ids[0]); st != http.StatusOK {
 			t.Fatalf("select: status %d, %s", st, f.other.body)
 		}
 	}
@@ -421,7 +505,7 @@ func TestAnAssemblyThatKeepsFailingIsShownWithItsReasonAndAnEditorCanReassemble(
 		t.Fatal(err)
 	}
 	for i, ids := range takes {
-		if st := f.other.selectTake(f.brandID, v.Shots[i].ID, ids[0]); st != http.StatusOK {
+		if st := f.other.selectTake(f.brandID, v.ID, v.Shots[i].ID, ids[0]); st != http.StatusOK {
 			t.Fatalf("select: status %d, %s", st, f.other.body)
 		}
 	}
@@ -487,7 +571,7 @@ func TestAVideoVersionPosterIsServedUnderTheMediaPolicyAndAMissingOneIsAbsent(t 
 	v := f.vs[0]
 	for i, ids := range f.takesOf(v) {
 		f.pass(ids[0])
-		if st := f.other.selectTake(f.brandID, v.Shots[i].ID, ids[0]); st != http.StatusOK {
+		if st := f.other.selectTake(f.brandID, v.ID, v.Shots[i].ID, ids[0]); st != http.StatusOK {
 			t.Fatalf("select: status %d, %s", st, f.other.body)
 		}
 	}
@@ -565,7 +649,7 @@ func TestVoiceOverSpeechIsLaidUnderTheSelectedTakeAndTheShotLastsAsLongAsItsAudi
 	f.qc = f.e.joined(f.admin, f.brandID, f.reviewer, "qc_reviewer")
 	for i, ids := range f.takesOf(v) {
 		f.pass(ids[0])
-		if st := f.other.selectTake(f.brandID, v.Shots[i].ID, ids[0]); st != http.StatusOK {
+		if st := f.other.selectTake(f.brandID, v.ID, v.Shots[i].ID, ids[0]); st != http.StatusOK {
 			t.Fatalf("select: status %d, %s", st, f.other.body)
 		}
 	}
