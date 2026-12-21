@@ -38,7 +38,7 @@ WHERE vv.voice_id = @voice_id AND vv.version = @version
   AND (vv.brand_id = sqlc.narg('brand_id')::bigint OR (sqlc.narg('brand_id')::bigint IS NULL AND vv.brand_id IS NULL));
 
 -- name: GetVoiceVersionOwner :one
-SELECT id, brand_id FROM voice_versions WHERE id = $1;
+SELECT id, brand_id, language, provider_voice_id, purge_state FROM voice_versions WHERE id = $1;
 
 -- name: GetVoiceVersion :one
 SELECT vv.id, vv.version, vv.language, vv.original_filename, vv.content_type, vv.size_bytes, vv.sha256, u.email AS created_by, vv.created_at,

@@ -33,6 +33,7 @@ var ErrStudySaved = errors.New("character study already saved")
 // CreateVoice makes a voice-design Study's preview a voice of the vendor account and returns its voice ID.
 type StudyQueue interface {
 	StudyEstimateMicros() int64
+	LipSyncEstimateMicros() int64 // one lip-sync Study: its speech and its talking video
 	QueueStudy(ctx context.Context, tx pgx.Tx, s StudyRequest) (renderJobID int64, err error)
 	CreateVoice(ctx context.Context, name, description, generatedVoiceID string) (voiceID string, err error)
 }
@@ -50,6 +51,21 @@ type StudyRequest struct {
 	Scene              *StudyReference // the Scene version a placement Study is sent as image 2; nil for every other Study
 	PreviewText        string          // a voice design's, in Language
 	Language           string
+	Voice              *StudyVoice // the Voice Version that speaks a lip-sync Study's test line, over the still in Reference
+}
+
+// StudyVoice is the saved Voice Version a lip-sync Study speaks with: its ElevenLabs voice and language.
+type StudyVoice struct {
+	VoiceVersionID  int64
+	ProviderVoiceID string
+	Language        string
+}
+
+// LipSyncInput is what a lip-sync action needs beyond its count: the owner's saved Voice Version that speaks the test
+// line, and the Scene test whose image it animates (0 for the master portrait).
+type LipSyncInput struct {
+	VoiceVersionID int64
+	SceneCheckID   int64
 }
 
 // VoiceDesignInput is what a voice-design action needs beyond its count: the voice-description Study it designs from,
@@ -62,6 +78,7 @@ type VoiceDesignInput struct {
 
 // StudyReference is the image a Study is sent, with the Storage key the Provider reads it from.
 type StudyReference struct {
+	Kind   string // character_check for a lip-sync Study's Scene test image; empty for a master portrait or a Scene version
 	ID     int64
 	SHA256 string
 	Key    string
@@ -81,17 +98,19 @@ type Study struct {
 	EstimatedMicros int64
 	ActualMicros    *int64
 	SHA256          string // of its file; empty without one
-	ContentType     string // of its file: an image, or a voice preview's audio
+	ContentType     string // of its file: an image, a voice preview's audio, or a lip-sync clip
 	Description     string // what a trait extraction or voice-description Study wrote; empty otherwise
 	Chosen          bool   // the draft holds its image (master portrait, angle or gate evidence), or its voice preview is a saved Voice Version
 	CreatedBy       string
 	CreatedAt       time.Time
 }
 
-// Studies are a Character Version's Studies, newest first, and the estimate of one more. Estimate is nil when no queue is set.
+// Studies are a Character Version's Studies, newest first, and the estimates of one more image Study and of one more
+// lip-sync Study. Both are nil when no queue is set.
 type Studies struct {
-	EstimateMicros *int64
-	Studies        []Study
+	EstimateMicros        *int64
+	LipSyncEstimateMicros *int64
+	Studies               []Study
 }
 
 // studySource is how a Study is generated and what choosing it makes of it: a master portrait, an angle reference with
@@ -118,6 +137,8 @@ var studySources = map[string]studySource{
 	// Step 04: a voice description is written from the master portrait; a voice design is a preview of one.
 	"voice_description": {template: "step04.voice"},
 	"voice_design":      {},
+	// Step 05: a Voice Version speaks the test line over a Scene test image or the master portrait; the clip is evidence.
+	"lip_sync": {template: "step05.pilot", becomes: "lip_sync"},
 }
 
 // sourceOf is a Study's source. A trait extraction, and a Study queued before its source was recorded, are told by
@@ -139,6 +160,7 @@ var studyFailures = map[string]string{
 	"rejected":             "Provider menolak permintaan ini. Ubah deskripsi fisik atau potret, lalu buat ulang.",
 	"assignment_revoked":   "Dibatalkan karena akses yang memintanya sudah tidak berlaku.",
 	"needs_reconciliation": "Hasil dari Provider belum pasti. Operator mencocokkannya dulu agar tidak dibayar dua kali; jangan buat ulang sekarang.",
+	"audio_failed":         "Suara kalimat uji gagal dibuat, jadi klip lip-sync tidak dibuat. Coba buat ulang nanti.",
 	"":                     "Provider gagal membuat Study ini. Coba buat ulang nanti.",
 }
 
@@ -163,15 +185,19 @@ func (s *Service) studies(ctx context.Context, q *db.Queries, owner Owner, chara
 	}
 	out := Studies{Studies: []Study{}}
 	if s.Studies != nil {
-		e := s.Studies.StudyEstimateMicros()
-		out.EstimateMicros = &e
+		e, l := s.Studies.StudyEstimateMicros(), s.Studies.LipSyncEstimateMicros()
+		out.EstimateMicros, out.LipSyncEstimateMicros = &e, &l
 	}
 	for _, r := range rows {
 		st := Study{ID: r.ID, Source: sourceOf(r.Source, r.TemplateID), Status: "pending", TemplateID: r.TemplateID, TemplateVersion: int(r.TemplateVersion), Model: r.Model,
-			Settings: r.Settings, Prompt: r.Prompt, EstimatedMicros: r.EstimatedCostMicros, SHA256: r.Sha256, ContentType: r.ContentType, Description: r.Description,
+			Settings: r.Settings, Prompt: r.Prompt, EstimatedMicros: r.EstimatedCostMicros + r.VoiceEstimatedMicros, SHA256: r.Sha256, ContentType: r.ContentType, Description: r.Description,
 			Chosen: r.Chosen, CreatedBy: r.CreatedBy, CreatedAt: r.CreatedAt.Time}
 		if r.ActualCostMicros.Valid {
-			st.ActualMicros = &r.ActualCostMicros.Int64
+			actual := r.ActualCostMicros.Int64 + r.VoiceActualMicros
+			st.ActualMicros = &actual
+		}
+		if r.VoiceStatus == "needs_reconciliation" {
+			r.Status = r.VoiceStatus // a lip-sync clip waits for its uncertain audio: say why, as for any uncertain result
 		}
 		switch r.Status {
 		case "succeeded":
@@ -193,9 +219,11 @@ func (s *Service) studies(ctx context.Context, q *db.Queries, owner Owner, chara
 // GenerateStudies queues count (1 to 4) Studies of a draft Character Version from source: master portraits from its
 // physical description (text-to-image) or with Step 01 Option 3 or 4, the reference angles and the cross-scene test from
 // its master portrait, or a Step 03 placement into the Brand Scene sceneID, set in setting for place and street. A Step 04
-// voice description is written from its master portrait, and a voice design is a preview of one, as design asks. Each is
-// a Render Job of the Character Version with its Cost Entry, made by the worker; the version's row lock orders them.
-func (s *Service) GenerateStudies(ctx context.Context, actor access.Actor, owner Owner, characterID int64, version int32, source string, count int, sceneID int64, setting string, design VoiceDesignInput) (Studies, error) {
+// voice description is written from its master portrait, and a voice design is a preview of one, as design asks. A Step 05
+// lip-sync Study speaks the test line with the Voice Version lipSync names and animates its still. Each is a Render Job of
+// the Character Version with its Cost Entry (a lip-sync Study two: its speech and its clip), made by the worker; the
+// version's row lock orders them.
+func (s *Service) GenerateStudies(ctx context.Context, actor access.Actor, owner Owner, characterID int64, version int32, source string, count int, sceneID int64, setting string, design VoiceDesignInput, lipSync LipSyncInput) (Studies, error) {
 	var out Studies
 	err := pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
 		q := db.New(tx)
@@ -232,7 +260,12 @@ func (s *Service) GenerateStudies(ctx context.Context, actor access.Actor, owner
 		var p prompt.Prompt
 		var ref *StudyReference
 		var preview, lang string
+		var voice *StudyVoice
 		switch {
+		case source == "lip_sync":
+			if p, ref, voice, err = lipSyncInputs(ctx, q, owner, versionID, in, lipSync); err != nil {
+				return err
+			}
 		case source == "voice_design":
 			description, err := voiceDescription(ctx, q, owner, characterID, version, design)
 			if err != nil {
@@ -259,7 +292,7 @@ func (s *Service) GenerateStudies(ctx context.Context, actor access.Actor, owner
 		for i := 1; i <= count; i++ {
 			n := int(made) + i
 			jobID, err := s.Studies.QueueStudy(ctx, tx, StudyRequest{Operation: fmt.Sprintf("character-version-%d-study-%d", versionID, n), Source: source, Owner: owner,
-				CharacterVersionID: versionID, Candidate: n, RequestedBy: actor.UserID, Prompt: p, Reference: ref, Scene: scene, PreviewText: preview, Language: lang})
+				CharacterVersionID: versionID, Candidate: n, RequestedBy: actor.UserID, Prompt: p, Reference: ref, Scene: scene, PreviewText: preview, Language: lang, Voice: voice})
 			if err != nil {
 				return err
 			}
@@ -292,6 +325,40 @@ func voiceDescription(ctx context.Context, q *db.Queries, owner Owner, character
 		return "", ErrInvalidInput
 	}
 	return st.Description.String, err
+}
+
+// lipSyncInputs are what a lip-sync Study is made from: the Step 05 test line in the Voice Version's language, the still
+// (the Scene test image, or the master portrait) and the Voice Version, which must be the owner's and carry its
+// ElevenLabs voice ID. A still or Voice Version the owner cannot use names nothing (404).
+func lipSyncInputs(ctx context.Context, q *db.Queries, owner Owner, versionID int64, in db.GetStudyInputsRow, l LipSyncInput) (prompt.Prompt, *StudyReference, *StudyVoice, error) {
+	if l.VoiceVersionID == 0 {
+		return prompt.Prompt{}, nil, nil, ErrInvalidInput
+	}
+	vv, err := q.GetVoiceVersionOwner(ctx, l.VoiceVersionID)
+	if errors.Is(err, pgx.ErrNoRows) || err == nil && (vv.BrandID != owner.column() || vv.PurgeState != "available") {
+		return prompt.Prompt{}, nil, nil, access.ErrNotVisible
+	} else if err != nil {
+		return prompt.Prompt{}, nil, nil, err
+	}
+	ref := &StudyReference{ID: in.MasterID, SHA256: in.MasterSha256, Key: in.MasterKey}
+	if l.SceneCheckID != 0 {
+		still, err := q.GetLipSyncStill(ctx, db.GetLipSyncStillParams{ID: l.SceneCheckID, CharacterVersionID: versionID})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return prompt.Prompt{}, nil, nil, access.ErrNotVisible
+		} else if err != nil {
+			return prompt.Prompt{}, nil, nil, err
+		}
+		ref = &StudyReference{Kind: "character_check", ID: still.ID, SHA256: still.Sha256, Key: still.ObjectKey}
+	}
+	if ref.ID == 0 || !vv.ProviderVoiceID.Valid {
+		return prompt.Prompt{}, nil, nil, ErrInvalidInput // no still yet, or a Voice Version saved before voice IDs were asked for
+	}
+	lang, _, _ := strings.Cut(vv.Language, "-") // the BCP 47 tag's language, as the template and ElevenLabs name it: id-ID is id
+	p, err := prompt.Render("step05.pilot", prompt.Inputs{Language: lang})
+	if err != nil {
+		return prompt.Prompt{}, nil, nil, ErrInvalidInput // the SOP has a test line in English and Indonesian only
+	}
+	return p, ref, &StudyVoice{VoiceVersionID: vv.ID, ProviderVoiceID: vv.ProviderVoiceID.String, Language: lang}, nil
 }
 
 // SaveStudyVoice saves a voice-design Study's preview as a new Voice of the owner named name: the vendor voice is created
@@ -351,7 +418,8 @@ func (s *Service) SaveStudyVoice(ctx context.Context, actor access.Actor, owner 
 
 // ChooseStudy puts a Study's image into the draft Character Version as an upload of it would be: a master-portrait Study
 // as the master portrait, an angle Study as an angle reference and the reference-angle evidence, a placement Study as the
-// Scene test in its Scene. A cross-scene Study is only compared (ErrInvalidInput).
+// Scene test in its Scene, a lip-sync Study's clip as the lip-sync evidence. A cross-scene Study is only compared
+// (ErrInvalidInput).
 func (s *Service) ChooseStudy(ctx context.Context, actor access.Actor, owner Owner, characterID int64, version int32, studyID int64) (CharacterVersion, error) {
 	return s.changeDraft(ctx, actor, owner, characterID, version, func(q *db.Queries, versionID int64) (audit.Event, error) {
 		st, err := q.GetCharacterStudy(ctx, db.GetCharacterStudyParams{ID: studyID, CharacterID: characterID, Version: version, BrandID: owner.column()})
@@ -364,7 +432,7 @@ func (s *Service) ChooseStudy(ctx context.Context, actor access.Actor, owner Own
 			return audit.Event{}, ErrStudyNotReady
 		}
 		becomes := studySources[sourceOf(st.Source, st.TemplateID)].becomes
-		filename := fmt.Sprintf("study-%d.%s", st.ID, strings.TrimPrefix(st.ContentType.String, "image/"))
+		filename := fmt.Sprintf("study-%d.%s", st.ID, strings.TrimPrefix(strings.TrimPrefix(st.ContentType.String, "image/"), "video/"))
 		event := audit.Event{Action: "character.study_chosen", Metadata: map[string]string{"study_id": strconv.FormatInt(st.ID, 10), "as": becomes}}
 		switch becomes {
 		case "master", "angle":
@@ -374,6 +442,9 @@ func (s *Service) ChooseStudy(ctx context.Context, actor access.Actor, owner Own
 				return event, err
 			}
 			_, err = q.UpsertCharacterCheck(ctx, db.UpsertCharacterCheckParams{BrandID: owner.column(), CharacterVersionID: versionID, CheckKey: "reference_angles",
+				ObjectKey: st.ObjectKey, OriginalFilename: pgText(filename), ContentType: st.ContentType, SizeBytes: st.SizeBytes, Sha256: st.Sha256, RecordedBy: actor.UserID})
+		case "lip_sync":
+			_, err = q.UpsertCharacterCheck(ctx, db.UpsertCharacterCheckParams{BrandID: owner.column(), CharacterVersionID: versionID, CheckKey: "lip_sync",
 				ObjectKey: st.ObjectKey, OriginalFilename: pgText(filename), ContentType: st.ContentType, SizeBytes: st.SizeBytes, Sha256: st.Sha256, RecordedBy: actor.UserID})
 		case "scene":
 			_, err = q.UpsertCharacterSceneCheck(ctx, db.UpsertCharacterSceneCheckParams{BrandID: owner.column(), CharacterVersionID: versionID, SceneID: pgInt8(st.SceneID),
@@ -385,7 +456,7 @@ func (s *Service) ChooseStudy(ctx context.Context, actor access.Actor, owner Own
 	})
 }
 
-// OpenStudyImage runs the policy and opens a Study's image for streaming; the caller closes it. Client roles get 403.
+// OpenStudyImage runs the policy and opens a Study's image, voice preview or clip for streaming; the caller closes it. Client roles get 403.
 func (s *Service) OpenStudyImage(ctx context.Context, actor access.Actor, owner Owner, characterID int64, version int32, studyID int64) (string, io.ReadSeekCloser, error) {
 	q := db.New(s.Pool)
 	if _, err := authorizeOwner(ctx, q, actor, owner, access.ReadProductionNotes); err != nil {

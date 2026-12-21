@@ -1,6 +1,7 @@
 package production
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -200,7 +201,7 @@ type RenderLog struct {
 
 // Reference is one file a job sends to its Provider, and the Storage key a live Provider reads it from.
 type Reference struct {
-	Kind   string `json:"kind"` // character_image, scene_version, sku_asset, source_asset or keyframe_take
+	Kind   string `json:"kind"` // character_image, character_check, scene_version, sku_asset, source_asset or keyframe_take
 	ID     int64  `json:"id"`
 	SHA256 string `json:"sha256"`
 	Key    string `json:"key,omitempty"`
@@ -209,8 +210,22 @@ type Reference struct {
 // VoiceInput is what a voice Render Job is idempotent over: the pinned Voice Version and the words to say.
 type VoiceInput struct {
 	provider.Speech
-	ShotID         int64 `json:"shot_id"`
+	ShotID         int64 `json:"shot_id,omitempty"` // none for a lip-sync Character Study
 	VoiceVersionID int64 `json:"voice_version_id"`
+}
+
+// LipSyncInput is what the talking job of a lip-sync Character Study (Step 05) is idempotent over: the voice job whose
+// audio speaks the test line, and the still it animates, sent with the Step 10 motion prompt as a talking Shot is. Its
+// prompt is the test line, and its render log the step05.pilot Prompt Template and the still.
+type LipSyncInput struct {
+	CharacterVersionID int64  `json:"character_version_id"`
+	Candidate          int    `json:"candidate"`
+	StudySource        string `json:"study_source"`
+	VoiceJobID         int64  `json:"voice_job_id"`
+	Prompt             string `json:"prompt"`
+	Expressiveness     string `json:"expressiveness"`
+	MotionPrompt       string `json:"motion_prompt"`
+	RenderLog
 }
 
 // TalkingShotInput is what a talking Render Job is idempotent over: the Shot's locked audio Take, the still the
@@ -394,11 +409,28 @@ func (r *Runner) StudyEstimateMicros() int64 {
 	return r.Keyframes.EstimateKeyframeMicros(provider.Keyframe{})
 }
 
+// LipSyncEstimateMicros is the information-only estimate of one lip-sync Character Study: the Indonesian test line (the
+// longer one) spoken, and a talking video as long as it takes to say.
+func (r *Runner) LipSyncEstimateMicros() int64 {
+	p, _ := prompt.Render("step05.pilot", prompt.Inputs{Language: "id"})
+	voice, talking := r.lipSyncEstimates(p.Text)
+	return voice + talking
+}
+
+// lipSyncEstimates are the estimates of a lip-sync Study's voice job and talking job for its test line.
+func (r *Runner) lipSyncEstimates(line string) (voice, talking int64) {
+	ms := int64(len([]rune(line))) * 1000 / SpeechCharsPerSecond
+	return r.Voice.EstimateVoiceMicros(provider.Speech{Text: line}), r.Talking.EstimateVideoMicros(provider.TalkingVideo{AudioDurationMs: ms})
+}
+
 // QueueStudy records the Render Job of one Character Study (ADR-0014) in tx: owned by the draft Character Version, with
 // its Cost Entry attributed to the Character's Brand or, for an Agency-owned Character, to Agency Overhead. A master
 // portrait is made on the keyframe still Provider, a voice description on the VoicePrompter and a voice design on the
-// voice Provider, each priced by its own rate card.
+// voice Provider, each priced by its own rate card. A lip-sync Study is two jobs (queueLipSync).
 func (r *Runner) QueueStudy(ctx context.Context, tx pgx.Tx, s catalog.StudyRequest) (int64, error) {
+	if s.Voice != nil {
+		return r.queueLipSync(ctx, tx, s)
+	}
 	in := StudyInput{KeyframeInput: KeyframeInput{Candidate: s.Candidate, Prompt: s.Prompt.Text, CharacterVersionID: s.CharacterVersionID, StudySource: s.Source,
 		RenderLog: RenderLog{TemplateID: s.Prompt.TemplateID, TemplateVersion: s.Prompt.Version, Model: s.Prompt.Model, Settings: s.Prompt.Settings}},
 		PreviewText: s.PreviewText, Language: s.Language}
@@ -427,9 +459,43 @@ func (r *Runner) QueueStudy(ctx context.Context, tx pgx.Tx, s catalog.StudyReque
 		}
 		step, prov, est = s.Source, d.Name(), d.EstimateVoiceDesignMicros(provider.VoiceDesign{Description: s.Prompt.Text, Text: s.PreviewText})
 	}
+	return r.queueCharacterJob(ctx, tx, s, step, s.Operation, prov, est, raw)
+}
+
+// queueLipSync records a lip-sync Study (Step 05): a voice job that speaks the test line with the Voice Version's
+// ElevenLabs voice, and the talking job returned, which animates the still with that audio once it exists.
+func (r *Runner) queueLipSync(ctx context.Context, tx pgx.Tx, s catalog.StudyRequest) (int64, error) {
+	v := s.Voice
+	voiceEst, talkingEst := r.lipSyncEstimates(s.Prompt.Text)
+	raw, err := json.Marshal(VoiceInput{Speech: provider.Speech{VoiceID: v.ProviderVoiceID, Model: provider.ElevenLabsModel, Language: v.Language, Text: s.Prompt.Text},
+		VoiceVersionID: v.VoiceVersionID})
+	if err != nil {
+		return 0, err
+	}
+	voiceJob, err := r.queueCharacterJob(ctx, tx, s, StepVoice, s.Operation+"-voice", r.Voice.Name(), voiceEst, raw)
+	if err != nil {
+		return 0, err
+	}
+	motion, err := prompt.Render("step10.talking", prompt.Inputs{})
+	if err != nil {
+		return 0, err
+	}
+	ref := s.Reference
+	in := LipSyncInput{CharacterVersionID: s.CharacterVersionID, Candidate: s.Candidate, StudySource: s.Source, VoiceJobID: voiceJob, Prompt: s.Prompt.Text,
+		Expressiveness: ExpressivenessHigh, MotionPrompt: motion.Text, RenderLog: RenderLog{TemplateID: s.Prompt.TemplateID, TemplateVersion: s.Prompt.Version,
+			Model: s.Prompt.Model, Settings: s.Prompt.Settings, References: []Reference{{Kind: cmp.Or(ref.Kind, "character_image"), ID: ref.ID, SHA256: ref.SHA256, Key: ref.Key}}}}
+	if raw, err = json.Marshal(in); err != nil {
+		return 0, err
+	}
+	return r.queueCharacterJob(ctx, tx, s, StepTalkingVideo, s.Operation, r.Talking.Name(), talkingEst, raw)
+}
+
+// queueCharacterJob records one Render Job of the Study's Character Version with its Cost Entry, attributed to the
+// Character's Brand or Agency Overhead, and queues its River job.
+func (r *Runner) queueCharacterJob(ctx context.Context, tx pgx.Tx, s catalog.StudyRequest, step, op, prov string, est int64, raw []byte) (int64, error) {
 	brand := pgtype.Int8{Int64: s.Owner.BrandID, Valid: !s.Owner.Agency}
 	q := db.New(tx)
-	id, err := q.CreateCharacterRenderJob(ctx, db.CreateCharacterRenderJobParams{OperationID: s.Operation, Step: step, Provider: prov,
+	id, err := q.CreateCharacterRenderJob(ctx, db.CreateCharacterRenderJobParams{OperationID: op, Step: step, Provider: prov,
 		Input: raw, InputChecksum: checksum(raw), EstimatedMicros: est, BrandID: brand, CharacterVersionID: pgInt(s.CharacterVersionID), RequestedBy: pgInt(s.RequestedBy)})
 	if err != nil {
 		return 0, err

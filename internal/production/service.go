@@ -256,7 +256,7 @@ func (s *Service) Complete(ctx context.Context, jobID int64, kind, ext string, d
 		return job, err
 	}
 	if job.CharacterVersionID.Valid {
-		return s.completeStudy(ctx, job, data, costMicros, costSource)
+		return s.completeStudy(ctx, job, kind, data, costMicros, costSource)
 	}
 	sum := checksum(data)
 	uri, err := s.save(ctx, job, sum, ext, data)
@@ -291,9 +291,28 @@ func (s *Service) Complete(ctx context.Context, jobID int64, kind, ext string, d
 	return q.GetRenderJob(ctx, jobID)
 }
 
-// completeStudy is Complete for a Character Study: its still becomes the Study's image, kept content-addressed in the
-// owner's characters area as an uploaded portrait is, so choosing it as the master portrait reuses the same object.
-func (s *Service) completeStudy(ctx context.Context, job db.RenderJob, data []byte, costMicros int64, costSource string) (db.RenderJob, error) {
+// completeStudy is Complete for a Character Study: its still or lip-sync clip becomes the Study's media, kept
+// content-addressed in the owner's characters area as an uploaded portrait or clip is, so choosing it as the master
+// portrait or the lip-sync evidence reuses the same object. A lip-sync Study's audio is kept where its talking job reads it.
+func (s *Service) completeStudy(ctx context.Context, job db.RenderJob, kind string, data []byte, costMicros int64, costSource string) (db.RenderJob, error) {
+	switch kind {
+	case "audio":
+		key := studyAudioKey(job.BrandID, job.ID)
+		if _, err := s.Storage.Put(ctx, key, bytes.NewReader(data)); err != nil {
+			return job, err
+		}
+		return s.finishStudy(ctx, job, costMicros, costSource, func(*db.Queries) error { return nil }) // the voice job has no Study of its own
+	case "video":
+		sum := checksum(data)
+		key, err := s.saveStudyFile(ctx, job, "characters", sum, data)
+		if err != nil {
+			return job, err
+		}
+		return s.finishStudy(ctx, job, costMicros, costSource, func(qt *db.Queries) error {
+			return qt.SetCharacterStudyImage(ctx, db.SetCharacterStudyImageParams{RenderJobID: job.ID, ObjectKey: text(key), ContentType: text("video/mp4"),
+				SizeBytes: pgtype.Int8{Int64: int64(len(data)), Valid: true}, Sha256: text(sum)})
+		})
+	}
 	cfg, format, err := stdimage.DecodeConfig(bytes.NewReader(data))
 	if err != nil {
 		return job, fmt.Errorf("the still of Character Study job %d is not a PNG or JPEG: %w", job.ID, err)
@@ -340,6 +359,15 @@ func (s *Service) saveStudyFile(ctx context.Context, job db.RenderJob, area, sum
 	}
 	_, err := s.Storage.Put(ctx, key, bytes.NewReader(data))
 	return key, err
+}
+
+// studyAudioKey is where the audio of a lip-sync Study's voice job is kept, named after the job since no row records it:
+// the Study's talking job knows its voice job and so finds the audio.
+func studyAudioKey(brand pgtype.Int8, voiceJobID int64) string {
+	if brand.Valid {
+		return fmt.Sprintf("brands/%d/characters/study-audio-%d.wav", brand.Int64, voiceJobID)
+	}
+	return fmt.Sprintf("agency/characters/study-audio-%d.wav", voiceJobID)
 }
 
 // finishStudy ends a Study's Render Job once, with its actual cost on the job and the Cost Entry, and sets its result.

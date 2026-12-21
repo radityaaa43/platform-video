@@ -161,6 +161,9 @@ func (r *Runner) remoteFor(job db.RenderJob) remote {
 		t := r.Talking
 		return remote{kind: "video", ext: ".mp4", find: t.Find, status: t.Status, download: t.Download,
 			submit: func(ctx context.Context, j db.RenderJob) (string, error) {
+				if j.CharacterVersionID.Valid {
+					return r.submitLipSync(ctx, j)
+				}
 				var in TalkingShotInput
 				if err := json.Unmarshal(j.Input, &in); err != nil {
 					return "", fmt.Errorf("%w: %v", errPrepare, err)
@@ -216,6 +219,9 @@ func (r *Runner) advance(ctx context.Context, jobID int64) (bool, error) {
 	rm := r.remoteFor(job)
 	switch job.Status {
 	case "queued":
+		if wait, err := r.awaitStudyAudio(ctx, job); wait || err != nil {
+			return wait, err
+		}
 		return r.submit(ctx, job, rm)
 	case "submitting": // a worker stopped between the claim and the answer: the Provider may hold the work
 		_, err := q.TransitionRenderJob(ctx, db.TransitionRenderJobParams{ID: job.ID, ToStatus: "needs_reconciliation", FromStatuses: []string{"submitting"}})
@@ -235,6 +241,55 @@ func (r *Runner) advance(ctx context.Context, jobID int64) (bool, error) {
 	return false, nil
 }
 
+// awaitStudyAudio holds the talking job of a lip-sync Study until its voice job has spoken the test line, and ends it at
+// no cost when the voice job failed: there is no audio to animate. It reports whether to look at the job again later; a
+// voice job waiting for reconciliation keeps it waiting.
+func (r *Runner) awaitStudyAudio(ctx context.Context, job db.RenderJob) (bool, error) {
+	if job.Step != StepTalkingVideo || !job.CharacterVersionID.Valid {
+		return false, nil
+	}
+	var in LipSyncInput
+	if err := json.Unmarshal(job.Input, &in); err != nil {
+		return false, err
+	}
+	voice, err := r.q().GetRenderJob(ctx, in.VoiceJobID)
+	if err != nil {
+		return false, err
+	}
+	switch voice.Status {
+	case "succeeded":
+		return false, nil
+	case "failed", "cancelled":
+		return false, r.cancel(ctx, job, "audio_failed", "the voice job of this lip-sync Study made no audio")
+	}
+	return true, nil
+}
+
+// submitLipSync sends a lip-sync Study's still and its voice job's audio to the talking Provider, with the Step 10
+// motion prompt, as a talking Shot is sent.
+func (r *Runner) submitLipSync(ctx context.Context, j db.RenderJob) (string, error) {
+	var in LipSyncInput
+	if err := json.Unmarshal(j.Input, &in); err != nil || len(in.References) != 1 {
+		return "", fmt.Errorf("%w: the lip-sync input of job %d: %v", errPrepare, j.ID, err)
+	}
+	audio := studyAudioKey(j.BrandID, in.VoiceJobID)
+	src, err := r.Storage.Open(ctx, audio, 0, -1)
+	if err != nil {
+		return "", fmt.Errorf("%w: %v", errPrepare, err)
+	}
+	wav, err := io.ReadAll(src)
+	src.Close()
+	if err != nil {
+		return "", fmt.Errorf("%w: %v", errPrepare, err)
+	}
+	ms, err := provider.WAVDurationMs(wav)
+	if err != nil {
+		return "", fmt.Errorf("%w: %v", errPrepare, err)
+	}
+	return r.Talking.Submit(ctx, provider.TalkingVideo{ImagePath: in.References[0].Key, AudioPath: audio, AudioDurationMs: ms, IdempotencyKey: j.OperationID,
+		Expressiveness: in.Expressiveness, MotionPrompt: in.MotionPrompt})
+}
+
 // stillAssigned re-reads the assignment behind a job before anything is sent to a Provider (ENGINEERING.md §2): the
 // Campaign must still be in the Brand, and whoever locked the version must still be enabled and hold a role that
 // manages storyboards on it; whoever asked for a Character Study, one that edits Character Versions. A job without a
@@ -251,12 +306,12 @@ func (r *Runner) stillAssigned(ctx context.Context, job db.RenderJob) (bool, err
 		CampaignID: job.CampaignID, BrandID: job.BrandID.Int64, Roles: access.RolesFor(action)})
 }
 
-// cancel ends a queued job whose assignment is gone: it never reached a Provider, so it cost nothing.
-func (r *Runner) cancel(ctx context.Context, job db.RenderJob) error {
+// cancel ends a queued job that cannot run, such as one whose assignment is gone: it never reached a Provider, so it
+// cost nothing.
+func (r *Runner) cancel(ctx context.Context, job db.RenderJob, code, message string) error {
 	err := pgx.BeginFunc(ctx, r.Pool, func(tx pgx.Tx) error {
 		qt := r.q().WithTx(tx)
-		n, err := qt.CancelRenderJob(ctx, db.CancelRenderJobParams{ID: job.ID, FailureCode: text("assignment_revoked"),
-			FailureMessage: text("the Brand Assignment that asked for this work no longer holds")})
+		n, err := qt.CancelRenderJob(ctx, db.CancelRenderJobParams{ID: job.ID, FailureCode: text(code), FailureMessage: text(message)})
 		if err != nil || n == 0 {
 			return err
 		}
@@ -273,7 +328,7 @@ func (r *Runner) submit(ctx context.Context, job db.RenderJob, rm remote) (bool,
 	if ok, err := r.stillAssigned(ctx, job); err != nil {
 		return false, err
 	} else if !ok {
-		return false, r.cancel(ctx, job)
+		return false, r.cancel(ctx, job, "assignment_revoked", "the Brand Assignment that asked for this work no longer holds")
 	}
 	claimed, err := q.ClaimRenderJob(ctx, job.ID)
 	if errors.Is(err, pgx.ErrNoRows) {

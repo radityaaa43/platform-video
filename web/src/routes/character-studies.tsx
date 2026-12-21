@@ -1,5 +1,5 @@
 import { SparklesIcon } from "lucide-react";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useFetcher, useRevalidator } from "react-router";
 
 import type { components } from "@/api/schema";
@@ -7,6 +7,7 @@ import { CostLabel } from "@/design-system/components/cost-label";
 import { MediaGrid, MediaTile } from "@/design-system/components/media-tile";
 import { Section } from "@/design-system/components/section";
 import { StatusBadge } from "@/design-system/components/status-badge";
+import { VideoPlayer } from "@/design-system/components/video-player";
 import { Alert, AlertDescription } from "@/design-system/ui/alert";
 import { Button } from "@/design-system/ui/button";
 import { money } from "@/lib/money";
@@ -20,9 +21,10 @@ const POLL_MS = 2000;
 
 /**
  * What a Study's draft must have for each source: the description; a master portrait with subject and pronouns for
- * Option 3 and 4; a master portrait for the angles, the cross-scene test and the Scene placements.
+ * Option 3 and 4; a master portrait for the angles, the cross-scene test and the Scene placements. The lip-sync test
+ * needs a Voice Version with its ElevenLabs voice ID and a still: a Scene test image, or the master portrait ("0").
  */
-export type StudyReadiness = { description: boolean; fromPortrait: boolean; fromMaster: boolean };
+export type StudyReadiness = { description: boolean; fromPortrait: boolean; fromMaster: boolean; voices: Option[]; stills: Option[] };
 
 type Source = (typeof studySources)[number];
 type Option = { value: string; label: string };
@@ -34,11 +36,12 @@ const chosenAs: Record<string, { badge: string; action: string }> = {
   master: { badge: "Potret master", action: "Pilih sebagai potret master" },
   angle: { badge: "Sudut referensi", action: "Pilih sebagai sudut referensi" },
   scene: { badge: "Bukti uji Scene", action: "Pilih sebagai bukti uji Scene" },
+  lip_sync: { badge: "Bukti lip-sync", action: "Pilih sebagai bukti lip-sync" },
 };
 
 /**
  * The Character Studies of a draft (ADR-0014): master portraits, the reference angles and cross-scene test from the
- * master portrait, and Step 03 placements into a Brand Scene. Generate 1 to 4 with the estimate shown first, compare them
+ * master portrait, Step 03 placements into a Brand Scene, and Step 05 lip-sync clips. Generate 1 to 4 with the estimate shown first, compare them
  * side by side and choose one into the draft or its gate. The API leaves Studies out for Client roles, so then nothing
  * shows.
  */
@@ -58,6 +61,7 @@ export function StudyPanel({ studies, base, editable, ready, hidden, scenes }: {
   const masters = studySources.filter((s) => s.group === "master" && (s.value === "description" ? ready.description : ready.fromPortrait));
   const references = ready.fromMaster ? studySources.filter((s) => s.group === "angle" || s.group === "cross") : [];
   const placements = ready.fromMaster && scenes.length > 0 ? studySources.filter((s) => s.group === "scene") : [];
+  const lipSync = ready.voices.length > 0 && ready.stills.length > 0 ? studySources.filter((s) => s.group === "lip_sync") : [];
   const estimate = studies.estimateMicros;
   const dialog = { estimate, hidden };
   const anything = masters.length + references.length + placements.length > 0;
@@ -67,7 +71,7 @@ export function StudyPanel({ studies, base, editable, ready, hidden, scenes }: {
     <Section
       title="Character Study"
       action={
-        editable && anything ? (
+        editable && (anything || lipSync.length > 0) ? (
           <div className="flex flex-wrap gap-2">
             {masters.length > 0 ? <GenerateDialog {...dialog} title="Buat Study potret master" trigger="Potret master" sources={masters} /> : null}
             {references.length > 0 ? <GenerateDialog {...dialog} title="Buat Study sudut dan uji lintas Scene" trigger="Sudut dan lintas Scene" sources={references} /> : null}
@@ -83,6 +87,20 @@ export function StudyPanel({ studies, base, editable, ready, hidden, scenes }: {
                 ]}
               />
             ) : null}
+            {lipSync.length > 0 ? (
+              <GenerateDialog
+                estimate={studies.lipSyncEstimateMicros}
+                hidden={hidden}
+                title="Buat uji lip-sync"
+                intro="ElevenLabs mengucapkan kalimat uji Langkah 05 dalam bahasa Voice Version, lalu HeyGen Avatar IV menggerakkan still dengan suara itu."
+                trigger="Uji lip-sync"
+                sources={lipSync}
+                extra={[
+                  { type: "select", name: "voiceVersionId", label: "Voice Version", options: ready.voices, defaultValue: ready.voices[0]!.value, hint: "Hanya Voice Version yang punya ID suara ElevenLabs." },
+                  { type: "select", name: "sceneCheckId", label: "Still", options: ready.stills, defaultValue: ready.stills[0]!.value, hint: "Gambar uji Scene, atau potret master." },
+                ]}
+              />
+            ) : null}
           </div>
         ) : undefined
       }
@@ -90,7 +108,7 @@ export function StudyPanel({ studies, base, editable, ready, hidden, scenes }: {
       <p className="max-w-[70ch] text-muted-foreground">
         {editable && !anything
           ? "Isi deskripsi fisik, atau subjek dan kata ganti, agar Study bisa dibuat."
-          : "Potret master dari deskripsi fisik atau dengan Option 3 dan Option 4, lalu dari potret master: tiga sudut referensi, uji lintas Scene dan penempatan di Scene Brand. Bandingkan hasilnya, lalu pilih yang dipakai sebagai potret master, sudut referensi atau bukti uji Scene."}
+          : "Potret master dari deskripsi fisik atau dengan Option 3 dan Option 4, lalu dari potret master: tiga sudut referensi, uji lintas Scene dan penempatan di Scene Brand, serta klip uji lip-sync. Bandingkan hasilnya, lalu pilih yang dipakai sebagai potret master, sudut referensi, bukti uji Scene atau bukti lip-sync."}
       </p>
       {portraits.length > 0 ? (
         <MediaGrid>
@@ -103,14 +121,15 @@ export function StudyPanel({ studies, base, editable, ready, hidden, scenes }: {
   );
 }
 
-function GenerateDialog({ title, trigger, sources, extra = [], estimate, hidden }: { title: string; trigger: string; sources: readonly Source[]; extra?: FieldSpec[]; estimate?: number; hidden: Record<string, string> }) {
+function GenerateDialog({ title, intro, trigger, sources, extra = [], estimate, hidden }: { title: string; intro?: string; trigger: string; sources: readonly Source[]; extra?: FieldSpec[]; estimate?: number; hidden: Record<string, string> }) {
   return (
     <FormDialog
       title={title}
       description={
-        estimate !== undefined
+        (intro ? `${intro} ` : "") +
+        (estimate !== undefined
           ? `Perkiraan biaya ${money(estimate)} per Study, ${money(estimate * maxStudies)} untuk ${maxStudies} Study. Biaya hanya informasi dan tidak membatasi pembuatan.`
-          : "Setiap Study dibuat sebagai Render Job dan biayanya dicatat."
+          : "Setiap Study dibuat sebagai Render Job dan biayanya dicatat.")
       }
       submitLabel="Buat Study"
       savedMessage="Study sedang dibuat."
@@ -139,17 +158,21 @@ function GenerateDialog({ title, trigger, sources, extra = [], estimate, hidden 
 
 function StudyTile({ s, n, base, editable, hidden }: { s: Study; n: number; base: string; editable: boolean; hidden: Record<string, string> }) {
   const fetcher = useFetcher<FormResult>();
+  const [playing, setPlaying] = useState(false);
   const label = `Study ${n}`;
   const failure = fetcher.data && "error" in fetcher.data ? fetcher.data.error : undefined;
   const src = sourceOf(s);
   const as = src && chosenAs[src.group];
+  const clip = src?.group === "lip_sync"; // an MP4 that plays in place; every other Study here is a still
+  const media = `${base}/studies/${s.id}/image`;
   return (
     <MediaTile
       label={label}
-      poster={s.status === "succeeded" ? `${base}/studies/${s.id}/image` : undefined}
+      poster={s.status === "succeeded" && !clip ? media : undefined}
       ratio={src?.group === "master" || src?.group === "angle" ? 3 / 4 : 9 / 16}
-      playable={false}
-      onPlay={() => {}}
+      playable={clip && s.status === "succeeded"}
+      onPlay={() => setPlaying(true)}
+      player={playing ? <VideoPlayer src={media} label={label} autoPlay /> : undefined}
       selected={s.chosen}
       meta={
         <>

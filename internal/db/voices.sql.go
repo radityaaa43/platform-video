@@ -112,18 +112,27 @@ func (q *Queries) GetVoiceVersionAudio(ctx context.Context, arg GetVoiceVersionA
 }
 
 const getVoiceVersionOwner = `-- name: GetVoiceVersionOwner :one
-SELECT id, brand_id FROM voice_versions WHERE id = $1
+SELECT id, brand_id, language, provider_voice_id, purge_state FROM voice_versions WHERE id = $1
 `
 
 type GetVoiceVersionOwnerRow struct {
-	ID      int64
-	BrandID pgtype.Int8
+	ID              int64
+	BrandID         pgtype.Int8
+	Language        string
+	ProviderVoiceID pgtype.Text
+	PurgeState      string
 }
 
 func (q *Queries) GetVoiceVersionOwner(ctx context.Context, id int64) (GetVoiceVersionOwnerRow, error) {
 	row := q.db.QueryRow(ctx, getVoiceVersionOwner, id)
 	var i GetVoiceVersionOwnerRow
-	err := row.Scan(&i.ID, &i.BrandID)
+	err := row.Scan(
+		&i.ID,
+		&i.BrandID,
+		&i.Language,
+		&i.ProviderVoiceID,
+		&i.PurgeState,
+	)
 	return i, err
 }
 

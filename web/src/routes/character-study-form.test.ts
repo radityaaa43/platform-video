@@ -30,6 +30,10 @@ describe("generateStudies", () => {
     }
   });
 
+  it("refuses a lip-sync Study without a Voice Version, on the Voice Version field", async () => {
+    expect(await generateStudies(path, form("lip_sync", "1"))).toEqual({ error: "Pilih Voice Version yang punya ID suara ElevenLabs.", field: "voiceVersionId" });
+  });
+
   it("refuses an unknown source, on the source field", async () => {
     expect(await generateStudies(path, form("selfie", "1"))).toEqual({ error: "Pilih sumber Study.", field: "source" });
   });
