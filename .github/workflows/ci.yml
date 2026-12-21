@@ -202,12 +202,25 @@ jobs:
           sudo apt-get install -y --no-install-recommends ~/ffmpeg-debs/*.deb ||
             { sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg; }
           ffprobe -version | head -1
+      # A warm job takes Chromium from this cache instead of the Playwright CDN; the browser revision follows the version.
+      - name: Playwright version
+        if: steps.changes.outputs.code == 'true'
+        id: playwright
+        run: |
+          # The assignment fails the step when the lockfile entry is missing, rather than writing an empty key.
+          version=$(node -p "require('./web/package-lock.json').packages['node_modules/@playwright/test'].version")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Cache the Playwright browser
+        if: steps.changes.outputs.code == 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-ubuntu-24.04-${{ steps.playwright.outputs.version }}
       - name: Playwright and axe, one group
         if: steps.changes.outputs.code == 'true'
         run: scripts/check.sh e2e
         env:
           E2E_GROUP: ${{ matrix.group }}
-          PLAYWRIGHT_INSTALL_FLAGS: --with-deps
       - name: Playwright report
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
