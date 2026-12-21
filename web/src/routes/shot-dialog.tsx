@@ -164,10 +164,11 @@ function ShotForm({ shot, versionId, options, onDone }: Omit<Props, "trigger"> &
           <FieldDescription>{sku === "" ? "Pilih SKU lebih dulu." : files.length === 0 ? "SKU ini belum punya berkas di Reference Pack." : "Versi Reference Pack yang dikunci untuk Shot ini."}</FieldDescription>
           {message("skuAssetId")}
         </Field>
-        <Field>
+        <Field data-invalid={errors.productState ? true : undefined}>
           <FieldLabel htmlFor="shot-product-state">Product State</FieldLabel>
-          <Choice id="shot-product-state" name="productState" label="Product State" items={Object.entries(productStateLabels).map(([value, label]) => ({ value, label }))} value={productState} onChange={setProductState} />
+          <Choice id="shot-product-state" name="productState" label="Product State" items={Object.entries(productStateLabels).map(([value, label]) => ({ value, label }))} value={productState} onChange={setProductState} {...bad("productState")} />
           <FieldDescription>Kondisi SKU di Shot ini. Keyframe menampilkan produk dalam kondisi ini.</FieldDescription>
+          {message("productState")}
         </Field>
         <FieldSet data-invalid={errors.sourceAssetIds ? true : undefined}>
           <FieldLegend variant="label">Aset sumber</FieldLegend>

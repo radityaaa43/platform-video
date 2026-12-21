@@ -201,9 +201,9 @@ var framingWords = map[string]string{"wide": "wide", "medium": "medium", "close_
 // actionTemplates are the Step 09 Prompt Templates of the action steps.
 var actionTemplates = map[string]string{StepImageToVideo: "step09.i2v", StepMotionTransfer: "step09.motion"}
 
-// fill renders the Prompt Template id from the Shot, its Character Version, its SKU and its Scene, and logs refs with the
-// Shot's reference files of kinds.
-func fill(ctx context.Context, q *db.Queries, brandID int64, sh shotRow, id string, refs []Reference, kinds ...string) (string, RenderLog, error) {
+// fill renders the Prompt Template templateID from the Shot, its Character Version, its SKU and its Scene. The render log
+// lists refs, then the Shot's reference files whose kind is one of kinds: the files this job sends.
+func fill(ctx context.Context, q *db.Queries, brandID int64, sh shotRow, templateID string, refs []Reference, kinds ...string) (string, RenderLog, error) {
 	f, err := q.GetShotPromptFacts(ctx, db.GetShotPromptFactsParams{ID: sh.ID, BrandID: brandID})
 	if err != nil {
 		return "", RenderLog{}, err
@@ -218,7 +218,7 @@ func fill(ctx context.Context, q *db.Queries, brandID int64, sh shotRow, id stri
 			refs = append(refs, Reference{Kind: r.Kind, ID: r.ID, SHA256: r.Sha256})
 		}
 	}
-	p, err := prompt.Render(id, prompt.Inputs{Subject: f.Subject, Pronouns: f.Pronouns, Product: f.SkuName, ProductState: f.ProductState.String,
+	p, err := prompt.Render(templateID, prompt.Inputs{Subject: f.Subject, Pronouns: f.Pronouns, Product: f.SkuName, ProductState: f.ProductState.String,
 		Action: sh.Action, Framing: framingWords[sh.Framing], NoScene: !sh.SceneVersionID.Valid, NoProduct: !sh.SkuAssetID.Valid})
 	if err != nil {
 		return "", RenderLog{}, fmt.Errorf("prompt of Shot %d: %w", sh.ID, err)
@@ -230,9 +230,9 @@ func fill(ctx context.Context, q *db.Queries, brandID int64, sh shotRow, id stri
 // keyframeInput is the input of a keyframe job of sh, filled from the Step 08 composition template; the caller sets the
 // candidate.
 func keyframeInput(ctx context.Context, q *db.Queries, brandID int64, sh shotRow) (KeyframeInput, error) {
-	text, log, err := fill(ctx, q, brandID, sh, "step08.composition", nil, "character_image", "scene_version", "sku_asset")
+	text, rl, err := fill(ctx, q, brandID, sh, "step08.composition", nil, "character_image", "scene_version", "sku_asset")
 	return KeyframeInput{ShotID: sh.ID, Prompt: text, CharacterVersionID: sh.CharacterVersionID, SceneVersionID: sh.SceneVersionID.Int64,
-		SKUAssetID: sh.SkuAssetID.Int64, RenderLog: log}, err
+		SKUAssetID: sh.SkuAssetID.Int64, RenderLog: rl}, err
 }
 
 // actionInput is the input of the action job step of sh animating the keyframe Take still, filled from its Step 09 template.
@@ -241,8 +241,8 @@ func actionInput(ctx context.Context, q *db.Queries, brandID int64, sh shotRow, 
 	if err != nil {
 		return ActionInput{}, err
 	}
-	text, log, err := fill(ctx, q, brandID, sh, actionTemplates[step], []Reference{{Kind: "keyframe_take", ID: take.ID, SHA256: take.Checksum}}, "source_asset")
-	return ActionInput{ShotID: sh.ID, KeyframeTakeID: still, Prompt: text, DurationSeconds: int(sh.DurationSeconds), SourceAssetIDs: sh.SourceAssetIds, RenderLog: log}, err
+	text, rl, err := fill(ctx, q, brandID, sh, actionTemplates[step], []Reference{{Kind: "keyframe_take", ID: take.ID, SHA256: take.Checksum}}, "source_asset")
+	return ActionInput{ShotID: sh.ID, KeyframeTakeID: still, Prompt: text, DurationSeconds: int(sh.DurationSeconds), SourceAssetIDs: sh.SourceAssetIds, RenderLog: rl}, err
 }
 
 // StartVersion creates the keyframe Render Jobs of a locked Storyboard Version in the lock's own transaction, so a lock
@@ -267,7 +267,7 @@ func (r *Runner) StartVersion(ctx context.Context, tx pgx.Tx, brandID, versionID
 			}
 		}
 		if plan.Keyframes == 0 {
-			continue
+			continue // Real Footage: no still, so no prompt to fill
 		}
 		in, err := keyframeInput(ctx, q, brandID, shotRow(sh))
 		if err != nil {

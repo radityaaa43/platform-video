@@ -65,7 +65,7 @@ export function draftCostText(d: { estimatedMicros: number; actualMicros: number
   return `${money(d.actualMicros)} (perkiraan ${money(d.estimatedMicros)})`;
 }
 
-export type ShotField = "durationSeconds" | "action" | "dialogue" | "skuId" | "skuAssetId" | "sourceAssetIds" | "sceneVersionId" | "claimIds";
+export type ShotField = "durationSeconds" | "action" | "dialogue" | "skuId" | "skuAssetId" | "sourceAssetIds" | "sceneVersionId" | "claimIds" | "productState";
 /** `forked`: the Shot was already used by a locked Storyboard Version, so the change made a new Shot in its place. */
 export type ShotResult = { ok: true; forked: boolean } | { errors: Partial<Record<ShotField | "form", string>> };
 
@@ -78,6 +78,7 @@ const shotMessages: Record<ShotField, string> = {
   sourceAssetIds: "Pilih paling banyak 10 aset sumber dari SKU yang dipilih.",
   sceneVersionId: "Pilih versi Scene dari daftar Brand ini.",
   claimIds: "Pilih paling banyak 10 Approved Claim dari daftar Brand ini.",
+  productState: "Pilih Product State dari daftar.",
 };
 
 const text = (form: FormData, name: string) => String(form.get(name) ?? "").trim();
