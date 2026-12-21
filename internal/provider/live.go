@@ -12,7 +12,7 @@ import (
 
 // Live is the opt-in of ADR-0015, read from the environment by cmd/worker and cmd/api. Off, the default, means fakes
 // everywhere. On means every step with a live adapter calls its vendor, and a key it needs that is missing is an error,
-// never a fake. Stills, actions, the script planner and Automated QC have no live adapter yet.
+// never a fake. Stills, the script planner and Automated QC have no live adapter yet.
 type Live struct {
 	On bool
 	// MaxCallMicros is PROVIDER_MAX_CALL_USD (default 5): one call whose estimate is above it is refused before it is
@@ -20,6 +20,7 @@ type Live struct {
 	MaxCallMicros int64
 	Voice         *ElevenLabs
 	Talking       *HeyGen
+	Actions       *Fal
 }
 
 // LiveFromEnv reads PROVIDERS_LIVE and, when it is true, the key and price assumption of every live adapter. httpc is
@@ -39,14 +40,16 @@ func LiveFromEnv(getenv func(string) string, httpc *http.Client) (Live, error) {
 		}
 		return getenv(k)
 	}
-	l := Live{On: true, Voice: &ElevenLabs{APIKey: key("ELEVENLABS_API_KEY"), HTTP: httpc}, Talking: &HeyGen{APIKey: key("HEYGEN_API_KEY"), HTTP: httpc}}
+	l := Live{On: true, Voice: &ElevenLabs{APIKey: key("ELEVENLABS_API_KEY"), HTTP: httpc}, Talking: &HeyGen{APIKey: key("HEYGEN_API_KEY"), HTTP: httpc},
+		Actions: &Fal{APIKey: key("FAL_KEY"), HTTP: httpc}}
 	if len(missing) > 0 {
 		return Live{}, fmt.Errorf("PROVIDERS_LIVE=true needs %s; set it, or unset PROVIDERS_LIVE to use fakes", strings.Join(missing, " and "))
 	}
-	var errs [3]error
+	var errs [4]error
 	l.MaxCallMicros, errs[0] = usdMicros(getenv, "PROVIDER_MAX_CALL_USD", "5")
 	l.Voice.MicrosPerKChars, errs[1] = usdMicros(getenv, "ELEVENLABS_USD_PER_1K_CHARS", "")
 	l.Talking.MicrosPerSecond, errs[2] = usdMicros(getenv, "HEYGEN_USD_PER_SECOND", "")
+	l.Actions.MicrosPerSecond, errs[3] = usdMicros(getenv, "FAL_USD_PER_SECOND", "")
 	if err := errors.Join(errs[:]...); err != nil {
 		return Live{}, err
 	}

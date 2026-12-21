@@ -167,9 +167,9 @@ func serve(ctx context.Context, cfg config, ids *identity.Service, store storage
 	// A lock always queues its production in River, in its own transaction, in every environment. This server only
 	// inserts; cmd/worker works the jobs and picks the Provider. The Providers here are the rate card for the estimate and
 	// Provider name stored on each job; they generate nothing.
-	planner, voice, talking := providersFor(cfg)
+	planner, act, voice, talking := providersFor(cfg)
 	apiCfg.Planner = planner
-	inserter, err := production.NewInserter(&production.Service{Pool: ids.Pool, Storage: store}, provider.NewFakeKeyframes(), provider.NewFakeActions(), voice, talking)
+	inserter, err := production.NewInserter(&production.Service{Pool: ids.Pool, Storage: store}, provider.NewFakeKeyframes(), act, voice, talking)
 	if err != nil {
 		return err
 	}
@@ -212,15 +212,15 @@ func serve(ctx context.Context, cfg config, ids *identity.Service, store storage
 // providersFor follows the worker's switch (ADR-0015). Without PROVIDERS_LIVE, development drafts with the fake planner
 // (production answers 503 instead of faking a draft) and jobs are priced and named by the fakes. With it, jobs are priced
 // and named by the live adapters the worker calls, and drafting has no planner, so it answers 503, until a live one exists.
-func providersFor(cfg config) (storyboard.ScriptPlanner, production.VoiceProvider, production.TalkingShotProvider) {
+func providersFor(cfg config) (storyboard.ScriptPlanner, production.ActionProvider, production.VoiceProvider, production.TalkingShotProvider) {
 	if cfg.Live.On {
-		return nil, cfg.Live.Voice, cfg.Live.Talking
+		return nil, cfg.Live.Actions, cfg.Live.Voice, cfg.Live.Talking
 	}
 	var planner storyboard.ScriptPlanner
 	if cfg.Env == "development" {
 		planner = &provider.Fake{}
 	}
-	return planner, &provider.Fake{}, provider.NewFakeTalking()
+	return planner, provider.NewFakeActions(), &provider.Fake{}, provider.NewFakeTalking()
 }
 
 // fakeInstagramPath is where development serves the fake Instagram authorization server.

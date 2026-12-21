@@ -106,7 +106,13 @@ type qcFixture struct {
 
 func newQCFixture(t *testing.T, opts ...func(*api.Config)) *qcFixture {
 	t.Helper()
-	f := &qcFixture{productionFixture: newProductionFixture(t, nil, opts...), reviewer: "qc@mitra.test"}
+	return qcFixtureOf(t, newProductionFixture(t, nil, opts...))
+}
+
+// qcFixtureOf produces the Ad on a production fixture whose worker already runs.
+func qcFixtureOf(t *testing.T, pf *productionFixture) *qcFixture {
+	t.Helper()
+	f := &qcFixture{productionFixture: pf, reviewer: "qc@mitra.test"}
 	f.vs = f.shotsForProduction(f.ad(f.other, "Pesan", 2), nil)
 	f.lock(f.vs[0])
 	f.lock(f.vs[1])
