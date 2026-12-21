@@ -2189,6 +2189,44 @@ paths:
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
+  /brands/{brandId}/characters/{characterId}/versions/{version}/studies/traits:
+    parameters:
+      - { name: brandId, in: path, required: true, schema: { type: integer, format: int64 } }
+      - { name: characterId, in: path, required: true, schema: { type: integer, format: int64 } }
+      - { name: version, in: path, required: true, schema: { type: integer, format: int32 } }
+    post:
+      operationId: extractCharacterTraits
+      summary: |
+        Step 02 in Studio (ADR-0014): upload a reference photo (PNG or JPEG, checked like every upload) with a licence or
+        consent note, sent as a text field before the file part. The upload and its note are audited. Studio sends the
+        photo with the Step 02 Prompt Template, which asks for a new fictional adult, not a likeness, to Claude vision;
+        the extraction is a Character Study (source "traits") with a Cost Entry attributed to the Character's Brand, or to
+        Agency Overhead for an Agency-owned Character, and the description it writes fills the draft's physical
+        description. A refused or uncertain call is a failed Study, never retried. A missing or blank note, or a draft
+        without subject and pronouns, answers 400 invalid_input; a locked version 409 version_locked; no extractor
+        configured 503 extractor_unavailable. Editor and Account Manager only. Needs X-CSRF-Token.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [licenseNote, file]
+              properties:
+                licenseNote: { type: string, maxLength: 1000, example: "Stock photo licence #4411, Character research use" }
+                file: { type: string, format: binary }
+      responses:
+        "201":
+          description: Extracted, refused or uncertain; the Studies of the version, the new one first.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CharacterStudies" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
   /brands/{brandId}/characters/{characterId}/versions/{version}/studies/{studyId}/image:
     parameters:
       - { name: brandId, in: path, required: true, schema: { type: integer, format: int64 } }
@@ -2446,6 +2484,43 @@ paths:
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
+  /agency/characters/{characterId}/versions/{version}/studies/traits:
+    parameters:
+      - { name: characterId, in: path, required: true, schema: { type: integer, format: int64 } }
+      - { name: version, in: path, required: true, schema: { type: integer, format: int32 } }
+    post:
+      operationId: extractAgencyCharacterTraits
+      summary: |
+        Step 02 in Studio (ADR-0014): upload a reference photo (PNG or JPEG, checked like every upload) with a licence or
+        consent note, sent as a text field before the file part. The upload and its note are audited. Studio sends the
+        photo with the Step 02 Prompt Template, which asks for a new fictional adult, not a likeness, to Claude vision;
+        the extraction is a Character Study (source "traits") with a Cost Entry attributed to the Character's Brand, or to
+        Agency Overhead for an Agency-owned Character, and the description it writes fills the draft's physical
+        description. A refused or uncertain call is a failed Study, never retried. A missing or blank note, or a draft
+        without subject and pronouns, answers 400 invalid_input; a locked version 409 version_locked; no extractor
+        configured 503 extractor_unavailable. Editor and Account Manager only. Needs X-CSRF-Token.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [licenseNote, file]
+              properties:
+                licenseNote: { type: string, maxLength: 1000, example: "Stock photo licence #4411, Character research use" }
+                file: { type: string, format: binary }
+      responses:
+        "201":
+          description: Extracted, refused or uncertain; the Studies of the version, the new one first.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CharacterStudies" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
   /agency/characters/{characterId}/versions/{version}/studies/{studyId}/image:
     parameters:
       - { name: characterId, in: path, required: true, schema: { type: integer, format: int64 } }
@@ -3962,7 +4037,7 @@ components:
       required: [id, source, status, templateId, templateVersion, model, settings, prompt, estimatedMicros, chosen, createdBy, createdAt]
       properties:
         id: { type: integer, format: int64 }
-        source: { type: string, enum: [description, option3, option4], description: What the Study was generated from. }
+        source: { type: string, enum: [description, option3, option4, traits], description: What the Study was generated from; traits is a Step 02 trait extraction from a reference photo. }
         status: { type: string, enum: [pending, succeeded, failed] }
         failureReason: { type: string, description: "Why a failed Study has no image, in Indonesian." }
         templateId: { type: string, description: 'The Prompt Template, such as "step01.option4"; empty from the description, which is the whole prompt.' }
@@ -3973,6 +4048,7 @@ components:
         estimatedMicros: { type: integer, format: int64, description: "The estimate in micro-USD, recorded when it was queued." }
         actualMicros: { type: integer, format: int64, description: "The actual cost in micro-USD, once the Render Job ended." }
         sha256: { type: string, description: Of its image; absent without one. }
+        description: { type: string, description: "The physical description a trait extraction wrote; absent otherwise." }
         chosen: { type: boolean, description: Its image is the draft's master portrait now. }
         createdBy: { type: string, description: Email of the person who generated it. }
         createdAt: { type: string, format: date-time }

@@ -126,7 +126,7 @@ func (q *Queries) InsertCharacterStudy(ctx context.Context, arg InsertCharacterS
 }
 
 const listCharacterStudies = `-- name: ListCharacterStudies :many
-SELECT st.id, COALESCE(st.sha256, '')::text AS sha256, j.status, COALESCE(j.failure_code, '')::text AS failure_code,
+SELECT st.id, COALESCE(st.sha256, '')::text AS sha256, COALESCE(st.description, '')::text AS description, j.status, COALESCE(j.failure_code, '')::text AS failure_code,
        COALESCE(j.input->>'template_id', '')::text AS template_id, COALESCE((j.input->>'template_version')::int, 0)::int AS template_version,
        COALESCE(j.input->>'model', '')::text AS model, COALESCE(j.input->>'settings', '')::text AS settings,
        COALESCE(j.input->>'prompt', '')::text AS prompt, j.estimated_cost_micros, j.actual_cost_micros,
@@ -150,6 +150,7 @@ type ListCharacterStudiesParams struct {
 type ListCharacterStudiesRow struct {
 	ID                  int64
 	Sha256              string
+	Description         string
 	Status              string
 	FailureCode         string
 	TemplateID          string
@@ -165,7 +166,8 @@ type ListCharacterStudiesRow struct {
 }
 
 // The Studies of a Character Version, newest first, with what their Render Job recorded: the Prompt Template, model,
-// settings and prompt, its status and cost. chosen is whether its image is the draft's master portrait now.
+// settings and prompt, its status and cost. chosen is whether its image is the draft's master portrait now; description is
+// what a trait extraction wrote.
 func (q *Queries) ListCharacterStudies(ctx context.Context, arg ListCharacterStudiesParams) ([]ListCharacterStudiesRow, error) {
 	rows, err := q.db.Query(ctx, listCharacterStudies, arg.CharacterID, arg.Version, arg.BrandID)
 	if err != nil {
@@ -178,6 +180,7 @@ func (q *Queries) ListCharacterStudies(ctx context.Context, arg ListCharacterStu
 		if err := rows.Scan(
 			&i.ID,
 			&i.Sha256,
+			&i.Description,
 			&i.Status,
 			&i.FailureCode,
 			&i.TemplateID,
@@ -199,6 +202,21 @@ func (q *Queries) ListCharacterStudies(ctx context.Context, arg ListCharacterStu
 		return nil, err
 	}
 	return items, nil
+}
+
+const setCharacterStudyDescription = `-- name: SetCharacterStudyDescription :exec
+UPDATE character_studies SET description = $1 WHERE render_job_id = $2 AND description IS NULL
+`
+
+type SetCharacterStudyDescriptionParams struct {
+	Description pgtype.Text
+	RenderJobID int64
+}
+
+// Set once, when a trait extraction's Render Job succeeds.
+func (q *Queries) SetCharacterStudyDescription(ctx context.Context, arg SetCharacterStudyDescriptionParams) error {
+	_, err := q.db.Exec(ctx, setCharacterStudyDescription, arg.Description, arg.RenderJobID)
+	return err
 }
 
 const setCharacterStudyImage = `-- name: SetCharacterStudyImage :exec

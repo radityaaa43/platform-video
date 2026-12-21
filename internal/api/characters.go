@@ -296,6 +296,7 @@ type characterStudyJSON struct {
 	EstimatedMicros int64     `json:"estimatedMicros"`
 	ActualMicros    *int64    `json:"actualMicros,omitempty"`
 	SHA256          string    `json:"sha256,omitempty"`
+	Description     string    `json:"description,omitempty"`
 	Chosen          bool      `json:"chosen"`
 	CreatedBy       string    `json:"createdBy"`
 	CreatedAt       time.Time `json:"createdAt"`
@@ -306,7 +307,7 @@ func toStudiesJSON(s catalog.Studies) map[string]any {
 	for _, st := range s.Studies {
 		out = append(out, characterStudyJSON{ID: st.ID, Source: st.Source, Status: st.Status, FailureReason: st.FailureReason, TemplateID: st.TemplateID,
 			TemplateVersion: st.TemplateVersion, Model: st.Model, Settings: st.Settings, Prompt: st.Prompt, EstimatedMicros: st.EstimatedMicros,
-			ActualMicros: st.ActualMicros, SHA256: st.SHA256, Chosen: st.Chosen, CreatedBy: st.CreatedBy, CreatedAt: st.CreatedAt})
+			ActualMicros: st.ActualMicros, SHA256: st.SHA256, Description: st.Description, Chosen: st.Chosen, CreatedBy: st.CreatedBy, CreatedAt: st.CreatedAt})
 	}
 	body := map[string]any{"studies": out}
 	if s.EstimateMicros != nil {
@@ -341,6 +342,17 @@ func (s *server) generateCharacterStudies(w http.ResponseWriter, r *http.Request
 			return
 		}
 		writeJSON(w, http.StatusCreated, toStudiesJSON(st))
+	})
+}
+
+// extractCharacterTraits takes the multipart text field "licenseNote", which comes before the part "file": the reference
+// photo Step 02 reads.
+func (s *server) extractCharacterTraits(w http.ResponseWriter, r *http.Request) {
+	s.withVersion(w, r, func(version int32) {
+		s.receiveUpload(w, r, func(fields map[string]string, filename string, file io.Reader) (any, error) {
+			st, err := s.cat.ExtractTraits(r.Context(), actor(r), ownerOf(r), pathID(r, "characterID"), version, fields["licenseNote"], filename, file)
+			return toStudiesJSON(st), err
+		})
 	})
 }
 

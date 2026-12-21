@@ -29,6 +29,7 @@ type Service struct {
 	Pool    *pgxpool.Pool
 	Storage storage.Storage // Product Reference Pack files
 	Studies StudyQueue      // queues Character Studies; set by the API from its insert-only Runner
+	Traits  TraitExtractor  // runs Step 02 on a reference photo; nil means trait extraction answers 503
 }
 
 type SKU = db.ListBrandSKUsRow

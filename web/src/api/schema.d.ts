@@ -2035,6 +2035,36 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/brands/{brandId}/characters/{characterId}/versions/{version}/studies/traits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                characterId: number;
+                version: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Step 02 in Studio (ADR-0014): upload a reference photo (PNG or JPEG, checked like every upload) with a licence or
+         *     consent note, sent as a text field before the file part. The upload and its note are audited. Studio sends the
+         *     photo with the Step 02 Prompt Template, which asks for a new fictional adult, not a likeness, to Claude vision;
+         *     the extraction is a Character Study (source "traits") with a Cost Entry attributed to the Character's Brand, or to
+         *     Agency Overhead for an Agency-owned Character, and the description it writes fills the draft's physical
+         *     description. A refused or uncertain call is a failed Study, never retried. A missing or blank note, or a draft
+         *     without subject and pronouns, answers 400 invalid_input; a locked version 409 version_locked; no extractor
+         *     configured 503 extractor_unavailable. Editor and Account Manager only. Needs X-CSRF-Token.
+         */
+        post: operations["extractCharacterTraits"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/brands/{brandId}/characters/{characterId}/versions/{version}/studies/{studyId}/image": {
         parameters: {
             query?: never;
@@ -2229,6 +2259,35 @@ export interface paths {
          *     answers 400 invalid_input; a locked version 409 version_locked. Agency Admin only. Needs X-CSRF-Token.
          */
         post: operations["generateAgencyCharacterStudies"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agency/characters/{characterId}/versions/{version}/studies/traits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                characterId: number;
+                version: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Step 02 in Studio (ADR-0014): upload a reference photo (PNG or JPEG, checked like every upload) with a licence or
+         *     consent note, sent as a text field before the file part. The upload and its note are audited. Studio sends the
+         *     photo with the Step 02 Prompt Template, which asks for a new fictional adult, not a likeness, to Claude vision;
+         *     the extraction is a Character Study (source "traits") with a Cost Entry attributed to the Character's Brand, or to
+         *     Agency Overhead for an Agency-owned Character, and the description it writes fills the draft's physical
+         *     description. A refused or uncertain call is a failed Study, never retried. A missing or blank note, or a draft
+         *     without subject and pronouns, answers 400 invalid_input; a locked version 409 version_locked; no extractor
+         *     configured 503 extractor_unavailable. Editor and Account Manager only. Needs X-CSRF-Token.
+         */
+        post: operations["extractAgencyCharacterTraits"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3692,10 +3751,10 @@ export interface components {
             /** Format: int64 */
             id: number;
             /**
-             * @description What the Study was generated from.
+             * @description What the Study was generated from; traits is a Step 02 trait extraction from a reference photo.
              * @enum {string}
              */
-            source: "description" | "option3" | "option4";
+            source: "description" | "option3" | "option4" | "traits";
             /** @enum {string} */
             status: "pending" | "succeeded" | "failed";
             /** @description Why a failed Study has no image, in Indonesian. */
@@ -3721,6 +3780,8 @@ export interface components {
             actualMicros?: number;
             /** @description Of its image; absent without one. */
             sha256?: string;
+            /** @description The physical description a trait extraction wrote; absent otherwise. */
+            description?: string;
             /** @description Its image is the draft's master portrait now. */
             chosen: boolean;
             /** @description Email of the person who generated it. */
@@ -8069,6 +8130,45 @@ export interface operations {
             409: components["responses"]["Error"];
         };
     };
+    extractCharacterTraits: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                characterId: number;
+                version: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** @example Stock photo licence #4411, Character research use */
+                    licenseNote: string;
+                    /** Format: binary */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Extracted, refused or uncertain; the Studies of the version, the new one first. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CharacterStudies"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
     previewCharacterStudy: {
         parameters: {
             query?: never;
@@ -8417,6 +8517,44 @@ export interface operations {
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
+        };
+    };
+    extractAgencyCharacterTraits: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                characterId: number;
+                version: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** @example Stock photo licence #4411, Character research use */
+                    licenseNote: string;
+                    /** Format: binary */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Extracted, refused or uncertain; the Studies of the version, the new one first. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CharacterStudies"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            503: components["responses"]["Error"];
         };
     };
     previewAgencyCharacterStudy: {

@@ -18,8 +18,9 @@ VALUES (sqlc.narg('brand_id')::bigint, @character_version_id, @render_job_id, @c
 
 -- name: ListCharacterStudies :many
 -- The Studies of a Character Version, newest first, with what their Render Job recorded: the Prompt Template, model,
--- settings and prompt, its status and cost. chosen is whether its image is the draft's master portrait now.
-SELECT st.id, COALESCE(st.sha256, '')::text AS sha256, j.status, COALESCE(j.failure_code, '')::text AS failure_code,
+-- settings and prompt, its status and cost. chosen is whether its image is the draft's master portrait now; description is
+-- what a trait extraction wrote.
+SELECT st.id, COALESCE(st.sha256, '')::text AS sha256, COALESCE(st.description, '')::text AS description, j.status, COALESCE(j.failure_code, '')::text AS failure_code,
        COALESCE(j.input->>'template_id', '')::text AS template_id, COALESCE((j.input->>'template_version')::int, 0)::int AS template_version,
        COALESCE(j.input->>'model', '')::text AS model, COALESCE(j.input->>'settings', '')::text AS settings,
        COALESCE(j.input->>'prompt', '')::text AS prompt, j.estimated_cost_micros, j.actual_cost_micros,
@@ -46,3 +47,7 @@ WHERE st.id = @id AND v.character_id = @character_id AND v.version = @version
 UPDATE character_studies
 SET object_key = @object_key, content_type = @content_type, size_bytes = @size_bytes, sha256 = @sha256, width = @width, height = @height
 WHERE render_job_id = @render_job_id AND object_key IS NULL;
+
+-- name: SetCharacterStudyDescription :exec
+-- Set once, when a trait extraction's Render Job succeeds.
+UPDATE character_studies SET description = @description WHERE render_job_id = @render_job_id AND description IS NULL;

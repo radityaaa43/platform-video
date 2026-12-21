@@ -51,7 +51,7 @@ type StudyReference struct {
 // Study is one master-portrait Character Study: an immutable record of what its Render Job was asked and produced.
 type Study struct {
 	ID              int64
-	Source          string // description, option3 or option4
+	Source          string // description, option3, option4, or traits for a Step 02 trait extraction
 	Status          string // pending, succeeded or failed
 	FailureReason   string // Indonesian, shown as is; empty unless failed
 	TemplateID      string // empty for a Study from the description, whose prompt is the description itself
@@ -62,6 +62,7 @@ type Study struct {
 	EstimatedMicros int64
 	ActualMicros    *int64
 	SHA256          string // of its image; empty without one
+	Description     string // the physical description a trait extraction wrote; empty otherwise
 	Chosen          bool   // its image is the draft's master portrait
 	CreatedBy       string
 	CreatedAt       time.Time
@@ -111,11 +112,15 @@ func (s *Service) studies(ctx context.Context, q *db.Queries, owner Owner, chara
 	}
 	for _, r := range rows {
 		st := Study{ID: r.ID, Source: "description", Status: "pending", TemplateID: r.TemplateID, TemplateVersion: int(r.TemplateVersion), Model: r.Model,
-			Settings: r.Settings, Prompt: r.Prompt, EstimatedMicros: r.EstimatedCostMicros, SHA256: r.Sha256, Chosen: r.Chosen, CreatedBy: r.CreatedBy, CreatedAt: r.CreatedAt.Time}
+			Settings: r.Settings, Prompt: r.Prompt, EstimatedMicros: r.EstimatedCostMicros, SHA256: r.Sha256, Description: r.Description, Chosen: r.Chosen,
+			CreatedBy: r.CreatedBy, CreatedAt: r.CreatedAt.Time}
 		for source, id := range studyTemplates {
 			if id == r.TemplateID {
 				st.Source = source
 			}
+		}
+		if r.TemplateID == traitsTemplate {
+			st.Source = "traits"
 		}
 		if r.ActualCostMicros.Valid {
 			st.ActualMicros = &r.ActualCostMicros.Int64
