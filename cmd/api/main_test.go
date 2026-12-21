@@ -121,6 +121,9 @@ func TestTheAPIFollowsTheLiveProviderSwitch(t *testing.T) {
 	if planner, act, voice, talking := providersFor(c); planner == nil || planner.Name() != "claude" || act.Name() != "fal" || voice.Name() != "elevenlabs" || talking.Name() != "heygen" {
 		t.Errorf("live: %v %s %s %s", planner, act.Name(), voice.Name(), talking.Name())
 	}
+	if c.Live.Planner.MaxCallMicros != 5_000_000 { // a draft is held under PROVIDER_MAX_CALL_USD, default US$5
+		t.Errorf("draft ceiling: %d", c.Live.Planner.MaxCallMicros)
+	}
 }
 
 func TestInstagramConfigIsAllOrNothingAndTheKeyIsValidated(t *testing.T) {

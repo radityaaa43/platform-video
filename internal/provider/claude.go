@@ -20,6 +20,8 @@ type Claude struct {
 	APIKey  string
 	BaseURL string // default https://api.anthropic.com
 	HTTP    *http.Client
+	// MaxCallMicros is PROVIDER_MAX_CALL_USD: a draft estimated above it is refused before it is sent. Zero means none.
+	MaxCallMicros int64
 }
 
 // ClaudeModel is the pinned model (ADR-0015). Its list prices turn the usage Anthropic reports into the actual cost, so a
@@ -97,8 +99,8 @@ func (c *Claude) Message(ctx context.Context, text string, schema map[string]any
 	return nil, cost, nil
 }
 
-// EstimateScriptMicros is a ceiling: the prompt's bytes stand in for its input tokens, plus 2,000 for the schema, and
-// the answer is priced at max_tokens.
+// EstimateScriptMicros is a ceiling: the answer is priced at max_tokens.
+// shortcut: the prompt's bytes plus 2,000 stand in for its input tokens, until the token-counting endpoint is worth a call.
 func (c *Claude) EstimateScriptMicros(r ScriptRequest) int64 {
 	text, _ := plannerPrompt(r)
 	return int64(len(text)+2000)*claudeInputMicrosPerToken + claudeMaxTokens*claudeOutputMicrosPerToken
@@ -110,6 +112,10 @@ func (c *Claude) PlanScript(ctx context.Context, r ScriptRequest) (Script, error
 	text, err := plannerPrompt(r)
 	if err != nil {
 		return Script{}, fmt.Errorf("%w: %v", ErrRejected, err)
+	}
+	if est := c.EstimateScriptMicros(r); c.MaxCallMicros > 0 && est > c.MaxCallMicros {
+		return Script{}, fmt.Errorf("%w: estimate US$%.4f is above PROVIDER_MAX_CALL_USD US$%.4f: nothing was sent to Anthropic",
+			ErrRejected, float64(est)/1e6, float64(c.MaxCallMicros)/1e6)
 	}
 	answer, cost, err := c.Message(ctx, text, scriptSchema)
 	if err != nil {
@@ -153,7 +159,7 @@ func plannerPrompt(r ScriptRequest) (string, error) {
 	fmt.Fprintf(&b, "\nReturn the storyboard as JSON. \"shared\" holds the three Shots every Variant shares, in this order: "+
 		"product_reveal, demonstration, result_detail. \"variants\" holds %d objects, one per Variant, each with its own \"hook\" "+
 		"and \"cta\" Shot; no two hooks and no two CTAs say the same. Every Shot has: role; seconds, from 1 to 60; framing; "+
-		"action; dialogue, the spoken line or voice-over, empty for silent footage; audio_mode, talking when the Character "+
+		"action, which also says how the product is visible and which source assets the Shot needs; dialogue, the spoken line or voice-over, empty for silent footage; audio_mode, talking when the Character "+
 		"speaks on camera, voice_over for narration over footage, silent for footage without speech; scene_version_id, a "+
 		"Scene ID above or 0 for none; claim_ids, the IDs of the Approved Claims its dialogue states.", r.Variants)
 	return b.String(), nil

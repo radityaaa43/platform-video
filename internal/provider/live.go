@@ -54,6 +54,7 @@ func LiveFromEnv(getenv func(string) string, httpc *http.Client) (Live, error) {
 	if err := errors.Join(errs[:]...); err != nil {
 		return Live{}, err
 	}
+	l.Planner.MaxCallMicros = l.MaxCallMicros
 	return l, nil
 }
 

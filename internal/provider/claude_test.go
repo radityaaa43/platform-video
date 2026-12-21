@@ -154,3 +154,14 @@ func TestClaudeUnusableAnswersKeepTheirCostAndFailuresAreClassified(t *testing.T
 		t.Errorf("dropped connection: %v", err)
 	}
 }
+
+// A draft whose estimate is above PROVIDER_MAX_CALL_USD is refused before anything is sent (ADR-0015).
+func TestClaudeRefusesADraftAboveThePerCallCeilingBeforeSending(t *testing.T) {
+	sent := false
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { sent = true }))
+	defer srv.Close()
+	c := &Claude{APIKey: "test-key", BaseURL: srv.URL, HTTP: srv.Client(), MaxCallMicros: 100_000} // US$0.10
+	if _, err := c.PlanScript(context.Background(), planRequest()); !errors.Is(err, ErrRejected) || !strings.Contains(err.Error(), "PROVIDER_MAX_CALL_USD") || sent {
+		t.Errorf("over the ceiling: %v, sent %v", err, sent)
+	}
+}
