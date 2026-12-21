@@ -14,6 +14,7 @@ import { Checkbox } from "@/design-system/ui/checkbox";
 import { Dialog, DialogClose, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/design-system/ui/dialog";
 import { Field, FieldLabel, FieldSet } from "@/design-system/ui/field";
 import { Toggle } from "@/design-system/ui/toggle";
+import { failReasons, heldLine } from "@/routes/qc-form";
 import { roleLabels, type Shot } from "@/routes/storyboard-form";
 
 type Take = components["schemas"]["ProductionTake"];
@@ -154,7 +155,16 @@ function TakeTile({
       playable={available}
       selected={take.selected}
       player={playing ? <VideoPlayer label={label} src={`/api/v1/brands/${brandId}/takes/${take.id}/stream`} poster={take.posterUrl} autoPlay /> : undefined}
-      meta={`${sourceLabels[take.source]}, ${time.format(new Date(take.createdAt))}`}
+      meta={
+        <>
+          {`${sourceLabels[take.source]}, ${time.format(new Date(take.createdAt))}`}
+          {[...failReasons(take.qcReasons), heldLine(take.qcHeld)].filter(Boolean).map((r) => (
+            <span key={r} className="block">
+              {r}
+            </span>
+          ))}
+        </>
+      }
       badges={
         <>
           {take.selected ? <StatusBadge tone="info">Selected Take</StatusBadge> : null}

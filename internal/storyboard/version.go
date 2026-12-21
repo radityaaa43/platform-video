@@ -2,6 +2,7 @@ package storyboard
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"slices"
 	"strconv"
@@ -115,8 +116,10 @@ type Take struct {
 	ID, ShotID, RenderJobID int64
 	Kind, Source            string
 	CreatedAt               time.Time
-	QC                      string // "PASS", "FAIL", or "" until its Take QC is recorded
-	Selected                bool   // the Shot's Selected Take in this Storyboard Version (ADR-0016)
+	QC                      string            // "PASS", "FAIL", or "" until its Take QC is recorded
+	QCReasons               map[string]string // why each failed aspect failed, as Automated QC said; nil otherwise
+	QCHeld                  []string          // the aspects an unreviewed Take waits on a QC Reviewer for: Automated QC could not verify them
+	Selected                bool              // the Shot's Selected Take in this Storyboard Version (ADR-0016)
 	HasPoster               bool
 	PurgeState              string // "available", "purge_pending" or "purged": the file is gone unless it is available
 }
@@ -207,6 +210,14 @@ func loadProduction(ctx context.Context, q *db.Queries, brandID, versionID int64
 	}
 	for i, t := range takes {
 		out.Takes[i] = Take{ID: t.ID, ShotID: t.ShotID.Int64, RenderJobID: t.RenderJobID, Kind: t.Kind, Source: t.Source, CreatedAt: t.CreatedAt.Time, QC: qcOf[t.ID].Qc, Selected: qcOf[t.ID].Selected, HasPoster: t.PosterUri != "", PurgeState: t.PurgeState}
+		if h := qcOf[t.ID].Held; len(h) > 0 {
+			out.Takes[i].QCHeld = h
+		}
+		if r := qcOf[t.ID].Reasons; len(r) > 0 {
+			if err := json.Unmarshal(r, &out.Takes[i].QCReasons); err != nil {
+				return nil, err
+			}
+		}
 	}
 	others, err := q.ListVersionSiblingSelections(ctx, db.ListVersionSiblingSelectionsParams{VersionID: versionID, BrandID: brandID})
 	if err != nil {

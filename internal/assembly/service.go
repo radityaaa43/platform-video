@@ -52,6 +52,7 @@ type VideoVersion struct {
 	Manifest   Manifest
 	External   *ExternalFinish
 	QC         *FinalQC
+	QCHeld     []string // the aspects an unreviewed version waits on a QC Reviewer for: Automated QC could not verify them
 	CreatedAt  time.Time
 	HasPoster  bool
 	// PurgeState is "available", "purge_pending" or "purged"; PurgedAt and PurgedBy (an email) are set once it is purged.
@@ -113,7 +114,7 @@ func (s *Service) List(ctx context.Context, actor access.Actor, brandID, version
 	}
 	latestAssembled := -1 // rows are newest first; an External Finish selects no Takes, so it does not say what was last assembled
 	for i, r := range rows {
-		v := VideoVersion{ID: r.ID, Version: r.Version, Origin: r.Origin, Checksum: r.Checksum, SizeBytes: r.SizeBytes, DurationMs: r.DurationMs, CreatedAt: r.CreatedAt.Time, QC: reviews[r.ID], HasPoster: r.PosterUri != "",
+		v := VideoVersion{ID: r.ID, Version: r.Version, Origin: r.Origin, Checksum: r.Checksum, SizeBytes: r.SizeBytes, DurationMs: r.DurationMs, CreatedAt: r.CreatedAt.Time, QC: reviews[r.ID], QCHeld: r.QcHeld, HasPoster: r.PosterUri != "",
 			PurgeState: r.PurgeState, PurgedBy: r.PurgedBy}
 		if r.PurgedAt.Valid {
 			v.PurgedAt = &r.PurgedAt.Time
