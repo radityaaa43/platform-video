@@ -72,7 +72,7 @@ func Campaigns(ctx context.Context, q *db.Queries, brandID int64) (map[int64]Sha
 	rows, err := q.CampaignCosts(ctx, brandID)
 	out := map[int64]Shared{}
 	for _, r := range rows {
-		out[r.CampaignID] = Shared{Totals{r.EstimatedMicros, r.ActualMicros}, Totals{r.SharedEstimatedMicros, r.SharedActualMicros}, Totals{r.QcEstimatedMicros, r.QcActualMicros}}
+		out[r.CampaignID.Int64] = Shared{Totals{r.EstimatedMicros, r.ActualMicros}, Totals{r.SharedEstimatedMicros, r.SharedActualMicros}, Totals{r.QcEstimatedMicros, r.QcActualMicros}}
 	}
 	return out, err
 }
@@ -82,7 +82,7 @@ func Ads(ctx context.Context, q *db.Queries, brandID, campaignID int64) (map[int
 	rows, err := q.AdCosts(ctx, db.AdCostsParams{BrandID: brandID, CampaignID: campaignID})
 	out := map[int64]Shared{}
 	for _, r := range rows {
-		out[r.AdID] = Shared{Totals{r.EstimatedMicros, r.ActualMicros}, Totals{r.SharedEstimatedMicros, r.SharedActualMicros}, Totals{r.QcEstimatedMicros, r.QcActualMicros}}
+		out[r.AdID.Int64] = Shared{Totals{r.EstimatedMicros, r.ActualMicros}, Totals{r.SharedEstimatedMicros, r.SharedActualMicros}, Totals{r.QcEstimatedMicros, r.QcActualMicros}}
 	}
 	return out, err
 }

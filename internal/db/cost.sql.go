@@ -30,7 +30,7 @@ type AdCostsParams struct {
 }
 
 type AdCostsRow struct {
-	AdID                  int64
+	AdID                  pgtype.Int8
 	EstimatedMicros       int64
 	ActualMicros          int64
 	SharedEstimatedMicros int64
@@ -150,12 +150,12 @@ SELECT campaign_id,
        COALESCE(sum(estimated_micros) FILTER (WHERE qc), 0)::bigint AS qc_estimated_micros,
        COALESCE(sum(actual_micros) FILTER (WHERE qc), 0)::bigint AS qc_actual_micros
 FROM cost_ledger
-WHERE brand_id = $1::bigint
+WHERE brand_id = $1::bigint AND campaign_id IS NOT NULL -- a Character Study belongs to no Campaign
 GROUP BY campaign_id
 `
 
 type CampaignCostsRow struct {
-	CampaignID            int64
+	CampaignID            pgtype.Int8
 	EstimatedMicros       int64
 	ActualMicros          int64
 	SharedEstimatedMicros int64

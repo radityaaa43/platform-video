@@ -33,13 +33,52 @@ func (q *Queries) CancelRenderJob(ctx context.Context, arg CancelRenderJobParams
 	return result.RowsAffected(), nil
 }
 
+const createCharacterRenderJob = `-- name: CreateCharacterRenderJob :one
+INSERT INTO render_jobs (operation_id, step, provider, status, input, input_checksum, live, estimated_cost_micros,
+                         max_cost_micros, brand_id, character_version_id, requested_by)
+VALUES ($1, $2, $3, 'queued', $4, $5, false, $6, $6,
+        $7::bigint, $8, $9)
+RETURNING id
+`
+
+type CreateCharacterRenderJobParams struct {
+	OperationID        string
+	Step               string
+	Provider           string
+	Input              []byte
+	InputChecksum      string
+	EstimatedMicros    int64
+	BrandID            pgtype.Int8
+	CharacterVersionID pgtype.Int8
+	RequestedBy        pgtype.Int8
+}
+
+// The Render Job of a Character Study (ADR-0014): owned by a draft Character Version, never a Shot. brand_id is NULL for an
+// Agency-owned Character.
+func (q *Queries) CreateCharacterRenderJob(ctx context.Context, arg CreateCharacterRenderJobParams) (int64, error) {
+	row := q.db.QueryRow(ctx, createCharacterRenderJob,
+		arg.OperationID,
+		arg.Step,
+		arg.Provider,
+		arg.Input,
+		arg.InputChecksum,
+		arg.EstimatedMicros,
+		arg.BrandID,
+		arg.CharacterVersionID,
+		arg.RequestedBy,
+	)
+	var id int64
+	err := row.Scan(&id)
+	return id, err
+}
+
 const createShotRenderJob = `-- name: CreateShotRenderJob :one
 INSERT INTO render_jobs (operation_id, step, provider, status, input, input_checksum, live, estimated_cost_micros,
                          max_cost_micros, brand_id, campaign_id, variant_id, shot_id, requested_by)
 VALUES ($1, $2, $3, 'queued', $4, $5, false, $6, $6,
         $7, $8, $9, $10, $11)
 ON CONFLICT (operation_id) DO NOTHING
-RETURNING id, operation_id, step, provider, model, status, input, input_checksum, live, currency, estimated_cost_micros, max_cost_micros, actual_cost_micros, cost_source, external_job_id, failure_code, failure_message, created_at, submitted_at, completed_at, updated_at, brand_id, campaign_id, variant_id, shot_id, requested_by
+RETURNING id, operation_id, step, provider, model, status, input, input_checksum, live, currency, estimated_cost_micros, max_cost_micros, actual_cost_micros, cost_source, external_job_id, failure_code, failure_message, created_at, submitted_at, completed_at, updated_at, brand_id, campaign_id, variant_id, shot_id, requested_by, character_version_id
 `
 
 type CreateShotRenderJobParams struct {
@@ -100,6 +139,7 @@ func (q *Queries) CreateShotRenderJob(ctx context.Context, arg CreateShotRenderJ
 		&i.VariantID,
 		&i.ShotID,
 		&i.RequestedBy,
+		&i.CharacterVersionID,
 	)
 	return i, err
 }
@@ -379,9 +419,32 @@ func (q *Queries) GetVersionAttribution(ctx context.Context, arg GetVersionAttri
 	return i, err
 }
 
+const insertCharacterCostEntry = `-- name: InsertCharacterCostEntry :exec
+INSERT INTO cost_entries (render_job_id, brand_id, character_version_id, estimated_micros)
+VALUES ($1, $2::bigint, $3, $4)
+`
+
+type InsertCharacterCostEntryParams struct {
+	RenderJobID        int64
+	BrandID            pgtype.Int8
+	CharacterVersionID pgtype.Int8
+	EstimatedMicros    int64
+}
+
+// A Character Study's Cost Entry: the Character's Brand, or Agency Overhead (brand_id NULL), and no Campaign, Variant or Shot.
+func (q *Queries) InsertCharacterCostEntry(ctx context.Context, arg InsertCharacterCostEntryParams) error {
+	_, err := q.db.Exec(ctx, insertCharacterCostEntry,
+		arg.RenderJobID,
+		arg.BrandID,
+		arg.CharacterVersionID,
+		arg.EstimatedMicros,
+	)
+	return err
+}
+
 const insertCostEntry = `-- name: InsertCostEntry :exec
 INSERT INTO cost_entries (render_job_id, brand_id, campaign_id, variant_id, shot_id, estimated_micros)
-VALUES ($1, $2, $3, $4, $5, $6)
+VALUES ($1, $2::bigint, $3::bigint, $4::bigint, $5::bigint, $6)
 `
 
 type InsertCostEntryParams struct {
@@ -690,28 +753,29 @@ func (q *Queries) ListVersionTakes(ctx context.Context, arg ListVersionTakesPara
 
 const renderJobAssignmentValid = `-- name: RenderJobAssignmentValid :one
 SELECT EXISTS (
-    SELECT 1 FROM campaigns c
-    JOIN users u ON u.id = $1 AND u.disabled_at IS NULL
-    JOIN brand_assignments ba ON ba.user_id = u.id AND ba.brand_id = c.brand_id AND ba.role = ANY($2::text[])
-    WHERE c.id = $3 AND c.brand_id = $4
+    SELECT 1 FROM users u
+    JOIN brand_assignments ba ON ba.user_id = u.id AND ba.brand_id = $1 AND ba.role = ANY($2::text[])
+    WHERE u.id = $3 AND u.disabled_at IS NULL
+      AND ($4::bigint IS NULL
+           OR EXISTS (SELECT 1 FROM campaigns c WHERE c.id = $4::bigint AND c.brand_id = $1))
 ) AS valid
 `
 
 type RenderJobAssignmentValidParams struct {
-	RequestedBy int64
-	Roles       []string
-	CampaignID  int64
 	BrandID     int64
+	Roles       []string
+	RequestedBy int64
+	CampaignID  pgtype.Int8
 }
 
-// Whether the work a Render Job was queued for is still wanted: the Campaign still sits in the Brand, and whoever locked
-// the Storyboard Version is still enabled and still holds one of the roles that may manage storyboards on it.
+// Whether the work a Render Job was queued for is still wanted: the Campaign (a Shot's job has one, a Character Study's
+// none) still sits in the Brand, and whoever asked for it is still enabled and still holds one of @roles on the Brand.
 func (q *Queries) RenderJobAssignmentValid(ctx context.Context, arg RenderJobAssignmentValidParams) (bool, error) {
 	row := q.db.QueryRow(ctx, renderJobAssignmentValid,
-		arg.RequestedBy,
-		arg.Roles,
-		arg.CampaignID,
 		arg.BrandID,
+		arg.Roles,
+		arg.RequestedBy,
+		arg.CampaignID,
 	)
 	var valid bool
 	err := row.Scan(&valid)

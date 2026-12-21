@@ -37,6 +37,7 @@ const (
 	StepMotionTransfer = "motion_transfer"
 	StepVoice          = "voice"
 	StepTalkingVideo   = "talking_video"
+	StepMasterPortrait = "master_portrait" // a Character Study's still: owned by a draft Character Version, not a Shot
 )
 
 // KeyframeProvider generates the stills of a Shot. Like every paid Provider it honors the idempotency key, so Find can
@@ -138,7 +139,7 @@ func (p ShotPlan) Micros(e Estimator, seconds int) int64 {
 
 // KeyframeInput is what a keyframe Render Job is idempotent over: the pinned references it composes a still from.
 type KeyframeInput struct {
-	ShotID             int64  `json:"shot_id"`
+	ShotID             int64  `json:"shot_id,omitempty"` // none for a Character Study
 	Candidate          int    `json:"candidate"`
 	Prompt             string `json:"prompt"`
 	CharacterVersionID int64  `json:"character_version_id"`
@@ -358,9 +359,45 @@ func (r *Runner) createJob(ctx context.Context, tx pgx.Tx, o jobOwner, shotID in
 	return err
 }
 
+// StudyEstimateMicros is the information-only estimate of one Character Study: one still on the keyframe rate card.
+func (r *Runner) StudyEstimateMicros() int64 {
+	return r.Keyframes.EstimateKeyframeMicros(provider.Keyframe{})
+}
+
+// QueueStudy records the Render Job of one Character Study (ADR-0014) in tx: owned by the draft Character Version, with
+// its Cost Entry attributed to the Character's Brand or, for an Agency-owned Character, to Agency Overhead. Its input is
+// a keyframe input with the Study's render log, so the worker makes it on the keyframe still Provider.
+func (r *Runner) QueueStudy(ctx context.Context, tx pgx.Tx, s catalog.StudyRequest) (int64, error) {
+	in := KeyframeInput{Candidate: s.Candidate, Prompt: s.Prompt.Text, CharacterVersionID: s.CharacterVersionID,
+		RenderLog: RenderLog{TemplateID: s.Prompt.TemplateID, TemplateVersion: s.Prompt.Version, Model: s.Prompt.Model, Settings: s.Prompt.Settings}}
+	if ref := s.Reference; ref != nil {
+		in.References = []Reference{{Kind: "character_image", ID: ref.ID, SHA256: ref.SHA256, Key: ref.Key}}
+	}
+	raw, err := json.Marshal(in)
+	if err != nil {
+		return 0, err
+	}
+	brand := pgtype.Int8{Int64: s.Owner.BrandID, Valid: !s.Owner.Agency}
+	est := r.StudyEstimateMicros()
+	q := db.New(tx)
+	id, err := q.CreateCharacterRenderJob(ctx, db.CreateCharacterRenderJobParams{OperationID: s.Operation, Step: StepMasterPortrait, Provider: r.Keyframes.Name(),
+		Input: raw, InputChecksum: checksum(raw), EstimatedMicros: est, BrandID: brand, CharacterVersionID: pgInt(s.CharacterVersionID), RequestedBy: pgInt(s.RequestedBy)})
+	if err != nil {
+		return 0, err
+	}
+	if err := q.InsertCharacterCostEntry(ctx, db.InsertCharacterCostEntryParams{RenderJobID: id, BrandID: brand, CharacterVersionID: pgInt(s.CharacterVersionID), EstimatedMicros: est}); err != nil {
+		return 0, err
+	}
+	_, err = r.Client.InsertTx(ctx, tx, RenderArgs{RenderJobID: id}, nil)
+	return id, err
+}
+
 // afterKeyframe starts the action job, or the talking candidates, of a Shot from the first of its stills that passed Take
-// QC; while none has passed it does nothing. It runs when a still or the voice job ends.
+// QC; while none has passed it does nothing. It runs when a still or the voice job ends. A Character Study has no Shot.
 func (r *Runner) afterKeyframe(ctx context.Context, job db.RenderJob) error {
+	if !job.ShotID.Valid {
+		return nil
+	}
 	return pgx.BeginFunc(ctx, r.Pool, func(tx pgx.Tx) error { return r.animate(ctx, tx, job) })
 }
 

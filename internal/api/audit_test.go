@@ -245,13 +245,16 @@ var auditedActions = []string{
 	"campaign.created", "campaign.updated",
 	"client.created", "client.renamed", "client.retention_policy_changed",
 	"invitation.accepted", "invitation.created", "invitation.issued", "invitation.revoked",
-	"character.check_recorded", "character.created", "character.image_added", "character.version_locked", "character.version_updated",
+	"character.check_recorded", "character.created", "character.image_added", "character.studies_requested", "character.version_locked", "character.version_updated",
 	"claim.created", "claim.revoked", "claim.versioned",
 	"product.created", "reference.downloaded", "reference.imported", "scene.created", "scene.version_created", "shot.duplicated", "shot.forked", "shot.limit_extended", "shot.updated", "sku.created",
 	"storyboard.created", "storyboard.draft_failed", "storyboard.locked", "storyboard.reordered", "take.imported", "take.reviewed", "take.selected",
 	"usage_grant.created", "usage_grant.revoked", "user.agency_role_granted", "user.disabled",
 	"voice.created", "voice.version_locked",
 }
+
+// auditedByStudyTests are recorded once a Character Study is made, which needs the render worker: character_studies_test.go drives them.
+var auditedByStudyTests = []string{"character.study_chosen"}
 
 // auditedByVideoTests are recorded by assembly and Final Video QC, which need the render worker and real clips: video_versions_test.go, final_video_qc_test.go and purge_test.go drive them.
 var auditedByVideoTests = []string{"video_version.assembled", "video_version.assembly_failed", "video_version.downloaded", "video_version.external_finish_uploaded", "video_version.reassembly_requested", "video_version.reviewed", "purge.started", "purge.completed"}
@@ -360,6 +363,11 @@ func (e *env) driveEveryAuditedAction() (secrets []string) {
 	}
 	if _, st := manager.editCampaign(brand.ID, campaign.ID, campaignBody("Peluncuran Serum 2", list.Characters[0].Versions[0].ID, sku.ID)); st != http.StatusOK { // campaign.updated
 		t.Fatalf("campaign edit: status %d", st)
+	}
+	raka, _ := admin.createCharacter(brand.ID, "Raka", "", "raka.png", pngFile(t, 512, 640, 13))
+	admin.setIdentity(brand.ID, raka.ID, "man", "he_him", "A portrait of a man.")
+	if _, st := admin.generateStudies(versionPath(brand.ID, raka.ID, 1), "description", 1); st != http.StatusCreated { // character.studies_requested
+		t.Fatalf("studies: status %d, %s", st, admin.body)
 	}
 	ad, st := manager.createAd(brand.ID, campaign.ID, "Serum Rose bikin kulit lembap", 2) // storyboard.created
 	if st != http.StatusCreated {
@@ -470,7 +478,7 @@ func TestEveryAuditedActionLeavesAnEntry(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, m := range literal.FindAllSubmatch(src, -1) {
-			if !slices.Contains(auditedActions, string(m[1])) && !slices.Contains(auditedByVideoTests, string(m[1])) && !slices.Contains(auditedByPublicationTests, string(m[1])) {
+			if !slices.Contains(auditedActions, string(m[1])) && !slices.Contains(auditedByVideoTests, string(m[1])) && !slices.Contains(auditedByStudyTests, string(m[1])) && !slices.Contains(auditedByPublicationTests, string(m[1])) {
 				t.Errorf("%s records %q, which auditedActions does not list: add it and drive it in driveEveryAuditedAction", f, m[1])
 			}
 		}

@@ -10,7 +10,21 @@ RETURNING *;
 
 -- name: InsertCostEntry :exec
 INSERT INTO cost_entries (render_job_id, brand_id, campaign_id, variant_id, shot_id, estimated_micros)
-VALUES (@render_job_id, @brand_id, @campaign_id, @variant_id, @shot_id, @estimated_micros);
+VALUES (@render_job_id, @brand_id::bigint, @campaign_id::bigint, @variant_id::bigint, @shot_id::bigint, @estimated_micros);
+
+-- name: CreateCharacterRenderJob :one
+-- The Render Job of a Character Study (ADR-0014): owned by a draft Character Version, never a Shot. brand_id is NULL for an
+-- Agency-owned Character.
+INSERT INTO render_jobs (operation_id, step, provider, status, input, input_checksum, live, estimated_cost_micros,
+                         max_cost_micros, brand_id, character_version_id, requested_by)
+VALUES (@operation_id, @step, @provider, 'queued', @input, @input_checksum, false, @estimated_micros, @estimated_micros,
+        sqlc.narg('brand_id')::bigint, @character_version_id, @requested_by)
+RETURNING id;
+
+-- name: InsertCharacterCostEntry :exec
+-- A Character Study's Cost Entry: the Character's Brand, or Agency Overhead (brand_id NULL), and no Campaign, Variant or Shot.
+INSERT INTO cost_entries (render_job_id, brand_id, character_version_id, estimated_micros)
+VALUES (@render_job_id, sqlc.narg('brand_id')::bigint, @character_version_id, @estimated_micros);
 
 -- name: SetCostEntryActual :exec
 -- The actual cost is set once; a later or duplicate completion finds it set and changes nothing.
@@ -80,13 +94,14 @@ SELECT EXISTS (
     WHERE ss.shot_id = @shot_id AND ss.brand_id = @brand_id AND v.locked_at IS NOT NULL);
 
 -- name: RenderJobAssignmentValid :one
--- Whether the work a Render Job was queued for is still wanted: the Campaign still sits in the Brand, and whoever locked
--- the Storyboard Version is still enabled and still holds one of the roles that may manage storyboards on it.
+-- Whether the work a Render Job was queued for is still wanted: the Campaign (a Shot's job has one, a Character Study's
+-- none) still sits in the Brand, and whoever asked for it is still enabled and still holds one of @roles on the Brand.
 SELECT EXISTS (
-    SELECT 1 FROM campaigns c
-    JOIN users u ON u.id = @requested_by AND u.disabled_at IS NULL
-    JOIN brand_assignments ba ON ba.user_id = u.id AND ba.brand_id = c.brand_id AND ba.role = ANY(@roles::text[])
-    WHERE c.id = @campaign_id AND c.brand_id = @brand_id
+    SELECT 1 FROM users u
+    JOIN brand_assignments ba ON ba.user_id = u.id AND ba.brand_id = @brand_id AND ba.role = ANY(@roles::text[])
+    WHERE u.id = @requested_by AND u.disabled_at IS NULL
+      AND (sqlc.narg('campaign_id')::bigint IS NULL
+           OR EXISTS (SELECT 1 FROM campaigns c WHERE c.id = sqlc.narg('campaign_id')::bigint AND c.brand_id = @brand_id))
 ) AS valid;
 
 -- name: CancelRenderJob :execrows

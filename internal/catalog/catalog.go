@@ -28,6 +28,7 @@ var (
 type Service struct {
 	Pool    *pgxpool.Pool
 	Storage storage.Storage // Product Reference Pack files
+	Studies StudyQueue      // queues Character Studies; set by the API from its insert-only Runner
 }
 
 type SKU = db.ListBrandSKUsRow

@@ -14,6 +14,8 @@ import { Button } from "@/design-system/ui/button";
 import { errorMessage } from "@/messages";
 import { pronounOptions, saveIdentity } from "@/routes/character-identity-form";
 import { PromptPanel } from "@/routes/character-prompts";
+import { StudyPanel } from "@/routes/character-studies";
+import { generateStudies } from "@/routes/character-study-form";
 import { FormDialog, type FieldSpec, type FormResult } from "@/routes/library-dialog";
 import { evidenceMessages, fileFailure, imageMessages, pickFile, uploadBody } from "@/routes/library-upload";
 
@@ -39,7 +41,11 @@ export async function characterLoader({ params }: LoaderFunctionArgs) {
   if (!chars.data) throw new Response(null, { status: chars.response.status });
   const character = chars.data.characters.find((c) => c.id === Number(params.characterId));
   if (!character) throw new Response(null, { status: 404 });
-  return { brand: chars.data.brand, canManage: chars.data.canManage, character, scenes: scenes.data?.scenes ?? [], voices: voices.data?.voices ?? [] };
+  // Studies are internal production notes: a Client role gets 403, and the page shows none.
+  const studies = await api.GET("/brands/{brandId}/characters/{characterId}/versions/{version}/studies", {
+    params: { path: { ...path, characterId: character.id, version: character.versions[0]!.version } },
+  });
+  return { brand: chars.data.brand, canManage: chars.data.canManage, character, scenes: scenes.data?.scenes ?? [], voices: voices.data?.voices ?? [], studies: studies.data };
 }
 
 export type GateResult = FormResult | { gate: { check: string; message: string }[] };
@@ -55,6 +61,16 @@ export async function characterAction({ params, request }: ActionFunctionArgs): 
   const versionLocked = { error: errorMessage("version_locked") };
 
   if (intent === "identity") return saveIdentity(path, form);
+
+  if (intent === "studies") return generateStudies(path, form);
+
+  if (intent === "choose-study") {
+    const { error, response } = await api.POST("/brands/{brandId}/characters/{characterId}/versions/{version}/studies/{studyId}/choose", {
+      params: { path: { ...path, studyId: Number(form.get("studyId")) } },
+    });
+    if (response.status === 401) throw redirect("/login");
+    return error ? { error: errorMessage(error.error) } : { ok: true };
+  }
 
   if (intent === "lock") {
     const { error, response } = await api.POST("/brands/{brandId}/characters/{characterId}/versions/{version}/lock", { params: { path } });
@@ -113,7 +129,7 @@ type Loaded = Awaited<ReturnType<typeof characterLoader>>;
 
 /** One Character: its draft or locked version, the five gate checks with their evidence, and the lock. */
 export function CharacterPage() {
-  const { brand, canManage, character, scenes, voices } = useLoaderData<typeof characterLoader>();
+  const { brand, canManage, character, scenes, voices, studies } = useLoaderData<typeof characterLoader>();
   const v = character.versions[0]!;
   const editable = canManage && !v.locked;
   const base = `/api/v1/brands/${brand.id}/characters/${character.id}/versions/${v.version}`;
@@ -191,6 +207,14 @@ export function CharacterPage() {
           ))}
         </ul>
       </Section>
+
+      <StudyPanel
+        studies={studies}
+        base={base}
+        editable={editable}
+        ready={{ description: Boolean(v.physicalDescription?.trim()), fromPortrait: Boolean(v.master && v.subject && v.pronouns) }}
+        hidden={hidden}
+      />
 
       <Section title="Pemeriksaan sebelum dikunci">
         <DataList>

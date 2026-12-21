@@ -2003,6 +2003,89 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/brands/{brandId}/characters/{characterId}/versions/{version}/studies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                characterId: number;
+                version: number;
+            };
+            cookie?: never;
+        };
+        /**
+         * The master-portrait Character Studies of a Character Version, newest first, with the estimate of one more
+         *     (ADR-0014). Studies are internal production notes: a Brand Approver or Client Viewer gets 403. Another Brand's answers 404.
+         */
+        get: operations["listCharacterStudies"];
+        put?: never;
+        /**
+         * Generate 1 to 4 master-portrait Studies of a draft Character Version: from its physical description
+         *     (text-to-image, source "description"), or from its master portrait with the Step 01 Option 3 or Option 4 Prompt
+         *     Template (source "option3" or "option4", which need subject and pronouns). Each Study is a Render Job of the
+         *     Character Version, made by the worker, with a Cost Entry attributed to the Character's Brand, or to Agency
+         *     Overhead for an Agency-owned Character. A count outside 1 to 4, an unknown source or one the draft cannot fill yet
+         *     answers 400 invalid_input; a locked version 409 version_locked. Editor and Account Manager only. Needs X-CSRF-Token.
+         */
+        post: operations["generateCharacterStudies"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/brands/{brandId}/characters/{characterId}/versions/{version}/studies/{studyId}/image": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                characterId: number;
+                version: number;
+                studyId: number;
+            };
+            cookie?: never;
+        };
+        /**
+         * A Study's image for inline display, streamed through the API with the policy checked on every request. A Study
+         *     without an image answers 404; a Brand Approver or Client Viewer gets 403.
+         */
+        get: operations["previewCharacterStudy"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/brands/{brandId}/characters/{characterId}/versions/{version}/studies/{studyId}/choose": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                characterId: number;
+                version: number;
+                studyId: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Make a Study's image the master portrait of the draft Character Version. A Study without an image (pending,
+         *     refused or failed) answers 409 study_not_ready; a locked version 409 version_locked. Editor and Account Manager only. Needs
+         *     X-CSRF-Token.
+         */
+        post: operations["chooseCharacterStudy"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/brands/{brandId}/voices": {
         parameters: {
             query?: never;
@@ -2115,6 +2198,86 @@ export interface paths {
         put?: never;
         /** Like createCharacter, for a Character the Agency owns. Agency Admin and Account Manager only. */
         post: operations["createAgencyCharacter"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agency/characters/{characterId}/versions/{version}/studies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                characterId: number;
+                version: number;
+            };
+            cookie?: never;
+        };
+        /**
+         * The master-portrait Character Studies of a Character Version, newest first, with the estimate of one more
+         *     (ADR-0014). Studies are internal production notes: a Brand Approver or Client Viewer gets 403. Agency Admin only.
+         */
+        get: operations["listAgencyCharacterStudies"];
+        put?: never;
+        /**
+         * Generate 1 to 4 master-portrait Studies of a draft Character Version: from its physical description
+         *     (text-to-image, source "description"), or from its master portrait with the Step 01 Option 3 or Option 4 Prompt
+         *     Template (source "option3" or "option4", which need subject and pronouns). Each Study is a Render Job of the
+         *     Character Version, made by the worker, with a Cost Entry attributed to the Character's Brand, or to Agency
+         *     Overhead for an Agency-owned Character. A count outside 1 to 4, an unknown source or one the draft cannot fill yet
+         *     answers 400 invalid_input; a locked version 409 version_locked. Agency Admin only. Needs X-CSRF-Token.
+         */
+        post: operations["generateAgencyCharacterStudies"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agency/characters/{characterId}/versions/{version}/studies/{studyId}/image": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                characterId: number;
+                version: number;
+                studyId: number;
+            };
+            cookie?: never;
+        };
+        /**
+         * A Study's image for inline display, streamed through the API with the policy checked on every request. A Study
+         *     without an image answers 404; a Brand Approver or Client Viewer gets 403.
+         */
+        get: operations["previewAgencyCharacterStudy"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agency/characters/{characterId}/versions/{version}/studies/{studyId}/choose": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                characterId: number;
+                version: number;
+                studyId: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Make a Study's image the master portrait of the draft Character Version. A Study without an image (pending,
+         *     refused or failed) answers 409 study_not_ready; a locked version 409 version_locked. Agency Admin only. Needs
+         *     X-CSRF-Token.
+         */
+        post: operations["chooseAgencyCharacterStudy"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3524,6 +3687,54 @@ export interface components {
             settings: string;
             /** @description The filled prompt, ready to copy. */
             text: string;
+        };
+        CharacterStudy: {
+            /** Format: int64 */
+            id: number;
+            /**
+             * @description What the Study was generated from.
+             * @enum {string}
+             */
+            source: "description" | "option3" | "option4";
+            /** @enum {string} */
+            status: "pending" | "succeeded" | "failed";
+            /** @description Why a failed Study has no image, in Indonesian. */
+            failureReason?: string;
+            /** @description The Prompt Template, such as "step01.option4"; empty from the description, which is the whole prompt. */
+            templateId: string;
+            templateVersion: number;
+            /** @description The model pin it was sent to. */
+            model: string;
+            /** @description The SOP's settings for the step, in Indonesian. */
+            settings: string;
+            /** @description The prompt it was sent. */
+            prompt: string;
+            /**
+             * Format: int64
+             * @description The estimate in micro-USD, recorded when it was queued.
+             */
+            estimatedMicros: number;
+            /**
+             * Format: int64
+             * @description The actual cost in micro-USD, once the Render Job ended.
+             */
+            actualMicros?: number;
+            /** @description Of its image; absent without one. */
+            sha256?: string;
+            /** @description Its image is the draft's master portrait now. */
+            chosen: boolean;
+            /** @description Email of the person who generated it. */
+            createdBy: string;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        CharacterStudies: {
+            /**
+             * Format: int64
+             * @description The information-only estimate of one more Study, in micro-USD (ADR-0013).
+             */
+            estimateMicros?: number;
+            studies: components["schemas"]["CharacterStudy"][];
         };
         Character: {
             /** Format: int64 */
@@ -7794,6 +8005,121 @@ export interface operations {
             409: components["responses"]["Error"];
         };
     };
+    listCharacterStudies: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                characterId: number;
+                version: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The Studies. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CharacterStudies"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    generateCharacterStudies: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                characterId: number;
+                version: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    source: "description" | "option3" | "option4";
+                    count: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Queued; the Studies of the version, the new ones pending. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CharacterStudies"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    previewCharacterStudy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                characterId: number;
+                version: number;
+                studyId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["ReferenceContent"];
+            206: components["responses"]["ReferenceContent"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            416: components["responses"]["RangeNotSatisfiable"];
+        };
+    };
+    chooseCharacterStudy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                characterId: number;
+                version: number;
+                studyId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Chosen. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CharacterVersion"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
     listVoices: {
         parameters: {
             query?: never;
@@ -8028,6 +8354,117 @@ export interface operations {
             400: components["responses"]["Error"];
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    listAgencyCharacterStudies: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                characterId: number;
+                version: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The Studies. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CharacterStudies"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    generateAgencyCharacterStudies: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                characterId: number;
+                version: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    source: "description" | "option3" | "option4";
+                    count: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Queued; the Studies of the version, the new ones pending. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CharacterStudies"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    previewAgencyCharacterStudy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                characterId: number;
+                version: number;
+                studyId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["ReferenceContent"];
+            206: components["responses"]["ReferenceContent"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            416: components["responses"]["RangeNotSatisfiable"];
+        };
+    };
+    chooseAgencyCharacterStudy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                characterId: number;
+                version: number;
+                studyId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Chosen. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CharacterVersion"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
             409: components["responses"]["Error"];
         };
     };
