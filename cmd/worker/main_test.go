@@ -30,8 +30,8 @@ func (v *vendor) RoundTrip(r *http.Request) (*http.Response, error) {
 }
 
 func liveEnv(extra map[string]string) func(string) string {
-	m := map[string]string{"APP_ENV": "test", "PROVIDERS_LIVE": "true", "ELEVENLABS_API_KEY": "fake", "HEYGEN_API_KEY": "fake",
-		"ELEVENLABS_USD_PER_1K_CHARS": "0.08", "HEYGEN_USD_PER_SECOND": "0.10"}
+	m := map[string]string{"APP_ENV": "test", "PROVIDERS_LIVE": "true", "ELEVENLABS_API_KEY": "fake", "HEYGEN_API_KEY": "fake", "FAL_KEY": "fake",
+		"ELEVENLABS_USD_PER_1K_CHARS": "0.08", "HEYGEN_USD_PER_SECOND": "0.10", "FAL_USD_PER_SECOND": "0.08"}
 	for k, v := range extra {
 		m[k] = v
 	}
@@ -114,6 +114,37 @@ func TestACallAboveTheCeilingIsRefusedBeforeAnyRequestLeaves(t *testing.T) {
 		AudioDurationMs: 60_000, IdempotencyKey: "op-1"}) // US$6 against the default US$5
 	if !errors.Is(err, provider.ErrRejected) || !strings.Contains(err.Error(), "PROVIDER_MAX_CALL_USD") {
 		t.Errorf("talking video over the default ceiling: %v", err)
+	}
+	if n := v.calls.Load(); n != 0 {
+		t.Errorf("%d requests left the worker", n)
+	}
+}
+
+// Actions go to fal.ai when live: without FAL_KEY the worker does not start, and a live action job is held under the
+// ceiling and refused, before any request leaves, while no Storage can presign the keyframe's URL.
+func TestLiveActionsNeedTheFalKeyAndAPresignedInput(t *testing.T) {
+	err := run(t.Context(), liveEnv(map[string]string{"FAL_KEY": "", "DATABASE_URL": "postgres://nowhere.invalid/platform", "STORAGE_DIR": t.TempDir()}))
+	if err == nil || !strings.Contains(err.Error(), "FAL_KEY") {
+		t.Fatalf("want a refusal naming FAL_KEY, got %v", err)
+	}
+	if _, err := provider.LiveFromEnv(liveEnv(map[string]string{"FAL_USD_PER_SECOND": ""}), nil); err == nil || !strings.Contains(err.Error(), "FAL_USD_PER_SECOND") {
+		t.Errorf("want a refusal naming FAL_USD_PER_SECOND, got %v", err)
+	}
+	v := &vendor{}
+	_, act, _, _, err := providers(liveEnv(nil), store(t), &http.Client{Transport: v})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if act.Name() != "fal" {
+		t.Fatalf("live actions on %s", act.Name())
+	}
+	a := provider.ActionVideo{Route: "image_to_video", KeyframeURI: "brands/1/takes/still.png", DurationSeconds: 6, IdempotencyKey: "op-1"}
+	if _, err := act.SubmitAction(t.Context(), a); !errors.Is(err, provider.ErrRejected) || !strings.Contains(err.Error(), "presign") {
+		t.Errorf("action without a presigner: %v", err)
+	}
+	_, act, _, _, _ = providers(liveEnv(map[string]string{"PROVIDER_MAX_CALL_USD": "0.10"}), store(t), &http.Client{Transport: v})
+	if _, err := act.SubmitAction(t.Context(), a); !errors.Is(err, provider.ErrRejected) || !strings.Contains(err.Error(), "PROVIDER_MAX_CALL_USD") {
+		t.Errorf("action over the ceiling: %v", err)
 	}
 	if n := v.calls.Load(); n != 0 {
 		t.Errorf("%d requests left the worker", n)
