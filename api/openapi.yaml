@@ -2218,6 +2218,49 @@ paths:
         "404": { $ref: "#/components/responses/Error" }
         "410": { $ref: "#/components/responses/Error" }
         "416": { $ref: "#/components/responses/RangeNotSatisfiable" }
+  /brands/{brandId}/music:
+    parameters:
+      - { name: brandId, in: path, required: true, schema: { type: integer, format: int64 } }
+    get:
+      operationId: listMusic
+      summary: The Brand Kit's licensed music tracks, newest first. Every role assigned on the Brand may read.
+      responses:
+        "200":
+          description: The Brand Kit's music.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MusicLibrary" }
+        "401": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+    post:
+      operationId: addMusic
+      summary: |
+        Add a music track to the Brand Kit: the audio (WAV or MP3, at most 50 MiB, decoded with FFprobe), a licence note
+        and the period the licence covers, sent as text fields before the file part. A missing or blank note, a missing
+        time or an end not after the start answers 400 invalid_input. Assembly mixes the newest track whose period covers
+        the moment it runs. Account Manager (assigned on the Brand) only. Needs X-CSRF-Token.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [license, validFrom, validUntil, file]
+              properties:
+                license: { type: string, maxLength: 1000, example: "Stock licence #7, social media use" }
+                validFrom: { type: string, format: date-time }
+                validUntil: { type: string, format: date-time, description: Exclusive. }
+                file: { type: string, format: binary }
+      responses:
+        "201":
+          description: Added.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MusicTrack" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
   /agency/characters:
     get:
       operationId: listAgencyCharacters
@@ -2926,7 +2969,7 @@ components:
         invitation_not_found, invitation_used, invitation_revoked, invitation_expired, invitation_wrong_email, assignment_not_allowed, email_taken,
         already_assigned, user_not_found, cannot_disable_self, mandate_changed,
         forbidden, not_found, name_taken, already_revoked, too_many_attempts, internal_error, and for a rejected reference
-        import: file_too_large, unsupported_type, invalid_image, invalid_video. Library locks: gate_failed,
+        import: file_too_large, unsupported_type, invalid_image, invalid_video, invalid_audio. Library locks: gate_failed,
         version_locked, character_version_not_locked. Storyboards: shot_limit, version_locked, draft_provider_failed, draft_outcome_unknown, draft_invalid_plan, planner_unavailable. Publication Packages: account_exists, package_not_draft, caption_in_flight, caption_required, captioner_unavailable, caption_provider_failed, caption_outcome_unknown, caption_invalid_caption. Approval: package_not_submitted, approval_not_required, already_decided, package_revision_requested, comment_required. Publishing: package_not_approved, already_scheduled, not_retryable, not_connected.
       content:
         application/json:
@@ -3785,6 +3828,29 @@ components:
           type: array
           description: By name.
           items: { $ref: "#/components/schemas/Voice" }
+    MusicTrack:
+      type: object
+      required: [id, filename, contentType, size, sha256, license, validFrom, validUntil, createdBy, createdAt]
+      properties:
+        id: { type: integer, format: int64 }
+        filename: { type: string }
+        contentType: { type: string, enum: [audio/wave, audio/mpeg] }
+        size: { type: integer, format: int64 }
+        sha256: { type: string }
+        license: { type: string, description: The licence note. }
+        validFrom: { type: string, format: date-time }
+        validUntil: { type: string, format: date-time, description: Exclusive. }
+        createdBy: { type: string }
+        createdAt: { type: string, format: date-time }
+    MusicLibrary:
+      type: object
+      required: [canManage, tracks]
+      properties:
+        canManage: { type: boolean, description: The user may add music to this Brand Kit. }
+        tracks:
+          type: array
+          description: Newest first.
+          items: { $ref: "#/components/schemas/MusicTrack" }
     AgencyVoices:
       type: object
       required: [voices]
@@ -4611,6 +4677,19 @@ components:
             targetTruePeakDbtp: { type: number, example: -1 }
             measuredLufs: { type: [number, "null"], example: -16.1 }
             measuredTruePeakDbtp: { type: [number, "null"], example: -1.6 }
+        music:
+          type: object
+          description: |
+            The Brand Kit track mixed under the dialogue, ducked while people speak, and the licence it was used under.
+            Absent when no track's period covered the moment of assembly.
+          required: [trackId, filename, checksum, license, validFrom, validUntil]
+          properties:
+            trackId: { type: integer, format: int64 }
+            filename: { type: string }
+            checksum: { type: string }
+            license: { type: string }
+            validFrom: { type: string, format: date-time }
+            validUntil: { type: string, format: date-time }
     FinalQCAspects:
       type: object
       description: Aspect to result. A review that passed has all seven; a failed one has at least the failing aspect.
