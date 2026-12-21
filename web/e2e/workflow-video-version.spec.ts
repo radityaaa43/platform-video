@@ -108,7 +108,7 @@ test("the QC Reviewer passes every Take of Variant 1 and the Editor picks all bu
   const last = shots.at(-1)!;
   for (const sh of shots.slice(0, -1)) {
     const pass = (await videoTakes(sh.id)).find((t) => t.qc === "PASS")!;
-    expect((await ed.send("PUT", `${brandPath}/shots/${sh.id}/selected-take`, { takeId: pass.id })).status()).toBe(200);
+    expect((await ed.send("PUT", `${brandPath}/shots/${sh.id}/selected-take`, { takeId: pass.id, storyboardVersionIds: [ad.ad.variants[0]!.storyboardVersionId] })).status()).toBe(200);
   }
   await expect.poll(async () => (await videoTakes(last.id)).filter((t) => t.qc === "PASS").length).toBeGreaterThan(0);
   expect((await videoTakes(last.id)).some((t) => t.selected)).toBe(false);

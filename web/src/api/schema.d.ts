@@ -314,10 +314,12 @@ export interface paths {
         };
         get?: never;
         /**
-         * Makes a Take the Selected Take of the Shot. Only a Take of this Shot with QC PASS qualifies: a FAIL or unreviewed
-         *     Take is refused with 409 take_not_pass. The choice belongs to the Shot, so every Variant of the Ad that lists a
-         *     shared Shot uses it. Choosing the current Selected Take again changes nothing. Editor and Account Manager only.
-         *     Records take.selected when the choice changes. Needs X-CSRF-Token.
+         * Makes a Take the Selected Take of the Shot in each of storyboardVersionIds (ADR-0016): locked Storyboard Versions
+         *     that list the Shot, or 404. Only a Take of this Shot with QC PASS qualifies: a FAIL or unreviewed Take is refused
+         *     with 409 take_not_pass. Every other Storyboard Version keeps its own selection; each listed version whose
+         *     selection changed assembles its next Video Version once all its Shots have one. Choosing the current Selected Take
+         *     again changes nothing. Editor and Account Manager only. Records take.selected per version whose choice changes.
+         *     Needs X-CSRF-Token.
          */
         put: operations["selectTake"];
         post?: never;
@@ -4169,7 +4171,7 @@ export interface components {
              * @enum {string}
              */
             qc?: "PASS" | "FAIL";
-            /** @description True for the Shot's Selected Take. A shared Shot has the same one in every Variant. */
+            /** @description True for the Shot's Selected Take in this Storyboard Version (ADR-0016). */
             selected?: boolean;
             /** @description The Take's poster (a JPEG frame), under the same policy as its stream. Absent when it has none: an audio Take, an older Take, or a failed extraction. */
             posterUrl?: string;
@@ -4480,6 +4482,23 @@ export interface components {
             shots: components["schemas"]["ShotProduction"][];
             /** @description The caller may extend a stopped Shot's Generation Limit (Editor). */
             canExtendLimit: boolean;
+            /**
+             * @description For each Shot this version lists, the latest locked Storyboard Version of every other Variant that lists it too,
+             *     with its own Selected Take for the Shot (ADR-0016). Where "Pakai juga di Variant lain" can apply a Take.
+             */
+            otherVariants: {
+                /** Format: int64 */
+                shotId: number;
+                /** Format: int64 */
+                storyboardVersionId: number;
+                variantPosition: number;
+                version: number;
+                /**
+                 * Format: int64
+                 * @description Absent while that version has no Selected Take for the Shot.
+                 */
+                selectedTakeId?: number;
+            }[];
         };
         /**
          * @description How a Video Version was made: the Selected Take and audio of each Shot, the subtitles and the actual durations
@@ -5493,11 +5512,12 @@ export interface operations {
                 "application/json": {
                     /** Format: int64 */
                     takeId: number;
+                    storyboardVersionIds: number[];
                 };
             };
         };
         responses: {
-            /** @description The Selected Take of the Shot. */
+            /** @description The Selected Take of the Shot in the listed Storyboard Versions. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -5508,9 +5528,11 @@ export interface operations {
                         shotId: number;
                         /** Format: int64 */
                         takeId: number;
+                        storyboardVersionIds: number[];
                     };
                 };
             };
+            400: components["responses"]["Error"];
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];

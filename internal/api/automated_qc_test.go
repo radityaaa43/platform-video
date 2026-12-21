@@ -121,11 +121,9 @@ func TestAutomatedQCPassesTakesSelectsTheFirstPassAndPackagesWithoutAnyPerson(t 
 	f.start(2)
 	f.waitFor("a PASS on both Video Versions", func() bool { return f.final("automated", "PASS") == 2 })
 
-	shots := map[int64]bool{}
+	listed := 0 // each Variant's version selects for every Shot it lists, shared or not (ADR-0016)
 	for _, v := range f.vs {
-		for _, s := range v.Shots {
-			shots[s.ID] = true
-		}
+		listed += len(v.Shots)
 	}
 	mandateVersion := f.e.count(`SELECT version FROM brand_mandate_versions WHERE brand_id = $1 ORDER BY version DESC LIMIT 1`, f.brandID)
 	takes := f.e.count(`SELECT count(*) FROM takes WHERE brand_id = $1 AND kind IN ('video', 'image')`, f.brandID)
@@ -136,9 +134,9 @@ func TestAutomatedQCPassesTakesSelectsTheFirstPassAndPackagesWithoutAnyPerson(t 
 	if n := f.e.count(`SELECT count(*) FROM take_reviews WHERE kind <> 'automated' OR reviewer_id IS NOT NULL`); n != 0 {
 		t.Errorf("%d human reviews, want none", n)
 	}
-	// The first PASS Take of every Shot is its Selected Take, chosen by nobody; Segregation of Duties (on) is not applied.
-	if n := f.e.count(`SELECT count(*) FROM selected_takes WHERE brand_id = $1 AND selected_by IS NULL AND review_result = 'PASS'`, f.brandID); n != len(shots) {
-		t.Errorf("%d automated selections for %d Shots", n, len(shots))
+	// The first PASS Take of every Shot is its Selected Take in each version, chosen by nobody; Segregation of Duties (on) is not applied.
+	if n := f.e.count(`SELECT count(*) FROM selected_takes WHERE brand_id = $1 AND selected_by IS NULL AND review_result = 'PASS'`, f.brandID); n != listed {
+		t.Errorf("%d automated selections for %d listed Shots", n, listed)
 	}
 	if n := f.e.count(`SELECT count(*) FROM selected_takes WHERE selected_by IS NOT NULL`); n != 0 {
 		t.Errorf("%d selections by a person, want none", n)

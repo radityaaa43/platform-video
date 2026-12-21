@@ -46,7 +46,16 @@ type versionTakesJSON struct {
 			Selected  bool   `json:"selected"`
 			PosterURL string `json:"posterUrl"`
 		} `json:"takes"`
+		OtherVariants []otherVariantJSON `json:"otherVariants"`
 	} `json:"production"`
+}
+
+type otherVariantJSON struct {
+	ShotID              int64 `json:"shotId"`
+	StoryboardVersionID int64 `json:"storyboardVersionId"`
+	VariantPosition     int   `json:"variantPosition"`
+	Version             int   `json:"version"`
+	SelectedTakeID      int64 `json:"selectedTakeId"`
 }
 
 func (b *browser) qcQueue() ([]qcQueueItemJSON, int) {
@@ -73,9 +82,11 @@ func (b *browser) reviewTake(brandID, takeID int64, aspects map[string]string) (
 	return out, st
 }
 
-func (b *browser) selectTake(brandID, shotID, takeID int64) int {
+// selectTake makes takeID the Shot's Selected Take in Storyboard Version versionID and in the also versions.
+func (b *browser) selectTake(brandID, versionID, shotID, takeID int64, also ...int64) int {
 	b.e.t.Helper()
-	return b.do("PUT", fmt.Sprintf("/api/v1/brands/%d/shots/%d/selected-take", brandID, shotID), map[string]any{"takeId": takeID}, nil)
+	return b.do("PUT", fmt.Sprintf("/api/v1/brands/%d/shots/%d/selected-take", brandID, shotID),
+		map[string]any{"takeId": takeID, "storyboardVersionIds": append([]int64{versionID}, also...)}, nil)
 }
 
 // videoReviews counts the QC decisions on video Takes: the keyframe stills production passed are not this test's.
@@ -317,17 +328,19 @@ func (e *env) insertImportedTake(brandID, shotID, userID int64) {
 	}
 }
 
-func TestOnlyAPassTakeBecomesTheSelectedTakeAndEveryVariantOfTheAdReusesIt(t *testing.T) {
+// ADR-0016: the Selected Take belongs to one Storyboard Version and Shot.
+func TestOnlyAPassTakeBecomesTheSelectedTakeAndOnlyInTheStoryboardVersionItIsChosenIn(t *testing.T) {
 	f := newQCFixture(t)
 	shots := f.sharedShotTakes()
 	shared, other := shots[0], shots[1]
-	if st := f.other.selectTake(f.brandID, shared.ShotID, shared.ID); st != http.StatusConflict || !strings.Contains(f.other.body, "take_not_pass") {
+	v1, v2 := f.vs[0], f.vs[1]
+	if st := f.other.selectTake(f.brandID, v1.ID, shared.ShotID, shared.ID); st != http.StatusConflict || !strings.Contains(f.other.body, "take_not_pass") {
 		t.Errorf("unreviewed Take: status %d, %s", st, f.other.body)
 	}
 	bad := passAll()
 	bad["claims"] = "FAIL"
 	f.qc.reviewTake(f.brandID, shared.ID, bad)
-	if st := f.other.selectTake(f.brandID, shared.ShotID, shared.ID); st != http.StatusConflict {
+	if st := f.other.selectTake(f.brandID, v1.ID, shared.ShotID, shared.ID); st != http.StatusConflict {
 		t.Errorf("FAIL Take: status %d", st)
 	}
 	if n := f.e.count(`SELECT count(*) FROM selected_takes`); n != 0 {
@@ -335,24 +348,31 @@ func TestOnlyAPassTakeBecomesTheSelectedTakeAndEveryVariantOfTheAdReusesIt(t *te
 	}
 
 	f.qc.reviewTake(f.brandID, other.ID, passAll())
-	if st := f.other.selectTake(f.brandID, other.ShotID, other.ID); st != http.StatusOK {
+	if st := f.other.selectTake(f.brandID, v1.ID, other.ShotID, other.ID); st != http.StatusOK {
 		t.Fatalf("PASS Take: status %d, %s", st, f.other.body)
 	}
-	if st := f.other.selectTake(f.brandID, other.ShotID, other.ID); st != http.StatusOK { // choosing it again changes nothing
+	if st := f.other.selectTake(f.brandID, v1.ID, other.ShotID, other.ID); st != http.StatusOK { // choosing it again changes nothing
 		t.Errorf("same Take again: status %d", st)
 	}
-	// The Take belongs to its Shot only; the QC Reviewer does not choose.
-	if st := f.other.selectTake(f.brandID, shared.ShotID, other.ID); st != http.StatusNotFound {
+	// The Take belongs to its Shot only, in a locked version that lists the Shot; the QC Reviewer does not choose.
+	if st := f.other.selectTake(f.brandID, v1.ID, shared.ShotID, other.ID); st != http.StatusNotFound {
 		t.Errorf("Take of another Shot: status %d, want 404", st)
 	}
-	if st := f.qc.selectTake(f.brandID, other.ShotID, other.ID); st != http.StatusForbidden {
+	hook := v1.Shots[0].ID // Variant 2 does not list Variant 1's hook
+	if st := f.other.selectTake(f.brandID, v2.ID, hook, f.takesOf(v1)[0][0]); st != http.StatusNotFound {
+		t.Errorf("version that does not list the Shot: status %d, want 404", st)
+	}
+	if st := f.other.do("PUT", fmt.Sprintf("/api/v1/brands/%d/shots/%d/selected-take", f.brandID, other.ShotID), map[string]any{"takeId": other.ID}, nil); st != http.StatusBadRequest {
+		t.Errorf("no Storyboard Version: status %d, want 400", st)
+	}
+	if st := f.qc.selectTake(f.brandID, v1.ID, other.ShotID, other.ID); st != http.StatusForbidden {
 		t.Errorf("QC Reviewer selects: status %d, want 403", st)
 	}
-	if st := f.viewer.selectTake(f.brandID, other.ShotID, other.ID); st != http.StatusForbidden {
+	if st := f.viewer.selectTake(f.brandID, v1.ID, other.ShotID, other.ID); st != http.StatusForbidden {
 		t.Errorf("Client Viewer selects: status %d, want 403", st)
 	}
 
-	// Both Variants list the shared Shot, so both show the one Selected Take, with its QC result.
+	// Both Variants list the Shot, but only Variant 1 chose: Variant 2 has no Selected Take, and both show the QC results.
 	for i, v := range f.vs {
 		var got []int64
 		for _, tk := range f.takes(f.other, v).Production.Takes {
@@ -363,30 +383,35 @@ func TestOnlyAPassTakeBecomesTheSelectedTakeAndEveryVariantOfTheAdReusesIt(t *te
 				t.Errorf("Variant %d: Take %d has QC %q", i+1, tk.ID, tk.QC)
 			}
 		}
-		if !slices.Equal(got, []int64{other.ID}) {
-			t.Errorf("Variant %d: Selected Takes %v, want [%d]", i+1, got, other.ID)
+		if want := map[int][]int64{0: {other.ID}, 1: nil}[i]; !slices.Equal(got, want) {
+			t.Errorf("Variant %d: Selected Takes %v, want %v", i+1, got, want)
 		}
 	}
+	// Variant 1's page names Variant 2's version for the shared Shot, without a Selected Take there yet.
+	if got := f.takes(f.other, v1).Production.OtherVariants; !slices.Contains(got, otherVariantJSON{ShotID: other.ShotID, StoryboardVersionID: v2.ID, VariantPosition: 2, Version: 1}) {
+		t.Errorf("other Variants %+v", got)
+	}
 
-	// A second PASS Take of the same Shot replaces it, and the change is audited with the one it replaced.
+	// A second PASS Take of the same Shot replaces it, and the change is audited with the version and the one it replaced.
 	f.e.insertImportedTake(f.brandID, other.ShotID, f.e.userID("editor@mitra.test"))
 	var second int64
 	if err := f.e.pool.QueryRow(t.Context(), `SELECT max(id) FROM takes`).Scan(&second); err != nil {
 		t.Fatal(err)
 	}
 	f.qc.reviewTake(f.brandID, second, passAll())
-	if st := f.other.selectTake(f.brandID, other.ShotID, second); st != http.StatusOK {
+	if st := f.other.selectTake(f.brandID, v1.ID, other.ShotID, second); st != http.StatusOK {
 		t.Fatalf("second Take: status %d, %s", st, f.other.body)
 	}
-	if n := f.e.count(`SELECT count(*) FROM selected_takes WHERE shot_id = $1 AND take_id = $2`, other.ShotID, second); n != 1 {
-		t.Errorf("Shot has %d rows for the new Take", n)
+	if n := f.e.count(`SELECT count(*) FROM selected_takes WHERE shot_id = $1`, other.ShotID); n != 1 {
+		t.Errorf("Shot has %d Selected Takes, want 1 (Variant 1's)", n)
 	}
 	stills := f.e.count(`SELECT count(*) FROM takes WHERE kind = 'image'`) // passed while production settled, before anything here
 	if a := f.e.auditActions(f.brandID, "take."); !slices.Equal(a[stills:], []string{"take.reviewed", "take.reviewed", "take.selected", "take.reviewed", "take.selected"}) {
 		t.Errorf("audit trail %v", a)
 	}
-	if n := f.e.count(`SELECT count(*) FROM audit_events WHERE action = 'take.selected' AND metadata->>'previous_take_id' = $1`, fmt.Sprint(other.ID)); n != 1 {
-		t.Errorf("%d selection events name the replaced Take", n)
+	if n := f.e.count(`SELECT count(*) FROM audit_events WHERE action = 'take.selected' AND metadata->>'previous_take_id' = $1 AND metadata->>'storyboard_version_id' = $2`,
+		fmt.Sprint(other.ID), fmt.Sprint(v1.ID)); n != 1 {
+		t.Errorf("%d selection events name the replaced Take and the version", n)
 	}
 	if n := f.e.count(`SELECT count(*) FROM audit_events WHERE action = 'take.reviewed' AND actor_user_id = $1 AND metadata->>'kind' = 'human'`, f.e.userID(f.reviewer)); n != 3 {
 		t.Errorf("%d human review events", n)
@@ -398,7 +423,8 @@ func TestTheDatabaseRefusesASelectedTakeWithoutAPassReview(t *testing.T) {
 	f := newQCFixture(t)
 	take := f.plain[0]
 	insert := func() error {
-		_, err := f.e.pool.Exec(t.Context(), `INSERT INTO selected_takes (shot_id, brand_id, take_id, selected_by) VALUES ($1, $2, $3, $4)`,
+		_, err := f.e.pool.Exec(t.Context(), `INSERT INTO selected_takes (storyboard_version_id, shot_id, brand_id, take_id, selected_by)
+			SELECT storyboard_version_id, $1, $2, $3, $4 FROM storyboard_shots WHERE shot_id = $1 LIMIT 1`,
 			take.ShotID, f.brandID, take.ID, f.e.userID("editor@mitra.test"))
 		return err
 	}

@@ -296,7 +296,7 @@ export function StoryboardPage() {
               <ProductionSection production={version.production} shots={shots} versionId={version.id} canManage={canManage} cost={variant.cost} sharedCost={ad.cost?.sharedShots} />
             </TabsContent>
             <TabsContent value="take">
-              <TakeSelection brandId={brand.id} production={version.production} shots={shots} canManage={canManage} />
+              <TakeSelection brandId={brand.id} versionId={version.id} production={version.production} shots={shots} canManage={canManage} />
             </TabsContent>
           </>
         ) : null}

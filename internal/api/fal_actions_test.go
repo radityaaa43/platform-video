@@ -126,7 +126,7 @@ func TestFalClipsAt720pAssembleInto1080x1920AndAnUncertainSubmitIsReconciledNotR
 		for _, id := range ids {
 			f.pass(id)
 		}
-		if st := f.other.selectTake(f.brandID, v.Shots[i].ID, ids[0]); st != http.StatusOK {
+		if st := f.other.selectTake(f.brandID, v.ID, v.Shots[i].ID, ids[0]); st != http.StatusOK {
 			t.Fatalf("select: status %d, %s", st, f.other.body)
 		}
 	}

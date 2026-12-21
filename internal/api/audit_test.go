@@ -411,7 +411,7 @@ func (e *env) driveEveryAuditedAction() (secrets []string) {
 	if _, st := join("qc@agency.test", "qc_reviewer").reviewTake(brand.ID, clip, passAll()); st != http.StatusCreated { // take.reviewed
 		t.Fatalf("take review: status %d", st)
 	}
-	if st := manager.selectTake(brand.ID, second.Shots[0].ID, clip); st != http.StatusOK { // take.selected
+	if st := manager.selectTake(brand.ID, second.ID, second.Shots[0].ID, clip); st != http.StatusOK { // take.selected
 		t.Fatalf("select take: status %d", st)
 	}
 	if _, st := manager.editShot(brand.ID, version.ID, version.Shots[1].ID, shotBody(sku.ID, 0)); st != http.StatusCreated { // shot.forked

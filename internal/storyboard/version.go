@@ -115,7 +115,7 @@ type Take struct {
 	Kind, Source            string
 	CreatedAt               time.Time
 	QC                      string // "PASS", "FAIL", or "" until its Take QC is recorded
-	Selected                bool   // the Shot's Selected Take: one per Shot, the same in every Variant that lists it
+	Selected                bool   // the Shot's Selected Take in this Storyboard Version (ADR-0016)
 	HasPoster               bool
 	PurgeState              string // "available", "purge_pending" or "purged": the file is gone unless it is available
 }
@@ -131,6 +131,14 @@ type Production struct {
 	// Shots is where each Shot stands against its Generation Limit; an Editor may extend one that is stopped.
 	Shots          []ShotProduction
 	CanExtendLimit bool
+	// OtherVariants is, per Shot, the latest locked version of each other Variant that lists it, where a Take may also be used.
+	OtherVariants []OtherVariant
+}
+
+// OtherVariant is another Variant's locked Storyboard Version that lists a Shot, with its Selected Take for it (0: none).
+type OtherVariant struct {
+	ShotID, VersionID, SelectedTakeID int64
+	VariantPosition, Version          int32
 }
 
 // pending reports whether production of the Shots is unfinished: a job has not ended, a Shot has no still queued yet, or
@@ -198,6 +206,14 @@ func loadProduction(ctx context.Context, q *db.Queries, brandID, versionID int64
 	}
 	for i, t := range takes {
 		out.Takes[i] = Take{ID: t.ID, ShotID: t.ShotID.Int64, RenderJobID: t.RenderJobID, Kind: t.Kind, Source: t.Source, CreatedAt: t.CreatedAt.Time, QC: qcOf[t.ID].Qc, Selected: qcOf[t.ID].Selected, HasPoster: t.PosterUri != "", PurgeState: t.PurgeState}
+	}
+	others, err := q.ListVersionSiblingSelections(ctx, db.ListVersionSiblingSelectionsParams{VersionID: versionID, BrandID: brandID})
+	if err != nil {
+		return nil, err
+	}
+	out.OtherVariants = make([]OtherVariant, len(others))
+	for i, o := range others {
+		out.OtherVariants[i] = OtherVariant{ShotID: o.ShotID, VersionID: o.VersionID, SelectedTakeID: o.SelectedTakeID, VariantPosition: o.VariantPosition, Version: o.Version}
 	}
 	out.Pending = pending(shots, out.RenderJobs, out.Takes)
 	return out, nil
