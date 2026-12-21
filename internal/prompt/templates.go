@@ -28,6 +28,8 @@ type Inputs struct {
 	Duration     int    // target seconds of the storyboard draft
 	NoScene      bool   // the keyframe has no room and lighting reference image
 	NoProduct    bool   // the keyframe has no SKU reference image
+	// IdentityImages is how many Character images the keyframe sends before the Scene and the SKU reference.
+	IdentityImages int
 }
 
 // Prompt is one filled Prompt Template with the SOP step, model and settings it belongs to.
@@ -90,7 +92,7 @@ var templates = []template{
 		}},
 	{id: "step06.planner", version: 1, step: "06", model: "Claude", settings: "Diikuti brief, Character, SKU, Scene dan Approved Claims dengan ID-nya · output JSON storyboard",
 		text: "Create a {duration}-second vertical {language} {category} product demo. Return a shot list with shot ID, duration, framing, action, dialogue or voice-over, product visibility, and required source assets. Use only approved claims. Avoid fabricated testimonials and exaggerated before/after results. Use natural spoken {language} and short sentences."},
-	{id: "step08.composition", version: 1, step: "08", model: stillModel, settings: "Gambar: master portrait dan sudut, Scene, referensi SKU · " + vertical,
+	{id: "step08.composition", version: 2, step: "08", model: stillModel, settings: "Gambar: master portrait dan sudut, Scene, referensi SKU · " + vertical,
 		text: "{references}. Preserve the same fictional adult character, natural unretouched skin, hairstyle and wardrobe. Create a vertical smartphone {framing} frame: the {subject} {action}, natural wrist angle, realistic fingers, correct product scale and orientation. Preserve the exact packaging{product state} and visible logo. Soft window light, eye-level camera, no beauty filter. Do not invent text or alter the product colour."},
 	{id: "step09.i2v", version: 1, step: "09", model: "Wan 2.2 image-to-video (fal.ai)", settings: "Dari keyframe yang lulus Take QC · 720p, diskalakan ke 1080×1920 saat assembly",
 		text: "A single continuous smartphone shot. The {subject} {action}, then holds still. Preserve {their} face, natural skin, fingers and the exact product geometry. No sudden movement, no camera zoom, no object morphing. Keep natural lighting and realistic grip."},
@@ -161,7 +163,8 @@ func Render(id string, in Inputs) (Prompt, error) {
 	case text == "",
 		!okPronouns && strings.Contains(text, "{their}"),
 		!okLanguage && strings.Contains(text, "{language}"),
-		!okState && strings.Contains(text, "{product state}"):
+		!okState && strings.Contains(text, "{product state}"),
+		in.IdentityImages < 1 && strings.Contains(text, "{references}"):
 		return Prompt{}, ErrInvalidInput
 	}
 	text = strings.NewReplacer(
@@ -182,17 +185,21 @@ func Render(id string, in Inputs) (Prompt, error) {
 	return Prompt{TemplateID: t.id, Version: t.version, Step: t.step, Model: t.model, Settings: t.settings, Text: text}, nil
 }
 
-// references is the keyframe's opening sentence: one numbered clause per reference image it has.
+// references is the keyframe's opening sentence, numbered in the order the images are sent: the identity images as one
+// range, then the Scene, then the SKU reference.
 func references(in Inputs) string {
-	refs := []string{"the identity reference"}
+	n := in.IdentityImages
+	refs := []string{"image 1 is the identity reference"}
+	if n > 1 {
+		refs[0] = "images 1–" + strconv.Itoa(n) + " are the identity references"
+	}
 	if !in.NoScene {
-		refs = append(refs, "the room and lighting reference")
+		n++
+		refs = append(refs, "image "+strconv.Itoa(n)+" is the room and lighting reference")
 	}
 	if !in.NoProduct {
-		refs = append(refs, "the exact "+in.Product+" product reference")
+		n++
+		refs = append(refs, "image "+strconv.Itoa(n)+" is the exact "+in.Product+" product reference")
 	}
-	for i, r := range refs {
-		refs[i] = "image " + strconv.Itoa(i+1) + " is " + r
-	}
-	return "I" + strings.Join(refs, ", ")[1:] // the sentence opens with "Image 1"
+	return "I" + strings.Join(refs, ", ")[1:] // the sentence opens with "Image 1" or "Images 1–n"
 }
