@@ -64,6 +64,17 @@ type characterVersionJSON struct {
 	Subject             string  `json:"subject"`
 	Pronouns            string  `json:"pronouns"`
 	PhysicalDescription *string `json:"physicalDescription,omitempty"` // absent for Client roles
+
+	Prompts *[]filledPromptJSON `json:"prompts,omitempty"` // absent for Client roles; empty until subject and pronouns are set
+}
+
+type filledPromptJSON struct {
+	TemplateID string `json:"templateId"`
+	Version    int    `json:"version"`
+	Step       string `json:"step"`
+	Model      string `json:"model"`
+	Settings   string `json:"settings"`
+	Text       string `json:"text"`
 }
 
 type characterJSON struct {
@@ -98,6 +109,13 @@ func toCharacterVersionJSON(v catalog.CharacterVersion) characterVersionJSON {
 	if v.Master != nil {
 		m := toCharacterImageJSON(*v.Master)
 		out.Master = &m
+	}
+	if v.Prompts != nil {
+		prompts := []filledPromptJSON{}
+		for _, p := range v.Prompts {
+			prompts = append(prompts, filledPromptJSON{TemplateID: p.TemplateID, Version: p.Version, Step: p.Step, Model: p.Model, Settings: p.Settings, Text: p.Text})
+		}
+		out.Prompts = &prompts
 	}
 	for _, a := range v.Angles {
 		out.Angles = append(out.Angles, toCharacterImageJSON(a))

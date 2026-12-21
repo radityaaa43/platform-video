@@ -29,6 +29,10 @@ type VoiceVersion struct {
 	CreatedBy   string
 	CreatedAt   time.Time
 	PurgeState  string // available, purge_pending or purged: anything but available has no file
+	// Provider and ProviderVoiceID name the vendor voice that speaks this version; both are empty on a version saved
+	// before they were asked for, which cannot make new speech.
+	Provider        string
+	ProviderVoiceID string
 }
 
 // Voice is a named synthetic voice with its versions, newest first.
@@ -48,6 +52,9 @@ type VoiceLibrary struct {
 
 // language is a BCP 47 tag such as id-ID, the same shape the database accepts.
 var language = regexp.MustCompile(`^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$`)
+
+// vendorVoiceID is an ElevenLabs voice ID, the same shape the database accepts; it goes into the vendor's URL path.
+var vendorVoiceID = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
 
 // ListVoices returns the owner's Voices by name, each with every version.
 func (s *Service) ListVoices(ctx context.Context, actor access.Actor, owner Owner) (VoiceLibrary, error) {
@@ -69,7 +76,8 @@ func (s *Service) ListVoices(ctx context.Context, actor access.Actor, owner Owne
 		if r.VersionID.Valid {
 			last.Versions = append(last.Versions, VoiceVersion{ID: r.VersionID.Int64, Version: r.Version.Int32, Language: r.Language.String,
 				Filename: r.OriginalFilename.String, ContentType: r.ContentType.String, Size: r.SizeBytes.Int64, SHA256: r.Sha256.String,
-				CreatedBy: r.CreatedBy.String, CreatedAt: r.CreatedAt.Time, PurgeState: r.PurgeState})
+				CreatedBy: r.CreatedBy.String, CreatedAt: r.CreatedAt.Time, PurgeState: r.PurgeState, Provider: r.Provider.String,
+				ProviderVoiceID: r.ProviderVoiceID.String})
 		}
 	}
 	return out, nil
@@ -104,15 +112,16 @@ func (s *Service) CreateVoice(ctx context.Context, actor access.Actor, owner Own
 	return out, err
 }
 
-// LockVoiceVersion saves file, a WAV or MP3 preview, as the Voice's next version. A saved version is locked from
-// the start: no operation changes it, and a change is another version.
-func (s *Service) LockVoiceVersion(ctx context.Context, actor access.Actor, owner Owner, voiceID int64, lang, filename string, file io.Reader) (VoiceVersion, error) {
+// LockVoiceVersion saves file, a WAV or MP3 preview, as the Voice's next version, spoken by the ElevenLabs voice
+// providerVoiceID. A saved version is locked from the start: no operation changes it, and a change is another version.
+func (s *Service) LockVoiceVersion(ctx context.Context, actor access.Actor, owner Owner, voiceID int64, lang, providerVoiceID, filename string, file io.Reader) (VoiceVersion, error) {
 	q := db.New(s.Pool)
 	if _, err := authorizeOwner(ctx, q, actor, owner, access.ManageCatalog); err != nil {
 		return VoiceVersion{}, err // before a byte is read: an unauthorized upload is never stored
 	}
 	lang = strings.TrimSpace(lang)
-	if !language.MatchString(lang) {
+	providerVoiceID = strings.TrimSpace(providerVoiceID)
+	if !language.MatchString(lang) || !vendorVoiceID.MatchString(providerVoiceID) {
 		return VoiceVersion{}, ErrInvalidInput
 	}
 	// Another owner's Voice is as missing as an unknown one. The lock is released at once: this only checks.
@@ -138,7 +147,8 @@ func (s *Service) LockVoiceVersion(ctx context.Context, actor access.Actor, owne
 			return err
 		}
 		ins, err := q.InsertVoiceVersion(ctx, db.InsertVoiceVersionParams{BrandID: owner.column(), VoiceID: voiceID, Language: lang, ObjectKey: up.objectKey,
-			OriginalFilename: cleanFilename(filename), ContentType: up.contentType, SizeBytes: up.size, Sha256: up.sha256, CreatedBy: actor.UserID})
+			OriginalFilename: cleanFilename(filename), ContentType: up.contentType, SizeBytes: up.size, Sha256: up.sha256, CreatedBy: actor.UserID,
+			Provider: "elevenlabs", ProviderVoiceID: providerVoiceID})
 		if err != nil {
 			return err
 		}
@@ -147,9 +157,11 @@ func (s *Service) LockVoiceVersion(ctx context.Context, actor access.Actor, owne
 			return err
 		}
 		out = VoiceVersion{ID: row.ID, Version: row.Version, Language: row.Language, Filename: row.OriginalFilename, ContentType: row.ContentType,
-			Size: row.SizeBytes, SHA256: row.Sha256, CreatedBy: row.CreatedBy, CreatedAt: row.CreatedAt.Time, PurgeState: "available"}
+			Size: row.SizeBytes, SHA256: row.Sha256, CreatedBy: row.CreatedBy, CreatedAt: row.CreatedAt.Time, PurgeState: "available",
+			Provider: row.Provider.String, ProviderVoiceID: row.ProviderVoiceID.String}
 		return audit.Record(ctx, q, audit.Event{Actor: actor.UserID, Action: "voice.version_locked", Brand: owner.auditBrand(), SubjectType: "voice_version", SubjectID: ins.ID,
-			Metadata: map[string]string{"voice_id": strconv.FormatInt(voiceID, 10), "version": strconv.Itoa(int(ins.Version)), "language": lang}})
+			Metadata: map[string]string{"voice_id": strconv.FormatInt(voiceID, 10), "version": strconv.Itoa(int(ins.Version)), "language": lang,
+				"provider_voice_id": providerVoiceID}})
 	})
 	return out, err
 }

@@ -56,7 +56,7 @@ var tables = map[Kind]string{VideoVersion: "video_versions", Take: "takes", Refe
 	VoiceVersion: "voice_versions", CharacterImage: "character_images", CharacterCheck: "character_checks"}
 
 // keyExprs are the object keys a row of each table owns, for the Brand Purge's Plan. Fixed SQL, never input.
-var keyExprs = map[Kind]string{VideoVersion: "array_remove(ARRAY[uri, subtitles_uri, poster_uri], '')", Take: "array_remove(ARRAY[uri, poster_uri], '')",
+var keyExprs = map[Kind]string{VideoVersion: "array_remove(ARRAY[uri, subtitles_uri, poster_uri, srt_uri], '')", Take: "array_remove(ARRAY[uri, poster_uri], '')",
 	ReferenceFile: "ARRAY[object_key]", SceneVersion: "ARRAY[object_key]", VoiceVersion: "ARRAY[object_key]", CharacterImage: "ARRAY[object_key]",
 	CharacterCheck: "ARRAY[object_key]"}
 
@@ -277,7 +277,7 @@ func unshared(ctx context.Context, tx pgx.Tx, brandID int64, keys []string) ([]s
 		return nil, nil
 	}
 	rows, err := tx.Query(ctx, `SELECT k FROM unnest($1::text[]) k WHERE NOT (
-		EXISTS (SELECT 1 FROM video_versions WHERE brand_id = $2 AND purge_state = 'available' AND k IN (uri, subtitles_uri, poster_uri))
+		EXISTS (SELECT 1 FROM video_versions WHERE brand_id = $2 AND purge_state = 'available' AND k IN (uri, subtitles_uri, poster_uri, srt_uri))
 		OR EXISTS (SELECT 1 FROM takes WHERE brand_id = $2 AND purge_state = 'available' AND k IN (uri, poster_uri))
 		OR EXISTS (SELECT 1 FROM reference_files WHERE brand_id = $2 AND purge_state = 'available' AND object_key = k)
 		OR EXISTS (SELECT 1 FROM scene_versions WHERE brand_id = $2 AND purge_state = 'available' AND object_key = k)
@@ -322,7 +322,7 @@ func (s *Service) finish(ctx context.Context, actor access.Actor, brandID int64,
 func planVideoVersion(ctx context.Context, d db.DBTX, brandID, id int64) (Plan, error) {
 	var it Item
 	it.Kind, it.ID = VideoVersion, id
-	err := d.QueryRow(ctx, `SELECT array_remove(ARRAY[uri, subtitles_uri, poster_uri], '') FROM video_versions WHERE id = $1 AND brand_id = $2`, id, brandID).Scan(&it.Keys)
+	err := d.QueryRow(ctx, `SELECT array_remove(ARRAY[uri, subtitles_uri, poster_uri, srt_uri], '') FROM video_versions WHERE id = $1 AND brand_id = $2`, id, brandID).Scan(&it.Keys)
 	if err != nil {
 		return Plan{}, err
 	}
