@@ -226,7 +226,7 @@ test("a Take and a Video Version that Automated QC failed tell the Editor why", 
   await e.route(/\/api\/v1\/brands\/\d+\/storyboard-versions\/\d+$/, async (route) => {
     const res = await route.fetch();
     const body = await res.json();
-    const take = body.production.takes.find((t: Take) => t.kind === "video" && !t.selected);
+    const take = body.production.takes.find((t: Take) => t.kind === "video" && !t.selected) ?? body.production.takes.find((t: Take) => t.kind === "video");
     Object.assign(take, { qc: "FAIL", qcReasons: { contact: "Jari menembus botol saat diangkat." } });
     body.video.versions[0].packageable = false;
     body.video.versions[0].qc = {
