@@ -53,3 +53,52 @@ export async function generateStudies(path: { brandId: number; characterId: numb
   if (response.status === 401) throw redirect("/login");
   return error ? { error: errorMessage(error.error) } : { ok: true };
 }
+
+/** The languages a voice preview may speak: the Campaign languages Studio drafts in. */
+export const previewLanguages = [
+  { value: "id", label: "Indonesia" },
+  { value: "en", label: "Inggris" },
+] as const;
+
+/** A preview line per language, 100 to 1000 characters as ElevenLabs Voice Design asks; the Editor may change it. */
+export const samplePreviews: Record<string, string> = {
+  id: "Halo, aku senang sekali bisa berbagi produk favoritku hari ini. Teksturnya ringan, wanginya lembut, dan hasilnya terlihat alami sepanjang hari. Yuk, coba sendiri dan rasakan bedanya!",
+  en: "Hi, I am so happy to share my favourite product with you today. The texture is light, the scent is gentle, and it looks natural all day long. Go on, try it yourself and feel the difference!",
+};
+
+/**
+ * Queues voice Studies (SOP Step 04): voice descriptions written from the master portrait, or voice previews designed
+ * from one description, with the preview text in the chosen language.
+ */
+export async function generateVoiceStudies(path: { brandId: number; characterId: number; version: number }, form: FormData): Promise<FormResult> {
+  const source = String(form.get("source") ?? "");
+  const count = Number(form.get("count"));
+  if (source !== "voice_description" && source !== "voice_design") return { error: "Pilih sumber Study.", field: "source" };
+  if (!Number.isInteger(count) || count < 1 || count > maxStudies) return { error: `Pilih jumlah Study, 1 sampai ${maxStudies}.`, field: "count" };
+  let body: { source: typeof source; count: number; studyId?: number; language?: string; previewText?: string } = { source, count };
+  if (source === "voice_design") {
+    const studyId = Number(form.get("studyId"));
+    const language = String(form.get("language") ?? "");
+    const previewText = String(form.get("previewText") ?? "").trim();
+    if (!Number.isInteger(studyId) || studyId < 1) return { error: "Pilih deskripsi suara.", field: "studyId" };
+    if (!previewLanguages.some((l) => l.value === language)) return { error: "Pilih bahasa preview.", field: "language" };
+    const length = [...previewText].length;
+    if (length < 100 || length > 1000) return { error: `Teks preview harus 100 sampai 1000 karakter; sekarang ${length}.`, field: "previewText" };
+    body = { ...body, studyId, language, previewText };
+  }
+  const { error, response } = await api.POST("/brands/{brandId}/characters/{characterId}/versions/{version}/studies", { params: { path }, body });
+  if (response.status === 401) throw redirect("/login");
+  return error ? { error: errorMessage(error.error) } : { ok: true };
+}
+
+/** Saves a voice preview as a new Voice: its first Voice Version carries the ElevenLabs voice ID made from the preview. */
+export async function saveStudyVoice(path: { brandId: number; characterId: number; version: number }, form: FormData): Promise<FormResult> {
+  const name = String(form.get("name") ?? "").trim();
+  if (!name) return { error: "Isi nama Voice.", field: "name" };
+  const { error, response } = await api.POST("/brands/{brandId}/characters/{characterId}/versions/{version}/studies/{studyId}/voice", {
+    params: { path: { ...path, studyId: Number(form.get("studyId")) } },
+    body: { name },
+  });
+  if (response.status === 401) throw redirect("/login");
+  return error ? { error: errorMessage(error.error) } : { ok: true };
+}

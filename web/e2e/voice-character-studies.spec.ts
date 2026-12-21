@@ -135,3 +135,63 @@ test("an Account Manager generates master-portrait Studies, compares them and ch
     await viewer.context.close();
   });
 });
+
+test("an Account Manager designs a voice from the master portrait and saves a preview as a Voice Version", async ({ browser }) => {
+  test.slow(); // the worker writes the description and designs each preview through the fake Providers
+  const manager = await newPerson(browser, "manager@katalog.test");
+  const m = manager.page;
+  const voice = m.getByRole("region", { name: "Desain suara", exact: true });
+
+  await test.step("a draft Character with a master portrait can have its voice described", async () => {
+    await m.goto("/brands");
+    await m.getByRole("link", { name: /Brand Katalog/ }).click();
+    await m.getByRole("navigation", { name: "Library" }).getByRole("link", { name: "Character", exact: true }).click();
+    await m.getByRole("button", { name: "Tambah Character" }).click();
+    const create = m.getByRole("dialog");
+    await create.getByLabel("Nama Character").fill("Dewi");
+    await create.getByLabel("Potret master").setInputFiles(portrait());
+    await create.getByRole("button", { name: "Simpan Character" }).click();
+    await expect(create).toBeHidden();
+    await m.getByRole("listitem").filter({ hasText: "Dewi" }).getByRole("link", { name: "Buka Dewi" }).click();
+    await expect(m.getByRole("heading", { name: "Dewi", level: 1 })).toBeVisible();
+
+    await voice.getByRole("button", { name: "Tulis deskripsi suara" }).click();
+    const dialog = m.getByRole("dialog");
+    await dialog.getByRole("button", { name: "Tulis deskripsi" }).click();
+    await expect(dialog).toBeHidden();
+    await expect(voice.getByRole("listitem").filter({ hasText: "Deskripsi 1" })).toContainText("step04.voice@1", { timeout: 60_000 });
+    await expect(voice.getByRole("listitem").filter({ hasText: "Deskripsi 1" })).toContainText("adult voice", { timeout: 60_000 });
+  });
+
+  await test.step("a preview is designed from the description in the Campaign language", async () => {
+    await voice.getByRole("button", { name: "Desain preview suara" }).click();
+    const dialog = m.getByRole("dialog");
+    await expect(dialog.getByLabel("Teks preview")).toHaveValue(/^Halo, aku senang/);
+    await expectNoAxeViolations(m);
+    await dialog.getByRole("button", { name: "Desain preview" }).click();
+    await expect(dialog).toBeHidden();
+    await expect(voice.getByRole("button", { name: "Simpan sebagai Voice Version: Preview 1" })).toBeVisible({ timeout: 60_000 });
+    await expect(voice.getByLabel("Dengarkan Preview 1")).toBeVisible();
+    await expectNoHorizontalOverflow(m);
+    await expectNoAxeViolations(m);
+  });
+
+  await test.step("saving the preview makes a Voice Version and records the Voice Version check", async () => {
+    await voice.getByRole("button", { name: "Simpan sebagai Voice Version: Preview 1" }).click();
+    const dialog = m.getByRole("dialog");
+    await expect(dialog.getByLabel("Nama Voice")).toHaveValue("Suara Dewi");
+    await dialog.getByRole("button", { name: "Simpan", exact: true }).click();
+    await expect(dialog).toBeHidden();
+    await expect(voice.getByRole("listitem").filter({ hasText: "Preview 1" }).getByText("Voice Version tersimpan", { exact: true })).toBeVisible();
+    await expect(m.getByRole("region", { name: "Pemeriksaan sebelum dikunci" })).toContainText("Suara Dewi, versi 1");
+    await expectNoAxeViolations(m);
+  });
+
+  await test.step("on a phone the voice Studies stay usable", async () => {
+    await m.setViewportSize({ width: 390, height: 844 });
+    await expect(voice.getByLabel("Dengarkan Preview 1")).toBeVisible();
+    await expectNoHorizontalOverflow(m);
+    await expectNoAxeViolations(m);
+  });
+  await manager.context.close();
+});
