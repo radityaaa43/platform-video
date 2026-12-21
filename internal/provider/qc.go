@@ -29,8 +29,10 @@ type QCMedia struct {
 }
 
 // QCVerdict is a QC Provider's answer: PASS or FAIL by aspect, and the reason it gave for each (none from the Fake).
+// Held are the aspects it could not verify from the media; they get no verdict and wait for a QC Reviewer.
 type QCVerdict struct {
 	Results, Reasons map[string]string
+	Held             []string
 }
 
 // QCProvider is the Automated QC Provider: it judges the same critical gate a QC Reviewer does and answers PASS or FAIL

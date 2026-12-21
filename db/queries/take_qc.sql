@@ -50,6 +50,12 @@ WHERE t.id = @id AND t.brand_id = @brand_id AND t.shot_id IS NOT NULL;
 -- name: GetTakeMedia :one
 SELECT id, kind, uri, size_bytes, poster_uri FROM takes WHERE id = @id AND brand_id = @brand_id AND kind IN ('video', 'image') AND shot_id IS NOT NULL;
 
+-- name: InsertAutomatedQCHold :exec
+-- One hold per Take or Video Version: Automated QC runs once, so a second insert changes nothing.
+INSERT INTO automated_qc_holds (brand_id, take_id, video_version_id, aspects, mandate_version_id)
+VALUES (@brand_id, sqlc.narg(take_id), sqlc.narg(video_version_id), @aspects::text[], @mandate_version_id)
+ON CONFLICT DO NOTHING;
+
 -- name: GetTakeQCMedia :one
 -- What Automated QC looks at in a Take: its file and length, and the line its Shot speaks.
 SELECT t.uri, t.duration_ms, s.dialogue FROM takes t JOIN shots s ON s.id = t.shot_id WHERE t.id = @id AND t.brand_id = @brand_id;
@@ -88,10 +94,12 @@ RETURNING selected_at;
 SELECT result FROM take_reviews WHERE take_id = @take_id AND brand_id = @brand_id;
 
 -- name: ListVersionTakeQC :many
--- The QC result ('' when not reviewed), why each failed aspect failed (Automated QC's reasons) and Selected Take flag,
--- in this version, of every Take of the Shots it lists.
+-- The QC result ('' when not reviewed), why each failed aspect failed (Automated QC's reasons), the aspects an unreviewed
+-- Take waits on a QC Reviewer for (Automated QC could not verify them) and Selected Take flag, in this version, of every
+-- Take of the Shots it lists.
 SELECT t.id, COALESCE(r.result, '')::text AS qc, (st.take_id IS NOT NULL)::boolean AS selected,
-       COALESCE((SELECT jsonb_object_agg(a.aspect, a.reason) FROM take_review_aspects a WHERE a.review_id = r.id AND a.result = 'FAIL' AND a.reason <> ''), '{}')::jsonb AS reasons
+       COALESCE((SELECT jsonb_object_agg(a.aspect, a.reason) FROM take_review_aspects a WHERE a.review_id = r.id AND a.result = 'FAIL' AND a.reason <> ''), '{}')::jsonb AS reasons,
+       COALESCE((SELECT h.aspects FROM automated_qc_holds h WHERE h.take_id = t.id AND r.id IS NULL), '{}')::text[] AS held
 FROM takes t
 LEFT JOIN take_reviews r ON r.take_id = t.id
 LEFT JOIN selected_takes st ON st.take_id = t.id AND st.storyboard_version_id = @version_id

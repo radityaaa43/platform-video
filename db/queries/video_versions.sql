@@ -45,7 +45,10 @@ RETURNING id, version, created_at;
 SELECT v.id, v.version, v.origin, v.selection_key, v.checksum, v.size_bytes, v.duration_ms, v.manifest, v.created_at, v.poster_uri,
        v.purge_state, v.purged_at, COALESCE(u.email, '')::text AS purged_by,
        (SELECT min(i.published_at) FROM publication_intents i JOIN publication_packages p ON p.id = i.package_id AND p.brand_id = i.brand_id
-        WHERE p.video_version_id = v.id AND p.brand_id = v.brand_id AND i.status = 'published')::timestamptz AS first_live_at
+        WHERE p.video_version_id = v.id AND p.brand_id = v.brand_id AND i.status = 'published')::timestamptz AS first_live_at,
+       -- the aspects an unreviewed version waits on a QC Reviewer for, because Automated QC could not verify them
+       COALESCE((SELECT h.aspects FROM automated_qc_holds h WHERE h.video_version_id = v.id
+                 AND NOT EXISTS (SELECT 1 FROM video_version_reviews r WHERE r.video_version_id = v.id)), '{}')::text[] AS qc_held
 FROM video_versions v LEFT JOIN users u ON u.id = v.purged_by
 WHERE v.storyboard_version_id = @version_id AND v.brand_id = @brand_id ORDER BY v.version DESC;
 

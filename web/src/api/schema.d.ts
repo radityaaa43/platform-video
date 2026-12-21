@@ -4185,6 +4185,8 @@ export interface components {
             qcReasons?: {
                 [key: string]: string;
             };
+            /** @description The aspects an unreviewed Take waits on a QC Reviewer for, because Automated QC could not verify them; absent otherwise. */
+            qcHeld?: string[];
             /** @description True for the Shot's Selected Take in this Storyboard Version (ADR-0016). */
             selected?: boolean;
             /** @description The Take's poster (a JPEG frame), under the same policy as its stream. Absent when it has none: an audio Take, an older Take, or a failed extraction. */
@@ -4742,6 +4744,8 @@ export interface components {
             manifest?: components["schemas"]["VideoVersionManifest"];
             external?: components["schemas"]["ExternalFinish"];
             qc?: components["schemas"]["FinalVideoQC"];
+            /** @description The aspects an unreviewed Video Version waits on a QC Reviewer for, because Automated QC could not verify them; absent otherwise. */
+            qcHeld?: string[];
             packageable: boolean;
             /**
              * @description purged or purge_pending: the file is gone or going, so it cannot be played, downloaded or scheduled (410 media_purged, 409 video_version_purged).

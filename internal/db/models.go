@@ -65,6 +65,16 @@ type AuditEvent struct {
 	BrandID     pgtype.Int8
 }
 
+type AutomatedQcHold struct {
+	ID               int64
+	BrandID          int64
+	TakeID           pgtype.Int8
+	VideoVersionID   pgtype.Int8
+	Aspects          []string
+	MandateVersionID int64
+	CreatedAt        pgtype.Timestamptz
+}
+
 type Brand struct {
 	ID        int64
 	ClientID  int64

@@ -81,7 +81,7 @@ func (r *Runner) autoQCTake(ctx context.Context, a AutoQCArgs) error {
 	}
 	ctx = context.WithoutCancel(ctx) // the Provider has answered and charged: the decision is kept even if the worker is stopping
 	return pgx.BeginFunc(ctx, r.Pool, func(tx pgx.Tx) error {
-		res, err := r.QC.RecordAutomatedTake(ctx, tx, a.BrandID, a.TakeID, verdict.Results, verdict.Reasons)
+		res, err := r.QC.RecordAutomatedTake(ctx, tx, a.BrandID, a.TakeID, verdict.Results, verdict.Reasons, verdict.Held)
 		if err != nil || !res.Retry {
 			return err
 		}
@@ -131,7 +131,7 @@ func (r *Runner) autoQCFinal(ctx context.Context, a AutoQCArgs) error {
 	var out qc.AutoFinal
 	ctx = context.WithoutCancel(ctx) // as in autoQCTake
 	err = pgx.BeginFunc(ctx, r.Pool, func(tx pgx.Tx) (err error) {
-		out, err = r.QC.RecordAutomatedFinal(ctx, tx, a.BrandID, a.VideoVersionID, verdict.Results, verdict.Reasons)
+		out, err = r.QC.RecordAutomatedFinal(ctx, tx, a.BrandID, a.VideoVersionID, verdict.Results, verdict.Reasons, verdict.Held)
 		return err
 	})
 	if err == nil {

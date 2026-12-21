@@ -23,7 +23,8 @@ func qcRequest(frames ...[]byte) QCRequest {
 
 // Automated QC sends one Messages API request to the pinned model: every sampled frame as a base64 JPEG image block, in
 // order, then the text that names each aspect asked and the spoken line for lip-sync, with a JSON schema that requires
-// exactly those aspects. Each aspect's PASS or FAIL comes back with its reason.
+// exactly those aspects, each PASS, FAIL or CANNOT_VERIFY. Each PASS or FAIL comes back with its reason; an aspect Claude
+// cannot verify gets no verdict and is held for a QC Reviewer.
 func TestClaudeQCJudgesTheFramesPerAspectAndReturnsEachReason(t *testing.T) {
 	type block struct {
 		Type   string `json:"type"`
@@ -59,7 +60,7 @@ func TestClaudeQCJudgesTheFramesPerAspectAndReturnsEachReason(t *testing.T) {
 		}
 		w.Write([]byte(claudeAnswer("end_turn", `{"identity":{"reason":"Wajah konsisten.","result":"PASS"},`+
 			`"anatomy":{"reason":"Tangan kiri tampak memiliki enam jari.","result":"FAIL"},`+
-			`"lip_sync":{"reason":"Gerak bibir sesuai ucapan.","result":"PASS"}}`)))
+			`"lip_sync":{"reason":"Tanpa suara, sinkronisasi bibir tidak bisa dipastikan.","result":"CANNOT_VERIFY"}}`)))
 	}))
 	defer srv.Close()
 	first, second := []byte("\xff\xd8frame-1"), []byte("\xff\xd8frame-2")
@@ -79,7 +80,7 @@ func TestClaudeQCJudgesTheFramesPerAspectAndReturnsEachReason(t *testing.T) {
 		}
 	}
 	text := body.Messages[0].Content[2]
-	for _, want := range []string{"identity", "anatomy", "lip_sync", "Kulit kering terus? Coba Serum Rose.", "Indonesian"} {
+	for _, want := range []string{"identity", "anatomy", "lip_sync", "Kulit kering terus? Coba Serum Rose.", "Indonesian", "CANNOT_VERIFY, never PASS"} {
 		if text.Type != "text" || !strings.Contains(text.Text, want) {
 			t.Errorf("the text lacks %q:\n%s", want, text.Text)
 		}
@@ -92,7 +93,12 @@ func TestClaudeQCJudgesTheFramesPerAspectAndReturnsEachReason(t *testing.T) {
 		t.Errorf("schema requires %v of %v", req, body.OutputConfig.Format.Schema.Properties)
 	}
 
-	if v.Results["identity"] != "PASS" || v.Results["anatomy"] != "FAIL" || v.Results["lip_sync"] != "PASS" || len(v.Results) != 3 ||
+	result, _ := json.Marshal(body.OutputConfig.Format.Schema.Properties["anatomy"])
+	if !strings.Contains(string(result), `"enum":["PASS","FAIL","CANNOT_VERIFY"]`) {
+		t.Errorf("an aspect's schema %s", result)
+	}
+
+	if v.Results["identity"] != "PASS" || v.Results["anatomy"] != "FAIL" || len(v.Results) != 2 || !slices.Equal(v.Held, []string{"lip_sync"}) ||
 		v.Reasons["anatomy"] != "Tangan kiri tampak memiliki enam jari." || v.Reasons["identity"] != "Wajah konsisten." {
 		t.Errorf("verdict %+v", v)
 	}

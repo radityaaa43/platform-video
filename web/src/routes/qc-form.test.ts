@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { aspects, aspectsFor, failReasons, outcome, type Judgement } from "@/routes/qc-form";
+import { aspects, aspectsFor, failReasons, heldLine, outcome, type Judgement } from "@/routes/qc-form";
 
 const allPass = Object.fromEntries(aspects.map((a) => [a.key, "PASS"])) as Judgement;
 
@@ -38,5 +38,15 @@ describe("Automated QC fail reasons", () => {
 
   it("is empty for a Take with no reasons", () => {
     expect(failReasons(undefined)).toEqual([]);
+  });
+});
+
+describe("Automated QC holds", () => {
+  it("names the aspects a QC Reviewer must check", () => {
+    expect(heldLine(["audio", "subtitles"])).toBe("Menunggu QC Reviewer: Automated QC tidak bisa memastikan Audio, Subtitel.");
+  });
+
+  it("says nothing when nothing waits", () => {
+    expect(heldLine(undefined)).toBeUndefined();
   });
 });

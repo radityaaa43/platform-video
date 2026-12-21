@@ -291,6 +291,9 @@ func productionJSON(brandID int64, p *storyboard.Production) map[string]any {
 		if len(t.QCReasons) > 0 {
 			takes[i]["qcReasons"] = t.QCReasons
 		}
+		if len(t.QCHeld) > 0 {
+			takes[i]["qcHeld"] = t.QCHeld
+		}
 		if t.RenderJobID != 0 {
 			takes[i]["renderJobId"] = t.RenderJobID
 		}

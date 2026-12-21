@@ -17,6 +17,7 @@ import { Input } from "@/design-system/ui/input";
 import { Textarea } from "@/design-system/ui/textarea";
 import { errorMessage } from "@/messages";
 import { finalAspects, parseAssets } from "@/routes/final-qc-form";
+import { heldLine } from "@/routes/qc-form";
 import { pickFile, uploadBody } from "@/routes/library-upload";
 
 type VideoVersion = components["schemas"]["VideoVersion"];
@@ -186,7 +187,7 @@ export function FinalQCPanel({ brandId, versionId, current, canFinish }: { brand
           {!current?.packageable ? <p className="text-meta text-muted-foreground">Satu aspek yang gagal menahan Video Version ini: belum bisa masuk Publication Package.</p> : null}
         </>
       ) : current ? (
-        <p className="text-meta text-muted-foreground">QC Reviewer menilai video ini di Antrean QC. Sebelum lulus, Video Version belum bisa dikemas.</p>
+        <p className="text-meta text-muted-foreground">{heldLine(current.qcHeld) ?? "QC Reviewer menilai video ini di Antrean QC. Sebelum lulus, Video Version belum bisa dikemas."}</p>
       ) : null}
       {ext ? (
         <>

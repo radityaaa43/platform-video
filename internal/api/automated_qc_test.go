@@ -237,7 +237,7 @@ func TestAPersonAndAutomatedQCJudgingOneStillAtOnceDoNotDeadlock(t *testing.T) {
 	(&autoFixture{productionFixture: f}).waitFor("the person's review to wait for the Shot", func() bool {
 		return f.e.count(`SELECT count(*) FROM pg_stat_activity WHERE $1::int = ANY(pg_blocking_pids(pid))`, pid) > 0
 	})
-	if _, err := svc.RecordAutomatedTake(ctx, tx, f.brandID, takeID, passAll(), nil); err != nil {
+	if _, err := svc.RecordAutomatedTake(ctx, tx, f.brandID, takeID, passAll(), nil, nil); err != nil {
 		t.Fatalf("automated decision: %v", err)
 	}
 	if err := tx.Commit(ctx); err != nil {

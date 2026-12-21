@@ -170,6 +170,32 @@ func (q *Queries) GetTakeReviewResult(ctx context.Context, arg GetTakeReviewResu
 	return result, err
 }
 
+const insertAutomatedQCHold = `-- name: InsertAutomatedQCHold :exec
+INSERT INTO automated_qc_holds (brand_id, take_id, video_version_id, aspects, mandate_version_id)
+VALUES ($1, $2, $3, $4::text[], $5)
+ON CONFLICT DO NOTHING
+`
+
+type InsertAutomatedQCHoldParams struct {
+	BrandID          int64
+	TakeID           pgtype.Int8
+	VideoVersionID   pgtype.Int8
+	Aspects          []string
+	MandateVersionID int64
+}
+
+// One hold per Take or Video Version: Automated QC runs once, so a second insert changes nothing.
+func (q *Queries) InsertAutomatedQCHold(ctx context.Context, arg InsertAutomatedQCHoldParams) error {
+	_, err := q.db.Exec(ctx, insertAutomatedQCHold,
+		arg.BrandID,
+		arg.TakeID,
+		arg.VideoVersionID,
+		arg.Aspects,
+		arg.MandateVersionID,
+	)
+	return err
+}
+
 const insertAutomatedTakeReview = `-- name: InsertAutomatedTakeReview :one
 INSERT INTO take_reviews (take_id, brand_id, kind, result, mandate_version_id)
 VALUES ($1, $2, 'automated', $3, $4)
@@ -468,7 +494,8 @@ func (q *Queries) ListVersionSiblingSelections(ctx context.Context, arg ListVers
 
 const listVersionTakeQC = `-- name: ListVersionTakeQC :many
 SELECT t.id, COALESCE(r.result, '')::text AS qc, (st.take_id IS NOT NULL)::boolean AS selected,
-       COALESCE((SELECT jsonb_object_agg(a.aspect, a.reason) FROM take_review_aspects a WHERE a.review_id = r.id AND a.result = 'FAIL' AND a.reason <> ''), '{}')::jsonb AS reasons
+       COALESCE((SELECT jsonb_object_agg(a.aspect, a.reason) FROM take_review_aspects a WHERE a.review_id = r.id AND a.result = 'FAIL' AND a.reason <> ''), '{}')::jsonb AS reasons,
+       COALESCE((SELECT h.aspects FROM automated_qc_holds h WHERE h.take_id = t.id AND r.id IS NULL), '{}')::text[] AS held
 FROM takes t
 LEFT JOIN take_reviews r ON r.take_id = t.id
 LEFT JOIN selected_takes st ON st.take_id = t.id AND st.storyboard_version_id = $1
@@ -486,10 +513,12 @@ type ListVersionTakeQCRow struct {
 	Qc       string
 	Selected bool
 	Reasons  []byte
+	Held     []string
 }
 
-// The QC result (” when not reviewed), why each failed aspect failed (Automated QC's reasons) and Selected Take flag,
-// in this version, of every Take of the Shots it lists.
+// The QC result (” when not reviewed), why each failed aspect failed (Automated QC's reasons), the aspects an unreviewed
+// Take waits on a QC Reviewer for (Automated QC could not verify them) and Selected Take flag, in this version, of every
+// Take of the Shots it lists.
 func (q *Queries) ListVersionTakeQC(ctx context.Context, arg ListVersionTakeQCParams) ([]ListVersionTakeQCRow, error) {
 	rows, err := q.db.Query(ctx, listVersionTakeQC, arg.VersionID, arg.BrandID)
 	if err != nil {
@@ -504,6 +533,7 @@ func (q *Queries) ListVersionTakeQC(ctx context.Context, arg ListVersionTakeQCPa
 			&i.Qc,
 			&i.Selected,
 			&i.Reasons,
+			&i.Held,
 		); err != nil {
 			return nil, err
 		}

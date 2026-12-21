@@ -9,9 +9,12 @@ import (
 )
 
 // ClaudeQC is the Automated QC Provider on Claude vision (ADR-0011): the sampled frames, and the spoken line for
-// lip-sync, judged against the critical gate, PASS or FAIL with a reason per aspect. It sends through Claude.Message, so
-// an uncertain send is ErrAmbiguous and nothing here retries it.
+// lip-sync, judged against the critical gate, PASS or FAIL with a reason per aspect, or held for a QC Reviewer when the
+// media cannot show it. It sends through Claude.Message, so an uncertain send is ErrAmbiguous and nothing here retries it.
 type ClaudeQC struct{ *Claude }
+
+// qcCannotVerify is the answer for an aspect the media cannot show: it gets no verdict and waits for a QC Reviewer.
+const qcCannotVerify = "CANNOT_VERIFY"
 
 // claudeTokensPerFrame is a ceiling for the estimate: Anthropic scales a larger image down to about 1,600 tokens.
 const claudeTokensPerFrame = 1600
@@ -33,8 +36,8 @@ var qcAspectGuide = map[string]string{
 	"export_spec":     "the video is vertical 9:16 and fills the frame, with no letterboxing, stretching or black frames",
 }
 
-// Review samples the media, then asks Claude for the verdict. An answer without one is ErrRejected; checking that it
-// covers exactly the aspects asked is the caller's (qc.RecordAutomated...).
+// Review samples the media, then asks Claude for the verdict. An answer without one is ErrRejected; an aspect Claude
+// cannot verify is Held. Checking that the answer covers exactly the aspects asked is the caller's (qc.RecordAutomated...).
 func (c ClaudeQC) Review(ctx context.Context, r QCRequest) (QCVerdict, error) {
 	m, err := r.Media(ctx)
 	if err != nil {
@@ -68,8 +71,15 @@ func (c ClaudeQC) Review(ctx context.Context, r QCRequest) (QCVerdict, error) {
 		return QCVerdict{}, fmt.Errorf("%w: Anthropic's answer holds no verdict", ErrRejected)
 	}
 	v := QCVerdict{Results: make(map[string]string, len(a)), Reasons: make(map[string]string, len(a))}
-	for aspect, x := range a {
-		v.Results[aspect], v.Reasons[aspect] = x.Result, x.Reason
+	for _, aspect := range r.Aspects {
+		x, ok := a[aspect]
+		switch {
+		case !ok: // the verdict is incomplete, which the caller refuses
+		case x.Result == qcCannotVerify:
+			v.Held = append(v.Held, aspect)
+		default:
+			v.Results[aspect], v.Reasons[aspect] = x.Result, x.Reason
+		}
 	}
 	return v, nil
 }
@@ -81,10 +91,10 @@ func qcPrompt(r QCRequest, m QCMedia) string {
 	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "You are the Automated QC of an AI UGC video studio. The images are frames sampled in order from %s. "+
-		"Judge each critical aspect below as PASS or FAIL; one clear defect fails its aspect. An aspect the frames cannot show "+
-		"(sound, for example) passes unless something visible contradicts it, and its reason says it was not verifiable from "+
-		"the frames. Give each aspect one short reason written in Indonesian; for a FAIL, name what is wrong so the Editor "+
-		"knows what to regenerate.\n\nAspects:\n", what)
+		"Judge each critical aspect below as PASS or FAIL; one clear defect fails its aspect. An aspect the frames (and the "+
+		"spoken line, when given) cannot show is "+qcCannotVerify+", never PASS: a person checks it. The frames carry no sound "+
+		"and no captions, so audio and subtitles are always "+qcCannotVerify+". Give each aspect one short reason written in "+
+		"Indonesian; for a FAIL, name what is wrong so the Editor knows what to regenerate.\n\nAspects:\n", what)
 	for _, a := range r.Aspects {
 		fmt.Fprintf(&b, "- %s: %s\n", a, qcAspectGuide[a])
 	}
@@ -94,10 +104,10 @@ func qcPrompt(r QCRequest, m QCMedia) string {
 	return b.String()
 }
 
-// qcSchema requires exactly the aspects asked, each a reason and a result.
+// qcSchema requires exactly the aspects asked, each a reason and a result: PASS, FAIL, or that the media cannot show it.
 func qcSchema(aspects []string) map[string]any {
 	verdict := map[string]any{"type": "object", "additionalProperties": false, "required": []string{"reason", "result"},
-		"properties": map[string]any{"reason": map[string]any{"type": "string"}, "result": map[string]any{"type": "string", "enum": []string{"PASS", "FAIL"}}}}
+		"properties": map[string]any{"reason": map[string]any{"type": "string"}, "result": map[string]any{"type": "string", "enum": []string{"PASS", "FAIL", qcCannotVerify}}}}
 	props := make(map[string]any, len(aspects))
 	for _, a := range aspects {
 		props[a] = verdict

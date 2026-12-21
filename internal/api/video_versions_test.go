@@ -38,7 +38,9 @@ type videoVersionJSON struct {
 	PurgeDeadline string `json:"purgeDeadline"`
 	// Packageable is true only after a Final Video QC PASS.
 	Packageable bool `json:"packageable"`
-	QC          *struct {
+	// QCHeld are the aspects Automated QC could not verify, which an unreviewed version waits on a QC Reviewer for.
+	QCHeld []string `json:"qcHeld"`
+	QC     *struct {
 		Kind           string            `json:"kind"`
 		Result         string            `json:"result"`
 		Reviewer       string            `json:"reviewer"`
