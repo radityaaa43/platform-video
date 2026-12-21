@@ -2,9 +2,13 @@ package api_test
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/radityaaa43/platform-video/internal/api"
@@ -253,5 +257,93 @@ func TestAIDraftCostStaysOnRecordWhenSavingTheAdFails(t *testing.T) {
 	if n := f.e.count(`SELECT count(*) FROM storyboard_drafts WHERE status = 'failed' AND failure_code = 'save_failed' AND ad_id IS NULL
 		AND estimated_cost_micros = 40000 AND actual_cost_micros = 40000 AND cost_source = 'provider'`); n != 1 {
 		t.Errorf("the paid call has no cost row: %d matches", n)
+	}
+}
+
+// claudeServer plays the Anthropic Messages API: it passes on the prompt it was sent and answers with a two-Variant
+// draft whose result detail cites the Claim in cite, for 1,000 input and 500 output tokens.
+func claudeServer(t *testing.T, prompts chan<- string, cite *atomic.Int64) *httptest.Server {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			Messages []struct{ Content string } `json:"messages"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil || len(body.Messages) != 1 {
+			t.Errorf("request: %v %+v", err, body)
+			return
+		}
+		prompts <- body.Messages[0].Content
+		shot := func(role, audio, dialogue string, claims ...int64) map[string]any {
+			return map[string]any{"role": role, "seconds": 4, "framing": "medium", "action": "Presenter dan produk", "dialogue": dialogue,
+				"audio_mode": audio, "scene_version_id": 0, "claim_ids": append([]int64{}, claims...)}
+		}
+		plan, _ := json.Marshal(map[string]any{
+			"shared": []any{shot("product_reveal", "voice_over", "Kenalan dengan produknya."), shot("demonstration", "silent", ""),
+				shot("result_detail", "voice_over", "Kulit terasa lembap 24 jam", cite.Load())},
+			"variants": []any{
+				map[string]any{"hook": shot("hook", "talking", "Hook satu"), "cta": shot("cta", "talking", "CTA satu")},
+				map[string]any{"hook": shot("hook", "talking", "Hook dua"), "cta": shot("cta", "talking", "CTA dua")},
+			},
+		})
+		answer, _ := json.Marshal(map[string]any{"type": "message", "role": "assistant", "model": "claude-opus-5-5", "stop_reason": "end_turn",
+			"content": []map[string]any{{"type": "text", "text": string(plan)}}, "usage": map[string]any{"input_tokens": 1000, "output_tokens": 500}})
+		w.Write(answer)
+	}))
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+// With live Providers, drafting calls Claude with the Step 06 Prompt Template filled from the brief and followed by the
+// Character, the SKUs, the Scenes and the Approved Claims by ID. The answer becomes the same storyboard a draft makes
+// today, each Shot marked talking, voice-over or silent footage, with the cost from Claude's reported usage. A Claude
+// draft that cites a Claim that is not approved is refused, as before.
+func TestAIDraftOnClaudeUsesTheStep06PromptAndKeepsTheDraftShape(t *testing.T) {
+	var cite atomic.Int64
+	prompts := make(chan string, 1)
+	srv := claudeServer(t, prompts, &cite)
+	f := newStoryboardFixture(t, func(c *api.Config) {
+		c.Planner = &provider.Claude{APIKey: "test-key", BaseURL: srv.URL, HTTP: srv.Client()}
+	})
+	cite.Store(f.claim("Kulit terasa lembap 24 jam", wholeBrand))
+
+	ad, st := f.other.createAIAd(f.brandID, f.campaignID, "Serum Rose bikin kulit lembap seharian", 2)
+	if st != http.StatusCreated || len(ad.Ad.Variants) != 2 {
+		t.Fatalf("draft: status %d, %s", st, f.other.body)
+	}
+	p := <-prompts
+	for _, want := range []string{
+		"Create a 30-second vertical Indonesian Seed product demo. Return a shot list", "Use natural spoken Indonesian and short sentences.",
+		"Serum Rose bikin kulit lembap seharian", "Nadia, a woman", "Presenter ramah.", "- Seed - Seed", ": Dapur",
+		fmt.Sprintf("- %d: Kulit terasa lembap 24 jam", cite.Load()),
+	} {
+		if !strings.Contains(p, want) {
+			t.Errorf("prompt lacks %q:\n%s", want, p)
+		}
+	}
+	for i, v := range f.versions(f.other, ad) {
+		var audio []string
+		for _, s := range v.Shots {
+			audio = append(audio, s.AudioMode)
+		}
+		if !slices.Equal(v.roles(), []string{"hook", "product_reveal", "demonstration", "result_detail", "cta"}) || !v.DraftedByAI ||
+			!slices.Equal(audio, []string{"talking", "voice_over", "silent", "voice_over", "talking"}) || v.Shots[2].ProductionRoute == "" {
+			t.Errorf("variant %d: roles %v, audio %v, draftedByAi %v, %+v", i+1, v.roles(), audio, v.DraftedByAI, v.Shots[2])
+		}
+	}
+	if n := f.e.count(`SELECT count(*) FROM shot_claims WHERE claim_id = $1`, cite.Load()); n != 1 {
+		t.Errorf("%d citations of the Claim, want one", n)
+	}
+	// 1,000 input tokens at US$4 and 500 output tokens at US$20 per million.
+	if n := f.e.count(`SELECT count(*) FROM storyboard_drafts WHERE ad_id = $1 AND status = 'succeeded' AND provider = 'claude'
+		AND model = 'claude-opus-5-5' AND actual_cost_micros = 14000 AND cost_source = 'provider'`, ad.Ad.ID); n != 1 {
+		t.Errorf("operation row: %d matches", n)
+	}
+
+	cite.Store(987654)
+	if _, st := f.other.createAIAd(f.brandID, f.campaignID, "Pesan lain", 2); st != http.StatusUnprocessableEntity || !strings.Contains(f.other.body, `"claim_not_approved"`) {
+		t.Fatalf("unknown Claim: status %d, %s", st, f.other.body)
+	}
+	<-prompts
+	if n := f.e.count(`SELECT count(*) FROM storyboard_drafts WHERE status = 'failed' AND failure_code = 'claims' AND ad_id IS NULL AND actual_cost_micros = 14000`); n != 1 {
+		t.Errorf("failed operation rows: %d", n)
 	}
 }

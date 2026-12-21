@@ -261,7 +261,8 @@ func (q *Queries) GetAdDraft(ctx context.Context, arg GetAdDraftParams) (GetAdDr
 }
 
 const getCampaignDraftBrief = `-- name: GetCampaignDraftBrief :one
-SELECT c.goal, c.audience, c.target_duration_seconds, c.language, c.tone, c.cta, ch.name AS character_name, ch.persona
+SELECT c.goal, c.audience, c.target_duration_seconds, c.language, c.tone, c.cta, ch.name AS character_name, ch.persona,
+       v.subject, v.physical_description
 FROM campaigns c
 JOIN character_versions v ON v.id = c.default_character_version_id
 JOIN characters ch ON ch.id = v.character_id
@@ -282,9 +283,12 @@ type GetCampaignDraftBriefRow struct {
 	Cta                   string
 	CharacterName         string
 	Persona               string
+	Subject               string
+	PhysicalDescription   string
 }
 
-// What the script planner drafts from besides the SKUs, Scenes and Claims: the brief and the pinned Character's persona.
+// What the script planner drafts from besides the SKUs, Scenes and Claims: the brief and the pinned Character's persona,
+// subject and physical description.
 func (q *Queries) GetCampaignDraftBrief(ctx context.Context, arg GetCampaignDraftBriefParams) (GetCampaignDraftBriefRow, error) {
 	row := q.db.QueryRow(ctx, getCampaignDraftBrief, arg.ID, arg.BrandID)
 	var i GetCampaignDraftBriefRow
@@ -297,6 +301,8 @@ func (q *Queries) GetCampaignDraftBrief(ctx context.Context, arg GetCampaignDraf
 		&i.Cta,
 		&i.CharacterName,
 		&i.Persona,
+		&i.Subject,
+		&i.PhysicalDescription,
 	)
 	return i, err
 }
