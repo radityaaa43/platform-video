@@ -1,9 +1,10 @@
-// Command provider-check validates Voice, Talking Video and action (fal.ai Wan 2.2) Providers.
+// Command provider-check validates Voice, Talking Video, action (fal.ai Wan 2.2) and keyframe (OpenAI Images) Providers.
 // It uses the Fake Provider unless --live is given; live runs need --max-cost <= 5 USD
 // and stop before submit when the estimate is higher.
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"flag"
@@ -36,6 +37,8 @@ commands:
   action   --route image_to_video|motion_transfer --image-url U [--video-url U] [--replace] [--prompt "..."]
            [--seconds 5] [--out clip.mp4] [--wait 20m]   (fal.ai Wan 2.2: saves nothing but the clip; pass URLs
            you presigned to expire within 15 minutes)
+  keyframe --refs a.png,b.jpg,c.png --prompt "..." [--out keyframe.png]   (OpenAI gpt-image-2.6-sunburst edit, 9:16
+           2K, quality medium; reference files in Prompt Template order, at most 16; live only, saves nothing but the still)
   qc       --take N --aspect pronunciation|identity|lip_sync|artifacts --result PASS|FAIL --reviewer NAME [--notes "..."]
   resolve  --op ID (--external-id X | --failed [--cost-usd N]) --notes "what the vendor shows"
   report
@@ -73,7 +76,8 @@ func run(ctx context.Context, cmd string, args []string) error {
 	videoURL := fs.String("video-url", "", "presigned URL of the motion clip, for motion_transfer")
 	replace := fs.Bool("replace", false, "Motion Transfer on animate/replace instead of animate/move")
 	seconds := fs.Int("seconds", 5, "Shot length in seconds, for action")
-	out := fs.String("out", "action.mp4", "where action writes the clip")
+	out := fs.String("out", "", "where action writes the clip (action.mp4) or keyframe the still (keyframe.png)")
+	refs := fs.String("refs", "", "comma-separated reference image files in Prompt Template order, for keyframe")
 	variants := fs.Int("variants", 2, "number of Variants, for plan")
 	audioTake := fs.Int64("audio-take", 0, "audio Take ID with pronunciation QC PASS")
 	image := fs.String("image", "", "Character still (png/jpeg)")
@@ -102,7 +106,11 @@ func run(ctx context.Context, cmd string, args []string) error {
 	}
 	if cmd == "action" { // writes only the clip, so it needs no database
 		return action(ctx, *live, maxMicros, provider.ActionVideo{Route: *route, Prompt: *text, KeyframeURI: *imageURL,
-			MotionURI: *videoURL, DurationSeconds: *seconds, IdempotencyKey: *op}, *replace, *out, *wait)
+			MotionURI: *videoURL, DurationSeconds: *seconds, IdempotencyKey: *op}, *replace, cmp.Or(*out, "action.mp4"), *wait)
+	}
+	if cmd == "keyframe" { // writes only the still, so it needs no database
+		return keyframe(ctx, *live, maxMicros, provider.Keyframe{Prompt: *text, IdempotencyKey: *op,
+			References: strings.FieldsFunc(*refs, func(r rune) bool { return r == ',' })}, cmp.Or(*out, "keyframe.png"))
 	}
 	url := os.Getenv("DATABASE_URL")
 	if url == "" {
@@ -274,6 +282,33 @@ func action(ctx context.Context, live bool, maxMicros int64, a provider.ActionVi
 		}
 		delay = min(delay*2, time.Minute)
 	}
+}
+
+// keyframe makes one still on OpenAI Images from reference files and writes it to out. It has no fake: only --live runs
+// it, once, after the estimate is checked against --max-cost. The cost printed is the usage OpenAI reported.
+func keyframe(ctx context.Context, live bool, maxMicros int64, k provider.Keyframe, out string) error {
+	if !live {
+		return errors.New("keyframe has no fake: add --live --max-cost <USD>")
+	}
+	if os.Getenv("OPENAI_API_KEY") == "" {
+		return errors.New("--live needs OPENAI_API_KEY in .env")
+	}
+	p := &provider.OpenAI{APIKey: os.Getenv("OPENAI_API_KEY"), HTTP: &http.Client{Timeout: 2 * time.Minute}}
+	est := p.EstimateKeyframeMicros(k)
+	if est > maxMicros {
+		return fmt.Errorf("estimate $%.4f exceeds --max-cost $%.4f; nothing was submitted", usd(est), usd(maxMicros))
+	}
+	still, err := p.MakeKeyframe(ctx, k)
+	if errors.Is(err, provider.ErrAmbiguous) {
+		return fmt.Errorf("%w: OpenAI may have made and charged the still; check its usage dashboard before another run. Do not resend", err)
+	} else if err != nil {
+		return err
+	}
+	if err := os.WriteFile(out, still.PNG, 0o600); err != nil {
+		return err
+	}
+	fmt.Printf("done model=%s still=%s (%d bytes) cost=$%.4f (provider) estimate=$%.4f\n", provider.OpenAIImageModel, out, len(still.PNG), usd(still.CostMicros), usd(est))
+	return nil
 }
 
 func providers(live bool) (production.VoiceProvider, production.TalkingVideoProvider, error) {

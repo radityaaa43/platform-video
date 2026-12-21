@@ -179,9 +179,9 @@ func serve(ctx context.Context, cfg config, ids *identity.Service, store storage
 	// A lock always queues its production in River, in its own transaction, in every environment. This server only
 	// inserts; cmd/worker works the jobs and picks the Provider. The Providers here are the rate card for the estimate and
 	// Provider name stored on each job; they generate nothing.
-	planner, act, voice, talking := providersFor(cfg)
+	planner, kf, act, voice, talking := providersFor(cfg)
 	apiCfg.Planner = planner
-	inserter, err := production.NewInserter(&production.Service{Pool: ids.Pool, Storage: store}, provider.NewFakeKeyframes(), act, voice, talking)
+	inserter, err := production.NewInserter(&production.Service{Pool: ids.Pool, Storage: store}, kf, act, voice, talking)
 	if err != nil {
 		return err
 	}
@@ -224,15 +224,15 @@ func serve(ctx context.Context, cfg config, ids *identity.Service, store storage
 // providersFor follows the worker's switch (ADR-0015). Without PROVIDERS_LIVE, development drafts with the fake planner
 // (production answers 503 instead of faking a draft) and jobs are priced and named by the fakes. With it, drafting calls
 // Claude, and jobs are priced and named by the live adapters the worker calls.
-func providersFor(cfg config) (storyboard.ScriptPlanner, production.ActionProvider, production.VoiceProvider, production.TalkingShotProvider) {
+func providersFor(cfg config) (storyboard.ScriptPlanner, production.KeyframeProvider, production.ActionProvider, production.VoiceProvider, production.TalkingShotProvider) {
 	if cfg.Live.On {
-		return cfg.Live.Planner, cfg.Live.Actions, cfg.Live.Voice, cfg.Live.Talking
+		return cfg.Live.Planner, cfg.Live.Stills, cfg.Live.Actions, cfg.Live.Voice, cfg.Live.Talking
 	}
 	var planner storyboard.ScriptPlanner
 	if cfg.Env == "development" {
 		planner = &provider.Fake{}
 	}
-	return planner, provider.NewFakeActions(), &provider.Fake{}, provider.NewFakeTalking()
+	return planner, provider.NewFakeKeyframes(), provider.NewFakeActions(), &provider.Fake{}, provider.NewFakeTalking()
 }
 
 // fakeInstagramPath is where development serves the fake Instagram authorization server.

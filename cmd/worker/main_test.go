@@ -14,6 +14,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/radityaaa43/platform-video/internal/production"
 	"github.com/radityaaa43/platform-video/internal/provider"
 	"github.com/radityaaa43/platform-video/internal/storage"
 )
@@ -36,7 +37,7 @@ func (v *vendor) RoundTrip(r *http.Request) (*http.Response, error) {
 
 func liveEnv(extra map[string]string) func(string) string {
 	m := map[string]string{"APP_ENV": "test", "PROVIDERS_LIVE": "true", "ELEVENLABS_API_KEY": "fake", "HEYGEN_API_KEY": "fake", "FAL_KEY": "fake",
-		"ANTHROPIC_API_KEY": "fake", "ELEVENLABS_USD_PER_1K_CHARS": "0.08", "HEYGEN_USD_PER_SECOND": "0.10", "FAL_USD_PER_SECOND": "0.08"}
+		"ANTHROPIC_API_KEY": "fake", "OPENAI_API_KEY": "fake", "ELEVENLABS_USD_PER_1K_CHARS": "0.08", "HEYGEN_USD_PER_SECOND": "0.10", "FAL_USD_PER_SECOND": "0.08"}
 	for k, v := range extra {
 		m[k] = v
 	}
@@ -153,6 +154,47 @@ func TestLiveActionsNeedTheFalKeyAndAPresignedInput(t *testing.T) {
 	}
 	if n := v.calls.Load(); n != 0 {
 		t.Errorf("%d requests left the worker", n)
+	}
+}
+
+// Stills go to OpenAI when live: without OPENAI_API_KEY the worker does not start; a still reads its references from the
+// worker's Storage, and one estimated above the ceiling is refused before any request leaves.
+func TestLiveStillsNeedTheOpenAIKeyAndReadTheirReferencesFromStorage(t *testing.T) {
+	err := run(t.Context(), liveEnv(map[string]string{"OPENAI_API_KEY": "", "DATABASE_URL": "postgres://nowhere.invalid/platform", "STORAGE_DIR": t.TempDir()}))
+	if err == nil || !strings.Contains(err.Error(), "OPENAI_API_KEY") {
+		t.Fatalf("want a refusal naming OPENAI_API_KEY, got %v", err)
+	}
+	s := store(t)
+	portrait := []byte("\x89PNG\r\n\x1a\nportrait")
+	if _, err := s.Put(t.Context(), "brands/1/characters/portrait.png", bytes.NewReader(portrait)); err != nil {
+		t.Fatal(err)
+	}
+	v := &vendor{reply: func(r *http.Request) *http.Response {
+		body, _ := io.ReadAll(r.Body)
+		if r.URL.String() != "https://api.openai.com/v1/images/edits" || r.Header.Get("Authorization") != "Bearer fake" || !bytes.Contains(body, portrait) {
+			t.Errorf("unexpected request %s", r.URL)
+		}
+		return &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(
+			`{"data":[{"b64_json":"c3RpbGw="}],"usage":{"input_tokens":10,"output_tokens":10}}`))}
+	}}
+	k := provider.Keyframe{Prompt: "p", References: []string{"brands/1/characters/portrait.png"}, IdempotencyKey: "op-1"}
+	kf, _, _, _, err := providers(liveEnv(nil), s, &http.Client{Transport: v})
+	if err != nil {
+		t.Fatal(err)
+	}
+	stills, ok := kf.(production.StillMaker)
+	if !ok || kf.Name() != "openai" {
+		t.Fatalf("live stills on %s", kf.Name())
+	}
+	if got, err := stills.MakeKeyframe(t.Context(), k); err != nil || string(got.PNG) != "still" || got.CostMicros != 10*8+10*30 {
+		t.Fatalf("still %+v, err %v", got, err)
+	}
+	kf, _, _, _, _ = providers(liveEnv(map[string]string{"PROVIDER_MAX_CALL_USD": "0.01"}), s, &http.Client{Transport: v})
+	if _, err := kf.(production.StillMaker).MakeKeyframe(t.Context(), k); !errors.Is(err, provider.ErrRejected) || !strings.Contains(err.Error(), "PROVIDER_MAX_CALL_USD") {
+		t.Errorf("still over the ceiling: %v", err)
+	}
+	if n := v.calls.Load(); n != 1 {
+		t.Errorf("%d requests left the worker, want 1", n)
 	}
 }
 

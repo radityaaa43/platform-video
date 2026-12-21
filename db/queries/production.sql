@@ -156,17 +156,18 @@ WHERE s.id = @id AND s.brand_id = @brand_id;
 
 -- name: ListShotReferences :many
 -- The reference files a Shot's jobs send, with their checksums, for the render log: the Character Version's portrait
--- and angles, the Scene version, the SKU asset and the Motion Transfer source assets.
-SELECT 'character_image'::text AS kind, ci.id, ci.sha256
+-- and angles, the Scene version, the SKU asset and the Motion Transfer source assets, with the Storage keys a live
+-- Provider reads them from.
+SELECT 'character_image'::text AS kind, ci.id, ci.sha256, ci.object_key
 FROM shots s JOIN ads a ON a.id = s.ad_id JOIN character_images ci ON ci.character_version_id = a.character_version_id
 WHERE s.id = @id AND s.brand_id = @brand_id AND ci.purge_state = 'available'
 UNION ALL
-SELECT 'scene_version', sv.id, sv.sha256 FROM shots s JOIN scene_versions sv ON sv.id = s.scene_version_id
+SELECT 'scene_version', sv.id, sv.sha256, sv.object_key FROM shots s JOIN scene_versions sv ON sv.id = s.scene_version_id
 WHERE s.id = @id AND s.brand_id = @brand_id
 UNION ALL
-SELECT 'sku_asset', r.id, r.sha256 FROM shots s JOIN reference_files r ON r.id = s.sku_asset_id
+SELECT 'sku_asset', r.id, r.sha256, r.object_key FROM shots s JOIN reference_files r ON r.id = s.sku_asset_id
 WHERE s.id = @id AND s.brand_id = @brand_id
 UNION ALL
-SELECT 'source_asset', r.id, r.sha256 FROM shot_source_assets x JOIN reference_files r ON r.id = x.reference_file_id
+SELECT 'source_asset', r.id, r.sha256, r.object_key FROM shot_source_assets x JOIN reference_files r ON r.id = x.reference_file_id
 WHERE x.shot_id = @id AND x.brand_id = @brand_id
 ORDER BY kind, id;

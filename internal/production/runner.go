@@ -112,6 +112,10 @@ type renderWorker struct {
 	r *Runner
 }
 
+// Timeout outlasts the live adapters' two-minute HTTP client: a still is made within the job (StillMaker), and River's
+// default of one minute would cancel it after it was sent, leaving it ambiguous.
+func (*renderWorker) Timeout(*river.Job[RenderArgs]) time.Duration { return 3 * time.Minute }
+
 func (w *renderWorker) Work(ctx context.Context, job *river.Job[RenderArgs]) error {
 	again, err := w.r.advance(ctx, job.Args.RenderJobID)
 	if err != nil {
@@ -141,12 +145,11 @@ func (r *Runner) remoteFor(job db.RenderJob) remote {
 		k := r.Keyframes
 		return remote{kind: "image", ext: ".png", find: k.Find, status: k.Status, download: k.Download,
 			submit: func(ctx context.Context, j db.RenderJob) (string, error) {
-				var in KeyframeInput
-				if err := json.Unmarshal(j.Input, &in); err != nil {
-					return "", fmt.Errorf("%w: %v", errPrepare, err)
+				in, err := keyframeRequest(j)
+				if err != nil {
+					return "", err
 				}
-				return k.SubmitKeyframe(ctx, provider.Keyframe{Prompt: in.Prompt, CharacterVersionID: in.CharacterVersionID,
-					SceneVersionID: in.SceneVersionID, SKUAssetID: in.SKUAssetID, Candidate: in.Candidate, IdempotencyKey: j.OperationID})
+				return k.SubmitKeyframe(ctx, in)
 			}}
 	}
 	if job.Step == StepTalkingVideo {
@@ -271,6 +274,9 @@ func (r *Runner) submit(ctx context.Context, job db.RenderJob, rm remote) (bool,
 	if claimed.Step == StepVoice {
 		return false, r.synthesize(ctx, claimed)
 	}
+	if s, ok := r.Keyframes.(StillMaker); ok && claimed.Step == StepKeyframe {
+		return false, r.makeStill(ctx, claimed, s)
+	}
 	start := time.Now()
 	id, err := rm.submit(ctx, claimed)
 	switch {
@@ -317,6 +323,50 @@ func (r *Runner) synthesize(ctx context.Context, job db.RenderJob) error {
 	done, err := r.Complete(ctx, job.ID, "audio", ".wav", a.WAV, a.DurationMs, a.CostMicros, a.CostSource)
 	if err == nil && done.Status == "succeeded" {
 		err = r.afterKeyframe(ctx, done) // starts the talking jobs if the Shot's stills are done too
+	}
+	return err
+}
+
+// keyframeRequest is the still request of a keyframe job: its input, with the Storage keys of the files its render log
+// lists, in that order.
+func keyframeRequest(j db.RenderJob) (provider.Keyframe, error) {
+	var in KeyframeInput
+	if err := json.Unmarshal(j.Input, &in); err != nil {
+		return provider.Keyframe{}, fmt.Errorf("%w: %v", errPrepare, err)
+	}
+	refs := make([]string, len(in.References))
+	for i, ref := range in.References {
+		refs[i] = ref.Key
+	}
+	return provider.Keyframe{Prompt: in.Prompt, CharacterVersionID: in.CharacterVersionID, SceneVersionID: in.SceneVersionID,
+		SKUAssetID: in.SKUAssetID, Candidate: in.Candidate, IdempotencyKey: j.OperationID, References: refs}, nil
+}
+
+// makeStill is synthesize for a still from a vendor that answers with the image itself (StillMaker): one call, stored
+// as the Shot's keyframe Take at the cost of the usage the vendor reported. A refusal ends the job at no cost; any other
+// failure may have been charged, so the job waits for an operator instead of being sent again.
+func (r *Runner) makeStill(ctx context.Context, job db.RenderJob, s StillMaker) error {
+	k, err := keyframeRequest(job)
+	if err != nil {
+		_, terr := r.q().TransitionRenderJob(ctx, db.TransitionRenderJobParams{ID: job.ID, ToStatus: "queued", FromStatuses: []string{"submitting"}})
+		return errors.Join(err, terr) // River retries the job
+	}
+	start := time.Now()
+	still, err := s.MakeKeyframe(ctx, k)
+	switch {
+	case errors.Is(err, provider.ErrRejected):
+		return r.reject(ctx, job, start, err)
+	case err != nil:
+		_, err = r.submitFailed(ctx, job, start, fmt.Errorf("%w: %v", provider.ErrAmbiguous, err))
+		return err
+	}
+	ctx = context.WithoutCancel(ctx)
+	if err := r.attempt(ctx, job.ID, "submit", "ok", "", start); err != nil {
+		return err
+	}
+	done, err := r.Complete(ctx, job.ID, "image", ".png", still.PNG, 0, still.CostMicros, "provider")
+	if err == nil && done.Status == "succeeded" {
+		err = r.afterKeyframe(ctx, done)
 	}
 	return err
 }

@@ -11,7 +11,24 @@ import (
 // (PROVIDER_MAX_CALL_USD, ADR-0015). The refusal is a provider.ErrRejected: the Runner ends the job at no cost with the
 // reason as its failure message and never sends it again. It guards against misconfiguration; it is not a budget.
 func CallCeiling(maxMicros int64, kf KeyframeProvider, act ActionProvider, voice VoiceProvider, talking TalkingShotProvider) (KeyframeProvider, ActionProvider, VoiceProvider, TalkingShotProvider) {
-	return ceilingKeyframes{kf, maxMicros}, ceilingActions{act, maxMicros}, ceilingVoice{voice, maxMicros}, ceilingTalking{talking, maxMicros}
+	var k KeyframeProvider = ceilingKeyframes{kf, maxMicros}
+	if s, ok := kf.(StillMaker); ok {
+		k = ceilingStills{s, maxMicros}
+	}
+	return k, ceilingActions{act, maxMicros}, ceilingVoice{voice, maxMicros}, ceilingTalking{talking, maxMicros}
+}
+
+// ceilingStills guards the call a StillMaker is made through; its queue methods are never called.
+type ceilingStills struct {
+	StillMaker
+	max int64
+}
+
+func (c ceilingStills) MakeKeyframe(ctx context.Context, k provider.Keyframe) (provider.Still, error) {
+	if err := overCeiling(c.Name(), c.EstimateKeyframeMicros(k), c.max); err != nil {
+		return provider.Still{}, err
+	}
+	return c.StillMaker.MakeKeyframe(ctx, k)
 }
 
 type ceilingKeyframes struct {

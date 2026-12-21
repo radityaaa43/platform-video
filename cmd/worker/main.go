@@ -5,10 +5,9 @@
 //	worker
 //
 // Fakes are the default, allowed only when APP_ENV is development or test; anywhere else the worker refuses to start and
-// the jobs stay queued. PROVIDERS_LIVE=true opts into the live adapters (ADR-0015): speech on ElevenLabs, talking video on
-// HeyGen, and image-to-video and Motion Transfer on fal.ai (Wan 2.2), each needing its key, with PROVIDER_MAX_CALL_USD
-// (default 5) refusing any single call estimated above it. Stills have no live adapter yet and stay fakes, so the worker
-// still runs only in development and test.
+// the jobs stay queued. PROVIDERS_LIVE=true opts into the live adapters (ADR-0015): keyframe stills on OpenAI Images,
+// speech on ElevenLabs, talking video on HeyGen, and image-to-video and Motion Transfer on fal.ai (Wan 2.2), each needing
+// its key, with PROVIDER_MAX_CALL_USD (default 5) refusing any single call estimated above it.
 // Start it after the API has migrated the database.
 package main
 
@@ -59,14 +58,14 @@ func providers(getenv func(string) string, store storage.Storage, httpc *http.Cl
 	if !live.On {
 		return provider.NewFakeKeyframes(), provider.NewFakeActions(), &provider.Fake{}, provider.NewFakeTalking(), nil
 	}
-	slog.Warn("PROVIDERS_LIVE=true: speech runs on ElevenLabs, talking video on HeyGen, image_to_video and motion_transfer on fal.ai; keyframe has no live adapter yet and runs on a fake")
-	live.Talking.Storage = store
+	slog.Warn("PROVIDERS_LIVE=true: keyframe runs on OpenAI, speech on ElevenLabs, talking video on HeyGen, image_to_video and motion_transfer on fal.ai")
+	live.Stills.Storage, live.Talking.Storage = store, store
 	// fal reads its inputs from presigned URLs. Only S3 Storage presigns; on the filesystem (no public address) fal
 	// refuses each action job at no cost, naming the reason.
 	if s3, ok := store.(*storage.S3); ok {
 		live.Actions.Presign = s3.Presign
 	}
-	kf, act, voice, talking := production.CallCeiling(live.MaxCallMicros, provider.NewFakeKeyframes(), live.Actions, live.Voice, live.Talking)
+	kf, act, voice, talking := production.CallCeiling(live.MaxCallMicros, live.Stills, live.Actions, live.Voice, live.Talking)
 	return kf, act, voice, talking, nil
 }
 

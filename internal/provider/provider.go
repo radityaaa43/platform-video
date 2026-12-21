@@ -56,6 +56,15 @@ type Keyframe struct {
 	SKUAssetID         int64
 	Candidate          int
 	IdempotencyKey     string
+	// References are the reference images in Prompt Template order, as the render log lists them: Storage keys in the
+	// worker, file paths in provider-check.
+	References []string
+}
+
+// Still is a keyframe image a vendor answered with in the same call, and the cost of the usage it reported.
+type Still struct {
+	PNG        []byte
+	CostMicros int64
 }
 
 // ActionVideo is an action Shot request: Route is "image_to_video" or "motion_transfer", animating the chosen keyframe.
