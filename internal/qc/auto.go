@@ -71,7 +71,7 @@ func hold(ctx context.Context, q *db.Queries, mv mandate.Version, brandID int64,
 	} else {
 		p.VideoVersionID = pgtype.Int8{Int64: id, Valid: true}
 	}
-	if err := q.InsertAutomatedQCHold(ctx, p); err != nil {
+	if n, err := q.InsertAutomatedQCHold(ctx, p); err != nil || n == 0 {
 		return err
 	}
 	return audit.Record(ctx, q, audit.Event{Action: subject + ".qc_held", Brand: brandID, SubjectType: subject, SubjectID: id,

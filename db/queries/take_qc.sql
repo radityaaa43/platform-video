@@ -50,8 +50,8 @@ WHERE t.id = @id AND t.brand_id = @brand_id AND t.shot_id IS NOT NULL;
 -- name: GetTakeMedia :one
 SELECT id, kind, uri, size_bytes, poster_uri FROM takes WHERE id = @id AND brand_id = @brand_id AND kind IN ('video', 'image') AND shot_id IS NOT NULL;
 
--- name: InsertAutomatedQCHold :exec
--- One hold per Take or Video Version: Automated QC runs once, so a second insert changes nothing.
+-- name: InsertAutomatedQCHold :execrows
+-- One hold per Take or Video Version: Automated QC runs once, so a second insert changes nothing (0 rows).
 INSERT INTO automated_qc_holds (brand_id, take_id, video_version_id, aspects, mandate_version_id)
 VALUES (@brand_id, sqlc.narg(take_id), sqlc.narg(video_version_id), @aspects::text[], @mandate_version_id)
 ON CONFLICT DO NOTHING;

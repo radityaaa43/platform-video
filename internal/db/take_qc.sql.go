@@ -170,7 +170,7 @@ func (q *Queries) GetTakeReviewResult(ctx context.Context, arg GetTakeReviewResu
 	return result, err
 }
 
-const insertAutomatedQCHold = `-- name: InsertAutomatedQCHold :exec
+const insertAutomatedQCHold = `-- name: InsertAutomatedQCHold :execrows
 INSERT INTO automated_qc_holds (brand_id, take_id, video_version_id, aspects, mandate_version_id)
 VALUES ($1, $2, $3, $4::text[], $5)
 ON CONFLICT DO NOTHING
@@ -184,16 +184,19 @@ type InsertAutomatedQCHoldParams struct {
 	MandateVersionID int64
 }
 
-// One hold per Take or Video Version: Automated QC runs once, so a second insert changes nothing.
-func (q *Queries) InsertAutomatedQCHold(ctx context.Context, arg InsertAutomatedQCHoldParams) error {
-	_, err := q.db.Exec(ctx, insertAutomatedQCHold,
+// One hold per Take or Video Version: Automated QC runs once, so a second insert changes nothing (0 rows).
+func (q *Queries) InsertAutomatedQCHold(ctx context.Context, arg InsertAutomatedQCHoldParams) (int64, error) {
+	result, err := q.db.Exec(ctx, insertAutomatedQCHold,
 		arg.BrandID,
 		arg.TakeID,
 		arg.VideoVersionID,
 		arg.Aspects,
 		arg.MandateVersionID,
 	)
-	return err
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const insertAutomatedTakeReview = `-- name: InsertAutomatedTakeReview :one
