@@ -26,6 +26,7 @@ export const roleLabels: Record<string, string> = {
 export const framingLabels: Record<string, string> = { "": "Belum dipilih", wide: "Wide", medium: "Medium", close_up: "Close-up" };
 export const audioLabels: Record<string, string> = { talking: "Bicara ke kamera", voice_over: "Voice-over", silent: "Tanpa suara" };
 export const routeLabels: Record<string, string> = { full_ai: "Full-AI", hybrid: "Hybrid", real_footage: "Real Footage", motion_transfer: "Motion Transfer" };
+export const productStateLabels: Record<string, string> = { "": "Belum dipilih", closed: "Tertutup", open: "Terbuka", in_use: "Sedang dipakai" };
 
 export const emptyMessage = "Tulis pesan inti untuk Ad ini.";
 const longMessage = "Pesan inti paling banyak 500 karakter.";
@@ -99,6 +100,7 @@ export function readShot(form: FormData): { body: ShotInput } | { errors: Partia
     sceneVersionId: optionalId(form, "sceneVersionId"),
     sourceAssetIds: form.getAll("sourceAssetId").map(Number),
     claimIds: form.getAll("claimId").map(Number),
+    productState: (text(form, "productState") || null) as ShotInput["productState"],
   };
   const bad: ShotField[] = [];
   if (!Number.isInteger(body.durationSeconds) || body.durationSeconds < 1 || body.durationSeconds > 60) bad.push("durationSeconds");

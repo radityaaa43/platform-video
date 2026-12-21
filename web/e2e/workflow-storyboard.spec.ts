@@ -112,9 +112,18 @@ test("an Editor creates a storyboard, edits, reorders and duplicates Shots, and 
   await form.getByLabel("Dialog atau voice-over").fill("Rasakan lembapnya.");
   await form.getByRole("combobox", { name: "Mode audio" }).click();
   await e.getByRole("option", { name: "Voice-over" }).click();
+  await expect(e.getByRole("listbox")).toBeHidden();
+  await form.getByRole("combobox", { name: "Product State" }).click();
+  await e.getByRole("option", { name: "Terbuka" }).click();
+  await expect(e.getByRole("listbox")).toBeHidden();
   await expectNoAxeViolations(e);
   await form.getByRole("button", { name: "Simpan Shot" }).click();
   await expect(e.getByText("Shot tersimpan.")).toBeVisible();
+  await expect(e.getByRole("dialog")).toHaveCount(0);
+  // The Product State is part of the Shot's specification: the form shows it again.
+  await e.getByRole("button", { name: "Ubah Shot 2, Product reveal" }).click();
+  await expect(e.getByRole("dialog").getByRole("combobox", { name: "Product State" })).toContainText("Terbuka");
+  await e.keyboard.press("Escape");
   await expect(e.getByRole("dialog")).toHaveCount(0);
   await expect(e.getByText("Real Footage, saran")).toBeVisible();
   await expect(e.getByText("Total 28 dari target 30 detik")).toBeVisible();

@@ -4273,7 +4273,7 @@ components:
         version: { type: integer }
     Shot:
       type: object
-      required: [id, variantId, parentShotId, role, position, usedBy, durationSeconds, framing, action, dialogue, audioMode, productionRoute, suggestedRoute, routeChosen, sku, skuAsset, scene, sourceAssets, claims]
+      required: [id, variantId, parentShotId, role, position, usedBy, durationSeconds, framing, action, dialogue, audioMode, productionRoute, suggestedRoute, routeChosen, sku, skuAsset, scene, sourceAssets, claims, productState]
       properties:
         id: { type: integer, format: int64 }
         parentShotId: { type: [integer, "null"], format: int64, description: The Shot this one was forked from; null for a Shot that is not a fork. }
@@ -4308,6 +4308,7 @@ components:
           type: array
           description: The Approved Claims the script cites.
           items: { $ref: "#/components/schemas/ShotClaim" }
+        productState: { type: [string, "null"], enum: [closed, open, in_use, null], description: The condition of the SKU in the Shot; part of its creative specification. }
     ShotInput:
       type: object
       required: [durationSeconds, framing, action, dialogue, audioMode, productionRoute, skuId, skuAssetId, sceneVersionId, sourceAssetIds]
@@ -4330,6 +4331,7 @@ components:
           maxItems: 10
           description: The Brand's Approved Claims the script cites. Omitted means none.
           items: { type: integer, format: int64 }
+        productState: { type: [string, "null"], enum: [closed, open, in_use, null], description: Omitted or null means none. }
     StoryboardOptions:
       type: object
       required: [skus, scenes, claims]

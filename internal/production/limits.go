@@ -239,8 +239,11 @@ func (r *Runner) startAttempt(ctx context.Context, tx pgx.Tx, o jobOwner, sh sho
 	var in any
 	if step == LimitKeyframe {
 		op, name = fmt.Sprintf("shot-%d-keyframe-%d", sh.ID, n), StepKeyframe
-		in = KeyframeInput{ShotID: sh.ID, Candidate: n, Prompt: prompt(sh.Framing, sh.Action), CharacterVersionID: sh.CharacterVersionID,
-			SceneVersionID: sh.SceneVersionID.Int64, SKUAssetID: sh.SkuAssetID.Int64}
+		k, err := keyframeInput(ctx, q, o.brandID, sh)
+		if err != nil {
+			return db.RenderJob{}, err
+		}
+		k.Candidate, in = n, k
 		est = r.Keyframes.EstimateKeyframeMicros(provider.Keyframe{})
 	} else {
 		first, err := q.GetShotFirstPassedKeyframe(ctx, pgInt(sh.ID)) // 0 while no still has passed Take QC
@@ -266,7 +269,9 @@ func (r *Runner) startAttempt(ctx context.Context, tx pgx.Tx, o jobOwner, sh sho
 		if n > 1 {
 			op = fmt.Sprintf("%s-%d", op, n)
 		}
-		in = ActionInput{ShotID: sh.ID, KeyframeTakeID: first, Prompt: prompt(sh.Framing, sh.Action), DurationSeconds: int(sh.DurationSeconds), SourceAssetIDs: sh.SourceAssetIds}
+		if in, err = actionInput(ctx, q, o.brandID, sh, name, first); err != nil {
+			return db.RenderJob{}, err
+		}
 		est = r.Actions.EstimateActionMicros(provider.ActionVideo{Route: name, DurationSeconds: int(sh.DurationSeconds)})
 	}
 	prov := r.Keyframes.Name()
