@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -15,6 +16,7 @@ import (
 	"github.com/radityaaa43/platform-video/internal/audit"
 	"github.com/radityaaa43/platform-video/internal/catalog"
 	"github.com/radityaaa43/platform-video/internal/db"
+	"github.com/radityaaa43/platform-video/internal/prompt"
 	"github.com/radityaaa43/platform-video/internal/provider"
 )
 
@@ -134,6 +136,7 @@ type KeyframeInput struct {
 	CharacterVersionID int64  `json:"character_version_id"`
 	SceneVersionID     int64  `json:"scene_version_id,omitempty"`
 	SKUAssetID         int64  `json:"sku_asset_id,omitempty"`
+	RenderLog
 }
 
 // ActionInput is what an action Render Job is idempotent over.
@@ -143,6 +146,24 @@ type ActionInput struct {
 	Prompt          string  `json:"prompt"`
 	DurationSeconds int     `json:"duration_seconds"`
 	SourceAssetIDs  []int64 `json:"source_asset_ids,omitempty"`
+	RenderLog
+}
+
+// RenderLog is what a keyframe or action job input records beside its rendered prompt, for the SOP's render log: the
+// Prompt Template and its version, the model pin and its settings, and the files sent with their checksums.
+type RenderLog struct {
+	TemplateID      string      `json:"template_id"`
+	TemplateVersion int         `json:"template_version"`
+	Model           string      `json:"model"`
+	Settings        string      `json:"settings"`
+	References      []Reference `json:"references"`
+}
+
+// Reference is one file a job sends to its Provider.
+type Reference struct {
+	Kind   string `json:"kind"` // character_image, scene_version, sku_asset, source_asset or keyframe_take
+	ID     int64  `json:"id"`
+	SHA256 string `json:"sha256"`
 }
 
 // VoiceInput is what a voice Render Job is idempotent over: the pinned Voice Version and the words to say.
@@ -174,7 +195,55 @@ type shotRow = db.GetShotForProductionRow
 // jobOwner is the Brand, Campaign and Variant a Render Job is attributed to, and the user whose lock asked for it.
 type jobOwner struct{ brandID, campaignID, variantID, requestedBy int64 }
 
-func prompt(framing, action string) string { return strings.TrimSpace(framing + " " + action) }
+// framingWords are the Shot framings as the Prompt Templates say them.
+var framingWords = map[string]string{"wide": "wide", "medium": "medium", "close_up": "close-up"}
+
+// actionTemplates are the Step 09 Prompt Templates of the action steps.
+var actionTemplates = map[string]string{StepImageToVideo: "step09.i2v", StepMotionTransfer: "step09.motion"}
+
+// fill renders the Prompt Template templateID from the Shot, its Character Version, its SKU and its Scene. The render log
+// lists refs, then the Shot's reference files whose kind is one of kinds: the files this job sends.
+func fill(ctx context.Context, q *db.Queries, brandID int64, sh shotRow, templateID string, refs []Reference, kinds ...string) (string, RenderLog, error) {
+	f, err := q.GetShotPromptFacts(ctx, db.GetShotPromptFactsParams{ID: sh.ID, BrandID: brandID})
+	if err != nil {
+		return "", RenderLog{}, err
+	}
+	files, err := q.ListShotReferences(ctx, db.ListShotReferencesParams{ID: sh.ID, BrandID: brandID})
+	if err != nil {
+		return "", RenderLog{}, err
+	}
+	refs = append([]Reference{}, refs...)
+	for _, r := range files {
+		if slices.Contains(kinds, r.Kind) {
+			refs = append(refs, Reference{Kind: r.Kind, ID: r.ID, SHA256: r.Sha256})
+		}
+	}
+	p, err := prompt.Render(templateID, prompt.Inputs{Subject: f.Subject, Pronouns: f.Pronouns, Product: f.SkuName, ProductState: f.ProductState.String,
+		Action: sh.Action, Framing: framingWords[sh.Framing], NoScene: !sh.SceneVersionID.Valid, NoProduct: !sh.SkuAssetID.Valid})
+	if err != nil {
+		return "", RenderLog{}, fmt.Errorf("prompt of Shot %d: %w", sh.ID, err)
+	}
+	text := strings.Join(strings.Fields(p.Text), " ") // a Shot without framing leaves no double space
+	return text, RenderLog{TemplateID: p.TemplateID, TemplateVersion: p.Version, Model: p.Model, Settings: p.Settings, References: refs}, nil
+}
+
+// keyframeInput is the input of a keyframe job of sh, filled from the Step 08 composition template; the caller sets the
+// candidate.
+func keyframeInput(ctx context.Context, q *db.Queries, brandID int64, sh shotRow) (KeyframeInput, error) {
+	text, rl, err := fill(ctx, q, brandID, sh, "step08.composition", nil, "character_image", "scene_version", "sku_asset")
+	return KeyframeInput{ShotID: sh.ID, Prompt: text, CharacterVersionID: sh.CharacterVersionID, SceneVersionID: sh.SceneVersionID.Int64,
+		SKUAssetID: sh.SkuAssetID.Int64, RenderLog: rl}, err
+}
+
+// actionInput is the input of the action job step of sh animating the keyframe Take still, filled from its Step 09 template.
+func actionInput(ctx context.Context, q *db.Queries, brandID int64, sh shotRow, step string, still int64) (ActionInput, error) {
+	take, err := q.GetTake(ctx, still)
+	if err != nil {
+		return ActionInput{}, err
+	}
+	text, rl, err := fill(ctx, q, brandID, sh, actionTemplates[step], []Reference{{Kind: "keyframe_take", ID: take.ID, SHA256: take.Checksum}}, "source_asset")
+	return ActionInput{ShotID: sh.ID, KeyframeTakeID: still, Prompt: text, DurationSeconds: int(sh.DurationSeconds), SourceAssetIDs: sh.SourceAssetIds, RenderLog: rl}, err
+}
 
 // StartVersion creates the keyframe Render Jobs of a locked Storyboard Version in the lock's own transaction, so a lock
 // that commits always has its production queued and one that rolls back leaves nothing. A Shot already produced for
@@ -197,9 +266,15 @@ func (r *Runner) StartVersion(ctx context.Context, tx pgx.Tx, brandID, versionID
 				return err
 			}
 		}
+		if plan.Keyframes == 0 {
+			continue // Real Footage: no still, so no prompt to fill
+		}
+		in, err := keyframeInput(ctx, q, brandID, shotRow(sh))
+		if err != nil {
+			return err
+		}
 		for c := 1; c <= plan.Keyframes; c++ {
-			in := KeyframeInput{ShotID: sh.ID, Candidate: c, Prompt: prompt(sh.Framing, sh.Action), CharacterVersionID: sh.CharacterVersionID,
-				SceneVersionID: sh.SceneVersionID.Int64, SKUAssetID: sh.SkuAssetID.Int64}
+			in.Candidate = c
 			est := r.Keyframes.EstimateKeyframeMicros(provider.Keyframe{})
 			if err := r.createJob(ctx, tx, owner, sh.ID, StepKeyframe, fmt.Sprintf("shot-%d-keyframe-%d", sh.ID, c), r.Keyframes.Name(), est, in); err != nil {
 				return err
@@ -296,7 +371,10 @@ func (r *Runner) animate(ctx context.Context, tx pgx.Tx, job db.RenderJob) error
 	if step == "" {
 		return nil
 	}
-	in := ActionInput{ShotID: sh.ID, KeyframeTakeID: first, Prompt: prompt(sh.Framing, sh.Action), DurationSeconds: int(sh.DurationSeconds), SourceAssetIDs: sh.SourceAssetIds}
+	in, err := actionInput(ctx, q, job.BrandID.Int64, sh, step, first)
+	if err != nil {
+		return err
+	}
 	est := r.Actions.EstimateActionMicros(provider.ActionVideo{Route: step, DurationSeconds: in.DurationSeconds})
 	return r.createJob(ctx, tx, owner, sh.ID, step, fmt.Sprintf("shot-%d-%s", sh.ID, step), r.Actions.Name(), est, in)
 }

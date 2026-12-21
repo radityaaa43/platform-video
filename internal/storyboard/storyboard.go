@@ -42,8 +42,9 @@ func (e *InvalidError) Error() string {
 }
 
 var (
-	framings   = []string{"", "wide", "medium", "close_up"}
-	audioModes = []string{"talking", "voice_over", "silent"}
+	framings      = []string{"", "wide", "medium", "close_up"}
+	audioModes    = []string{"talking", "voice_over", "silent"}
+	productStates = []string{"closed", "open", "in_use"}
 )
 
 // slot is one Shot of the Workflow V2 order a new storyboard starts from. Shared slots belong to the Ad and are

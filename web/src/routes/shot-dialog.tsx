@@ -10,7 +10,7 @@ import { Input } from "@/design-system/ui/input";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/design-system/ui/select";
 import { toast } from "@/design-system/ui/sonner";
 import { Textarea } from "@/design-system/ui/textarea";
-import { audioLabels, framingLabels, roleLabels, routeLabels, type Shot, type ShotField, type ShotResult, type StoryboardOptions } from "@/routes/storyboard-form";
+import { audioLabels, framingLabels, productStateLabels, roleLabels, routeLabels, type Shot, type ShotField, type ShotResult, type StoryboardOptions } from "@/routes/storyboard-form";
 
 type Item = { value: string; label: string };
 
@@ -80,6 +80,7 @@ function ShotForm({ shot, versionId, options, onDone }: Omit<Props, "trigger"> &
   const [sku, setSku] = useState(shot.sku ? String(shot.sku.id) : "");
   const [asset, setAsset] = useState(shot.skuAsset ? String(shot.skuAsset.id) : "");
   const [scene, setScene] = useState(shot.scene ? String(shot.scene.versionId) : "");
+  const [productState, setProductState] = useState<string>(shot.productState ?? "");
   const [sources, setSources] = useState(new Set(shot.sourceAssets.map((a) => a.id)));
   const [claims, setClaims] = useState(new Set(shot.claims.map((c) => c.id)));
 
@@ -162,6 +163,12 @@ function ShotForm({ shot, versionId, options, onDone }: Omit<Props, "trigger"> &
           <Choice id="shot-asset" name="skuAssetId" label="Versi aset SKU" items={[none, ...files.map((a) => ({ value: String(a.id), label: assetLabel(a) }))]} value={asset} onChange={setAsset} {...bad("skuAssetId")} />
           <FieldDescription>{sku === "" ? "Pilih SKU lebih dulu." : files.length === 0 ? "SKU ini belum punya berkas di Reference Pack." : "Versi Reference Pack yang dikunci untuk Shot ini."}</FieldDescription>
           {message("skuAssetId")}
+        </Field>
+        <Field data-invalid={errors.productState ? true : undefined}>
+          <FieldLabel htmlFor="shot-product-state">Product State</FieldLabel>
+          <Choice id="shot-product-state" name="productState" label="Product State" items={Object.entries(productStateLabels).map(([value, label]) => ({ value, label }))} value={productState} onChange={setProductState} {...bad("productState")} />
+          <FieldDescription>Kondisi SKU di Shot ini. Keyframe menampilkan produk dalam kondisi ini.</FieldDescription>
+          {message("productState")}
         </Field>
         <FieldSet data-invalid={errors.sourceAssetIds ? true : undefined}>
           <FieldLegend variant="label">Aset sumber</FieldLegend>

@@ -23,6 +23,13 @@ describe("readShot", () => {
     expect("errors" in many && Object.keys(many.errors)).toEqual(["claimIds"]);
   });
 
+  it("reads the Product State, and none when it is not chosen", () => {
+    const open = readShot(form({ ...valid, productState: "open" }));
+    expect("body" in open && open.body.productState).toBe("open");
+    const none = readShot(form({ ...valid, productState: "" }));
+    expect("body" in none && none.body.productState).toBeNull();
+  });
+
   it("names the fields that are out of range", () => {
     const read = readShot(form({ ...valid, durationSeconds: "61", action: "a".repeat(1001) }));
     expect("errors" in read && Object.keys(read.errors).sort()).toEqual(["action", "durationSeconds"]);
