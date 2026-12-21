@@ -82,7 +82,44 @@ jobs:
 
   web:
     runs-on: ubuntu-24.04
-    timeout-minutes: 35 # Playwright alone took about 19 min at #210
+    timeout-minutes: 15 # TypeScript, ESLint, Vitest and the build; Playwright runs in the e2e jobs
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2 # a pull request checks out its merge commit; HEAD^1 is the base it merges into
+      # A pull request that changes only Markdown runs the fast checks (docs are English, skills lock) and nothing else.
+      - name: Changed code?
+        id: changes
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          code=true
+          if [ "$EVENT" = pull_request ] && ! git diff --name-only HEAD^1 HEAD | grep -qv '\.md$'; then code=false; fi
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: steps.changes.outputs.code == 'true'
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Web gate (generated client, TypeScript, ESLint, Vitest, build)
+        if: steps.changes.outputs.code == 'true'
+        run: scripts/check.sh web
+
+  # One job per Playwright group (web/playwright.config.ts), each against its own empty database: the whole chain took
+  # about 19 min at #210, the longest group should stay under 10.
+  e2e:
+    name: e2e (${{ matrix.group }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false # every group reports, so one red run shows every failing group
+      matrix:
+        group: [admin, pilot, library, production, journey]
     services:
       postgres:
         image: postgres:18
@@ -143,16 +180,17 @@ jobs:
           sudo apt-get install -y --no-install-recommends ~/ffmpeg-debs/*.deb ||
             { sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg; }
           ffprobe -version | head -1
-      - name: Web gate (web checks, Playwright and axe)
+      - name: Playwright and axe, one group
         if: steps.changes.outputs.code == 'true'
-        run: scripts/check.sh web
+        run: scripts/check.sh e2e
         env:
+          E2E_GROUP: ${{ matrix.group }}
           PLAYWRIGHT_INSTALL_FLAGS: --with-deps
       - name: Playwright report
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.group }}
           path: |
             web/playwright-report/
             web/test-results/
@@ -162,7 +200,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: playwright-traces
+          name: playwright-traces-${{ matrix.group }}
           path: |
             web/test-results/**/trace.zip
             web/test-results/**/error-context.md

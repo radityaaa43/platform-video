@@ -2,8 +2,9 @@ import { join } from "node:path";
 
 import { expect, test, type Page } from "@playwright/test";
 
-import { serverEnv } from "../playwright.config";
+import { productionEnv as serverEnv } from "../playwright.config";
 import { expectNoAxeViolations } from "./axe";
+import { openTakedownTasks } from "./seed";
 
 // Purge of one Video Version (#168), with its live Posts and Takedown Tasks (#169). It runs after the M4 acceptance spec (files run alphabetically, one worker): Brand Katalog's
 // Variant 1 has Video Versions and the Agency Admin is assigned to the Brand (workflow-zzzzz-m4-acceptance). The rules behind the
@@ -27,6 +28,10 @@ async function shot(page: Page, name: string, height = 1800) {
 }
 
 const section = (page: Page) => page.getByRole("region", { name: "Video Version" });
+
+test.beforeAll(async ({ browser }) => {
+  await openTakedownTasks(browser, serverEnv);
+});
 
 test("an Agency Admin purges a Video Version: the dialog asks for its name, then the media is gone and the badge says who and when", async ({ browser }) => {
   test.setTimeout(180_000);
@@ -72,7 +77,7 @@ test("an Agency Admin purges a Video Version: the dialog asks for its name, then
 
   const livePost = () => dialog.getByRole("region", { name: "Post yang masih tayang" }).getByRole("listitem").first();
   await test.step("the dialog lists the live Post with its Takedown Task, and a Post that has one offers no second", async () => {
-    // workflow-zzz-acceptance revoked the Approved Claim, which opened a Takedown Task for every live Post of the Brand. Opening one from the
+    // The setup above opened a Takedown Task for every live Post of the Brand, as revoking an Approved Claim does. Opening one from the
     // dialog is proved at the API seam, because no live Post without a task is left by now.
     await section(page).getByRole("button", { name: "Purge", exact: true }).click();
     await expect(dialog).toBeVisible();

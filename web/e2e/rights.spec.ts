@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-import { serverEnv } from "../playwright.config";
+import { libraryEnv as serverEnv } from "../playwright.config";
 import { expectNoAxeViolations } from "./axe";
 
 // Runs after products-skus.spec.ts (files run alphabetically, one worker): Brand Katalog, its manager and viewer,

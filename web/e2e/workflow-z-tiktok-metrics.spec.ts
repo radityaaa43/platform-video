@@ -2,7 +2,7 @@ import { join } from "node:path";
 
 import { expect, test, type Browser, type Page } from "@playwright/test";
 
-import { serverEnv } from "../playwright.config";
+import { productionEnv as serverEnv } from "../playwright.config";
 import { expectNoAxeViolations } from "./axe";
 
 // Runs after workflow-z-tiktok-manual-upload.spec.ts (files run alphabetically, one worker): the TikTok package of Brand Katalog is

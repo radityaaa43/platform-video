@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # The one quality gate, run by CI and by developers. `scripts/check.sh fast` skips Docker and
-# PostgreSQL; the pre-commit hook uses it. CI runs `go` and `web` as parallel jobs; no argument runs everything.
+# PostgreSQL; the pre-commit hook uses it. CI runs `go`, `web` and one `e2e` job per Playwright group in parallel
+# (E2E_GROUP=<group> runs one group, see web/e2e/README.md); no argument runs everything.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 command -v go >/dev/null || PATH="/c/Program Files/Go/bin:$PATH" # Windows shells opened before the Go install
@@ -36,8 +37,10 @@ go vet ./...
 
 mode=${1:-all}
 [ "$mode" = fast ] && exit 0
-goJob() { [ "$mode" != web ]; }  # the steps the go job runs
-webJob() { [ "$mode" != go ]; } # the steps the web job runs
+case $mode in all | go | web | e2e) ;; *) echo "usage: scripts/check.sh [fast|go|web|e2e]"; exit 2 ;; esac
+goJob() { [ "$mode" = go ] || [ "$mode" = all ]; }   # the steps the go job runs
+webJob() { [ "$mode" = web ] || [ "$mode" = all ]; } # the steps the web job runs
+e2eJob() { [ "$mode" = e2e ] || [ "$mode" = all ]; } # the steps each e2e job runs
 
 if goJob; then
 	step "sqlc generated code is current"
@@ -54,7 +57,7 @@ if goJob; then
 		git /repo --no-banner --redact
 fi
 
-if webJob; then
+if webJob || e2eJob; then
 	step "web dependencies"
 	(cd web && npm ci --no-audit --no-fund)
 
@@ -63,8 +66,14 @@ if webJob; then
 	git diff --exit-code -- web/src/api/schema.d.ts ||
 		{ echo "web/src/api/schema.d.ts drifted from api/openapi.yaml: commit the regenerated file."; exit 1; }
 
-	step "web: TypeScript strict, ESLint, Vitest, Vite build"
-	(cd web && npm run --silent typecheck && npm run --silent lint && npm run --silent test && npm run --silent build)
+fi
+if webJob; then
+	step "web: TypeScript strict, ESLint, Vitest"
+	(cd web && npm run --silent typecheck && npm run --silent lint && npm run --silent test)
+fi
+if webJob || e2eJob; then
+	step "web: Vite build"
+	(cd web && npm run --silent build)
 fi
 
 export TEST_DATABASE_URL="${TEST_DATABASE_URL:-postgres://platform:platform@127.0.0.1:5432/platform_test?sslmode=disable}"
@@ -74,8 +83,8 @@ if goJob; then
 	go test ${GOTESTFLAGS:--timeout 45m} ./...
 fi
 
-if webJob; then
-	step "Playwright and axe (web/e2e against the Go API serving web/dist)"
+if e2eJob; then
+	step "Playwright and axe (web/e2e against the Go API serving web/dist), group ${E2E_GROUP:-all}"
 	# CI sets PLAYWRIGHT_INSTALL_FLAGS=--with-deps to add the system libraries Chromium needs.
-	(cd web && npx playwright install ${PLAYWRIGHT_INSTALL_FLAGS:-} chromium && npm run --silent e2e)
+	(cd web && npx playwright install ${PLAYWRIGHT_INSTALL_FLAGS:-} chromium && npm run --silent e2e -- ${E2E_GROUP:+--project="$E2E_GROUP"})
 fi

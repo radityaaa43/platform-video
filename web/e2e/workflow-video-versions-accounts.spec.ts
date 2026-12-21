@@ -2,11 +2,11 @@ import { join } from "node:path";
 
 import { expect, test, type Browser, type Locator, type Page } from "@playwright/test";
 
-import { serverEnv } from "../playwright.config";
+import { libraryEnv as serverEnv } from "../playwright.config";
 import { expectNoAxeViolations } from "./axe";
 
-// Runs after workflow-video-version.spec.ts and before workflow-video-versions-final-qc.spec.ts (files run alphabetically, one
-// worker): the Account Manager records Brand Katalog's accounts, so the Video Version that passes Final Video QC next gets a
+// Runs in the library group, where no Video Version passes Final Video QC: the Account Manager records Brand Katalog's
+// accounts, which production.setup.ts records the same way, so each Video Version that passes Final Video QC there gets a
 // Publication Package for each of them.
 const managerEmail = "manager@katalog.test";
 const editorEmail = "editor@katalog.test";
