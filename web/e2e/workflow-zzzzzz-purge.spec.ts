@@ -2,7 +2,7 @@ import { join } from "node:path";
 
 import { expect, test, type Page } from "@playwright/test";
 
-import { productionEnv as serverEnv } from "../playwright.config";
+import { publicationEnv as serverEnv } from "../playwright.config";
 import { expectNoAxeViolations } from "./axe";
 import { openTakedownTasks } from "./seed";
 

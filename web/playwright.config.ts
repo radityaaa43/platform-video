@@ -41,6 +41,11 @@ export const acceptancePort = port + 100;
 export const libraryEnv = groupEnv("library", 200);
 export const productionEnv = groupEnv("production", 300);
 export const journeyEnv = groupEnv("journey", 400);
+export const themeEnv = groupEnv("theme", 500);
+export const videoEnv = groupEnv("video", 600);
+export const publicationEnv = groupEnv("publication", 700);
+export const viewsEnv = groupEnv("views", 800);
+export const campaignEnv = groupEnv("campaign", 900);
 
 type Env = typeof serverEnv;
 
@@ -56,18 +61,24 @@ const groups: { name: string; env: Env; seed?: true; specs: string[] }[] = [
     env: serverEnv,
     specs: [
       "axe", "first-agency-admin", "pilot-shape", "search", "server-error", "settings-brand-mandate", "shell-pending",
-      "studio-shell", "studio-theme", "team-invitations", "team-members", "team-z-admin-lists", "user-audit-trail",
+      "studio-shell", "team-invitations", "team-members", "team-z-admin-lists", "user-audit-trail",
       "workflow-zzzzzzz-purge-brand", "workflow-zzzzzzzz-purge-ready", "z-page-titles",
     ],
   },
+  { name: "theme", env: themeEnv, seed: true, specs: ["studio-theme"] },
   { name: "pilot", env: acceptanceEnv, specs: ["pilot-acceptance"] },
   {
     name: "library",
     env: libraryEnv,
     seed: true,
+    specs: ["products-skus", "rights", "scene-library", "sku-references", "voice-character-library"],
+  },
+  {
+    name: "campaign",
+    env: campaignEnv,
+    seed: true,
     specs: [
-      "products-skus", "rights", "scene-library", "sku-references", "voice-character-library", "workflow-campaign",
-      "workflow-storyboard", "workflow-storyboards-ai", "workflow-video-versions-accounts", "workflow-z-brand-overview",
+      "workflow-campaign", "workflow-storyboard", "workflow-storyboards-ai", "workflow-video-versions-accounts", "workflow-z-brand-overview",
       "workflow-z-instagram-connection", "workflow-zzzz-dashboard-filters", "workflow-zzzzzz-brand-kit-music",
     ],
   },
@@ -75,13 +86,32 @@ const groups: { name: string; env: Env; seed?: true; specs: string[] }[] = [
     name: "production",
     env: productionEnv,
     seed: true,
+    specs: ["workflow-storyboards-lock", "workflow-storyboards-regeneration", "workflow-take-qc"],
+  },
+  {
+    name: "video",
+    env: videoEnv,
+    seed: true,
     specs: [
-      "workflow-storyboards-lock", "workflow-storyboards-production-cost", "workflow-storyboards-regeneration",
-      "workflow-take-qc", "workflow-video-version", "workflow-video-versions-final-qc", "workflow-video-versions-packages",
-      "workflow-video-versions-tabs", "workflow-viewer-roles", "workflow-z-approval-portal", "workflow-z-instagram-publishing",
-      "workflow-z-tiktok-manual-upload", "workflow-z-tiktok-metrics", "workflow-zz-auto-publication", "workflow-zz-campaign-board",
-      "workflow-zz-performance-report", "workflow-zz-publication-layout", "workflow-zzzzz-m4-acceptance", "workflow-zzzzzz-purge",
+      "workflow-storyboards-production-cost", "workflow-video-version", "workflow-video-versions-final-qc", "workflow-video-versions-packages",
+      "workflow-z-approval-portal",
     ],
+  },
+  {
+    name: "publication",
+    env: publicationEnv,
+    seed: true,
+    specs: [
+      "workflow-z-instagram-publishing", "workflow-z-tiktok-manual-upload", "workflow-z-tiktok-metrics", "workflow-zz-auto-publication",
+      "workflow-zz-campaign-board", "workflow-zz-performance-report", "workflow-zz-publication-layout", "workflow-zzzzz-m4-acceptance",
+      "workflow-zzzzzz-purge",
+    ],
+  },
+  {
+    name: "views",
+    env: viewsEnv,
+    seed: true,
+    specs: ["workflow-video-versions-tabs", "workflow-viewer-roles"],
   },
   { name: "journey", env: journeyEnv, seed: true, specs: ["workflow-zzz-acceptance"] },
 ];
@@ -118,8 +148,11 @@ const only = (names: string[], kind = "spec") => new RegExp(`[\\\\/](${names.joi
 export default defineConfig({
   testDir: "e2e",
   forbidOnly: !!process.env.CI,
+  // CI's budget per group: a job spends about a minute before Playwright starts, so 4 minutes here keep it near 5. A group that
+  // runs past it fails (e2e/budget-reporter.ts says so); split it as e2e/README.md describes, never raise this.
+  globalTimeout: process.env.CI ? 4 * 60_000 : 0,
   workers: 1, // inside a group the specs are a chain on one database
-  reporter: process.env.CI ? [["list"], ["html", { open: "never" }]] : "list",
+  reporter: process.env.CI ? [["list"], ["html", { open: "never" }], ["./e2e/budget-reporter.ts"]] : "list",
   use: { trace: "retain-on-failure", locale: "id-ID" },
   // A project's servers start only when the project, or one that depends on it, is selected.
   projects: groups.flatMap(({ name, env, seed, specs }) => {

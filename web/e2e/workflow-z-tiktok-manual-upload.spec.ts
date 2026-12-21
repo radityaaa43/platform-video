@@ -2,12 +2,12 @@ import { join } from "node:path";
 
 import { expect, test, type Browser, type Page } from "@playwright/test";
 
-import { productionEnv as serverEnv } from "../playwright.config";
+import { publicationEnv as serverEnv } from "../playwright.config";
 import { expectNoAxeViolations } from "./axe";
 
 // Runs after workflow-z-instagram-publishing.spec.ts (files run alphabetically, one worker): the Video Version that spec finished
-// has a draft package on the manual TikTok account @lumbung.oat. This spec approves it, the Account Manager schedules it a minute or
-// two ahead, the publish worker (cmd/publisher, running beside the API) makes it upload-ready, and the Publisher downloads the
+// has a draft package on the manual TikTok account @lumbung.oat. This spec approves it, the Account Manager schedules it for the next
+// whole minute, the publish worker (cmd/publisher, running beside the API) makes it upload-ready, and the Publisher downloads the
 // package and records the manual proof. The send-time rules (revalidation, holds, no TikTok call) are proved at the API seam in
 // internal/api/tiktok_test.go.
 const managerEmail = "manager@katalog.test";
@@ -95,7 +95,9 @@ test("the Account Manager schedules it, and once due it waits as a package for m
   await p.getByRole("button", { name: "Jadwalkan" }).click();
   const dialog = p.getByRole("dialog", { name: "Jadwalkan publikasi" });
   await expect(dialog.getByRole("combobox", { name: "Package" })).toContainText("@lumbung.oat");
-  await dialog.getByLabel("Tanggal dan jam").fill(wallClock(new Date(Date.now() + 100_000), "Asia/Jakarta")); // the next minute and a bit: the worker acts on it
+  // The form takes whole minutes: the first one at least 15 s away, so the row reads Terjadwal before the worker acts on it.
+  const due = new Date(Math.ceil((Date.now() + 15_000) / 60_000) * 60_000);
+  await dialog.getByLabel("Tanggal dan jam").fill(wallClock(due, "Asia/Jakarta"));
   await dialog.getByRole("button", { name: "Jadwalkan" }).click();
   await expect(dialog).toHaveCount(0);
   await expect(tiktokRow(p).getByText("Terjadwal")).toBeVisible();
@@ -103,7 +105,7 @@ test("the Account Manager schedules it, and once due it waits as a package for m
   await expect(async () => {
     await p.reload();
     await expect(tiktokRow(p).getByText("Siap diunggah manual", { exact: true })).toBeVisible({ timeout: 3000 });
-  }).toPass({ timeout: 200_000, intervals: [5000] });
+  }).toPass({ timeout: 200_000, intervals: [2000] });
   const row = tiktokRow(p);
   await expect(row).toContainText("Belum ada yang tayang");
   await expect(row.getByRole("link", { name: /Unduh paket/ })).toBeVisible();

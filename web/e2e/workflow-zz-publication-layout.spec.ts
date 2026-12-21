@@ -2,7 +2,7 @@ import { join } from "node:path";
 
 import { expect, test, type Browser, type Page } from "@playwright/test";
 
-import { productionEnv as serverEnv } from "../playwright.config";
+import { publicationEnv as serverEnv } from "../playwright.config";
 import { expectNoAxeViolations } from "./axe";
 
 // Runs after workflow-zz-auto-publication.spec.ts (files run alphabetically, one worker): by then Variant 1 has several Video

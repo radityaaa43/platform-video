@@ -2,10 +2,10 @@ import { join } from "node:path";
 
 import { expect, test, type Browser, type Locator, type Page } from "@playwright/test";
 
-import { productionEnv as serverEnv } from "../playwright.config";
+import { videoEnv as serverEnv } from "../playwright.config";
 import { expectNoAxeViolations } from "./axe";
 
-// Runs after workflow-viewer-roles.spec.ts and workflow-video-versions-packages.spec.ts (files run alphabetically, one worker):
+// Runs after workflow-video-versions-packages.spec.ts (files run alphabetically, one worker), with the people video.setup.ts seeds:
 // Brand Katalog has a Brand Approver (approver@katalog.test, not yet authorized by the mandate), a Client Viewer, and a draft
 // Publication Package per account (Instagram at version 2, TikTok at version 1), both of "Serum Rose lembap 14 hari".
 // This spec authorizes the approver, submits both packages, and the approver decides on a phone: a revision request on TikTok,

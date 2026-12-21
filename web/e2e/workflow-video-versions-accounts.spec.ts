@@ -2,10 +2,10 @@ import { join } from "node:path";
 
 import { expect, test, type Browser, type Locator, type Page } from "@playwright/test";
 
-import { libraryEnv as serverEnv } from "../playwright.config";
+import { campaignEnv as serverEnv } from "../playwright.config";
 import { expectNoAxeViolations } from "./axe";
 
-// Runs in the library group, where no Video Version passes Final Video QC: the Account Manager records Brand Katalog's
+// Runs in the campaign group, where no Video Version passes Final Video QC: the Account Manager records Brand Katalog's
 // accounts, which production.setup.ts records the same way, so each Video Version that passes Final Video QC there gets a
 // Publication Package for each of them.
 const managerEmail = "manager@katalog.test";

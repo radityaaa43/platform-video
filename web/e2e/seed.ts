@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { expect, type Browser, type Page } from "@playwright/test";
 
 import type { serverEnv } from "../playwright.config";
+import { passKeyframes } from "./keyframes";
 
 // The shared setup of the groups (e2e/<group>.setup.ts): it makes over the API what a group's specs expect earlier
 // specs of the chain to have made, with the same names, so each group starts from an empty database.
@@ -65,8 +66,8 @@ function ffmpeg(name: string, mimeType: string, ...args: string[]): File {
   return { name, mimeType, buffer: readFileSync(out) };
 }
 const picture = (name: string, source: string) => ffmpeg(name, "image/png", "-i", source, "-frames:v", "1");
-const lipSync = () =>
-  ffmpeg("lipsync.mp4", "video/mp4", "-i", "testsrc=size=320x256:rate=10:duration=2", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-movflags", "+faststart");
+const clip = (name: string) =>
+  ffmpeg(name, "video/mp4", "-i", "testsrc=size=320x256:rate=10:duration=2", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-movflags", "+faststart");
 
 export type Katalog = { brandId: number; admin: Person; manager: Person; skuId: number; characterVersionId: number };
 
@@ -106,7 +107,7 @@ export async function seedKatalog(browser: Browser, env: Env, people: [email: st
   for (const check of ["skin_texture", "reference_angles"]) await call(manager, "POST", `${version}/checks/${check}`, { multipart: { file: evidence } });
   for (const sceneId of scenes) await call(manager, "POST", `${version}/checks/scene_test`, { multipart: { sceneId, file: evidence } });
   await call(manager, "POST", `${version}/checks/voice_version`, { data: { voiceVersionId: voiceVersion.id } });
-  await call(manager, "POST", `${version}/checks/lip_sync`, { multipart: { file: lipSync() } });
+  await call(manager, "POST", `${version}/checks/lip_sync`, { multipart: { file: clip("lipsync.mp4") } });
   const locked = await call<{ id: number }>(manager, "POST", `${version}/lock`);
   return { brandId, admin, manager, skuId, characterVersionId: locked.id };
 }
@@ -137,6 +138,99 @@ export async function seedKatalogEditor(browser: Browser, env: Env) {
 /** Records a Brand account by hand, as the Account Manager does on the Brand settings page. */
 export const recordAccount = (k: Katalog, channel: "instagram" | "tiktok", handle: string) =>
   call(k.manager, "POST", `/brands/${k.brandId}/accounts`, { data: { channel, handle, mode: "manual" } });
+
+/** The Campaign "Peluncuran Serum Rose" as workflow-campaign.spec.ts edits it; answers its id. */
+export async function serumRose(k: Katalog) {
+  const { id } = await call<{ id: number }>(k.manager, "POST", `/brands/${k.brandId}/campaigns`, {
+    data: {
+      name: "Peluncuran Serum Rose",
+      goal: "Perkenalkan serum Rose ke pembeli baru",
+      audience: "Perempuan 25-34 tahun di kota besar",
+      channels: ["instagram", "tiktok"],
+      targetDurationSeconds: 30,
+      language: "id",
+      tone: "Hangat dan jujur",
+      cta: "Beli sekarang di toko resmi",
+      deadline: "2027-01-31",
+      deliverableTarget: 8,
+      defaultCharacterVersionId: k.characterVersionId,
+      skuIds: [k.skuId],
+    },
+  });
+  return id;
+}
+
+type Shot = {
+  id: number; role: string; framing: string; audioMode: string; productionRoute: string; routeChosen: boolean; productState: string | null;
+  sku: { id: number } | null; scene: { versionId: number } | null; sourceAssets: { id: number }[]; claims: { id: number }[];
+};
+type Version = { shots: Shot[]; options: { skus: { id: number; assets: { id: number }[] }[] }; production?: { pending: boolean; takes: { shotId: number; kind: string }[] } };
+
+/**
+ * The Ad "Serum Rose lembap 14 hari" of the Campaign as workflow-storyboards-lock.spec.ts leaves it: `editor` writes every
+ * Shot of Variant 1 (6 seconds each, the SKU's reference file) and locks it, gives Variant 2 its own hook and CTA and locks
+ * it; Variant 3 stays a draft. Answers the Storyboard Version ids of Variants 1 and 2.
+ */
+export async function lockedAd(editor: Person, brandId: number, campaignId: number) {
+  const { ad } = await call<{ ad: { variants: { storyboardVersionId: number }[] } }>(editor, "POST", `/brands/${brandId}/campaigns/${campaignId}/ads`, {
+    data: { coreMessage: "Serum Rose lembap 14 hari", mode: "manual", variants: 3 },
+  });
+  const lock = async (versionId: number, write: Record<string, [action: string, dialogue: string]>) => {
+    const path = `/brands/${brandId}/storyboard-versions/${versionId}`;
+    const { shots, options } = await call<Version>(editor, "GET", path);
+    const sku = options.skus[0]!;
+    for (const s of shots.filter((s) => write[s.role])) {
+      const [action, dialogue] = write[s.role]!;
+      await call(editor, "PUT", `${path}/shots/${s.id}`, {
+        data: {
+          durationSeconds: 6, framing: s.framing, action, dialogue, audioMode: s.audioMode, productionRoute: s.routeChosen ? s.productionRoute : "",
+          skuId: s.sku?.id ?? sku.id, skuAssetId: sku.assets[0]!.id, sceneVersionId: s.scene?.versionId ?? null,
+          sourceAssetIds: s.sourceAssets.map((a) => a.id), claimIds: s.claims.map((c) => c.id), productState: s.productState,
+        },
+      });
+    }
+    await call(editor, "POST", `${path}/lock`);
+    return versionId;
+  };
+  const [v1, v2] = ad.variants.map((v) => v.storyboardVersionId) as [number, number];
+  return [
+    await lock(v1, {
+      hook: ["Presenter menyapa", "Kulit kering lagi?"],
+      product_reveal: ["Produk muncul di meja", "Kenalkan serum Rose."], // the three middle Shots are shared by every Variant
+      demonstration: ["Serum diteteskan ke telapak", "Teteskan dua kali."],
+      result_detail: ["Pipi tampak lembap", "Lembap sampai malam."],
+      cta: ["Presenter menunjuk tautan", "Coba sekarang."],
+    }),
+    await lock(v2, { hook: ["Presenter menyapa", "Pori-pori terlihat besar?"], cta: ["Presenter menunjuk tautan", "Pesan hari ini."] }),
+  ];
+}
+
+/** The QC Reviewer `qc` passes the 14 keyframe stills of the locked Ad, then every Shot of both versions has a video Take and nothing is pending. */
+export async function produce(editor: Person, qc: Person, brandId: number, versionIds: number[]) {
+  await qc.page.goto("/"); // passKeyframes takes the Origin from the page
+  await passKeyframes(qc.page, 14);
+  await expect
+    .poll(
+      async () => {
+        for (const id of versionIds) {
+          const { shots, production } = await call<Version>(editor, "GET", `/brands/${brandId}/storyboard-versions/${id}`);
+          if (production?.pending !== false || !shots.every((s) => production.takes.some((t) => t.shotId === s.id && t.kind === "video"))) return false;
+        }
+        return true;
+      },
+      { timeout: 120_000 },
+    )
+    .toBe(true);
+}
+
+/** `editor` finishes a Video Version of `versionId` outside the platform and `qc` passes it in Final Video QC, so it gets a draft package per account. */
+export async function finishedVideo(editor: Person, qc: Person, brandId: number, versionId: number) {
+  const { id } = await call<{ id: number }>(editor, "POST", `/brands/${brandId}/storyboard-versions/${versionId}/external-finishes`, {
+    multipart: { assets: "[]", claimIds: "[]", file: clip("finishing.mp4") },
+  });
+  const aspects = Object.fromEntries(["continuity", "audio", "subtitles", "cta", "ai_disclosure", "claims", "export_spec"].map((a) => [a, "PASS"]));
+  await call(qc, "POST", `/brands/${brandId}/video-versions/${id}/review`, { data: { aspects, notes: "Sesuai deklarasi" } });
+}
 
 /**
  * Opens a Takedown Task for every live Post of Brand Katalog that has none, as the live-post sweep does when an Approved
