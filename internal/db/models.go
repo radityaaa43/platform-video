@@ -300,9 +300,9 @@ type CostEntry struct {
 type CostLedger struct {
 	BrandID         pgtype.Int8
 	CampaignID      pgtype.Int8
-	AdID            int64
+	AdID            pgtype.Int8
 	VariantID       pgtype.Int8
-	Shared          interface{}
+	Shared          pgtype.Bool
 	EstimatedMicros int64
 	ActualMicros    pgtype.Int8
 	Qc              bool

@@ -30,7 +30,7 @@ type AdCostsParams struct {
 }
 
 type AdCostsRow struct {
-	AdID                  int64
+	AdID                  pgtype.Int8
 	EstimatedMicros       int64
 	ActualMicros          int64
 	SharedEstimatedMicros int64
