@@ -5,7 +5,7 @@ Gotchas that cost a debugging session each. Read before writing or fixing a spec
 - **Specs run in groups.** [playwright.config.ts](../playwright.config.ts) lists five groups, each a Playwright project with its own `platform_e2e…` database and its own api, worker and publisher on its own port:
   - `admin`: the Agency Admin's own pages (first-agency-admin bootstraps the admin), team, search, theme and Brand Purge specs.
   - `pilot`: pilot-acceptance, from the bootstrap command on.
-  - `library`: Brand Katalog built in the browser: Products, rights, Scenes, references, Character and Voice, Campaign, Storyboards, accounts, overview, Instagram connection and Dashboard filters.
+  - `library`: Brand Katalog built in the browser: Products, rights, Scenes, references, Character and Voice, Campaign, Storyboards, accounts, overview, Instagram connection, Dashboard filters and Brand Kit music.
   - `production`: the locked Storyboard and everything after it: Takes, QC, Video Versions, packages, Approval, publication, metrics, M4 acceptance and Purge.
   - `journey`: workflow-zzz-acceptance, the Campaign-to-publication acceptance gate.
 - **A group runs alone, from an empty database:** `npx playwright test --project=<group>` starts only that group's servers. CI runs every group in parallel, one job each. `npm run e2e` runs them all, one after another.

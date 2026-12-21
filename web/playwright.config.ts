@@ -68,7 +68,7 @@ const groups: { name: string; env: Env; seed?: true; specs: string[] }[] = [
     specs: [
       "products-skus", "rights", "scene-library", "sku-references", "voice-character-library", "workflow-campaign",
       "workflow-storyboard", "workflow-storyboards-ai", "workflow-video-versions-accounts", "workflow-z-brand-overview",
-      "workflow-z-instagram-connection", "workflow-zzzz-dashboard-filters",
+      "workflow-z-instagram-connection", "workflow-zzzz-dashboard-filters", "workflow-zzzzzz-brand-kit-music",
     ],
   },
   {
