@@ -68,6 +68,43 @@ services:
       api:
         condition: service_healthy
 
+  # S3-compatible Storage for development (ENGINEERING.md, Object storage). The official minio/minio images are no longer
+  # published; pgsty/minio is the community build of the same server. Credentials come from .env; the defaults are
+  # fictitious and local only.
+  minio:
+    image: pgsty/minio:RELEASE.2026-08-04T00-00-00Z@sha256:b6bfe7239bfc83fb90d31612d9704d86039dd714f7904b3f1ad68f211e602372
+    command: ["server", "/data"]
+    restart: unless-stopped
+    environment:
+      MINIO_ROOT_USER: ${S3_ACCESS_KEY_ID:-platform}
+      MINIO_ROOT_PASSWORD: ${S3_SECRET_ACCESS_KEY:-platform-secret}
+    ports:
+      - "127.0.0.1:9000:9000"
+    volumes:
+      - miniodata:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  # One-shot: creates the bucket and keeps it private (anonymous requests are refused), then exits.
+  minio-init:
+    image: pgsty/minio:RELEASE.2026-08-04T00-00-00Z@sha256:b6bfe7239bfc83fb90d31612d9704d86039dd714f7904b3f1ad68f211e602372
+    depends_on:
+      minio:
+        condition: service_healthy
+    environment:
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-platform}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-platform-secret}
+      S3_BUCKET: ${S3_BUCKET:-platform}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - mc alias set local http://minio:9000 "$$S3_ACCESS_KEY_ID" "$$S3_SECRET_ACCESS_KEY" &&
+        mc mb --ignore-existing "local/$$S3_BUCKET" &&
+        mc anonymous set none "local/$$S3_BUCKET"
+
 volumes:
   pgdata:
   storage:
+  miniodata:

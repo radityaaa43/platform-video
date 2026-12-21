@@ -79,6 +79,23 @@ func TestProductionConfigHasNoDevelopmentDefaults(t *testing.T) {
 	}
 }
 
+// Storage stays on the filesystem without S3 variables; some of them without the rest stop the start, naming what is
+// missing; all of them replace STORAGE_DIR, also in production.
+func TestS3StorageIsAllOrNothing(t *testing.T) {
+	if c, err := loadConfig(envOf(map[string]string{"APP_ENV": "development"})); err != nil || c.S3 != nil {
+		t.Errorf("no S3 variables: %v, %v, want the filesystem", c.S3, err)
+	}
+	if _, err := loadConfig(envOf(map[string]string{"APP_ENV": "development", "S3_REGION": "auto"})); err == nil ||
+		!strings.Contains(err.Error(), "S3_ENDPOINT and S3_BUCKET and S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY") {
+		t.Errorf("only S3_REGION: %v, want the four missing variables named", err)
+	}
+	prod := map[string]string{"APP_ENV": "production", "DATABASE_URL": "postgres://app@db/platform", "PUBLIC_URL": "https://studio.example", "ADDR": "127.0.0.1:8080", "WEB_DIR": "/srv/web",
+		"S3_ENDPOINT": "https://storage.example", "S3_BUCKET": "platform", "S3_ACCESS_KEY_ID": "id", "S3_SECRET_ACCESS_KEY": "secret"}
+	if c, err := loadConfig(envOf(prod)); err != nil || c.S3 == nil {
+		t.Errorf("production on S3 without STORAGE_DIR: %v, %v", c.S3, err)
+	}
+}
+
 // The API follows the worker's PROVIDERS_LIVE switch (ADR-0015): its jobs are priced and named by the Providers the worker
 // calls, and drafting never falls back to a fake when live is on.
 func TestTheAPIFollowsTheLiveProviderSwitch(t *testing.T) {
