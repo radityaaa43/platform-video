@@ -65,6 +65,17 @@ type AuditEvent struct {
 	BrandID     pgtype.Int8
 }
 
+type AutomatedQcCall struct {
+	ID                  int64
+	BrandID             int64
+	TakeID              pgtype.Int8
+	VideoVersionID      pgtype.Int8
+	EstimatedCostMicros int64
+	ActualCostMicros    pgtype.Int8
+	CostSource          pgtype.Text
+	CreatedAt           pgtype.Timestamptz
+}
+
 type AutomatedQcHold struct {
 	ID               int64
 	BrandID          int64
@@ -278,6 +289,7 @@ type CostLedger struct {
 	Shared          interface{}
 	EstimatedMicros int64
 	ActualMicros    pgtype.Int8
+	Qc              bool
 }
 
 type DeliverableVariant struct {

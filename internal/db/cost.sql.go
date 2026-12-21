@@ -16,7 +16,9 @@ SELECT ad_id,
        COALESCE(sum(estimated_micros), 0)::bigint AS estimated_micros,
        COALESCE(sum(actual_micros), 0)::bigint AS actual_micros,
        COALESCE(sum(estimated_micros) FILTER (WHERE shared), 0)::bigint AS shared_estimated_micros,
-       COALESCE(sum(actual_micros) FILTER (WHERE shared), 0)::bigint AS shared_actual_micros
+       COALESCE(sum(actual_micros) FILTER (WHERE shared), 0)::bigint AS shared_actual_micros,
+       COALESCE(sum(estimated_micros) FILTER (WHERE qc), 0)::bigint AS qc_estimated_micros,
+       COALESCE(sum(actual_micros) FILTER (WHERE qc), 0)::bigint AS qc_actual_micros
 FROM cost_ledger
 WHERE brand_id = $1::bigint AND campaign_id = $2::bigint AND ad_id IS NOT NULL
 GROUP BY ad_id
@@ -33,6 +35,8 @@ type AdCostsRow struct {
 	ActualMicros          int64
 	SharedEstimatedMicros int64
 	SharedActualMicros    int64
+	QcEstimatedMicros     int64
+	QcActualMicros        int64
 }
 
 // Per Ad of a Campaign, like CampaignCosts.
@@ -51,6 +55,8 @@ func (q *Queries) AdCosts(ctx context.Context, arg AdCostsParams) ([]AdCostsRow,
 			&i.ActualMicros,
 			&i.SharedEstimatedMicros,
 			&i.SharedActualMicros,
+			&i.QcEstimatedMicros,
+			&i.QcActualMicros,
 		); err != nil {
 			return nil, err
 		}
@@ -140,7 +146,9 @@ SELECT campaign_id,
        COALESCE(sum(estimated_micros), 0)::bigint AS estimated_micros,
        COALESCE(sum(actual_micros), 0)::bigint AS actual_micros,
        COALESCE(sum(estimated_micros) FILTER (WHERE shared), 0)::bigint AS shared_estimated_micros,
-       COALESCE(sum(actual_micros) FILTER (WHERE shared), 0)::bigint AS shared_actual_micros
+       COALESCE(sum(actual_micros) FILTER (WHERE shared), 0)::bigint AS shared_actual_micros,
+       COALESCE(sum(estimated_micros) FILTER (WHERE qc), 0)::bigint AS qc_estimated_micros,
+       COALESCE(sum(actual_micros) FILTER (WHERE qc), 0)::bigint AS qc_actual_micros
 FROM cost_ledger
 WHERE brand_id = $1::bigint
 GROUP BY campaign_id
@@ -152,9 +160,12 @@ type CampaignCostsRow struct {
 	ActualMicros          int64
 	SharedEstimatedMicros int64
 	SharedActualMicros    int64
+	QcEstimatedMicros     int64
+	QcActualMicros        int64
 }
 
-// Per Campaign of a Brand: the total of every Cost Entry once, and the part that is shared Shots (charged once, to the Ad).
+// Per Campaign of a Brand: the total of every Cost Entry once, the part that is shared Shots (charged once, to the Ad), and
+// the part that is Automated QC calls.
 func (q *Queries) CampaignCosts(ctx context.Context, brandID int64) ([]CampaignCostsRow, error) {
 	rows, err := q.db.Query(ctx, campaignCosts, brandID)
 	if err != nil {
@@ -170,6 +181,8 @@ func (q *Queries) CampaignCosts(ctx context.Context, brandID int64) ([]CampaignC
 			&i.ActualMicros,
 			&i.SharedEstimatedMicros,
 			&i.SharedActualMicros,
+			&i.QcEstimatedMicros,
+			&i.QcActualMicros,
 		); err != nil {
 			return nil, err
 		}

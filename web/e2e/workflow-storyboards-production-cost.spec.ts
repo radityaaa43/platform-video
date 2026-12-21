@@ -79,6 +79,7 @@ async function walk(page: Page, tag: string, staff: boolean) {
   if (staff) {
     await expect(page.getByText("Biaya Campaign", { exact: true })).toBeVisible();
     await expect(page.getByText("Shot bersama", { exact: true })).toBeVisible();
+    await expect(page.getByText("Automated QC", { exact: true })).toBeVisible();
   } else {
     await expect(page.getByText("Biaya", { exact: false })).toHaveCount(0);
   }
