@@ -15,8 +15,13 @@ concurrency:
 jobs:
   # Two parallel jobs instead of one serial gate: go test (~15 min) and Playwright (~19 min) used to add up to ~35 min.
   go:
+    name: go (${{ matrix.shard }}/4)
     runs-on: ubuntu-24.04
     timeout-minutes: 35 # go test alone took about 15 min at #210
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4] # internal/api was ~9 of ~10 min serial; scripts/check.sh splits its tests by GO_SHARD
     services:
       postgres:
         image: postgres:18
@@ -100,6 +105,7 @@ jobs:
         if: steps.changes.outputs.code == 'true'
         run: scripts/check.sh go
         env:
+          GO_SHARD: ${{ matrix.shard }}/4
           GOTESTFLAGS: -race -timeout 30m # internal/api under -race passed the 10 min default at #56 and 20 min at #178
 
   web:

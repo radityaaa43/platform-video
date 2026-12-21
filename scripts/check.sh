@@ -41,8 +41,11 @@ case $mode in all | go | web | e2e) ;; *) echo "usage: scripts/check.sh [fast|go
 goJob() { [ "$mode" = go ] || [ "$mode" = all ]; }   # the steps the go job runs
 webJob() { [ "$mode" = web ] || [ "$mode" = all ]; } # the steps the web job runs
 e2eJob() { [ "$mode" = e2e ] || [ "$mode" = all ]; } # the steps each e2e job runs
+# GO_SHARD=k/n (CI): this go job runs every n-th internal/api test from the k-th; shard 1 also runs sqlc, gitleaks
+# and the other packages. internal/api is ~9 of the ~10 min of go test under -race.
+shard=${GO_SHARD:-1/1} k=${shard%/*} n=${shard#*/}
 
-if goJob; then
+if goJob && [ "$k" = 1 ]; then
 	step "sqlc generated code is current"
 	docker run --rm -v "$PWD:/src" -w /src \
 		sqlc/sqlc:1.31.1@sha256:70f53171d27b2424e9358869975455a6e955a5aa8e58a998a270a6e34e525537 diff
@@ -78,9 +81,18 @@ fi
 
 export TEST_DATABASE_URL="${TEST_DATABASE_URL:-postgres://platform:platform@127.0.0.1:5432/platform_test?sslmode=disable}"
 if goJob; then
-	step "go test"
+	step "go test (shard $shard)"
 	# Local default: internal/api takes over the 10 min go test default when several agents share one PostgreSQL; CI sets its own flags.
-	go test ${GOTESTFLAGS:--timeout 45m} ./...
+	flags=${GOTESTFLAGS:--timeout 45m}
+	if [ "$n" = 1 ]; then
+		go test $flags ./...
+	else
+		api=github.com/radityaaa43/platform-video/internal/api
+		tests=$(go test $flags -list . "$api" | grep '^Test' | sort | awk -v k="$k" -v n="$n" '(NR - 1) % n == k - 1' | paste -sd'|')
+		[ -n "$tests" ] || { echo "shard $shard selected no internal/api test"; exit 1; }
+		go test $flags -run "^($tests)\$" "$api"
+		if [ "$k" = 1 ]; then go test $flags $(go list ./... | grep -vx "$api"); fi
+	fi
 fi
 
 if e2eJob; then
