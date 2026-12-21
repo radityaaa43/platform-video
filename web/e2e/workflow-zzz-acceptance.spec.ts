@@ -497,6 +497,12 @@ test("flow 1: a Shot at its Generation Limit stops with an Indonesian message an
   const hook = production(e).locator("[id^=shot-]").filter({ has: e.getByRole("heading", { name: "Shot 1, Hook", level: 3 }) });
   await expect(hook.getByText("Percobaan 2 dari 2")).toBeVisible();
   await hook.getByRole("button", { name: "Buat ulang Shot 1, Hook" }).click();
+  // A talking Shot's Regenerate offers the SOP's setting first: Expressive by default, or the calmer Stable.
+  const dialog = e.getByRole("dialog");
+  await expect(dialog.getByRole("radio", { name: "Ekspresif" })).toBeChecked();
+  await dialog.getByRole("radio", { name: "Stabil, gerak lebih tenang" }).click();
+  await dialog.getByRole("button", { name: "Buat ulang", exact: true }).click();
+  await expect(e.getByRole("dialog")).toHaveCount(0);
   await expect(hook.getByText("Menunggu perpanjangan batas")).toBeVisible();
   await expect(hook.getByText(/Batas generasi tercapai/)).toBeVisible();
   await expect(hook.getByRole("button", { name: "Buat ulang Shot 1, Hook" })).toHaveCount(0);
