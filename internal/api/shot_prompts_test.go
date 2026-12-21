@@ -130,6 +130,10 @@ func TestShotRenderJobsAreFilledFromThePromptTemplatesAndLogTheRender(t *testing
 		return rec
 	})
 	f.e.exec(`UPDATE character_versions SET subject = 'man', pronouns = 'he_him' WHERE id = $1`, f.version)
+	// A second angle beside the master and the first one, so the keyframe sends three identity images (#231).
+	f.e.exec(`INSERT INTO character_images (brand_id, character_version_id, kind, object_key, original_filename, content_type, size_bytes, sha256, width, height, created_by)
+		SELECT brand_id, character_version_id, 'angle', object_key, 'side.png', content_type, size_bytes, sha256, width, height, created_by
+		FROM character_images WHERE character_version_id = $1 AND kind = 'angle' LIMIT 1`, f.version)
 	ad := f.ad(f.other, "Pesan", 1)
 	v := f.shotsForProduction(ad, nil)[0]
 	asset := v.Options.SKUs[0].Assets[0].ID
@@ -153,8 +157,9 @@ func TestShotRenderJobsAreFilledFromThePromptTemplatesAndLogTheRender(t *testing
 	f.lock(v)
 	f.await(v.ID, 22)
 
-	// Step 08: the he/him Character is "the man"; the Scene and the SKU reference are numbered images 2 and 3.
-	want := "Image 1 is the identity reference, image 2 is the room and lighting reference, image 3 is the exact Seed product reference. " +
+	// Step 08: the he/him Character is "the man"; the master and two angles are images 1-3, as the render log lists them,
+	// so the Scene and the SKU reference are images 4 and 5.
+	want := "Images 1–3 are the identity references, image 4 is the room and lighting reference, image 5 is the exact Seed product reference. " +
 		"Preserve the same fictional adult character, natural unretouched skin, hairstyle and wardrobe. " +
 		"Create a vertical smartphone medium frame: the man holds the serum bottle up to the camera, natural wrist angle, realistic fingers, correct product scale and orientation. " +
 		"Preserve the exact packaging, open and visible logo. Soft window light, eye-level camera, no beauty filter. Do not invent text or alter the product colour."
@@ -162,20 +167,20 @@ func TestShotRenderJobsAreFilledFromThePromptTemplatesAndLogTheRender(t *testing
 		t.Errorf("stills of the product reveal sent %q, want twice %q", got, want)
 	}
 	kf := f.jobInput(reveal.ID, "keyframe")
-	if kf.TemplateID != "step08.composition" || kf.TemplateVersion != 1 || kf.Prompt != want || kf.Model != "gpt-image-2.6-sunburst" || kf.Settings == "" {
+	if kf.TemplateID != "step08.composition" || kf.TemplateVersion != 2 || kf.Prompt != want || kf.Model != "gpt-image-2.6-sunburst" || kf.Settings == "" {
 		t.Errorf("keyframe render log: %+v", kf)
 	}
-	if got := referenceKinds(t, kf); strings.Join(got, ",") != "character_image,character_image,scene_version,sku_asset" {
+	if got := referenceKinds(t, kf); strings.Join(got, ",") != "character_image,character_image,character_image,scene_version,sku_asset" {
 		t.Errorf("keyframe references: %v", got)
 	}
 
-	// Without a Scene its sentence is dropped and the SKU reference becomes image 2; no Product State names none.
+	// Without a Scene its sentence is dropped and the SKU reference becomes image 4; no Product State names none.
 	plain := f.jobInput(detail.ID, "keyframe")
-	if !strings.HasPrefix(plain.Prompt, "Image 1 is the identity reference, image 2 is the exact Seed product reference. ") ||
+	if !strings.HasPrefix(plain.Prompt, "Images 1–3 are the identity references, image 4 is the exact Seed product reference. ") ||
 		!strings.Contains(plain.Prompt, "the man Aksi result_detail,") || !strings.Contains(plain.Prompt, "Preserve the exact packaging and visible logo.") {
 		t.Errorf("keyframe without a Scene: %q", plain.Prompt)
 	}
-	if got := referenceKinds(t, plain); strings.Join(got, ",") != "character_image,character_image,sku_asset" {
+	if got := referenceKinds(t, plain); strings.Join(got, ",") != "character_image,character_image,character_image,sku_asset" {
 		t.Errorf("references without a Scene: %v", got)
 	}
 
