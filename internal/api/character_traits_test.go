@@ -72,12 +72,15 @@ func TestEditorExtractsTraitsFromALicensedReferencePhotoIntoTheDraft(t *testing.
 	if st != http.StatusCreated {
 		t.Fatalf("create: status %d", st)
 	}
+	path := versionPath(brandID, c.ID, 1) + "/studies/traits"
+	photo := pngFile(t, 600, 800, 7)
+	// Step 02 names the draft's subject, so a draft without subject and pronouns cannot run it.
+	if st := editor.uploadForm(path, map[string]string{"licenseNote": licenseNote}, "ref.png", photo, nil); st != http.StatusBadRequest {
+		t.Errorf("without a subject: status %d, want 400", st)
+	}
 	if _, st := editor.setIdentity(brandID, c.ID, "woman", "she_her", ""); st != http.StatusOK {
 		t.Fatalf("identity: status %d", st)
 	}
-	path := versionPath(brandID, c.ID, 1) + "/studies/traits"
-	photo := pngFile(t, 600, 800, 7)
-
 	for _, fields := range []map[string]string{{}, {"licenseNote": "   "}} {
 		if st := editor.uploadForm(path, fields, "ref.png", photo, nil); st != http.StatusBadRequest {
 			t.Errorf("note %q: status %d, want 400", fields["licenseNote"], st)

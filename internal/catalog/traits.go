@@ -53,6 +53,14 @@ func (s *Service) ExtractTraits(ctx context.Context, actor access.Actor, owner O
 	if s.Traits == nil {
 		return Studies{}, ErrExtractorUnavailable
 	}
+	pre := db.New(s.Pool)
+	row, err := pre.LockCharacterVersion(ctx, db.LockCharacterVersionParams{CharacterID: characterID, Version: version, BrandID: owner.column()})
+	if err != nil {
+		return Studies{}, err
+	}
+	if _, err := traitsPrompt(ctx, pre, row.ID); err != nil {
+		return Studies{}, err // a draft Step 02 cannot fill stores no photo
+	}
 	up, err := s.stageUpload(ctx, owner.auditBrand(), "characters", file, "image")
 	if err != nil {
 		return Studies{}, err
@@ -77,16 +85,9 @@ func (s *Service) ExtractTraits(ctx context.Context, actor access.Actor, owner O
 		if err != nil {
 			return err
 		}
-		id, err := q.GetCharacterVersionIdentity(ctx, versionID)
+		p, err := traitsPrompt(ctx, q, versionID)
 		if err != nil {
 			return err
-		}
-		if id.Subject == "" {
-			return ErrInvalidInput // Step 02 names the subject
-		}
-		p, err := prompt.Render(traitsTemplate, prompt.Inputs{Subject: id.Subject, Pronouns: id.Pronouns})
-		if err != nil {
-			return ErrInvalidInput // no pronouns yet
 		}
 		req.Prompt = p.Text
 		input, err := json.Marshal(map[string]any{"character_version_id": versionID, "prompt": p.Text, "template_id": p.TemplateID,
@@ -129,10 +130,11 @@ func (s *Service) ExtractTraits(ctx context.Context, actor access.Actor, owner O
 	if callErr == nil && (description == "" || utf8.RuneCountInString(description) > maxPhysicalDescription) {
 		callErr = fmt.Errorf("%w: the answer holds no usable physical description", provider.ErrRejected)
 	}
-	if err := s.finishTraits(ctx, jobID, traits, callErr); err != nil {
+	recorded, err := s.finishTraits(ctx, jobID, traits, callErr)
+	if err != nil {
 		return Studies{}, err
 	}
-	if callErr == nil {
+	if callErr == nil && recorded {
 		if _, err := s.changeDraft(ctx, actor, owner, characterID, version, func(q *db.Queries, versionID int64) (audit.Event, error) {
 			id, err := q.GetCharacterVersionIdentity(ctx, versionID)
 			if err != nil {
@@ -147,33 +149,47 @@ func (s *Service) ExtractTraits(ctx context.Context, actor access.Actor, owner O
 	return s.studies(ctx, db.New(s.Pool), owner, characterID, version)
 }
 
+// traitsPrompt fills Step 02 from the draft's subject; a draft without subject or pronouns cannot run it.
+func traitsPrompt(ctx context.Context, q *db.Queries, versionID int64) (prompt.Prompt, error) {
+	id, err := q.GetCharacterVersionIdentity(ctx, versionID)
+	if err != nil {
+		return prompt.Prompt{}, err
+	}
+	p, err := prompt.Render(traitsTemplate, prompt.Inputs{Subject: id.Subject, Pronouns: id.Pronouns})
+	if err != nil || id.Subject == "" {
+		return prompt.Prompt{}, ErrInvalidInput
+	}
+	return p, nil
+}
+
 // finishTraits records how the call ended. A refusal ends the job with what it cost; any other error may have reached
-// the Provider, so the job waits for reconciliation and is never sent again.
-func (s *Service) finishTraits(ctx context.Context, jobID int64, traits provider.Traits, cause error) error {
+// the Provider, so the job waits for reconciliation and is never sent again. It reports false, changing nothing, when
+// the job already left submitting.
+func (s *Service) finishTraits(ctx context.Context, jobID int64, traits provider.Traits, cause error) (bool, error) {
 	cost := pgtype.Int8{Int64: traits.CostMicros, Valid: true}
 	source := pgtype.Text{String: "provider", Valid: true}
-	if traits.CostSource != "" {
-		source.String = traits.CostSource
-	}
-	return pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
+	var n int64
+	err := pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
 		q := db.New(tx)
+		var err error
 		switch {
 		case cause == nil:
-			if _, err := q.CompleteRenderJob(ctx, db.CompleteRenderJobParams{ID: jobID, ActualCostMicros: cost, CostSource: source}); err != nil {
+			if n, err = q.CompleteRenderJob(ctx, db.CompleteRenderJobParams{ID: jobID, ActualCostMicros: cost, CostSource: source}); err != nil || n == 0 {
 				return err
 			}
 			if err := q.SetCharacterStudyDescription(ctx, db.SetCharacterStudyDescriptionParams{RenderJobID: jobID, Description: pgtype.Text{String: traits.Description, Valid: true}}); err != nil {
 				return err
 			}
 		case errors.Is(cause, provider.ErrRejected):
-			if _, err := q.FailRenderJob(ctx, db.FailRenderJobParams{ID: jobID, FailureCode: pgtype.Text{String: "rejected", Valid: true},
-				FailureMessage: pgtype.Text{String: cause.Error(), Valid: true}, ActualCostMicros: cost, CostSource: source}); err != nil {
+			if n, err = q.FailRenderJob(ctx, db.FailRenderJobParams{ID: jobID, FailureCode: pgtype.Text{String: "rejected", Valid: true},
+				FailureMessage: pgtype.Text{String: cause.Error(), Valid: true}, ActualCostMicros: cost, CostSource: source}); err != nil || n == 0 {
 				return err
 			}
 		default:
-			_, err := q.TransitionRenderJob(ctx, db.TransitionRenderJobParams{ID: jobID, ToStatus: "needs_reconciliation", FromStatuses: []string{"submitting"}})
+			n, err = q.TransitionRenderJob(ctx, db.TransitionRenderJobParams{ID: jobID, ToStatus: "needs_reconciliation", FromStatuses: []string{"submitting"}})
 			return err
 		}
 		return q.SetCostEntryActual(ctx, db.SetCostEntryActualParams{RenderJobID: jobID, ActualMicros: cost, CostSource: source})
 	})
+	return n > 0, err
 }

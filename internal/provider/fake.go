@@ -55,7 +55,7 @@ func (f *Fake) ExtractTraits(ctx context.Context, r TraitRequest) (Traits, error
 	}
 	return Traits{Description: "A portrait of a 30-year-old person in a studio photography setup with flash lighting and a white background, " +
 		"high-realism, 8K, shallow depth of field. Even medium skin tone with visible pores, dark brown eyes, short black hair.",
-		CostMicros: fakeTraitsMicros, CostSource: "provider"}, nil
+		CostMicros: fakeTraitsMicros}, nil
 }
 
 // Calls and Generations let tests prove no double submit and no double generation.

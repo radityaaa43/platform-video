@@ -19,8 +19,7 @@ type TraitRequest struct {
 // Description, for the caller to refuse.
 type Traits struct {
 	Description string
-	CostMicros  int64
-	CostSource  string
+	CostMicros  int64 // reported by the Provider
 }
 
 var traitsSchema = map[string]any{"type": "object", "additionalProperties": false, "required": []string{"description"},
@@ -49,5 +48,5 @@ func (c *Claude) ExtractTraits(ctx context.Context, r TraitRequest) (Traits, err
 		Description string `json:"description"`
 	}
 	_ = json.Unmarshal(answer, &a) // an answer without a description stays empty
-	return Traits{Description: strings.TrimSpace(a.Description), CostMicros: cost, CostSource: "provider"}, nil
+	return Traits{Description: strings.TrimSpace(a.Description), CostMicros: cost}, nil
 }
