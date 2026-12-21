@@ -57,9 +57,26 @@ type env struct {
 	invitationToken string // the raw token of the last bootstrapAdmin Invitation
 }
 
+// parallelDecided holds each test that already called t.Parallel or opted out through runAlone, so a
+// test building two envs calls t.Parallel once.
+var parallelDecided sync.Map
+
+// runAlone keeps t out of the parallel run; call it before newEnv, with the one-line reason.
+func runAlone(t *testing.T, why string) {
+	t.Helper()
+	if _, decided := parallelDecided.LoadOrStore(t, true); decided {
+		t.Fatal("runAlone must come before newEnv, which already made this test parallel")
+	}
+	t.Logf("runs alone: %s", why)
+}
+
+// newEnv runs t in parallel (unless runAlone opted it out) on its own database, cloned from a migrated template.
 func newEnv(t *testing.T, opts ...func(*api.Config)) *env {
 	t.Helper()
-	pool := testdb.Pool(t, "platform_test_api", "clients, audit_events, sessions, invitations, users, sign_in_attempts, river_job")
+	if _, decided := parallelDecided.LoadOrStore(t, true); !decided {
+		t.Parallel()
+	}
+	pool := testdb.Clone(t, "platform_test_api")
 	e := &env{t: t, pool: pool, clock: time.Date(2026, 12, 14, 9, 0, 0, 0, time.UTC), planner: &provider.Fake{}, captioner: &provider.Fake{}}
 	e.srv = httptest.NewUnstartedServer(nil)
 	publicURL := "https://" + e.srv.Listener.Addr().String()
