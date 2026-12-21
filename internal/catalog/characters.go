@@ -209,7 +209,7 @@ func loadCharacters(ctx context.Context, q *db.Queries, owner Owner) ([]Characte
 		vs := byCharacter[c.ID]
 		for i := range vs {
 			vs[i].Missing = []GateGap{}
-			if vs[i].Prompts, err = characterPrompts(vs[i].Subject, vs[i].Pronouns); err != nil {
+			if vs[i].Prompts, err = prompt.Character(vs[i].Subject, vs[i].Pronouns); err != nil {
 				return nil, err
 			}
 			if !vs[i].Locked {
@@ -217,32 +217,6 @@ func loadCharacters(ctx context.Context, q *db.Queries, owner Owner) ([]Characte
 			}
 		}
 		out = append(out, Character{ID: c.ID, Name: c.Name, Persona: c.Persona, CreatedBy: c.CreatedBy, CreatedAt: c.CreatedAt.Time, Versions: vs})
-	}
-	return out, nil
-}
-
-// characterPrompts fills the Step 01 to 05 Prompt Templates for an operator working outside Studio. The Scene
-// placeholders stay as the SOP's guide writes them, for the operator to replace.
-func characterPrompts(subject, pronouns string) ([]prompt.Prompt, error) {
-	out := []prompt.Prompt{}
-	if subject == "" || pronouns == "" {
-		return out, nil
-	}
-	in := prompt.Inputs{Subject: subject, Pronouns: pronouns, Space: "[space]", Place: "[place]"}
-	steps := []struct{ id, angle, language string }{
-		{id: "step01.option4"}, {id: "step01.option3"},
-		{id: "step01.angle", angle: "side profile"}, {id: "step01.angle", angle: "genuine smile"}, {id: "step01.angle", angle: "waist-up shot"},
-		{id: "step01.cafe"}, {id: "step01.beach"}, {id: "step02.traits"},
-		{id: "step03.recreate"}, {id: "step03.place"}, {id: "step03.street"}, {id: "step04.voice"},
-		{id: "step05.pilot", language: "en"}, {id: "step05.pilot", language: "id"},
-	}
-	for _, s := range steps {
-		in.Angle, in.Language = s.angle, s.language
-		p, err := prompt.Render(s.id, in)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, p)
 	}
 	return out, nil
 }

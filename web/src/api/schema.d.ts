@@ -3467,9 +3467,9 @@ export interface components {
             step: string;
             /** @description The model the SOP uses for this step. */
             model: string;
-            /** @description The SOP's settings for this step */
+            /** @description The SOP's settings for this step, in Indonesian. */
             settings: string;
-            /** @description The filled prompt */
+            /** @description The filled prompt, ready to copy. */
             text: string;
         };
         Character: {

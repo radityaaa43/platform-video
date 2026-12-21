@@ -103,7 +103,7 @@ var templates = []template{
 var (
 	possessive    = map[string]string{"she_her": "her", "he_him": "his", "they_them": "their"}
 	languageNames = map[string]string{"id": "Indonesian", "en": "English"}
-	productStates = map[string]string{"": "", "closed": ", closed state", "open": ", open state", "in_use": ", in-use state"}
+	productStates = map[string]string{"": "", "closed": ", closed", "open": ", open", "in_use": ", in use"} // the GLOSSARY words, as the appendix places them
 )
 
 // IDs lists every template ID in SOP order.
@@ -113,6 +113,33 @@ func IDs() []string {
 		out[i] = t.id
 	}
 	return out
+}
+
+// Character fills the Step 01 to 05 Prompt Templates for an operator working outside Studio. The Scene
+// placeholders stay as the SOP's guide writes them, for the operator to replace;
+// without a subject and pronouns there is nothing to fill.
+func Character(subject, pronouns string) ([]Prompt, error) {
+	out := []Prompt{}
+	if subject == "" || pronouns == "" {
+		return out, nil
+	}
+	in := Inputs{Subject: subject, Pronouns: pronouns, Space: "[space]", Place: "[place]"}
+	steps := []struct{ id, angle, language string }{
+		{id: "step01.option4"}, {id: "step01.option3"},
+		{id: "step01.angle", angle: "side profile"}, {id: "step01.angle", angle: "genuine smile"}, {id: "step01.angle", angle: "waist-up shot"},
+		{id: "step01.cafe"}, {id: "step01.beach"}, {id: "step02.traits"},
+		{id: "step03.recreate"}, {id: "step03.place"}, {id: "step03.street"}, {id: "step04.voice"},
+		{id: "step05.pilot", language: "en"}, {id: "step05.pilot", language: "id"},
+	}
+	for _, s := range steps {
+		in.Angle, in.Language = s.angle, s.language
+		p, err := Render(s.id, in)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, p)
+	}
+	return out, nil
 }
 
 // Render fills the template id from in. A reference the keyframe does not have is left out and the images after it
@@ -167,5 +194,5 @@ func references(in Inputs) string {
 	for i, r := range refs {
 		refs[i] = "image " + strconv.Itoa(i+1) + " is " + r
 	}
-	return "I" + strings.Join(refs, ", ")[1:]
+	return "I" + strings.Join(refs, ", ")[1:] // the sentence opens with "Image 1"
 }

@@ -3695,8 +3695,8 @@ components:
         version: { type: integer }
         step: { type: string, description: 'The SOP step number, such as "01".' }
         model: { type: string, description: The model the SOP uses for this step. }
-        settings: { type: string, description: The SOP's settings for this step, in Indonesian. }
-        text: { type: string, description: The filled prompt, ready to copy. }
+        settings: { type: string, description: "The SOP's settings for this step, in Indonesian." }
+        text: { type: string, description: 'The filled prompt, ready to copy.' }
     Character:
       type: object
       required: [id, name, persona, createdBy, createdAt, versions]

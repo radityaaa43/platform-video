@@ -20,8 +20,8 @@ export function PromptPanel({ prompts }: { prompts?: FilledPrompt[] }) {
       </p>
       {prompts.length > 0 ? (
         <DataList>
-          {prompts.map((p, i) => (
-            <PromptRow key={i} p={p} />
+          {prompts.map((p) => (
+            <PromptRow key={`${p.templateId}@${p.version}:${p.text}`} p={p} />
           ))}
         </DataList>
       ) : null}
