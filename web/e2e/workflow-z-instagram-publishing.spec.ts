@@ -5,11 +5,11 @@ import { join } from "node:path";
 
 import { expect, test, type Browser, type Page } from "@playwright/test";
 
-import { serverEnv } from "../playwright.config";
+import { productionEnv as serverEnv } from "../playwright.config";
 import { expectNoAxeViolations } from "./axe";
 
-// Runs after workflow-z-instagram-connection.spec.ts (files run alphabetically, one worker): Brand Katalog has an approved
-// package on the manual @lumbung.oat account and, since the connection spec revoked it, @brand.instagram as a manual account.
+// Runs after workflow-z-approval-portal.spec.ts (files run alphabetically, one worker): Brand Katalog has an approved
+// package on the manual @lumbung.oat account; @brand.instagram is not connected yet.
 // The setup connects @brand.instagram again, finishes a new Video Version outside the platform, passes it in Final Video QC and
 // approves its package, so one approved package sits on an account connected through the API. The Account Manager schedules it.
 // The date is far ahead on purpose: what happens at send time (revalidation, Publication Hold, uncertain sends, Takedown Tasks)

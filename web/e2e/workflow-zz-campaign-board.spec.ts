@@ -2,7 +2,7 @@ import { join } from "node:path";
 
 import { expect, test, type Browser, type Page } from "@playwright/test";
 
-import { serverEnv } from "../playwright.config";
+import { productionEnv as serverEnv } from "../playwright.config";
 import { expectNoAxeViolations } from "./axe";
 
 // Runs after workflow-zz-auto-publication.spec.ts (files run alphabetically, one worker): by then the Ad "Serum Rose lembap 14 hari" of
