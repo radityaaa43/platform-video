@@ -94,6 +94,18 @@ type Manifest struct {
 	DurationMs   int64                `json:"durationMs"`
 	// Loudness is absent from Video Versions assembled before the SOP export target.
 	Loudness *ManifestLoudness `json:"loudness,omitempty"`
+	// Music is the Brand Kit track mixed under the dialogue; absent when no track was valid on the day of assembly.
+	Music *ManifestMusic `json:"music,omitempty"`
+}
+
+// ManifestMusic is the licensed track a Video Version carries, and the licence it was used under.
+type ManifestMusic struct {
+	TrackID    int64     `json:"trackId"`
+	Filename   string    `json:"filename"`
+	Checksum   string    `json:"checksum"`
+	License    string    `json:"license"`
+	ValidFrom  time.Time `json:"validFrom"`
+	ValidUntil time.Time `json:"validUntil"`
 }
 
 type ManifestFormat struct {
@@ -203,6 +215,10 @@ func (a *Assembler) Assemble(ctx context.Context, brandID, versionID int64) erro
 	if err != nil {
 		return err
 	}
+	music, track, err := a.fetchMusic(work, q, dir, brandID)
+	if err != nil {
+		return err
+	}
 	vtt, srt, cues := subtitles(segs)
 	subs, srtFile := filepath.Join(dir, "subtitles.vtt"), filepath.Join(dir, "subtitles.srt")
 	if err := os.WriteFile(subs, vtt, 0o600); err != nil {
@@ -213,9 +229,9 @@ func (a *Assembler) Assemble(ctx context.Context, brandID, versionID int64) erro
 	}
 	// Two-pass loudness: measure the joined audio, then encode it with a linear gain to the target.
 	out := filepath.Join(dir, "out.mp4")
-	in, err := measure(work, measureArgs(segs))
+	in, err := measure(work, measureArgs(segs, music))
 	if err == nil {
-		err = run(work, ffmpegArgs(segs, normalize(in), subs, out))
+		err = run(work, ffmpegArgs(segs, music, normalize(in), subs, out))
 	}
 	if err != nil {
 		if errors.Is(work.Err(), context.DeadlineExceeded) {
@@ -246,6 +262,7 @@ func (a *Assembler) Assemble(ctx context.Context, brandID, versionID int64) erro
 	vttSum := sha256.Sum256(vtt)
 	manifest, total := manifestOf(segs, cues, hex.EncodeToString(vttSum[:]))
 	manifest.Loudness = &ManifestLoudness{TargetLUFS: LoudnessLUFS, TargetTruePeakDBTP: TruePeakDBTP, MeasuredLUFS: finite(got.I), MeasuredTruePeakDBTP: finite(got.TP)}
+	manifest.Music = track
 	raw, err := json.Marshal(manifest)
 	if err != nil {
 		return err
@@ -355,6 +372,23 @@ func (a *Assembler) pull(ctx context.Context, key, path string) error {
 	return err
 }
 
+// fetchMusic copies the Brand Kit's newest music track whose licence covers today to dir. With none, the video has no music.
+func (a *Assembler) fetchMusic(ctx context.Context, q *db.Queries, dir string, brandID int64) (string, *ManifestMusic, error) {
+	row, err := q.GetAssemblyMusic(ctx, db.GetAssemblyMusicParams{BrandID: brandID, At: pgtype.Timestamptz{Time: time.Now(), Valid: true}})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", nil, nil
+	}
+	if err != nil {
+		return "", nil, err
+	}
+	path := filepath.Join(dir, "music")
+	if err := a.pull(ctx, row.ObjectKey, path); err != nil {
+		return "", nil, fmt.Errorf("music track %d: %w", row.ID, err)
+	}
+	return path, &ManifestMusic{TrackID: row.ID, Filename: row.OriginalFilename, Checksum: row.Sha256, License: row.LicenseNote,
+		ValidFrom: row.ValidFrom.Time, ValidUntil: row.ValidUntil.Time}, nil
+}
+
 // fetch copies each Shot's Takes to dir and measures them: the actual duration of a Shot is its locked audio when it
 // has some (natural speech timing, ADR 0009), so speech is never cut, else its target duration.
 func (a *Assembler) fetch(ctx context.Context, dir string, rows []db.ListVersionAssemblyShotsRow) ([]segment, error) {
@@ -396,15 +430,18 @@ func (a *Assembler) fetch(ctx context.Context, dir string, rows []db.ListVersion
 
 // graph cuts every Shot to its actual duration (a short clip holds its last frame, a long one is trimmed), fits it to
 // 1080x1920 at 30 fps and lays its sound under it (or silence): the inputs, and the filters that join the video into [v]
-// and the audio into [a]. Nothing from the database reaches the arguments except numbers: file names are ours.
-func graph(segs []segment) (inputs []string, n int, video, audio []string) {
+// and the audio into [a]. A music file, when given, loops under the joined sound and ducks while it speaks. Nothing from
+// the database reaches the arguments except numbers: file names are ours.
+func graph(segs []segment, music string) (inputs []string, n int, video, audio []string) {
 	input := func(path string) int {
 		inputs = append(inputs, "-protocol_whitelist", "file", "-i", path)
 		n++
 		return n - 1
 	}
 	var vs, as string
+	var total int64
 	for i, s := range segs {
+		total += s.ms
 		d := fmt.Sprintf("%.3f", float64(s.ms)/1000)
 		v := input(s.video)
 		video = append(video, fmt.Sprintf("[%d:v:0]fps=%d,scale=%d:%d:force_original_aspect_ratio=increase,crop=%d:%d,setsar=1,tpad=stop_mode=clone:stop_duration=%s,trim=duration=%s,setpts=PTS-STARTPTS[v%d]",
@@ -425,20 +462,31 @@ func graph(segs []segment) (inputs []string, n int, video, audio []string) {
 		as += fmt.Sprintf("[a%d]", i)
 	}
 	video = append(video, fmt.Sprintf("%sconcat=n=%d:v=1:a=0[v]", vs, len(segs)))
-	audio = append(audio, fmt.Sprintf("%sconcat=n=%d:v=0:a=1[a]", as, len(segs)))
+	if music == "" {
+		audio = append(audio, fmt.Sprintf("%sconcat=n=%d:v=0:a=1[a]", as, len(segs)))
+		return inputs, n, video, audio
+	}
+	inputs = append(inputs, "-stream_loop", "-1", "-protocol_whitelist", "file", "-i", music)
+	n++
+	// The bed sits 12 dB under its own level, and the sidechain compressor lowers it by about 10 dB more while the
+	// dialogue (a 220 Hz tone at -20 dBFS from the fake voice) is above -34 dBFS.
+	audio = append(audio, fmt.Sprintf("%sconcat=n=%d:v=0:a=1,asplit=2[dlg][key]", as, len(segs)),
+		fmt.Sprintf("[%d:a:0]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,volume=0.25,atrim=duration=%.3f,asetpts=PTS-STARTPTS[bed]", n-1, float64(total)/1000),
+		"[bed][key]sidechaincompress=threshold=0.02:ratio=8:attack=20:release=400[ducked]",
+		"[dlg][ducked]amix=inputs=2:duration=first:normalize=0[a]")
 	return inputs, n, video, audio
 }
 
 // measureArgs runs loudnorm's first pass over the joined audio alone.
-func measureArgs(segs []segment) []string {
-	inputs, _, _, audio := graph(segs)
+func measureArgs(segs []segment, music string) []string {
+	inputs, _, _, audio := graph(segs, music)
 	return append(inputs, "-filter_complex", strings.Join(audio, ";")+";[a]loudnorm=print_format=json[m]", "-map", "[m]", "-f", "null", "-")
 }
 
 // ffmpegArgs encodes the joined Shots to the SOP export target, H.264 CRF 19 yuv420p with AAC 48 kHz stereo at 192 kbps,
 // its audio through norm, and embeds the subtitles.
-func ffmpegArgs(segs []segment, norm, subs, out string) []string {
-	inputs, n, video, audio := graph(segs)
+func ffmpegArgs(segs []segment, music, norm, subs, out string) []string {
+	inputs, n, video, audio := graph(segs, music)
 	args := append([]string{"-nostdin", "-hide_banner", "-loglevel", "error", "-y"}, inputs...)
 	args = append(args, "-protocol_whitelist", "file", "-i", subs)
 	return append(args, "-filter_complex", strings.Join(append(video, audio...), ";")+";[a]"+norm+"[an]",

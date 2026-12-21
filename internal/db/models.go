@@ -122,6 +122,21 @@ type BrandMandateVersion struct {
 	CreatedAt                   pgtype.Timestamptz
 }
 
+type BrandMusicTrack struct {
+	ID               int64
+	BrandID          int64
+	ObjectKey        string
+	OriginalFilename string
+	ContentType      string
+	SizeBytes        int64
+	Sha256           string
+	LicenseNote      string
+	ValidFrom        pgtype.Timestamptz
+	ValidUntil       pgtype.Timestamptz
+	CreatedBy        int64
+	CreatedAt        pgtype.Timestamptz
+}
+
 type Campaign struct {
 	ID                        int64
 	BrandID                   int64

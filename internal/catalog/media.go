@@ -38,6 +38,7 @@ const (
 	UnsupportedType Rejection = "unsupported_type"
 	InvalidImage    Rejection = "invalid_image"
 	InvalidVideo    Rejection = "invalid_video"
+	InvalidAudio    Rejection = "invalid_audio"
 )
 
 func (r Rejection) Error() string { return "upload rejected: " + string(r) }
@@ -50,7 +51,7 @@ type media struct {
 }
 
 // inspect judges the quarantined object by its content, never its name: sniffed type, image dimensions, and
-// for video the container, codec and duration from FFprobe. It returns a Rejection for a file that fails.
+// for video and audio the streams and duration from FFprobe. It returns a Rejection for a file that fails.
 func (s *Service) inspect(ctx context.Context, key string) (media, error) {
 	head, err := s.Storage.Open(ctx, key, 0, 512)
 	if err != nil {
@@ -69,9 +70,7 @@ func (s *Service) inspect(ctx context.Context, key string) (media, error) {
 	case "video/mp4":
 		return s.inspectVideo(ctx, key)
 	case "audio/wave", "audio/mpeg":
-		// shortcut: only the header is sniffed, the audio is not decoded; probe it like a video when production
-		// needs its duration.
-		return media{kind: "audio", contentType: contentType}, nil
+		return s.inspectAudio(ctx, key, contentType)
 	}
 	return media{}, UnsupportedType
 }
@@ -104,17 +103,18 @@ type probeResult struct {
 	} `json:"format"`
 }
 
-func (s *Service) inspectVideo(ctx context.Context, key string) (media, error) {
+// probeObject runs FFprobe on the object; bad is the Rejection for a file FFprobe cannot read.
+func (s *Service) probeObject(ctx context.Context, key string, bad Rejection) (probeResult, error) {
 	// FFprobe needs a seekable file (an MP4's index may sit at the end), so spool the object to a temporary one.
-	tmp, err := os.CreateTemp("", "probe-*.mp4")
+	tmp, err := os.CreateTemp("", "probe-*")
 	if err != nil {
-		return media{}, err
+		return probeResult{}, err
 	}
 	defer os.Remove(tmp.Name())
 	r, err := s.Storage.Open(ctx, key, 0, -1)
 	if err != nil {
 		tmp.Close()
-		return media{}, err
+		return probeResult{}, err
 	}
 	_, err = io.Copy(tmp, r)
 	r.Close()
@@ -122,7 +122,7 @@ func (s *Service) inspectVideo(ctx context.Context, key string) (media, error) {
 		err = cerr
 	}
 	if err != nil {
-		return media{}, err
+		return probeResult{}, err
 	}
 
 	ctx, cancel := context.WithTimeout(ctx, probeTimeout)
@@ -134,13 +134,21 @@ func (s *Service) inspectVideo(ctx context.Context, key string) (media, error) {
 	if err := cmd.Run(); err != nil {
 		var exit *exec.ExitError
 		if errors.As(err, &exit) || errors.Is(ctx.Err(), context.DeadlineExceeded) {
-			return media{}, InvalidVideo // FFprobe could not read it, or took too long to try
+			return probeResult{}, bad // FFprobe could not read it, or took too long to try
 		}
-		return media{}, fmt.Errorf("ffprobe: %w", err) // not installed, or not runnable: our fault, not the file's
+		return probeResult{}, fmt.Errorf("ffprobe: %w", err) // not installed, or not runnable: our fault, not the file's
 	}
 	var p probeResult
 	if err := json.Unmarshal(stdout.Bytes(), &p); err != nil {
-		return media{}, InvalidVideo
+		return probeResult{}, bad
+	}
+	return p, nil
+}
+
+func (s *Service) inspectVideo(ctx context.Context, key string) (media, error) {
+	p, err := s.probeObject(ctx, key, InvalidVideo)
+	if err != nil {
+		return media{}, err
 	}
 	seconds, err := strconv.ParseFloat(p.Format.Duration, 64)
 	if err != nil || seconds <= 0 || seconds > maxVideoDuration.Seconds() || !strings.Contains(p.Format.FormatName, "mp4") {
@@ -156,4 +164,22 @@ func (s *Service) inspectVideo(ctx context.Context, key string) (media, error) {
 		}
 	}
 	return media{}, InvalidVideo
+}
+
+// inspectAudio decodes the header of a sniffed WAV or MP3 with FFprobe: it must hold an audio stream that lasts.
+func (s *Service) inspectAudio(ctx context.Context, key, contentType string) (media, error) {
+	p, err := s.probeObject(ctx, key, InvalidAudio)
+	if err != nil {
+		return media{}, err
+	}
+	seconds, err := strconv.ParseFloat(p.Format.Duration, 64)
+	if err != nil || seconds <= 0 {
+		return media{}, InvalidAudio
+	}
+	for _, st := range p.Streams {
+		if st.CodecType == "audio" {
+			return media{kind: "audio", contentType: contentType, durationMs: pgtype.Int4{Int32: int32(math.Round(seconds * 1000)), Valid: true}}, nil
+		}
+	}
+	return media{}, InvalidAudio
 }
