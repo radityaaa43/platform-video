@@ -7,6 +7,9 @@ import (
 	"errors"
 	"net/url"
 	"os"
+	"strconv"
+	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
@@ -83,5 +86,56 @@ func Pool(t *testing.T, name string, truncate string) *pgxpool.Pool {
 	if _, err := pool.Exec(ctx, "TRUNCATE "+truncate+" RESTART IDENTITY CASCADE"); err != nil {
 		t.Fatal(err)
 	}
+	return pool
+}
+
+var (
+	templatesMu sync.Mutex
+	templates   = map[string]bool{} // templates migrated by this test process
+	clones      atomic.Int64
+)
+
+// Clone gives t its own database, copied from database template (see URL, migrated once per process),
+// and drops it when t ends. CREATE DATABASE ... TEMPLATE is fast, so tests on clones can run in parallel.
+func Clone(t *testing.T, template string) *pgxpool.Pool {
+	t.Helper()
+	ctx := context.Background()
+	base := os.Getenv("TEST_DATABASE_URL")
+	admin := func(sql string) {
+		conn, err := pgx.Connect(ctx, base)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer conn.Close(ctx)
+		if _, err := conn.Exec(ctx, sql); err != nil {
+			t.Fatal(err)
+		}
+	}
+	from := pgx.Identifier{template + Suffix()}.Sanitize()
+	func() {
+		templatesMu.Lock()
+		defer templatesMu.Unlock() // URL can t.Fatal
+		if !templates[template] {
+			admin("DROP DATABASE IF EXISTS " + from + " WITH (FORCE)") // rows left by an earlier run would reach every clone
+			URL(t, template)
+			templates[template] = true
+		}
+	}()
+	name := template + Suffix() + "_" + strconv.FormatInt(clones.Add(1), 10)
+	id := pgx.Identifier{name}.Sanitize()
+	// A clone left by a killed run is dropped first; names come from test code, never from input.
+	admin("DROP DATABASE IF EXISTS " + id + " WITH (FORCE)")
+	admin("CREATE DATABASE " + id + " TEMPLATE " + from)
+	t.Cleanup(func() { admin("DROP DATABASE " + id + " WITH (FORCE)") })
+	u, err := url.Parse(base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	u.Path = "/" + name
+	pool, err := pgxpool.New(ctx, u.String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
 	return pool
 }

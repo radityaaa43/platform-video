@@ -451,6 +451,7 @@ func (l *lockedBuffer) String() string {
 // No token Instagram issued, short-lived or long-lived, appears in the API answers, the audit trail, the logs or any column
 // but the encrypted one; the stored ciphertext is not the token either.
 func TestNoInstagramTokenAppearsInResponsesLogsOrTheAuditTrail(t *testing.T) {
+	runAlone(t, "slog.SetDefault is process-wide: parallel tests would log into this test's buffer")
 	logs := &lockedBuffer{}
 	previous := slog.Default()
 	slog.SetDefault(slog.New(slog.NewTextHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug})))
