@@ -113,6 +113,9 @@ func New(cfg Config, ids *identity.Service) http.Handler {
 	if q, ok := cfg.Production.(assembly.FinalQCQueue); ok { // Automated QC of an External Finish and of an imported clip
 		s.video.FinalQC = q
 	}
+	if q, ok := cfg.Production.(catalog.StudyQueue); ok { // and the Render Jobs of Character Studies
+		s.cat.Studies = q
+	}
 	if q, ok := cfg.Production.(production.TakeQCQueue); ok {
 		s.prod.AutoQC = q
 	}
@@ -232,6 +235,10 @@ func New(cfg Config, ids *identity.Service) http.Handler {
 			r.Get("/brands/{brandID}/characters/{characterID}/versions/{version}/checks/{checkID}/evidence", s.previewCharacterEvidence())
 			r.Post("/brands/{brandID}/characters/{characterID}/versions/{version}/lock", s.lockCharacterVersion)
 			r.Put("/brands/{brandID}/characters/{characterID}/versions/{version}", s.setCharacterIdentity)
+			r.Get("/brands/{brandID}/characters/{characterID}/versions/{version}/studies", s.listCharacterStudies)
+			r.Post("/brands/{brandID}/characters/{characterID}/versions/{version}/studies", s.generateCharacterStudies)
+			r.Get("/brands/{brandID}/characters/{characterID}/versions/{version}/studies/{studyID}/image", s.previewCharacterStudy())
+			r.Post("/brands/{brandID}/characters/{characterID}/versions/{version}/studies/{studyID}/choose", s.chooseCharacterStudy)
 			r.Get("/brands/{brandID}/overview", s.brandOverview)
 			r.Get("/brands/{brandID}/campaigns", s.listCampaigns)
 			r.Post("/brands/{brandID}/campaigns", s.createCampaign)
@@ -253,6 +260,10 @@ func New(cfg Config, ids *identity.Service) http.Handler {
 			r.Post("/notifications/{notificationID}/read", s.readNotification)
 			r.Get("/agency/characters", s.listCharacters)
 			r.Post("/agency/characters", s.createCharacter)
+			r.Get("/agency/characters/{characterID}/versions/{version}/studies", s.listCharacterStudies)
+			r.Post("/agency/characters/{characterID}/versions/{version}/studies", s.generateCharacterStudies)
+			r.Get("/agency/characters/{characterID}/versions/{version}/studies/{studyID}/image", s.previewCharacterStudy())
+			r.Post("/agency/characters/{characterID}/versions/{version}/studies/{studyID}/choose", s.chooseCharacterStudy)
 		})
 	})
 	if cfg.WebDir != "" {
@@ -710,6 +721,8 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 			missing = append(missing, map[string]string{"check": g.Check, "message": g.Message})
 		}
 		writeJSON(w, http.StatusConflict, map[string]any{"error": "gate_failed", "missing": missing})
+	case errors.Is(err, catalog.ErrStudyNotReady):
+		writeError(w, http.StatusConflict, "study_not_ready")
 	case errors.Is(err, catalog.ErrVersionLocked):
 		writeError(w, http.StatusConflict, "version_locked")
 	case errors.As(err, &rejection):

@@ -144,6 +144,12 @@ func Character(subject, pronouns string) ([]Prompt, error) {
 	return out, nil
 }
 
+// Portrait is the Step 02 text-to-image request of a master portrait: the physical description, which Step 02 writes as
+// one text-to-image prompt, is the whole prompt, so it has no template ID.
+func Portrait(description string) Prompt {
+	return Prompt{Step: "02", Model: stillModel, Settings: portrait, Text: description}
+}
+
 // Render fills the template id from in. A reference the keyframe does not have is left out and the images after it
 // are renumbered.
 func Render(id string, in Inputs) (Prompt, error) {

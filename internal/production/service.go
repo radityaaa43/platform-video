@@ -10,6 +10,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	stdimage "image" // named so: the package tests declare image
+	_ "image/jpeg"   // a Character Study's still may be a JPEG
+	_ "image/png"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -252,6 +255,9 @@ func (s *Service) Complete(ctx context.Context, jobID int64, kind, ext string, d
 	if err != nil {
 		return job, err
 	}
+	if job.CharacterVersionID.Valid {
+		return s.completeStudy(ctx, job, data, costMicros, costSource)
+	}
 	sum := checksum(data)
 	uri, err := s.save(ctx, job, sum, ext, data)
 	if err != nil {
@@ -283,6 +289,43 @@ func (s *Service) Complete(ctx context.Context, jobID int64, kind, ext string, d
 		return job, err
 	}
 	return q.GetRenderJob(ctx, jobID)
+}
+
+// completeStudy is Complete for a Character Study: its still becomes the Study's image, kept content-addressed in the
+// owner's characters area as an uploaded portrait is, so choosing it as the master portrait reuses the same object.
+func (s *Service) completeStudy(ctx context.Context, job db.RenderJob, data []byte, costMicros int64, costSource string) (db.RenderJob, error) {
+	cfg, format, err := stdimage.DecodeConfig(bytes.NewReader(data))
+	if err != nil {
+		return job, fmt.Errorf("the still of Character Study job %d is not a PNG or JPEG: %w", job.ID, err)
+	}
+	sum := checksum(data)
+	key := "agency/characters/" + sum
+	if job.BrandID.Valid {
+		key = fmt.Sprintf("brands/%d/characters/%s", job.BrandID.Int64, sum)
+	}
+	if _, err := s.Storage.Put(ctx, key, bytes.NewReader(data)); err != nil {
+		return job, err
+	}
+	q := s.q()
+	err = pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
+		qt := q.WithTx(tx)
+		n, err := qt.CompleteRenderJob(ctx, db.CompleteRenderJobParams{ID: job.ID,
+			ActualCostMicros: pgtype.Int8{Int64: costMicros, Valid: true}, CostSource: text(costSource)})
+		if err != nil || n == 0 {
+			return err
+		}
+		if err := qt.SetCostEntryActual(ctx, db.SetCostEntryActualParams{RenderJobID: job.ID, ActualMicros: pgtype.Int8{Int64: costMicros, Valid: true},
+			CostSource: text(costSource)}); err != nil {
+			return err
+		}
+		return qt.SetCharacterStudyImage(ctx, db.SetCharacterStudyImageParams{RenderJobID: job.ID, ObjectKey: pgtype.Text{String: key, Valid: true},
+			ContentType: pgtype.Text{String: "image/" + format, Valid: true}, SizeBytes: pgtype.Int8{Int64: int64(len(data)), Valid: true},
+			Sha256: pgtype.Text{String: sum, Valid: true}, Width: pgtype.Int4{Int32: int32(cfg.Width), Valid: true}, Height: pgtype.Int4{Int32: int32(cfg.Height), Valid: true}})
+	})
+	if err != nil {
+		return job, err
+	}
+	return q.GetRenderJob(ctx, job.ID)
 }
 
 // save keeps a Take's bytes under a content-addressed name, so a duplicate never overwrites what a Take points to: in

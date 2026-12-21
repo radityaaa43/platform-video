@@ -18,6 +18,7 @@ import (
 
 	"github.com/radityaaa43/platform-video/internal/access"
 	"github.com/radityaaa43/platform-video/internal/api"
+	"github.com/radityaaa43/platform-video/internal/catalog"
 	"github.com/radityaaa43/platform-video/internal/production"
 	"github.com/radityaaa43/platform-video/internal/provider"
 	"github.com/radityaaa43/platform-video/internal/storage"
@@ -29,6 +30,12 @@ type lazyStarter struct{ r *production.Runner }
 
 func (l *lazyStarter) StartVersion(ctx context.Context, tx pgx.Tx, brandID, versionID int64) error {
 	return l.r.StartVersion(ctx, tx, brandID, versionID)
+}
+
+func (l *lazyStarter) StudyEstimateMicros() int64 { return l.r.StudyEstimateMicros() }
+
+func (l *lazyStarter) QueueStudy(ctx context.Context, tx pgx.Tx, s catalog.StudyRequest) (int64, error) {
+	return l.r.QueueStudy(ctx, tx, s)
 }
 
 func (l *lazyStarter) QueueTakeQC(ctx context.Context, tx pgx.Tx, brandID, takeID int64) error {

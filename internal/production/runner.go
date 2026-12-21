@@ -141,7 +141,7 @@ type remote struct {
 }
 
 func (r *Runner) remoteFor(job db.RenderJob) remote {
-	if job.Step == StepKeyframe {
+	if job.Step == StepKeyframe || job.Step == StepMasterPortrait { // a Character Study is a still too
 		k := r.Keyframes
 		return remote{kind: "image", ext: ".png", find: k.Find, status: k.Status, download: k.Download,
 			submit: func(ctx context.Context, j db.RenderJob) (string, error) {
@@ -232,13 +232,18 @@ func (r *Runner) advance(ctx context.Context, jobID int64) (bool, error) {
 
 // stillAssigned re-reads the assignment behind a job before anything is sent to a Provider (ENGINEERING.md §2): the
 // Campaign must still be in the Brand, and whoever locked the version must still be enabled and hold a role that
-// manages storyboards on it. A job without a Brand (an M1 job) has no assignment to check.
+// manages storyboards on it; whoever asked for a Character Study, one that edits Character Versions. A job without a
+// Brand (an M1 job, or an Agency-owned Character's Study) has no assignment to check.
 func (r *Runner) stillAssigned(ctx context.Context, job db.RenderJob) (bool, error) {
 	if !job.BrandID.Valid {
 		return true, nil
 	}
+	action := access.ManageStoryboards
+	if job.CharacterVersionID.Valid {
+		action = access.ManageCatalog
+	}
 	return r.q().RenderJobAssignmentValid(ctx, db.RenderJobAssignmentValidParams{RequestedBy: job.RequestedBy.Int64,
-		CampaignID: job.CampaignID.Int64, BrandID: job.BrandID.Int64, Roles: access.RolesFor(access.ManageStoryboards)})
+		CampaignID: job.CampaignID, BrandID: job.BrandID.Int64, Roles: access.RolesFor(action)})
 }
 
 // cancel ends a queued job whose assignment is gone: it never reached a Provider, so it cost nothing.
@@ -274,7 +279,7 @@ func (r *Runner) submit(ctx context.Context, job db.RenderJob, rm remote) (bool,
 	if claimed.Step == StepVoice {
 		return false, r.synthesize(ctx, claimed)
 	}
-	if s, ok := r.Keyframes.(StillMaker); ok && claimed.Step == StepKeyframe {
+	if s, ok := r.Keyframes.(StillMaker); ok && (claimed.Step == StepKeyframe || claimed.Step == StepMasterPortrait) {
 		return false, r.makeStill(ctx, claimed, s)
 	}
 	start := time.Now()

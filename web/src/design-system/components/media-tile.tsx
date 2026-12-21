@@ -4,7 +4,8 @@ import { AspectRatio } from "@/design-system/ui/aspect-ratio";
 import { cn } from "@/lib/utils";
 
 /**
- * One video as a 9:16 tile: its poster with a play button, then its name, a quiet line, status badges and actions.
+ * One video as a 9:16 tile: its poster with a play button, then its name, a quiet line, status badges and actions. A still
+ * (a portrait) uses `ratio` and `playable={false}`.
  * `player` (a VideoPlayer) takes the place of the poster while the video plays in place. `selected` outlines the tile.
  * Put tiles in a `MediaGrid`: one per row on a phone, several from the tablet width.
  */
@@ -15,6 +16,7 @@ export function MediaTile({
   onPlay,
   playable = true,
   selected,
+  ratio = 9 / 16,
   meta,
   badges,
   actions,
@@ -26,6 +28,8 @@ export function MediaTile({
   /** False when the file is gone (Purged): the tile shows no play button. */
   playable?: boolean;
   selected?: boolean;
+  /** Width over height of the poster area: 9:16 for video, 3:4 for a portrait. */
+  ratio?: number;
   meta?: React.ReactNode;
   badges?: React.ReactNode;
   actions?: React.ReactNode;
@@ -34,7 +38,7 @@ export function MediaTile({
   return (
     <li className={cn("flex max-w-64 flex-col gap-3 rounded-container border bg-card p-3 sm:max-w-none", selected && "border-primary ring-2 ring-primary")}>
       {player ?? (
-        <AspectRatio ratio={9 / 16} className="overflow-hidden rounded-container bg-muted">
+        <AspectRatio ratio={ratio} className="overflow-hidden rounded-container bg-muted">
           {poster && !broken ? (
             <img src={poster} alt="" loading="lazy" onError={() => setBroken(true)} className="absolute inset-0 size-full object-cover" />
           ) : (

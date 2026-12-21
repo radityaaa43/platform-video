@@ -245,6 +245,21 @@ type CharacterImage struct {
 	PurgedBy           pgtype.Int8
 }
 
+type CharacterStudy struct {
+	ID                 int64
+	BrandID            pgtype.Int8
+	CharacterVersionID int64
+	RenderJobID        int64
+	CreatedBy          int64
+	CreatedAt          pgtype.Timestamptz
+	ObjectKey          pgtype.Text
+	ContentType        pgtype.Text
+	SizeBytes          pgtype.Int8
+	Sha256             pgtype.Text
+	Width              pgtype.Int4
+	Height             pgtype.Int4
+}
+
 type CharacterVersion struct {
 	ID                  int64
 	BrandID             pgtype.Int8
@@ -268,22 +283,23 @@ type Client struct {
 }
 
 type CostEntry struct {
-	ID              int64
-	RenderJobID     int64
-	BrandID         int64
-	CampaignID      int64
-	VariantID       int64
-	ShotID          int64
-	Currency        string
-	EstimatedMicros int64
-	ActualMicros    pgtype.Int8
-	CostSource      pgtype.Text
-	CreatedAt       pgtype.Timestamptz
+	ID                 int64
+	RenderJobID        int64
+	BrandID            pgtype.Int8
+	CampaignID         pgtype.Int8
+	VariantID          pgtype.Int8
+	ShotID             pgtype.Int8
+	Currency           string
+	EstimatedMicros    int64
+	ActualMicros       pgtype.Int8
+	CostSource         pgtype.Text
+	CreatedAt          pgtype.Timestamptz
+	CharacterVersionID pgtype.Int8
 }
 
 type CostLedger struct {
-	BrandID         int64
-	CampaignID      int64
+	BrandID         pgtype.Int8
+	CampaignID      pgtype.Int8
 	AdID            int64
 	VariantID       pgtype.Int8
 	Shared          interface{}
@@ -514,6 +530,7 @@ type RenderJob struct {
 	VariantID           pgtype.Int8
 	ShotID              pgtype.Int8
 	RequestedBy         pgtype.Int8
+	CharacterVersionID  pgtype.Int8
 }
 
 type RenderJobAttempt struct {

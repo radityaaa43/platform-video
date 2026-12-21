@@ -71,7 +71,7 @@ const groups: { name: string; env: Env; seed?: true; specs: string[] }[] = [
     name: "library",
     env: libraryEnv,
     seed: true,
-    specs: ["products-skus", "rights", "scene-library", "sku-references", "voice-character-library"],
+    specs: ["products-skus", "rights", "scene-library", "sku-references", "voice-character-library", "voice-character-studies"],
   },
   {
     name: "campaign",

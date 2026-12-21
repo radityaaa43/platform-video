@@ -1,0 +1,48 @@
+-- Character Studies (ADR-0014), the results generated in Studio while a draft Character Version is prepared. Every query
+-- names the owner as LockCharacterVersion does, a Brand or NULL for the Agency.
+
+-- name: GetStudyInputs :one
+-- What a master-portrait Study is filled from: the draft's subject, pronouns, physical description and master portrait.
+SELECT v.subject, v.pronouns, v.physical_description,
+       COALESCE(i.id, 0)::bigint AS master_id, COALESCE(i.sha256, '')::text AS master_sha256, COALESCE(i.object_key, '')::text AS master_key
+FROM character_versions v
+LEFT JOIN character_images i ON i.character_version_id = v.id AND i.kind = 'master' AND i.purge_state = 'available'
+WHERE v.id = @id;
+
+-- name: CountCharacterStudies :one
+SELECT count(*) FROM character_studies WHERE character_version_id = @character_version_id;
+
+-- name: InsertCharacterStudy :exec
+INSERT INTO character_studies (brand_id, character_version_id, render_job_id, created_by)
+VALUES (sqlc.narg('brand_id')::bigint, @character_version_id, @render_job_id, @created_by);
+
+-- name: ListCharacterStudies :many
+-- The Studies of a Character Version, newest first, with what their Render Job recorded: the Prompt Template, model,
+-- settings and prompt, its status and cost. chosen is whether its image is the draft's master portrait now.
+SELECT st.id, COALESCE(st.sha256, '')::text AS sha256, j.status, COALESCE(j.failure_code, '')::text AS failure_code,
+       COALESCE(j.input->>'template_id', '')::text AS template_id, COALESCE((j.input->>'template_version')::int, 0)::int AS template_version,
+       COALESCE(j.input->>'model', '')::text AS model, COALESCE(j.input->>'settings', '')::text AS settings,
+       COALESCE(j.input->>'prompt', '')::text AS prompt, j.estimated_cost_micros, j.actual_cost_micros,
+       COALESCE(st.sha256 = (SELECT ci.sha256 FROM character_images ci WHERE ci.character_version_id = v.id AND ci.kind = 'master'), false)::boolean AS chosen,
+       u.email AS created_by, st.created_at
+FROM character_studies st
+JOIN character_versions v ON v.id = st.character_version_id
+JOIN render_jobs j ON j.id = st.render_job_id
+JOIN users u ON u.id = st.created_by
+WHERE v.character_id = @character_id AND v.version = @version
+  AND (v.brand_id = sqlc.narg('brand_id')::bigint OR (sqlc.narg('brand_id')::bigint IS NULL AND v.brand_id IS NULL))
+ORDER BY st.id DESC;
+
+-- name: GetCharacterStudy :one
+-- One Study of the owner's Character Version, with its image; the image columns are NULL until the job succeeds.
+SELECT st.id, st.object_key, st.content_type, st.size_bytes, st.sha256, st.width, st.height
+FROM character_studies st
+JOIN character_versions v ON v.id = st.character_version_id
+WHERE st.id = @id AND v.character_id = @character_id AND v.version = @version
+  AND (v.brand_id = sqlc.narg('brand_id')::bigint OR (sqlc.narg('brand_id')::bigint IS NULL AND v.brand_id IS NULL));
+
+-- name: SetCharacterStudyImage :exec
+-- Set once, when the Study's Render Job succeeds.
+UPDATE character_studies
+SET object_key = @object_key, content_type = @content_type, size_bytes = @size_bytes, sha256 = @sha256, width = @width, height = @height
+WHERE render_job_id = @render_job_id AND object_key IS NULL;

@@ -2140,6 +2140,95 @@ paths:
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
+  /brands/{brandId}/characters/{characterId}/versions/{version}/studies:
+    parameters:
+      - { name: brandId, in: path, required: true, schema: { type: integer, format: int64 } }
+      - { name: characterId, in: path, required: true, schema: { type: integer, format: int64 } }
+      - { name: version, in: path, required: true, schema: { type: integer, format: int32 } }
+    get:
+      operationId: listCharacterStudies
+      summary: |
+        The master-portrait Character Studies of a Character Version, newest first, with the estimate of one more
+        (ADR-0014). Studies are internal production notes: a Brand Approver or Client Viewer gets 403. Another Brand's answers 404.
+      responses:
+        "200":
+          description: The Studies.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CharacterStudies" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+    post:
+      operationId: generateCharacterStudies
+      summary: |
+        Generate 1 to 4 master-portrait Studies of a draft Character Version: from its physical description
+        (text-to-image, source "description"), or from its master portrait with the Step 01 Option 3 or Option 4 Prompt
+        Template (source "option3" or "option4", which need subject and pronouns). Each Study is a Render Job of the
+        Character Version, made by the worker, with a Cost Entry attributed to the Character's Brand, or to Agency
+        Overhead for an Agency-owned Character. A count outside 1 to 4, an unknown source or one the draft cannot fill yet
+        answers 400 invalid_input; a locked version 409 version_locked. Editor and Account Manager only. Needs X-CSRF-Token.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [source, count]
+              properties:
+                source: { type: string, enum: [description, option3, option4] }
+                count: { type: integer, minimum: 1, maximum: 4 }
+      responses:
+        "201":
+          description: Queued; the Studies of the version, the new ones pending.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CharacterStudies" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /brands/{brandId}/characters/{characterId}/versions/{version}/studies/{studyId}/image:
+    parameters:
+      - { name: brandId, in: path, required: true, schema: { type: integer, format: int64 } }
+      - { name: characterId, in: path, required: true, schema: { type: integer, format: int64 } }
+      - { name: version, in: path, required: true, schema: { type: integer, format: int32 } }
+      - { name: studyId, in: path, required: true, schema: { type: integer, format: int64 } }
+    get:
+      operationId: previewCharacterStudy
+      summary: |
+        A Study's image for inline display, streamed through the API with the policy checked on every request. A Study
+        without an image answers 404; a Brand Approver or Client Viewer gets 403.
+      responses:
+        "200": { $ref: "#/components/responses/ReferenceContent" }
+        "206": { $ref: "#/components/responses/ReferenceContent" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "416": { $ref: "#/components/responses/RangeNotSatisfiable" }
+  /brands/{brandId}/characters/{characterId}/versions/{version}/studies/{studyId}/choose:
+    parameters:
+      - { name: brandId, in: path, required: true, schema: { type: integer, format: int64 } }
+      - { name: characterId, in: path, required: true, schema: { type: integer, format: int64 } }
+      - { name: version, in: path, required: true, schema: { type: integer, format: int32 } }
+      - { name: studyId, in: path, required: true, schema: { type: integer, format: int64 } }
+    post:
+      operationId: chooseCharacterStudy
+      summary: |
+        Make a Study's image the master portrait of the draft Character Version. A Study without an image (pending,
+        refused or failed) answers 409 study_not_ready; a locked version 409 version_locked. Editor and Account Manager only. Needs
+        X-CSRF-Token.
+      responses:
+        "200":
+          description: Chosen.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CharacterVersion" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
   /brands/{brandId}/voices:
     parameters:
       - { name: brandId, in: path, required: true, schema: { type: integer, format: int64 } }
@@ -2308,6 +2397,92 @@ paths:
         "400": { $ref: "#/components/responses/Error" }
         "401": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /agency/characters/{characterId}/versions/{version}/studies:
+    parameters:
+      - { name: characterId, in: path, required: true, schema: { type: integer, format: int64 } }
+      - { name: version, in: path, required: true, schema: { type: integer, format: int32 } }
+    get:
+      operationId: listAgencyCharacterStudies
+      summary: |
+        The master-portrait Character Studies of a Character Version, newest first, with the estimate of one more
+        (ADR-0014). Studies are internal production notes: a Brand Approver or Client Viewer gets 403. Agency Admin only.
+      responses:
+        "200":
+          description: The Studies.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CharacterStudies" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+    post:
+      operationId: generateAgencyCharacterStudies
+      summary: |
+        Generate 1 to 4 master-portrait Studies of a draft Character Version: from its physical description
+        (text-to-image, source "description"), or from its master portrait with the Step 01 Option 3 or Option 4 Prompt
+        Template (source "option3" or "option4", which need subject and pronouns). Each Study is a Render Job of the
+        Character Version, made by the worker, with a Cost Entry attributed to the Character's Brand, or to Agency
+        Overhead for an Agency-owned Character. A count outside 1 to 4, an unknown source or one the draft cannot fill yet
+        answers 400 invalid_input; a locked version 409 version_locked. Agency Admin only. Needs X-CSRF-Token.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [source, count]
+              properties:
+                source: { type: string, enum: [description, option3, option4] }
+                count: { type: integer, minimum: 1, maximum: 4 }
+      responses:
+        "201":
+          description: Queued; the Studies of the version, the new ones pending.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CharacterStudies" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /agency/characters/{characterId}/versions/{version}/studies/{studyId}/image:
+    parameters:
+      - { name: characterId, in: path, required: true, schema: { type: integer, format: int64 } }
+      - { name: version, in: path, required: true, schema: { type: integer, format: int32 } }
+      - { name: studyId, in: path, required: true, schema: { type: integer, format: int64 } }
+    get:
+      operationId: previewAgencyCharacterStudy
+      summary: |
+        A Study's image for inline display, streamed through the API with the policy checked on every request. A Study
+        without an image answers 404; a Brand Approver or Client Viewer gets 403.
+      responses:
+        "200": { $ref: "#/components/responses/ReferenceContent" }
+        "206": { $ref: "#/components/responses/ReferenceContent" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "416": { $ref: "#/components/responses/RangeNotSatisfiable" }
+  /agency/characters/{characterId}/versions/{version}/studies/{studyId}/choose:
+    parameters:
+      - { name: characterId, in: path, required: true, schema: { type: integer, format: int64 } }
+      - { name: version, in: path, required: true, schema: { type: integer, format: int32 } }
+      - { name: studyId, in: path, required: true, schema: { type: integer, format: int64 } }
+    post:
+      operationId: chooseAgencyCharacterStudy
+      summary: |
+        Make a Study's image the master portrait of the draft Character Version. A Study without an image (pending,
+        refused or failed) answers 409 study_not_ready; a locked version 409 version_locked. Agency Admin only. Needs
+        X-CSRF-Token.
+      responses:
+        "200":
+          description: Chosen.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CharacterVersion" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
   /agency/voices:
     get:
@@ -3782,6 +3957,33 @@ components:
         model: { type: string, description: The model the SOP uses for this step. }
         settings: { type: string, description: "The SOP's settings for this step, in Indonesian." }
         text: { type: string, description: 'The filled prompt, ready to copy.' }
+    CharacterStudy:
+      type: object
+      required: [id, source, status, templateId, templateVersion, model, settings, prompt, estimatedMicros, chosen, createdBy, createdAt]
+      properties:
+        id: { type: integer, format: int64 }
+        source: { type: string, enum: [description, option3, option4], description: What the Study was generated from. }
+        status: { type: string, enum: [pending, succeeded, failed] }
+        failureReason: { type: string, description: "Why a failed Study has no image, in Indonesian." }
+        templateId: { type: string, description: 'The Prompt Template, such as "step01.option4"; empty from the description, which is the whole prompt.' }
+        templateVersion: { type: integer }
+        model: { type: string, description: The model pin it was sent to. }
+        settings: { type: string, description: "The SOP's settings for the step, in Indonesian." }
+        prompt: { type: string, description: The prompt it was sent. }
+        estimatedMicros: { type: integer, format: int64, description: "The estimate in micro-USD, recorded when it was queued." }
+        actualMicros: { type: integer, format: int64, description: "The actual cost in micro-USD, once the Render Job ended." }
+        sha256: { type: string, description: Of its image; absent without one. }
+        chosen: { type: boolean, description: Its image is the draft's master portrait now. }
+        createdBy: { type: string, description: Email of the person who generated it. }
+        createdAt: { type: string, format: date-time }
+    CharacterStudies:
+      type: object
+      required: [studies]
+      properties:
+        estimateMicros: { type: integer, format: int64, description: "The information-only estimate of one more Study, in micro-USD (ADR-0013)." }
+        studies:
+          type: array
+          items: { $ref: "#/components/schemas/CharacterStudy" }
     Character:
       type: object
       required: [id, name, persona, createdBy, createdAt, versions]

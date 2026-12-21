@@ -51,7 +51,7 @@ SELECT campaign_id,
        COALESCE(sum(estimated_micros) FILTER (WHERE qc), 0)::bigint AS qc_estimated_micros,
        COALESCE(sum(actual_micros) FILTER (WHERE qc), 0)::bigint AS qc_actual_micros
 FROM cost_ledger
-WHERE brand_id = @brand_id::bigint
+WHERE brand_id = @brand_id::bigint AND campaign_id IS NOT NULL -- a Character Study belongs to no Campaign
 GROUP BY campaign_id;
 
 -- name: AdCosts :many

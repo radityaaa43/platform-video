@@ -282,3 +282,81 @@ func (s *server) previewCharacterEvidence() http.HandlerFunc {
 		return s.cat.OpenCharacterEvidence(r.Context(), actor(r), ownerOf(r), pathID(r, "characterID"), version, pathID(r, "checkID"))
 	})
 }
+
+type characterStudyJSON struct {
+	ID              int64     `json:"id"`
+	Source          string    `json:"source"`
+	Status          string    `json:"status"`
+	FailureReason   string    `json:"failureReason,omitempty"`
+	TemplateID      string    `json:"templateId"`
+	TemplateVersion int       `json:"templateVersion"`
+	Model           string    `json:"model"`
+	Settings        string    `json:"settings"`
+	Prompt          string    `json:"prompt"`
+	EstimatedMicros int64     `json:"estimatedMicros"`
+	ActualMicros    *int64    `json:"actualMicros,omitempty"`
+	SHA256          string    `json:"sha256,omitempty"`
+	Chosen          bool      `json:"chosen"`
+	CreatedBy       string    `json:"createdBy"`
+	CreatedAt       time.Time `json:"createdAt"`
+}
+
+func toStudiesJSON(s catalog.Studies) map[string]any {
+	out := []characterStudyJSON{}
+	for _, st := range s.Studies {
+		out = append(out, characterStudyJSON{ID: st.ID, Source: st.Source, Status: st.Status, FailureReason: st.FailureReason, TemplateID: st.TemplateID,
+			TemplateVersion: st.TemplateVersion, Model: st.Model, Settings: st.Settings, Prompt: st.Prompt, EstimatedMicros: st.EstimatedMicros,
+			ActualMicros: st.ActualMicros, SHA256: st.SHA256, Chosen: st.Chosen, CreatedBy: st.CreatedBy, CreatedAt: st.CreatedAt})
+	}
+	body := map[string]any{"studies": out}
+	if s.EstimateMicros != nil {
+		body["estimateMicros"] = *s.EstimateMicros
+	}
+	return body
+}
+
+func (s *server) listCharacterStudies(w http.ResponseWriter, r *http.Request) {
+	s.withVersion(w, r, func(version int32) {
+		st, err := s.cat.ListStudies(r.Context(), actor(r), ownerOf(r), pathID(r, "characterID"), version)
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, toStudiesJSON(st))
+	})
+}
+
+func (s *server) generateCharacterStudies(w http.ResponseWriter, r *http.Request) {
+	s.withVersion(w, r, func(version int32) {
+		var body struct {
+			Source string `json:"source"`
+			Count  int    `json:"count"`
+		}
+		if !decode(w, r, &body) {
+			return
+		}
+		st, err := s.cat.GenerateStudies(r.Context(), actor(r), ownerOf(r), pathID(r, "characterID"), version, body.Source, body.Count)
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		writeJSON(w, http.StatusCreated, toStudiesJSON(st))
+	})
+}
+
+func (s *server) chooseCharacterStudy(w http.ResponseWriter, r *http.Request) {
+	s.withVersion(w, r, func(version int32) {
+		v, err := s.cat.ChooseStudy(r.Context(), actor(r), ownerOf(r), pathID(r, "characterID"), version, pathID(r, "studyID"))
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, toCharacterVersionJSON(v))
+	})
+}
+
+func (s *server) previewCharacterStudy() http.HandlerFunc {
+	return s.serveCharacterFile(func(r *http.Request, version int32) (string, io.ReadSeekCloser, error) {
+		return s.cat.OpenStudyImage(r.Context(), actor(r), ownerOf(r), pathID(r, "characterID"), version, pathID(r, "studyID"))
+	})
+}

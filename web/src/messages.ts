@@ -27,6 +27,7 @@ const messages: Record<string, string> = {
     "Video ditolak: gunakan MP4 dengan codec H.264, durasi paling lama 60 detik, dan sisi 256 sampai 8192 px. Perbaiki video, lalu impor lagi.",
   invalid_audio: "Audio ditolak: berkas rusak atau tidak berisi suara. Perbaiki berkas, lalu unggah lagi.",
   character_version_not_locked: "Versi Character ini belum terkunci. Selesaikan gate Character dan kunci versinya, atau pilih versi yang sudah terkunci.",
+  study_not_ready: "Study ini belum punya gambar untuk dipilih. Tunggu sampai selesai dibuat, atau buat Study baru.",
   version_locked: "Versi ini sudah terkunci dan tidak bisa diubah lagi. Muat ulang halaman untuk melihat keadaan terbarunya.",
   shot_limit: "Storyboard ini sudah berisi 20 Shot, batas maksimalnya. Ubah Shot yang ada, bukan menambah yang baru.",
   claim_not_approved:
@@ -121,6 +122,8 @@ const auditActions: Record<string, string> = {
   "character.check_recorded": "Pemeriksaan Character dicatat",
   "character.created": "Character dibuat",
   "character.image_added": "Gambar Character ditambahkan",
+  "character.studies_requested": "Character Study dibuat",
+  "character.study_chosen": "Character Study dipilih",
   "character.version_locked": "Versi Character dikunci",
   "character.version_updated": "Identitas Character diubah",
   "claim.created": "Approved Claim dibuat",
@@ -215,6 +218,13 @@ const auditAreas: Record<string, string> = {
   invitations: "undangan Brand",
 };
 
+// What a Character Study was generated from, as the audit entry names it.
+const studySources: Record<string, string> = {
+  description: "deskripsi fisik",
+  option3: "potret master (Option 3)",
+  option4: "potret master (Option 4)",
+};
+
 const characterChecks: Record<string, string> = {
   skin_texture: "tekstur kulit",
   reference_angles: "sudut referensi",
@@ -280,6 +290,8 @@ const auditDetails: Record<string, (m: Metadata, subjectId?: number | null) => s
   "character.check_recorded": (m) => `Pemeriksaan ${characterChecks[m.check ?? ""] ?? "Character"} dicatat.`,
   "character.created": created("Character"),
   "character.image_added": (m) => `Gambar${quoted(m.filename)} ditambahkan.`,
+  "character.studies_requested": (m) => `${m.count ?? "Beberapa"} Study potret master diminta dari ${studySources[m.source ?? ""] ?? "Character"}.`,
+  "character.study_chosen": () => "Study dipilih sebagai potret master.",
   "character.version_locked": (m) => `Versi ${m.version} dikunci.`,
   "character.version_updated": () => "Subjek, kata ganti, dan deskripsi fisik diperbarui.",
   "claim.created": (m) => `Approved Claim versi ${m.version} dibuat.`,
