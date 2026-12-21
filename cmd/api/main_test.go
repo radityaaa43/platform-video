@@ -97,10 +97,14 @@ func TestS3StorageIsAllOrNothing(t *testing.T) {
 }
 
 // The API follows the worker's PROVIDERS_LIVE switch (ADR-0015): its jobs are priced and named by the Providers the worker
-// calls, and drafting never falls back to a fake when live is on.
+// calls, and drafting runs on Claude when live is on, never on a fake.
 func TestTheAPIFollowsTheLiveProviderSwitch(t *testing.T) {
-	if _, err := loadConfig(envOf(map[string]string{"APP_ENV": "development", "PROVIDERS_LIVE": "true", "HEYGEN_API_KEY": "k"})); err == nil || !strings.Contains(err.Error(), "ELEVENLABS_API_KEY") {
+	if _, err := loadConfig(envOf(map[string]string{"APP_ENV": "development", "PROVIDERS_LIVE": "true", "HEYGEN_API_KEY": "k", "ANTHROPIC_API_KEY": "k"})); err == nil || !strings.Contains(err.Error(), "ELEVENLABS_API_KEY") {
 		t.Errorf("live without the ElevenLabs key: %v", err)
+	}
+	if _, err := loadConfig(envOf(map[string]string{"APP_ENV": "development", "PROVIDERS_LIVE": "true", "ELEVENLABS_API_KEY": "k", "HEYGEN_API_KEY": "k", "FAL_KEY": "k",
+		"ELEVENLABS_USD_PER_1K_CHARS": "0.08", "HEYGEN_USD_PER_SECOND": "0.10", "FAL_USD_PER_SECOND": "0.08"})); err == nil || !strings.Contains(err.Error(), "ANTHROPIC_API_KEY") {
+		t.Errorf("live without the Anthropic key: %v", err)
 	}
 	c, err := loadConfig(envOf(map[string]string{"APP_ENV": "development"}))
 	if err != nil {
@@ -110,12 +114,15 @@ func TestTheAPIFollowsTheLiveProviderSwitch(t *testing.T) {
 		t.Errorf("default: %v %s %s %s, want fakes", planner, act.Name(), voice.Name(), talking.Name())
 	}
 	c, err = loadConfig(envOf(map[string]string{"APP_ENV": "development", "PROVIDERS_LIVE": "true", "ELEVENLABS_API_KEY": "k", "HEYGEN_API_KEY": "k", "FAL_KEY": "k",
-		"ELEVENLABS_USD_PER_1K_CHARS": "0.08", "HEYGEN_USD_PER_SECOND": "0.10", "FAL_USD_PER_SECOND": "0.08"}))
+		"ANTHROPIC_API_KEY": "k", "ELEVENLABS_USD_PER_1K_CHARS": "0.08", "HEYGEN_USD_PER_SECOND": "0.10", "FAL_USD_PER_SECOND": "0.08"}))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if planner, act, voice, talking := providersFor(c); planner != nil || act.Name() != "fal" || voice.Name() != "elevenlabs" || talking.Name() != "heygen" {
+	if planner, act, voice, talking := providersFor(c); planner == nil || planner.Name() != "claude" || act.Name() != "fal" || voice.Name() != "elevenlabs" || talking.Name() != "heygen" {
 		t.Errorf("live: %v %s %s %s", planner, act.Name(), voice.Name(), talking.Name())
+	}
+	if c.Live.Planner.MaxCallMicros != 5_000_000 { // a draft is held under PROVIDER_MAX_CALL_USD, default US$5
+		t.Errorf("draft ceiling: %d", c.Live.Planner.MaxCallMicros)
 	}
 }
 

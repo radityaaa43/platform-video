@@ -1,5 +1,5 @@
 // Package provider holds the request/result types shared by Provider adapters
-// and the adapters themselves (Fake, ElevenLabs, HeyGen, Fal). Capability interfaces
+// and the adapters themselves (Fake, ElevenLabs, HeyGen, Fal, Claude). Capability interfaces
 // live with their consumer in internal/production.
 package provider
 
@@ -74,6 +74,7 @@ type ActionVideo struct {
 
 // ScriptRequest is what a script planner drafts a storyboard from: the Campaign brief, the Character persona, the
 // SKUs, the Scenes and the Approved Claims valid for the SKUs. Variants is X, how many hook and CTA pairs to write.
+// Category, Subject and Description fill the Step 06 Prompt Template and the Character it presents.
 type ScriptRequest struct {
 	CoreMessage string
 	Variants    int
@@ -82,9 +83,12 @@ type ScriptRequest struct {
 	Language    string // "id" or "en"
 	Tone        string
 	CTA         string
-	Target      int // target duration in seconds
+	Target      int    // target duration in seconds
+	Category    string // what the product demo is of: the Campaign's Product names, as the catalog has no category
 	Character   string
+	Subject     string // the Character Version's subject, such as "woman"
 	Persona     string
+	Description string   // the Character Version's physical description
 	SKUs        []string // "Product - SKU"
 	Scenes      []ScriptScene
 	Claims      []ScriptClaim
@@ -102,20 +106,24 @@ type ScriptClaim struct {
 	Text string
 }
 
-// ScriptShot is one drafted Shot. Seconds is a target; ClaimIDs lists the Approved Claims its dialogue cites.
+// ScriptShot is one drafted Shot. Seconds is a target; ClaimIDs lists the Approved Claims its dialogue cites. The JSON
+// names are those a live planner answers with.
 type ScriptShot struct {
-	Role           string
-	Seconds        int
-	Framing        string
-	Action         string
-	Dialogue       string
-	AudioMode      string
-	SceneVersionID int64 // 0 means none
-	ClaimIDs       []int64
+	Role           string  `json:"role"`
+	Seconds        int     `json:"seconds"`
+	Framing        string  `json:"framing"`
+	Action         string  `json:"action"`
+	Dialogue       string  `json:"dialogue"`
+	AudioMode      string  `json:"audio_mode"`
+	SceneVersionID int64   `json:"scene_version_id"` // 0 means none
+	ClaimIDs       []int64 `json:"claim_ids"`
 }
 
 // ScriptVariant is the hook and CTA that make one Variant differ from the others.
-type ScriptVariant struct{ Hook, CTA ScriptShot }
+type ScriptVariant struct {
+	Hook ScriptShot `json:"hook"`
+	CTA  ScriptShot `json:"cta"`
+}
 
 // Script is a drafted storyboard: the Shots every Variant shares (product reveal, demonstration, result detail, in
 // that order) and one hook and CTA per Variant.

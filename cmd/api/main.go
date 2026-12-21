@@ -85,7 +85,8 @@ func loadConfig(getenv func(string) string) (config, error) {
 		return c, errors.New("ACCOUNT_TOKEN_KEY is required when INSTAGRAM_CLIENT_ID is set in production")
 	}
 	var err error
-	if c.Live, err = provider.LiveFromEnv(getenv, nil); err != nil { // this process never calls them: no HTTP client
+	// Of the live adapters, this process calls only the script planner; a draft at max_tokens may take minutes.
+	if c.Live, err = provider.LiveFromEnv(getenv, &http.Client{Timeout: 5 * time.Minute}); err != nil {
 		return c, err
 	}
 	if c.S3, err = storage.S3FromEnv(getenv); err != nil {
@@ -221,11 +222,11 @@ func serve(ctx context.Context, cfg config, ids *identity.Service, store storage
 }
 
 // providersFor follows the worker's switch (ADR-0015). Without PROVIDERS_LIVE, development drafts with the fake planner
-// (production answers 503 instead of faking a draft) and jobs are priced and named by the fakes. With it, jobs are priced
-// and named by the live adapters the worker calls, and drafting has no planner, so it answers 503, until a live one exists.
+// (production answers 503 instead of faking a draft) and jobs are priced and named by the fakes. With it, drafting calls
+// Claude, and jobs are priced and named by the live adapters the worker calls.
 func providersFor(cfg config) (storyboard.ScriptPlanner, production.ActionProvider, production.VoiceProvider, production.TalkingShotProvider) {
 	if cfg.Live.On {
-		return nil, cfg.Live.Actions, cfg.Live.Voice, cfg.Live.Talking
+		return cfg.Live.Planner, cfg.Live.Actions, cfg.Live.Voice, cfg.Live.Talking
 	}
 	var planner storyboard.ScriptPlanner
 	if cfg.Env == "development" {
