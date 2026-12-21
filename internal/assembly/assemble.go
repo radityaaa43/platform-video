@@ -1,5 +1,5 @@
 // Package assembly turns the Selected Takes of a locked Storyboard Version into a Video Version with FFmpeg (Workflow V2
-// Step 11): 9:16, 1080x1920, 30 fps, subtitles and an AI Disclosure marker. The render worker runs it; the API only
+// Step 11): 9:16, 1080x1920, 30 fps, subtitles, the brief's CTA and an AI Disclosure marker and label. The render worker runs it; the API only
 // queues it, in the transaction that sets the last Selected Take. A Video Version is only ever inserted, so a changed
 // Selected Take makes the next version and leaves the earlier ones as they were.
 package assembly
@@ -35,8 +35,7 @@ import (
 // The master format of the pilot (ENGINEERING.md): MP4, H.264, 1080x1920, constant 30 fps, AAC.
 const (
 	Width, Height, FPS = 1080, 1920, 30
-	// Disclosure is the AI Disclosure marker written into the MP4's metadata (comment tag).
-	// shortcut: a metadata marker, not a burned-in overlay: a visible label needs a bundled font, so it comes with the Publication Package.
+	// Disclosure is the AI Disclosure marker written into the MP4's metadata (comment tag); DisclosureLabel is the visible one.
 	Disclosure    = "AI Disclosure: this video contains AI-generated content"
 	encodeTimeout = 8 * time.Minute
 	// The SOP export target's loudness: -16 LUFS integrated, true peak at most -1 dBTP.
@@ -96,6 +95,8 @@ type Manifest struct {
 	Loudness *ManifestLoudness `json:"loudness,omitempty"`
 	// Music is the Brand Kit track mixed under the dialogue; absent when no track was valid at the moment of assembly.
 	Music *ManifestMusic `json:"music,omitempty"`
+	// CTA is absent when no Shot has the CTA role, and from Video Versions assembled before the overlay.
+	CTA *ManifestCTA `json:"cta,omitempty"`
 }
 
 // ManifestMusic is the licensed track a Video Version carries, and the licence it was used under.
@@ -106,6 +107,14 @@ type ManifestMusic struct {
 	License    string    `json:"license"`
 	ValidFrom  time.Time `json:"validFrom"`
 	ValidUntil time.Time `json:"validUntil"`
+}
+
+// ManifestCTA is the brief's CTA as burned onto the CTA Shot, from StartMs to EndMs of the video.
+type ManifestCTA struct {
+	Text    string `json:"text"`
+	ShotID  int64  `json:"shotId"`
+	StartMs int64  `json:"startMs"`
+	EndMs   int64  `json:"endMs"`
 }
 
 type ManifestFormat struct {
@@ -155,6 +164,8 @@ type ManifestLoudness struct {
 type ManifestAIDisclosure struct {
 	Marker string `json:"marker"`
 	Text   string `json:"text"`
+	// Label is the visible label burned onto every frame, absent from Video Versions assembled before it.
+	Label string `json:"label,omitempty"`
 }
 
 // segment is one Shot as it is cut into the video.
@@ -219,6 +230,15 @@ func (a *Assembler) Assemble(ctx context.Context, brandID, versionID int64) erro
 	if err != nil {
 		return err
 	}
+	ctaText, err := q.GetVersionBriefCTA(ctx, db.GetVersionBriefCTAParams{VersionID: versionID, BrandID: brandID})
+	if err != nil {
+		return err
+	}
+	cta := ctaOf(segs, ctaText)
+	draw, err := overlay(dir, cta)
+	if err != nil {
+		return err
+	}
 	vtt, srt, cues := subtitles(segs)
 	subs, srtFile := filepath.Join(dir, "subtitles.vtt"), filepath.Join(dir, "subtitles.srt")
 	if err := os.WriteFile(subs, vtt, 0o600); err != nil {
@@ -231,7 +251,7 @@ func (a *Assembler) Assemble(ctx context.Context, brandID, versionID int64) erro
 	out := filepath.Join(dir, "out.mp4")
 	in, err := measure(work, measureArgs(segs, music))
 	if err == nil {
-		err = run(work, ffmpegArgs(segs, music, normalize(in), subs, out))
+		err = run(work, ffmpegArgs(segs, music, normalize(in), draw, subs, out))
 	}
 	if err != nil {
 		if errors.Is(work.Err(), context.DeadlineExceeded) {
@@ -261,6 +281,7 @@ func (a *Assembler) Assemble(ctx context.Context, brandID, versionID int64) erro
 	}
 	vttSum := sha256.Sum256(vtt)
 	manifest, total := manifestOf(segs, cues, hex.EncodeToString(vttSum[:]))
+	manifest.CTA = cta
 	manifest.Loudness = &ManifestLoudness{TargetLUFS: LoudnessLUFS, TargetTruePeakDBTP: TruePeakDBTP, MeasuredLUFS: finite(got.I), MeasuredTruePeakDBTP: finite(got.TP)}
 	manifest.Music = track
 	raw, err := json.Marshal(manifest)
@@ -484,13 +505,14 @@ func measureArgs(segs []segment, music string) []string {
 }
 
 // ffmpegArgs encodes the joined Shots to the SOP export target, H.264 CRF 19 yuv420p with AAC 48 kHz stereo at 192 kbps,
-// its audio through norm, and embeds the subtitles.
-func ffmpegArgs(segs []segment, music, norm, subs, out string) []string {
+// its audio through norm and its video through draw, and embeds the subtitles.
+func ffmpegArgs(segs []segment, music, norm, draw, subs, out string) []string {
 	inputs, n, video, audio := graph(segs, music)
+	video = append(video, "[v]"+draw+"[vd]")
 	args := append([]string{"-nostdin", "-hide_banner", "-loglevel", "error", "-y"}, inputs...)
 	args = append(args, "-protocol_whitelist", "file", "-i", subs)
 	return append(args, "-filter_complex", strings.Join(append(video, audio...), ";")+";[a]"+norm+"[an]",
-		"-map", "[v]", "-map", "[an]", "-map", fmt.Sprintf("%d:0", n),
+		"-map", "[vd]", "-map", "[an]", "-map", fmt.Sprintf("%d:0", n),
 		"-c:v", "libx264", "-preset", "veryfast", "-crf", "19", "-pix_fmt", "yuv420p", "-r", fmt.Sprint(FPS),
 		"-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-c:s", "mov_text", "-metadata:s:s:0", "language=und",
 		"-metadata", "comment="+Disclosure, "-movflags", "+faststart", "-threads", "2", out)
@@ -602,7 +624,7 @@ func manifestOf(segs []segment, cues int, vttChecksum string) (Manifest, int64) 
 	m := Manifest{
 		Format:       ManifestFormat{Container: "mp4", VideoCodec: "h264", AudioCodec: "aac", Width: Width, Height: Height, FPS: FPS},
 		Subtitles:    ManifestSubtitles{Format: "webvtt", EmbeddedAs: "mov_text", Cues: cues, Checksum: vttChecksum},
-		AIDisclosure: ManifestAIDisclosure{Marker: "metadata", Text: Disclosure},
+		AIDisclosure: ManifestAIDisclosure{Marker: "metadata", Text: Disclosure, Label: DisclosureLabel},
 		Shots:        make([]ManifestShot, len(segs)),
 	}
 	var total int64
