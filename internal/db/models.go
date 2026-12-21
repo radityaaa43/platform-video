@@ -258,6 +258,7 @@ type CharacterStudy struct {
 	Sha256             pgtype.Text
 	Width              pgtype.Int4
 	Height             pgtype.Int4
+	Description        pgtype.Text
 }
 
 type CharacterVersion struct {

@@ -27,6 +27,7 @@ type characterStudyJSON struct {
 	EstimatedMicros int64  `json:"estimatedMicros"`
 	ActualMicros    *int64 `json:"actualMicros"`
 	SHA256          string `json:"sha256"`
+	Description     string `json:"description"`
 	Chosen          bool   `json:"chosen"`
 	CreatedBy       string `json:"createdBy"`
 }

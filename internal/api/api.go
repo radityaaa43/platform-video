@@ -116,6 +116,9 @@ func New(cfg Config, ids *identity.Service) http.Handler {
 	if q, ok := cfg.Production.(catalog.StudyQueue); ok { // and the Render Jobs of Character Studies
 		s.cat.Studies = q
 	}
+	if t, ok := cfg.Planner.(catalog.TraitExtractor); ok { // Claude, or the Fake, drafts storyboards and extracts traits alike
+		s.cat.Traits = t
+	}
 	if q, ok := cfg.Production.(production.TakeQCQueue); ok {
 		s.prod.AutoQC = q
 	}
@@ -237,6 +240,7 @@ func New(cfg Config, ids *identity.Service) http.Handler {
 			r.Put("/brands/{brandID}/characters/{characterID}/versions/{version}", s.setCharacterIdentity)
 			r.Get("/brands/{brandID}/characters/{characterID}/versions/{version}/studies", s.listCharacterStudies)
 			r.Post("/brands/{brandID}/characters/{characterID}/versions/{version}/studies", s.generateCharacterStudies)
+			r.Post("/brands/{brandID}/characters/{characterID}/versions/{version}/studies/traits", s.extractCharacterTraits)
 			r.Get("/brands/{brandID}/characters/{characterID}/versions/{version}/studies/{studyID}/image", s.previewCharacterStudy())
 			r.Post("/brands/{brandID}/characters/{characterID}/versions/{version}/studies/{studyID}/choose", s.chooseCharacterStudy)
 			r.Get("/brands/{brandID}/overview", s.brandOverview)
@@ -262,6 +266,7 @@ func New(cfg Config, ids *identity.Service) http.Handler {
 			r.Post("/agency/characters", s.createCharacter)
 			r.Get("/agency/characters/{characterID}/versions/{version}/studies", s.listCharacterStudies)
 			r.Post("/agency/characters/{characterID}/versions/{version}/studies", s.generateCharacterStudies)
+			r.Post("/agency/characters/{characterID}/versions/{version}/studies/traits", s.extractCharacterTraits)
 			r.Get("/agency/characters/{characterID}/versions/{version}/studies/{studyID}/image", s.previewCharacterStudy())
 			r.Post("/agency/characters/{characterID}/versions/{version}/studies/{studyID}/choose", s.chooseCharacterStudy)
 		})
@@ -670,6 +675,8 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 		writeError(w, http.StatusBadRequest, "invalid_input")
 	case errors.Is(err, storyboard.ErrPlannerUnavailable):
 		writeError(w, http.StatusServiceUnavailable, "planner_unavailable")
+	case errors.Is(err, catalog.ErrExtractorUnavailable):
+		writeError(w, http.StatusServiceUnavailable, "extractor_unavailable")
 	case errors.As(err, &storyboardGate):
 		writeJSON(w, http.StatusConflict, map[string]any{"error": "gate_failed", "missing": lockGapsJSON(storyboardGate.Missing)})
 	case errors.Is(err, production.ErrNotRegenerable):

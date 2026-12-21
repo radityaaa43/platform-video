@@ -34,9 +34,29 @@ const (
 	fakeScriptBaseMicros    = 20_000  // US$0.02 per draft
 	fakeScriptVariantMicros = 10_000  // plus US$0.01 per Variant
 	fakeCaptionMicros       = 5_000   // US$0.005 per caption
+	fakeTraitsMicros        = 10_000  // US$0.01 per trait extraction
 )
 
 func (f *Fake) Name() string { return "fake" }
+
+func (f *Fake) EstimateTraitsMicros(TraitRequest) int64 { return fakeTraitsMicros }
+
+// ExtractTraits writes the same Step 02 description for every photo.
+func (f *Fake) ExtractTraits(ctx context.Context, r TraitRequest) (Traits, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.Mode == FakeReject {
+		return Traits{}, fmt.Errorf("%w: fake rejection", ErrRejected)
+	}
+	f.calls++
+	f.generations++
+	if f.Mode == FakeAmbiguous {
+		return Traits{}, fmt.Errorf("%w: fake timeout after submit", ErrAmbiguous)
+	}
+	return Traits{Description: "A portrait of a 30-year-old person in a studio photography setup with flash lighting and a white background, " +
+		"high-realism, 8K, shallow depth of field. Even medium skin tone with visible pores, dark brown eyes, short black hair.",
+		CostMicros: fakeTraitsMicros}, nil
+}
 
 // Calls and Generations let tests prove no double submit and no double generation.
 func (f *Fake) Calls() int       { f.mu.Lock(); defer f.mu.Unlock(); return f.calls }
