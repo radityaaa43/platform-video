@@ -1,13 +1,14 @@
 import { redirect } from "react-router";
 
 import { api } from "@/api/client";
+import type { components } from "@/api/schema";
 import { errorMessage } from "@/messages";
 
 /** What Selective Regeneration and a limit extension answer with: done (`stopped` when the Shot hit its Generation Limit instead of starting) or a message. */
 export type LimitResult = { ok: true; stopped: boolean } | { error: string };
 
 /** The SOP's talking setting: "high" (Ekspresif) or the calmer "low" (Stabil). */
-export type Expressiveness = "high" | "low";
+export type Expressiveness = components["schemas"]["Expressiveness"];
 
 /** The talking setting a Regenerate or extension form chose; undefined when the Shot is not talking (the form has no choice). */
 export function expressivenessOf(form: FormData): Expressiveness | undefined {
