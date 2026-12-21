@@ -50,6 +50,26 @@ var gate = []gateCheck{
 	{"lip_sync", "Uji lip-sync belum dicatat.", 1},
 }
 
+// pronounSets are the pronouns a Character Version may use; an empty string means not chosen yet.
+var pronounSets = []string{"she_her", "he_him", "they_them"}
+
+const (
+	maxSubject             = 100
+	maxPhysicalDescription = 4000
+)
+
+// missingIdentity lists what the Prompt Templates need from a Character Version before it may lock.
+func missingIdentity(subject, pronouns string) []GateGap {
+	gaps := []GateGap{}
+	if subject == "" {
+		gaps = append(gaps, GateGap{Check: "subject", Message: "Subjek belum diisi."})
+	}
+	if pronouns == "" {
+		gaps = append(gaps, GateGap{Check: "pronouns", Message: "Kata ganti belum dipilih."})
+	}
+	return gaps
+}
+
 // missingChecks lists the gate checks that recorded (rows per check key) does not satisfy, in gate order.
 func missingChecks(recorded map[string]int64) []GateGap {
 	gaps := []GateGap{}
@@ -106,6 +126,10 @@ type CharacterVersion struct {
 	Angles    []CharacterImage
 	Checks    []CharacterCheck
 	Missing   []GateGap // empty once the gate passes and for a locked version
+
+	Subject             string  // the noun the Prompt Templates use, such as "woman"; empty until set
+	Pronouns            string  // she_her, he_him or they_them; empty until set
+	PhysicalDescription *string // nil when the actor may not read it (Client roles)
 }
 
 // Character is a synthetic presenter. Its persona is only this description.
@@ -147,7 +171,8 @@ func loadCharacters(ctx context.Context, q *db.Queries, owner Owner) ([]Characte
 	byCharacter := map[int64][]CharacterVersion{}
 	for _, v := range versions {
 		cv := CharacterVersion{ID: v.ID, Version: v.Version, Locked: v.LockedAt.Valid, LockedAt: v.LockedAt.Time, LockedBy: v.LockedBy.String,
-			CreatedBy: v.CreatedBy, CreatedAt: v.CreatedAt.Time, Angles: []CharacterImage{}, Checks: []CharacterCheck{}}
+			CreatedBy: v.CreatedBy, CreatedAt: v.CreatedAt.Time, Angles: []CharacterImage{}, Checks: []CharacterCheck{},
+			Subject: v.Subject, Pronouns: v.Pronouns, PhysicalDescription: &v.PhysicalDescription}
 		byCharacter[v.CharacterID] = append(byCharacter[v.CharacterID], cv)
 	}
 	for id := range byCharacter {
@@ -182,7 +207,7 @@ func loadCharacters(ctx context.Context, q *db.Queries, owner Owner) ([]Characte
 		for i := range vs {
 			vs[i].Missing = []GateGap{}
 			if !vs[i].Locked {
-				vs[i].Missing = missingChecks(recorded[vs[i].ID])
+				vs[i].Missing = append(missingIdentity(vs[i].Subject, vs[i].Pronouns), missingChecks(recorded[vs[i].ID])...)
 			}
 		}
 		out = append(out, Character{ID: c.ID, Name: c.Name, Persona: c.Persona, CreatedBy: c.CreatedBy, CreatedAt: c.CreatedAt.Time, Versions: vs})
@@ -217,6 +242,13 @@ func (s *Service) ListCharacters(ctx context.Context, actor access.Actor, owner 
 		return CharacterLibrary{}, err
 	}
 	chars, err := loadCharacters(ctx, q, owner)
+	if !owner.Agency && access.AuthorizeBrand(acc.Brand.HeldRoles, access.ReadProductionNotes) != nil {
+		for _, c := range chars {
+			for i := range c.Versions {
+				c.Versions[i].PhysicalDescription = nil
+			}
+		}
+	}
 	return CharacterLibrary{Brand: acc.Brand, CanManage: acc.CanManage, Characters: chars}, err
 }
 
@@ -427,11 +459,29 @@ func (s *Service) RecordVoiceCheck(ctx context.Context, actor access.Actor, owne
 	})
 }
 
-// LockCharacterVersion locks a draft once all five gate checks are recorded; otherwise it returns a *GateError
-// listing the missing ones. The check and the lock are one transaction on the locked row, so a check cannot be
-// added or changed between them.
+// SetCharacterIdentity sets a draft Character Version's subject, pronouns and physical description. Subject and
+// pronouns may stay empty on a draft; the lock asks for them.
+func (s *Service) SetCharacterIdentity(ctx context.Context, actor access.Actor, owner Owner, characterID int64, version int32, subject, pronouns, description string) (CharacterVersion, error) {
+	subject, description = strings.TrimSpace(subject), strings.TrimSpace(description)
+	return s.changeDraft(ctx, actor, owner, characterID, version, func(q *db.Queries, versionID int64) (audit.Event, error) {
+		if utf8.RuneCountInString(subject) > maxSubject || utf8.RuneCountInString(description) > maxPhysicalDescription ||
+			(pronouns != "" && !slices.Contains(pronounSets, pronouns)) {
+			return audit.Event{}, ErrInvalidInput // checked after the role, so a Client role learns nothing from it
+		}
+		err := q.SetCharacterVersionIdentity(ctx, db.SetCharacterVersionIdentityParams{ID: versionID, Subject: subject, Pronouns: pronouns, PhysicalDescription: description})
+		return audit.Event{Action: "character.version_updated", Metadata: map[string]string{"subject": subject, "pronouns": pronouns}}, err
+	})
+}
+
+// LockCharacterVersion locks a draft once its subject and pronouns are set and all five gate checks are recorded;
+// otherwise it returns a *GateError listing what is missing. The check and the lock are one transaction on the
+// locked row, so a check cannot be added or changed between them.
 func (s *Service) LockCharacterVersion(ctx context.Context, actor access.Actor, owner Owner, characterID int64, version int32) (CharacterVersion, error) {
 	return s.changeDraft(ctx, actor, owner, characterID, version, func(q *db.Queries, versionID int64) (audit.Event, error) {
+		identity, err := q.GetCharacterVersionIdentity(ctx, versionID)
+		if err != nil {
+			return audit.Event{}, err
+		}
 		counts, err := q.CountCharacterChecks(ctx, versionID)
 		if err != nil {
 			return audit.Event{}, err
@@ -440,7 +490,7 @@ func (s *Service) LockCharacterVersion(ctx context.Context, actor access.Actor, 
 		for _, c := range counts {
 			recorded[c.CheckKey] = c.Recorded
 		}
-		if missing := missingChecks(recorded); len(missing) > 0 {
+		if missing := append(missingIdentity(identity.Subject, identity.Pronouns), missingChecks(recorded)...); len(missing) > 0 {
 			return audit.Event{}, &GateError{Missing: missing}
 		}
 		err = q.SetCharacterVersionLocked(ctx, db.SetCharacterVersionLockedParams{ID: versionID, LockedBy: pgInt8(actor.UserID)})

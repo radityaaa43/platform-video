@@ -135,6 +135,7 @@ const (
 	ConnectAccounts                          // connect, renew and revoke a Brand's Instagram account through OAuth: Account Manager and Publisher
 	SchedulePublication                      // schedule a package, retry an uncertain publish and close a Takedown Task: Account Manager and Publisher
 	EnterMetrics                             // enter Metric Snapshots by hand on a Post: Account Manager and Publisher
+	ReadProductionNotes                      // see internal production notes, such as a Character's physical description: Agency staff roles only
 )
 
 // AuthorizeBrand checks action on a Brand where the actor holds the roles in held. Production material needs a
@@ -155,7 +156,7 @@ func AuthorizeBrand(held []string, action BrandAction) error {
 		if slices.Contains(held, "editor") {
 			return nil
 		}
-	case ReadCost, ReadVideo:
+	case ReadCost, ReadVideo, ReadProductionNotes:
 		if slices.ContainsFunc(held, func(r string) bool {
 			return slices.Contains([]string{"account_manager", "editor", "qc_reviewer", "publisher"}, r)
 		}) {

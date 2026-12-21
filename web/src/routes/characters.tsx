@@ -127,7 +127,7 @@ export function CharactersPage() {
                       Buka
                     </Button>
                     <span className="text-meta text-muted-foreground">
-                      {latest.locked ? `Versi ${latest.version} terkunci` : `${5 - latest.missing.length} dari 5 pemeriksaan tercatat`}
+                      {latest.locked ? `Versi ${latest.version} terkunci` : `${5 - latest.missing.filter((g) => g.check !== "subject" && g.check !== "pronouns").length} dari 5 pemeriksaan tercatat`}
                     </span>
                   </CardFooter>
                 </Card>

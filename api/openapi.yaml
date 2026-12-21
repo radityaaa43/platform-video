@@ -2060,8 +2060,9 @@ paths:
     post:
       operationId: lockCharacterVersion
       summary: |
-        Lock a Character Version. It succeeds only when all five gate checks are recorded (the Scene test in two
-        distinct Scenes); otherwise it answers 409 gate_failed listing each missing check in Indonesian. A locked
+        Lock a Character Version. It succeeds only when its subject and pronouns are set and all five gate checks are
+        recorded (the Scene test in two distinct Scenes); otherwise it answers 409 gate_failed listing each missing
+        item in Indonesian. A locked
         version never changes again; locking it twice answers 409 version_locked. Editor and Account Manager only.
         Needs X-CSRF-Token.
       responses:
@@ -2078,6 +2079,39 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/GateFailure" }
+  /brands/{brandId}/characters/{characterId}/versions/{version}:
+    parameters:
+      - { name: brandId, in: path, required: true, schema: { type: integer, format: int64 } }
+      - { name: characterId, in: path, required: true, schema: { type: integer, format: int64 } }
+      - { name: version, in: path, required: true, schema: { type: integer, format: int32 } }
+    put:
+      operationId: setCharacterIdentity
+      summary: |
+        Set a draft Character Version's subject, pronouns and physical description, which fill the Prompt Templates.
+        Subject and pronouns may stay empty on a draft; the lock needs both. Text is trimmed. A locked version answers
+        409 version_locked. Editor and Account Manager only. Needs X-CSRF-Token.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [subject, pronouns, physicalDescription]
+              properties:
+                subject: { type: string, maxLength: 100, description: 'A free English noun, such as "woman", "man" or "older man".' }
+                pronouns: { type: string, enum: ["", she_her, he_him, they_them] }
+                physicalDescription: { type: string, maxLength: 4000 }
+      responses:
+        "200":
+          description: Saved.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CharacterVersion" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
   /brands/{brandId}/voices:
     parameters:
       - { name: brandId, in: path, required: true, schema: { type: integer, format: int64 } }
@@ -3577,7 +3611,10 @@ components:
       type: object
       required: [check, message]
       properties:
-        check: { $ref: "#/components/schemas/GateCheckKey" }
+        check:
+          type: string
+          enum: [subject, pronouns, skin_texture, reference_angles, scene_test, voice_version, lip_sync]
+          description: The Character Version's subject and pronouns, then the gate checks (GateCheckKey).
         message: { type: string, description: "What is still missing, in Indonesian." }
     GateFailure:
       type: object
@@ -3622,7 +3659,7 @@ components:
         purgeState: { $ref: "#/components/schemas/PurgeState" }
     CharacterVersion:
       type: object
-      required: [id, version, locked, createdBy, createdAt, angles, checks, missing]
+      required: [id, version, locked, createdBy, createdAt, angles, checks, missing, subject, pronouns]
       properties:
         id: { type: integer, format: int64 }
         version: { type: integer, format: int32 }
@@ -3643,6 +3680,9 @@ components:
           type: array
           description: The gate checks not yet satisfied; empty once the version can be locked, and always empty when it is locked.
           items: { $ref: "#/components/schemas/GateGap" }
+        subject: { type: string, description: 'The noun the Prompt Templates name, such as "woman"; empty until set. Locked versions from before it existed read "person".' }
+        pronouns: { type: string, enum: ["", she_her, he_him, they_them], description: Empty until chosen. }
+        physicalDescription: { type: string, maxLength: 4000, description: Absent for a Brand Approver or Client Viewer. }
     Character:
       type: object
       required: [id, name, persona, createdBy, createdAt, versions]
