@@ -87,7 +87,7 @@ test("an Account Manager generates master-portrait Studies, compares them and ch
   await test.step("both Studies finish side by side and are compared", async () => {
     const studies = m.getByRole("region", { name: "Character Study", exact: true });
     for (const n of [1, 2]) {
-      await expect(studies.getByRole("button", { name: `Pilih Study ${n} sebagai potret master` })).toBeVisible({ timeout: 60_000 });
+      await expect(studies.getByRole("button", { name: `Pilih sebagai potret master: Study ${n}` })).toBeVisible({ timeout: 60_000 });
     }
     await expect(studies.getByText("Sedang dibuat")).toHaveCount(0);
     await expect(studies.getByRole("listitem").filter({ hasText: "Deskripsi fisik (text-to-image)" })).toHaveCount(2);
@@ -97,17 +97,17 @@ test("an Account Manager generates master-portrait Studies, compares them and ch
 
   await test.step("choosing a Study makes it the master portrait of the draft", async () => {
     const studies = m.getByRole("region", { name: "Character Study", exact: true });
-    await studies.getByRole("button", { name: "Pilih Study 2 sebagai potret master" }).click();
+    await studies.getByRole("button", { name: "Pilih sebagai potret master: Study 2" }).click();
     const chosen = studies.getByRole("listitem").filter({ hasText: "Study 2" });
     await expect(chosen.getByText("Potret master", { exact: true })).toBeVisible();
-    await expect(studies.getByRole("button", { name: "Pilih Study 2 sebagai potret master" })).toHaveCount(0);
-    await expect(studies.getByRole("button", { name: "Pilih Study 1 sebagai potret master" })).toBeVisible();
+    await expect(studies.getByRole("button", { name: "Pilih sebagai potret master: Study 2" })).toHaveCount(0);
+    await expect(studies.getByRole("button", { name: "Pilih sebagai potret master: Study 1" })).toBeVisible();
     await expectNoAxeViolations(m);
   });
 
   await test.step("on a phone the Studies stack and stay usable", async () => {
     await m.setViewportSize({ width: 390, height: 844 });
-    await expect(m.getByRole("region", { name: "Character Study", exact: true }).getByRole("button", { name: "Pilih Study 1 sebagai potret master" })).toBeVisible();
+    await expect(m.getByRole("region", { name: "Character Study", exact: true }).getByRole("button", { name: "Pilih sebagai potret master: Study 1" })).toBeVisible();
     await expectNoHorizontalOverflow(m);
     await expectNoAxeViolations(m);
   });

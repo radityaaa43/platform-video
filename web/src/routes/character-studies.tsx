@@ -136,7 +136,7 @@ function StudyTile({ s, n, base, editable, hidden }: { s: Study; n: number; base
               ))}
               <input type="hidden" name="intent" value="choose-study" />
               <input type="hidden" name="studyId" value={s.id} />
-              <Button type="submit" size="sm" variant="outline" loading={fetcher.state !== "idle"} aria-label={`Pilih ${label} sebagai potret master`} className="max-md:h-11">
+              <Button type="submit" size="sm" variant="outline" loading={fetcher.state !== "idle"} aria-label={`Pilih sebagai potret master: ${label}`} className="max-md:h-11">
                 Pilih sebagai potret master
               </Button>
             </fetcher.Form>
