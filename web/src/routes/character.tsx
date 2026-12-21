@@ -13,6 +13,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/design-system/ui/alert";
 import { Button } from "@/design-system/ui/button";
 import { errorMessage } from "@/messages";
 import { pronounOptions, saveIdentity } from "@/routes/character-identity-form";
+import { PromptPanel } from "@/routes/character-prompts";
 import { FormDialog, type FieldSpec, type FormResult } from "@/routes/library-dialog";
 import { evidenceMessages, fileFailure, imageMessages, pickFile, uploadBody } from "@/routes/library-upload";
 
@@ -198,6 +199,8 @@ export function CharacterPage() {
           ))}
         </DataList>
       </Section>
+
+      <PromptPanel prompts={v.prompts} />
 
       <LockPanel v={v} editable={editable} />
       {!canManage ? <p className="text-meta text-muted-foreground">Anda hanya bisa melihat Character milik {brand.name}.</p> : null}

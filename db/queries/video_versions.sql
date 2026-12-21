@@ -37,8 +37,8 @@ SELECT id FROM storyboard_versions WHERE id = @id AND brand_id = @brand_id AND l
 SELECT version, selection_key FROM video_versions WHERE storyboard_version_id = @version_id AND brand_id = @brand_id AND origin = 'assembled' ORDER BY version DESC LIMIT 1;
 
 -- name: InsertVideoVersion :one
-INSERT INTO video_versions (brand_id, storyboard_version_id, version, selection_key, uri, subtitles_uri, checksum, size_bytes, duration_ms, manifest, poster_uri)
-SELECT @brand_id, @version_id, COALESCE(max(version), 0) + 1, @selection_key, @uri, @subtitles_uri, @checksum, @size_bytes, @duration_ms, @manifest, @poster_uri
+INSERT INTO video_versions (brand_id, storyboard_version_id, version, selection_key, uri, subtitles_uri, checksum, size_bytes, duration_ms, manifest, poster_uri, srt_uri)
+SELECT @brand_id, @version_id, COALESCE(max(version), 0) + 1, @selection_key, @uri, @subtitles_uri, @checksum, @size_bytes, @duration_ms, @manifest, @poster_uri, @srt_uri
 FROM video_versions WHERE storyboard_version_id = @version_id
 RETURNING id, version, created_at;
 
@@ -51,7 +51,7 @@ FROM video_versions v LEFT JOIN users u ON u.id = v.purged_by
 WHERE v.storyboard_version_id = @version_id AND v.brand_id = @brand_id ORDER BY v.version DESC;
 
 -- name: GetVideoVersion :one
-SELECT id, uri, subtitles_uri, poster_uri, checksum, version, size_bytes, origin FROM video_versions WHERE id = @id AND brand_id = @brand_id;
+SELECT id, uri, subtitles_uri, poster_uri, srt_uri, checksum, version, size_bytes, origin FROM video_versions WHERE id = @id AND brand_id = @brand_id;
 
 -- name: UpsertAssemblyFailure :exec
 INSERT INTO video_assembly_failures (storyboard_version_id, brand_id, selection_key, code, take_id)
