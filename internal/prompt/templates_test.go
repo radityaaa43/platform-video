@@ -10,7 +10,7 @@ import (
 // inputs fills every typed input; only the subject and pronouns change between the three sets.
 func inputs(subject, pronouns string) prompt.Inputs {
 	return prompt.Inputs{Subject: subject, Pronouns: pronouns, Product: "Glow Serum", ProductState: "open", Action: "holds the serum bottle up to the camera",
-		Framing: "medium close-up", Space: "podcast", Place: "new york street", Angle: "side profile", Category: "skincare", Language: "id", Duration: 30}
+		Framing: "medium close-up", Space: "podcast", Place: "new york street", Angle: "side profile", Category: "skincare", Language: "id", Duration: 30, IdentityImages: 1}
 }
 
 var pronounSets = []struct{ subject, pronouns string }{{"woman", "she_her"}, {"man", "he_him"}, {"person", "they_them"}}
@@ -80,7 +80,7 @@ func TestEveryTemplateRendersForEveryPronounSet(t *testing.T) {
 			if p.Text != w {
 				t.Errorf("%s for %s:\n got %q\nwant %q", id, set.pronouns, p.Text, w)
 			}
-			if p.TemplateID != id || p.Version != 1 || p.Step == "" || p.Model == "" || p.Settings == "" {
+			if p.TemplateID != id || p.Version != max(1, bumped[id]) || p.Step == "" || p.Model == "" || p.Settings == "" {
 				t.Errorf("%s: metadata %+v", id, p)
 			}
 		}
@@ -101,6 +101,47 @@ func TestAMissingReferenceIsDroppedAndImagesRenumbered(t *testing.T) {
 	p, _ = prompt.Render("step08.composition", in)
 	if want := "Image 1 is the identity reference, image 2 is the exact Glow Serum product reference. Preserve"; !strings.HasPrefix(p.Text, want) {
 		t.Errorf("no room image: got %q", p.Text)
+	}
+}
+
+// bumped are the templates whose version moved past 1: step08.composition numbers every identity image (#231).
+var bumped = map[string]int{"step08.composition": 2}
+
+// The keyframe job sends every identity image of the Character Version, then the Scene, then the SKU asset, in the
+// render log's order; the opening sentence numbers them the same way.
+func TestTheReferenceNumbersFollowTheImagesSent(t *testing.T) {
+	const scene, product = "the room and lighting reference", "the exact Glow Serum product reference"
+	cases := []struct {
+		identity           int
+		noScene, noProduct bool
+		want               string
+	}{
+		{1, false, false, "Image 1 is the identity reference, image 2 is " + scene + ", image 3 is " + product},
+		{1, true, false, "Image 1 is the identity reference, image 2 is " + product},
+		{1, false, true, "Image 1 is the identity reference, image 2 is " + scene},
+		{1, true, true, "Image 1 is the identity reference"},
+		{2, false, false, "Images 1–2 are the identity references, image 3 is " + scene + ", image 4 is " + product},
+		{2, true, false, "Images 1–2 are the identity references, image 3 is " + product},
+		{2, false, true, "Images 1–2 are the identity references, image 3 is " + scene},
+		{2, true, true, "Images 1–2 are the identity references"},
+		{3, false, false, "Images 1–3 are the identity references, image 4 is " + scene + ", image 5 is " + product},
+		{3, true, false, "Images 1–3 are the identity references, image 4 is " + product},
+		{3, false, true, "Images 1–3 are the identity references, image 4 is " + scene},
+		{3, true, true, "Images 1–3 are the identity references"},
+		{5, false, false, "Images 1–5 are the identity references, image 6 is " + scene + ", image 7 is " + product},
+	}
+	for _, c := range cases {
+		in := inputs("woman", "she_her")
+		in.IdentityImages, in.NoScene, in.NoProduct = c.identity, c.noScene, c.noProduct
+		p, err := prompt.Render("step08.composition", in)
+		if err != nil || !strings.HasPrefix(p.Text, c.want+". Preserve the same") || p.Version != 2 {
+			t.Errorf("%d identity, no Scene %t, no product %t: %v v%d\n got %q\nwant %q", c.identity, c.noScene, c.noProduct, err, p.Version, p.Text, c.want)
+		}
+	}
+	in := inputs("woman", "she_her")
+	in.IdentityImages = 0
+	if _, err := prompt.Render("step08.composition", in); err == nil {
+		t.Error("a keyframe without an identity image rendered")
 	}
 }
 

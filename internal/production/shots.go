@@ -241,13 +241,18 @@ func fill(ctx context.Context, q *db.Queries, brandID int64, sh shotRow, templat
 		return "", RenderLog{}, err
 	}
 	refs = append([]Reference{}, refs...)
+	identity := 0 // the Character images sent, which the Step 08 sentence numbers before the Scene and the SKU
 	for _, r := range files {
 		if slices.Contains(kinds, r.Kind) {
 			refs = append(refs, Reference{Kind: r.Kind, ID: r.ID, SHA256: r.Sha256, Key: r.ObjectKey})
+			if r.Kind == "character_image" {
+				identity++
+			}
 		}
 	}
 	p, err := prompt.Render(templateID, prompt.Inputs{Subject: f.Subject, Pronouns: f.Pronouns, Product: f.SkuName, ProductState: f.ProductState.String,
-		Action: sh.Action, Framing: framingWords[sh.Framing], NoScene: !sh.SceneVersionID.Valid, NoProduct: !sh.SkuAssetID.Valid})
+		Action: sh.Action, Framing: framingWords[sh.Framing], NoScene: !sh.SceneVersionID.Valid, NoProduct: !sh.SkuAssetID.Valid,
+		IdentityImages: identity})
 	if err != nil {
 		return "", RenderLog{}, fmt.Errorf("prompt of Shot %d: %w", sh.ID, err)
 	}
