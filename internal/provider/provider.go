@@ -1,5 +1,5 @@
 // Package provider holds the request/result types shared by Provider adapters
-// and the adapters themselves (Fake, ElevenLabs, HeyGen). Capability interfaces
+// and the adapters themselves (Fake, ElevenLabs, HeyGen, Fal). Capability interfaces
 // live with their consumer in internal/production.
 package provider
 
@@ -12,6 +12,10 @@ import (
 // ErrAmbiguous means the request may have reached the Provider (for example a
 // timeout after sending), so the outcome is unknown. Reconcile; never blindly retry.
 var ErrAmbiguous = errors.New("provider outcome unknown")
+
+// ErrNoLookup means the Provider cannot say whether it holds the work of an idempotency key (fal.ai): an ambiguous job
+// waits for an operator to find it at the vendor (provider-check resolve), never a second submit.
+var ErrNoLookup = errors.New("provider has no lookup by idempotency key: an operator reconciles")
 
 // ErrRejected means the Provider definitively refused the request.
 var ErrRejected = errors.New("provider rejected request")
@@ -53,14 +57,17 @@ type Keyframe struct {
 }
 
 // ActionVideo is an action Shot request: Route is "image_to_video" or "motion_transfer", animating the chosen keyframe.
-// SourceAssetIDs are the reference files a Motion Transfer takes its movement from.
+// SourceAssetIDs are the reference files a Motion Transfer takes its movement from; MotionURI is the Storage key of the
+// first of them that is a video, and MotionDurationMs its length.
 type ActionVideo struct {
-	Route           string
-	Prompt          string
-	KeyframeURI     string
-	SourceAssetIDs  []int64
-	DurationSeconds int
-	IdempotencyKey  string
+	Route            string
+	Prompt           string
+	KeyframeURI      string
+	SourceAssetIDs   []int64
+	MotionURI        string
+	MotionDurationMs int64
+	DurationSeconds  int
+	IdempotencyKey   string
 }
 
 // ScriptRequest is what a script planner drafts a storyboard from: the Campaign brief, the Character persona, the

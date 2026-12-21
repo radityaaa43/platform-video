@@ -89,16 +89,16 @@ func TestTheAPIFollowsTheLiveProviderSwitch(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if planner, voice, talking := providersFor(c); planner == nil || voice.Name() != "fake" || talking.Name() != "fake" {
-		t.Errorf("default: %v %s %s, want fakes", planner, voice.Name(), talking.Name())
+	if planner, act, voice, talking := providersFor(c); planner == nil || act.Name() != "fake" || voice.Name() != "fake" || talking.Name() != "fake" {
+		t.Errorf("default: %v %s %s %s, want fakes", planner, act.Name(), voice.Name(), talking.Name())
 	}
-	c, err = loadConfig(envOf(map[string]string{"APP_ENV": "development", "PROVIDERS_LIVE": "true", "ELEVENLABS_API_KEY": "k", "HEYGEN_API_KEY": "k",
-		"ELEVENLABS_USD_PER_1K_CHARS": "0.08", "HEYGEN_USD_PER_SECOND": "0.10"}))
+	c, err = loadConfig(envOf(map[string]string{"APP_ENV": "development", "PROVIDERS_LIVE": "true", "ELEVENLABS_API_KEY": "k", "HEYGEN_API_KEY": "k", "FAL_KEY": "k",
+		"ELEVENLABS_USD_PER_1K_CHARS": "0.08", "HEYGEN_USD_PER_SECOND": "0.10", "FAL_USD_PER_SECOND": "0.08"}))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if planner, voice, talking := providersFor(c); planner != nil || voice.Name() != "elevenlabs" || talking.Name() != "heygen" {
-		t.Errorf("live: %v %s %s", planner, voice.Name(), talking.Name())
+	if planner, act, voice, talking := providersFor(c); planner != nil || act.Name() != "fal" || voice.Name() != "elevenlabs" || talking.Name() != "heygen" {
+		t.Errorf("live: %v %s %s %s", planner, act.Name(), voice.Name(), talking.Name())
 	}
 }
 

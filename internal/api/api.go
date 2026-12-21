@@ -222,6 +222,8 @@ func New(cfg Config, ids *identity.Service) http.Handler {
 			r.Get("/brands/{brandID}/voices/{voiceID}/versions/{version}/audio", s.previewVoiceVersion)
 			r.Get("/agency/voices", s.listVoices)
 			r.Post("/agency/voices", s.createVoice)
+			r.Get("/brands/{brandID}/music", s.listMusic)
+			r.Post("/brands/{brandID}/music", s.addMusic)
 			r.Get("/brands/{brandID}/characters", s.listCharacters)
 			r.Post("/brands/{brandID}/characters", s.createCharacter)
 			r.Post("/brands/{brandID}/characters/{characterID}/versions/{version}/images", s.addCharacterImage)

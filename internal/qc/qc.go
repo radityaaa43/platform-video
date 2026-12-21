@@ -240,6 +240,10 @@ func (s *Service) Record(ctx context.Context, actor access.Actor, brandID, takeI
 		if err != nil {
 			return err
 		}
+		// Lock the Shot before writing the review, the order Automated QC uses; the animation a PASS starts locks it too.
+		if _, err := q.LockShotForAttempt(ctx, db.LockShotForAttemptParams{ID: take.ShotID.Int64, BrandID: brandID}); err != nil {
+			return err
+		}
 		row, err := q.InsertTakeReview(ctx, db.InsertTakeReviewParams{TakeID: takeID, BrandID: brandID, Result: result,
 			ReviewerID: pgtype.Int8{Int64: actor.UserID, Valid: true}, MandateVersionID: mv.ID, Notes: notes})
 		if errors.Is(err, pgx.ErrNoRows) {
