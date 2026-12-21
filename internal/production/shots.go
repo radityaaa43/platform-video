@@ -50,6 +50,14 @@ type KeyframeProvider interface {
 	Download(context.Context, string) ([]byte, error)
 }
 
+// StillMaker is a KeyframeProvider whose vendor answers with the still itself (OpenAI Images): the Runner stores it as
+// the Take in the same call, as it does speech, and never calls its queue methods. An uncertain call waits for an
+// operator (Find has no lookup), never a second paid call.
+type StillMaker interface {
+	KeyframeProvider
+	MakeKeyframe(context.Context, provider.Keyframe) (provider.Still, error)
+}
+
 // ActionProvider animates a keyframe: image-to-video, or Motion Transfer from source assets.
 type ActionProvider interface {
 	Name() string
@@ -159,11 +167,12 @@ type RenderLog struct {
 	References      []Reference `json:"references"`
 }
 
-// Reference is one file a job sends to its Provider.
+// Reference is one file a job sends to its Provider, and the Storage key a live Provider reads it from.
 type Reference struct {
 	Kind   string `json:"kind"` // character_image, scene_version, sku_asset, source_asset or keyframe_take
 	ID     int64  `json:"id"`
 	SHA256 string `json:"sha256"`
+	Key    string `json:"key,omitempty"`
 }
 
 // VoiceInput is what a voice Render Job is idempotent over: the pinned Voice Version and the words to say.
@@ -215,7 +224,7 @@ func fill(ctx context.Context, q *db.Queries, brandID int64, sh shotRow, templat
 	refs = append([]Reference{}, refs...)
 	for _, r := range files {
 		if slices.Contains(kinds, r.Kind) {
-			refs = append(refs, Reference{Kind: r.Kind, ID: r.ID, SHA256: r.Sha256})
+			refs = append(refs, Reference{Kind: r.Kind, ID: r.ID, SHA256: r.Sha256, Key: r.ObjectKey})
 		}
 	}
 	p, err := prompt.Render(templateID, prompt.Inputs{Subject: f.Subject, Pronouns: f.Pronouns, Product: f.SkuName, ProductState: f.ProductState.String,

@@ -459,17 +459,17 @@ func (q *Queries) InsertImportedTake(ctx context.Context, arg InsertImportedTake
 }
 
 const listShotReferences = `-- name: ListShotReferences :many
-SELECT 'character_image'::text AS kind, ci.id, ci.sha256
+SELECT 'character_image'::text AS kind, ci.id, ci.sha256, ci.object_key
 FROM shots s JOIN ads a ON a.id = s.ad_id JOIN character_images ci ON ci.character_version_id = a.character_version_id
 WHERE s.id = $1 AND s.brand_id = $2 AND ci.purge_state = 'available'
 UNION ALL
-SELECT 'scene_version', sv.id, sv.sha256 FROM shots s JOIN scene_versions sv ON sv.id = s.scene_version_id
+SELECT 'scene_version', sv.id, sv.sha256, sv.object_key FROM shots s JOIN scene_versions sv ON sv.id = s.scene_version_id
 WHERE s.id = $1 AND s.brand_id = $2
 UNION ALL
-SELECT 'sku_asset', r.id, r.sha256 FROM shots s JOIN reference_files r ON r.id = s.sku_asset_id
+SELECT 'sku_asset', r.id, r.sha256, r.object_key FROM shots s JOIN reference_files r ON r.id = s.sku_asset_id
 WHERE s.id = $1 AND s.brand_id = $2
 UNION ALL
-SELECT 'source_asset', r.id, r.sha256 FROM shot_source_assets x JOIN reference_files r ON r.id = x.reference_file_id
+SELECT 'source_asset', r.id, r.sha256, r.object_key FROM shot_source_assets x JOIN reference_files r ON r.id = x.reference_file_id
 WHERE x.shot_id = $1 AND x.brand_id = $2
 ORDER BY kind, id
 `
@@ -480,13 +480,15 @@ type ListShotReferencesParams struct {
 }
 
 type ListShotReferencesRow struct {
-	Kind   string
-	ID     int64
-	Sha256 string
+	Kind      string
+	ID        int64
+	Sha256    string
+	ObjectKey string
 }
 
 // The reference files a Shot's jobs send, with their checksums, for the render log: the Character Version's portrait
-// and angles, the Scene version, the SKU asset and the Motion Transfer source assets.
+// and angles, the Scene version, the SKU asset and the Motion Transfer source assets, with the Storage keys a live
+// Provider reads them from.
 func (q *Queries) ListShotReferences(ctx context.Context, arg ListShotReferencesParams) ([]ListShotReferencesRow, error) {
 	rows, err := q.db.Query(ctx, listShotReferences, arg.ID, arg.BrandID)
 	if err != nil {
@@ -496,7 +498,12 @@ func (q *Queries) ListShotReferences(ctx context.Context, arg ListShotReferences
 	var items []ListShotReferencesRow
 	for rows.Next() {
 		var i ListShotReferencesRow
-		if err := rows.Scan(&i.Kind, &i.ID, &i.Sha256); err != nil {
+		if err := rows.Scan(
+			&i.Kind,
+			&i.ID,
+			&i.Sha256,
+			&i.ObjectKey,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
