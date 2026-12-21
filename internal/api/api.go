@@ -732,6 +732,8 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 		writeJSON(w, http.StatusConflict, map[string]any{"error": "gate_failed", "missing": missing})
 	case errors.Is(err, catalog.ErrStudyNotReady):
 		writeError(w, http.StatusConflict, "study_not_ready")
+	case errors.Is(err, catalog.ErrStudySaved):
+		writeError(w, http.StatusConflict, "study_saved")
 	case errors.Is(err, catalog.ErrVersionLocked):
 		writeError(w, http.StatusConflict, "version_locked")
 	case errors.As(err, &rejection):

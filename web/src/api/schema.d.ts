@@ -2141,7 +2141,7 @@ export interface paths {
         /**
          * Save a voice-design Study's preview as a new Voice named name: the ElevenLabs voice is created from the preview, and
          *     the preview becomes the Voice's first Voice Version with that voice ID, which the draft's Voice Version check then
-         *     cites. A Study without a preview answers 409 study_not_ready; a name in use 409; a refusal by ElevenLabs 400
+         *     cites. A Study without a preview answers 409 study_not_ready; one already saved 409 study_saved; a name in use 409; a refusal by ElevenLabs 400
          *     voice_rejected; a locked version 409 version_locked. Editor and Account Manager only. Needs X-CSRF-Token.
          */
         post: operations["saveCharacterStudyVoice"];
@@ -2402,7 +2402,7 @@ export interface paths {
         /**
          * Save a voice-design Study's preview as a new Voice named name: the ElevenLabs voice is created from the preview, and
          *     the preview becomes the Voice's first Voice Version with that voice ID, which the draft's Voice Version check then
-         *     cites. A Study without a preview answers 409 study_not_ready; a name in use 409; a refusal by ElevenLabs 400
+         *     cites. A Study without a preview answers 409 study_not_ready; one already saved 409 study_saved; a name in use 409; a refusal by ElevenLabs 400
          *     voice_rejected; a locked version 409 version_locked. Agency Admin only. Needs X-CSRF-Token.
          */
         post: operations["saveAgencyCharacterStudyVoice"];

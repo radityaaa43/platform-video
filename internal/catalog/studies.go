@@ -25,6 +25,9 @@ const MaxStudies = 4
 // ErrStudyNotReady means the Study has no image to choose: it is still being made, or it was refused or failed (HTTP 409).
 var ErrStudyNotReady = errors.New("character study has no image")
 
+// ErrStudySaved means the voice preview is already saved as a Voice Version, so no second vendor voice is made (HTTP 409).
+var ErrStudySaved = errors.New("character study already saved")
+
 // StudyQueue queues the Render Job of one Character Study, with its Cost Entry, in the caller's transaction; the
 // insert-only production Runner does. Its estimate is the rate card's, information and never a gate (ADR-0013).
 // CreateVoice makes a voice-design Study's preview a voice of the vendor account and returns its voice ID.
@@ -310,6 +313,9 @@ func (s *Service) SaveStudyVoice(ctx context.Context, actor access.Actor, owner 
 	}
 	if !st.GeneratedVoiceID.Valid {
 		return CharacterVersion{}, ErrStudyNotReady
+	}
+	if st.VoiceSaved {
+		return CharacterVersion{}, ErrStudySaved
 	}
 	// shortcut: the vendor voice is created before the transaction, so a name already taken leaves an unused vendor voice
 	// (free, deletable at ElevenLabs); check the name first if that ever matters.

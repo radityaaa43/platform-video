@@ -110,6 +110,10 @@ func TestEditorDesignsAVoiceFromTheMasterPortraitAndSavesIt(t *testing.T) {
 	if st := editor.do("POST", voicePath(chosen.ID), map[string]any{"name": "Suara Nadia"}, &v); st != http.StatusOK {
 		t.Fatalf("save: status %d, %s", st, editor.body)
 	}
+	// Saving it again makes no second vendor voice.
+	if st := editor.do("POST", voicePath(chosen.ID), map[string]any{"name": "Suara Nadia 2"}, nil); st != http.StatusConflict {
+		t.Errorf("saving a saved preview again: status %d, want 409", st)
+	}
 	lib, _ := editor.voices(brandID)
 	if len(lib.Voices) != 1 || lib.Voices[0].Name != "Suara Nadia" || len(lib.Voices[0].Versions) != 1 {
 		t.Fatalf("voice library %+v", lib)

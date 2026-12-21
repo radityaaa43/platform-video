@@ -421,9 +421,9 @@ func (r *Runner) QueueStudy(ctx context.Context, tx pgx.Tx, s catalog.StudyReque
 		}
 		step, prov, est = s.Source, r.Prompter.Name(), r.Prompter.EstimateVoicePromptMicros()
 	case StepVoiceDesign:
-		d, ok := r.Voice.(VoiceDesigner)
-		if !ok {
-			return 0, fmt.Errorf("the voice Provider %s designs no voices", r.Voice.Name())
+		d, err := r.designer()
+		if err != nil {
+			return 0, err
 		}
 		step, prov, est = s.Source, d.Name(), d.EstimateVoiceDesignMicros(provider.VoiceDesign{Description: s.Prompt.Text, Text: s.PreviewText})
 	}
@@ -443,11 +443,19 @@ func (r *Runner) QueueStudy(ctx context.Context, tx pgx.Tx, s catalog.StudyReque
 
 // CreateVoice makes a voice-design Study's preview a voice of the vendor account and returns its voice ID.
 func (r *Runner) CreateVoice(ctx context.Context, name, description, generatedVoiceID string) (string, error) {
-	d, ok := r.Voice.(VoiceDesigner)
-	if !ok {
-		return "", fmt.Errorf("the voice Provider %s designs no voices", r.Voice.Name())
+	d, err := r.designer()
+	if err != nil {
+		return "", err
 	}
 	return d.CreateVoice(ctx, name, description, generatedVoiceID)
+}
+
+// designer is the voice Provider as a VoiceDesigner, which every voice Provider but a speech-only one is.
+func (r *Runner) designer() (VoiceDesigner, error) {
+	if d, ok := r.Voice.(VoiceDesigner); ok {
+		return d, nil
+	}
+	return nil, fmt.Errorf("the voice Provider %s designs no voices", r.Voice.Name())
 }
 
 // afterKeyframe starts the action job, or the talking candidates, of a Shot from the first of its stills that passed Take

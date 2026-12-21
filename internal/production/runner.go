@@ -351,9 +351,9 @@ func (r *Runner) voiceStudy(ctx context.Context, job db.RenderJob) error {
 	if err == nil && job.Step == StepVoiceDescription {
 		image, err = r.readReference(ctx, in.References)
 	}
-	designer, ok := r.Voice.(VoiceDesigner)
-	if err == nil && job.Step == StepVoiceDesign && !ok {
-		err = fmt.Errorf("the voice Provider %s designs no voices", r.Voice.Name())
+	var designer VoiceDesigner
+	if err == nil && job.Step == StepVoiceDesign {
+		designer, err = r.designer()
 	}
 	if err == nil && job.Step == StepVoiceDescription && r.Prompter == nil {
 		err = errors.New("no VoicePrompter is set")

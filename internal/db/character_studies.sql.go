@@ -26,7 +26,9 @@ const getCharacterStudy = `-- name: GetCharacterStudy :one
 SELECT st.id, st.object_key, st.content_type, st.size_bytes, st.sha256, st.width, st.height, st.description, st.generated_voice_id,
        COALESCE(j.input->>'study_source', '')::text AS source, COALESCE(j.input->>'template_id', '')::text AS template_id,
        COALESCE(sv.scene_id, 0)::bigint AS scene_id,
-       COALESCE(j.input->>'language', '')::text AS language, COALESCE(j.input->>'prompt', '')::text AS prompt
+       COALESCE(j.input->>'language', '')::text AS language, COALESCE(j.input->>'prompt', '')::text AS prompt,
+       EXISTS (SELECT 1 FROM voice_versions vv WHERE vv.object_key = st.object_key AND vv.provider_voice_id IS NOT NULL
+               AND vv.brand_id IS NOT DISTINCT FROM st.brand_id)::boolean AS voice_saved
 FROM character_studies st
 JOIN character_versions v ON v.id = st.character_version_id
 JOIN render_jobs j ON j.id = st.render_job_id
@@ -57,11 +59,12 @@ type GetCharacterStudyRow struct {
 	SceneID          int64
 	Language         string
 	Prompt           string
+	VoiceSaved       bool
 }
 
 // One Study of the owner's Character Version, with its file or written description; they are NULL until the job
-// succeeds. scene_id is the Scene a placement Study was sent, else 0; language is a voice preview's, and prompt the voice
-// description it was designed from.
+// succeeds. scene_id is the Scene a placement Study was sent, else 0; language is a voice preview's, prompt the voice
+// description it was designed from, and voice_saved whether a Voice Version was saved from it.
 func (q *Queries) GetCharacterStudy(ctx context.Context, arg GetCharacterStudyParams) (GetCharacterStudyRow, error) {
 	row := q.db.QueryRow(ctx, getCharacterStudy,
 		arg.ID,
@@ -85,6 +88,7 @@ func (q *Queries) GetCharacterStudy(ctx context.Context, arg GetCharacterStudyPa
 		&i.SceneID,
 		&i.Language,
 		&i.Prompt,
+		&i.VoiceSaved,
 	)
 	return i, err
 }

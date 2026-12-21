@@ -28,6 +28,7 @@ const messages: Record<string, string> = {
   invalid_audio: "Audio ditolak: berkas rusak atau tidak berisi suara. Perbaiki berkas, lalu unggah lagi.",
   character_version_not_locked: "Versi Character ini belum terkunci. Selesaikan gate Character dan kunci versinya, atau pilih versi yang sudah terkunci.",
   study_not_ready: "Study ini belum punya gambar untuk dipilih. Tunggu sampai selesai dibuat, atau buat Study baru.",
+  study_saved: "Preview ini sudah disimpan sebagai Voice Version. Muat ulang halaman untuk melihatnya.",
   voice_rejected: "ElevenLabs menolak membuat suara dari preview ini. Desain preview baru, lalu simpan lagi.",
   version_locked: "Versi ini sudah terkunci dan tidak bisa diubah lagi. Muat ulang halaman untuk melihat keadaan terbarunya.",
   shot_limit: "Storyboard ini sudah berisi 20 Shot, batas maksimalnya. Ubah Shot yang ada, bukan menambah yang baru.",
