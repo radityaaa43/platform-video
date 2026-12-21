@@ -12,6 +12,8 @@ while :; do
 	# An empty rollup means the checks have not registered yet, which must not read as "all finished".
 	until [ "$(checks '[.statusCheckRollup[]|select(.status!="COMPLETED")]|length')" = 0 ] &&
 		[ -n "$(checks '.statusCheckRollup[0].conclusion')" ]; do
+		# A closed pull request never gets checks: stop instead of waiting forever (#239 on 2026-12-21).
+		[ "$(gh pr view "$pr" --json state -q .state)" = OPEN ] || { result=NOT_OPEN; break 2; }
 		sleep 60
 	done
 	result=$(checks '[.statusCheckRollup[].conclusion]|unique|join(",")')
