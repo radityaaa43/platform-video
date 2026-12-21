@@ -2,11 +2,11 @@ import { join } from "node:path";
 
 import { expect, test, type Browser, type Page } from "@playwright/test";
 
-import { serverEnv } from "../playwright.config";
+import { journeyEnv as serverEnv } from "../playwright.config";
 import { expectNoAxeViolations } from "./axe";
 import { passKeyframes } from "./keyframes";
 
-// Runs last (files run alphabetically, one worker), after workflow-zz-auto-publication.spec.ts: the acceptance gate for the Campaign to
+// The journey group, after journey.setup.ts: the acceptance gate for the Campaign to
 // publication spec (#13). Brand Katalog has its people, the SKU, the locked Character "Nadia", Approved Claims and three accounts by now.
 // Flow 1 is a Brand with Approval: every step is made in the browser by the person who owns it. Flow 2 is the same Brand once its mandate
 // waives Approval and human QC and turns Auto Publication on. Providers, Instagram and TikTok are the development fakes; nothing is live.

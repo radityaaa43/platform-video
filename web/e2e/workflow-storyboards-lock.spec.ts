@@ -3,9 +3,9 @@ import { expectNoAxeViolations } from "./axe";
 import { passKeyframes } from "./keyframes";
 import { join } from "node:path";
 
-import { serverEnv } from "../playwright.config";
+import { productionEnv as serverEnv } from "../playwright.config";
 
-// Runs after workflow-storyboard.spec.ts (files run alphabetically, one worker): Brand Katalog has its Editor, its
+// Runs first in the production group (production.setup.ts seeds the rest): Brand Katalog has its Editor, its
 // Client Viewer and the Campaign "Peluncuran Serum Rose" (target 30 seconds). This file makes its own Ad with 3
 // Variants: Variants 1 and 2 end up locked, Variant 3 stays a draft with unmet conditions. It adds the QC Reviewer, who
 // passes the keyframe stills so the Shots are animated.

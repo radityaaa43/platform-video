@@ -2,7 +2,7 @@ import { expect, test, type Browser, type Page } from "@playwright/test";
 import { expectNoAxeViolations } from "./axe";
 import { join } from "node:path";
 
-import { serverEnv } from "../playwright.config";
+import { productionEnv as serverEnv } from "../playwright.config";
 
 // Runs after workflow-storyboards-lock.spec.ts (files run alphabetically, one worker): Brand Katalog (Client "Mitra
 // Katalog") has Variants 1 and 2 locked, so its production has Cost Entries. The Agency Admin sees every total and the
