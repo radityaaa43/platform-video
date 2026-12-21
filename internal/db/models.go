@@ -531,12 +531,13 @@ type SceneVersion struct {
 }
 
 type SelectedTake struct {
-	ShotID       int64
-	BrandID      int64
-	TakeID       int64
-	ReviewResult string
-	SelectedBy   pgtype.Int8
-	SelectedAt   pgtype.Timestamptz
+	ShotID              int64
+	BrandID             int64
+	TakeID              int64
+	ReviewResult        string
+	SelectedBy          pgtype.Int8
+	SelectedAt          pgtype.Timestamptz
+	StoryboardVersionID int64
 }
 
 type Session struct {

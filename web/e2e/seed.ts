@@ -1,0 +1,153 @@
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { expect, type Browser, type Page } from "@playwright/test";
+
+import type { serverEnv } from "../playwright.config";
+
+// The shared setup of the groups (e2e/<group>.setup.ts): it makes over the API what a group's specs expect earlier
+// specs of the chain to have made, with the same names, so each group starts from an empty database.
+type Env = typeof serverEnv;
+export const password = "correct horse battery";
+export const adminEmail = "admin@agency.test";
+
+/** A person signed in through the API, with the browser context the cookie lives in. */
+export type Person = { page: Page; csrf: string; env: Env };
+
+/** Runs the bootstrap command as an operator would, then accepts the Invitation it prints. */
+export async function bootstrapAdmin(browser: Browser, env: Env) {
+  const out = execFileSync("go", ["run", "./cmd/api", "bootstrap-admin", "-email", adminEmail], { cwd: "..", env: { ...process.env, ...env }, encoding: "utf8" });
+  const link = out.match(/^http\S+\/invitation#[\w-]+$/m)?.[0];
+  if (!link) throw new Error(`no Invitation link in bootstrap output:\n${out}`);
+  await accept(browser, env, link);
+}
+
+async function accept(browser: Browser, env: Env, link: string) {
+  const context = await browser.newContext({ baseURL: env.PUBLIC_URL });
+  const res = await context.request.post("/api/v1/invitations/accept", { data: { token: link.split("#")[1], password }, headers: { Origin: env.PUBLIC_URL } });
+  expect(res.status(), `accept ${link}`).toBe(204);
+  await context.close();
+}
+
+export async function signIn(browser: Browser, env: Env, email: string): Promise<Person> {
+  const context = await browser.newContext({ baseURL: env.PUBLIC_URL, locale: "id-ID" });
+  const res = await context.request.post("/api/v1/session", { data: { email, password }, headers: { Origin: env.PUBLIC_URL } });
+  expect(res.status(), `sign in ${email}`).toBe(200);
+  return { page: await context.newPage(), csrf: ((await res.json()) as { csrfToken: string }).csrfToken, env };
+}
+
+type File = { name: string; mimeType: string; buffer: Buffer };
+
+/** Calls the JSON API as `p`; `multipart` sends its text fields before its file, as the API asks. */
+export async function call<T = unknown>(p: Person, method: string, path: string, body?: { data?: unknown; multipart?: Record<string, string | number | File> }): Promise<T> {
+  const res = await p.page.request.fetch(`/api/v1${path}`, {
+    method,
+    data: body?.data,
+    multipart: body?.multipart as Record<string, string | number | File> | undefined,
+    headers: { Origin: p.env.PUBLIC_URL, "X-CSRF-Token": p.csrf },
+  });
+  expect(res.status(), `${method} ${path}: ${await res.text()}`).toBeLessThan(300);
+  return res.status() === 204 ? (undefined as T) : ((await res.json()) as T);
+}
+
+/** The Agency Admin invites `email` to the Brand in `role`; the person accepts with the shared password. */
+export async function invite(browser: Browser, admin: Person, brandId: number, email: string, role: string) {
+  const { link } = await call<{ link: string }>(admin, "POST", `/brands/${brandId}/invitations`, { data: { email, role } });
+  await accept(browser, admin.env, link);
+}
+
+// Fixtures are rendered with FFmpeg (which CI installs) so no binary is committed.
+const fixtures = mkdtempSync(join(tmpdir(), "platform-e2e-seed-"));
+function ffmpeg(name: string, mimeType: string, ...args: string[]): File {
+  const out = join(fixtures, name);
+  execFileSync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", ...args, out]);
+  return { name, mimeType, buffer: readFileSync(out) };
+}
+const picture = (name: string, source: string) => ffmpeg(name, "image/png", "-i", source, "-frames:v", "1");
+const lipSync = () =>
+  ffmpeg("lipsync.mp4", "video/mp4", "-i", "testsrc=size=320x256:rate=10:duration=2", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-movflags", "+faststart");
+
+export type Katalog = { brandId: number; admin: Person; manager: Person; skuId: number; characterVersionId: number };
+
+/**
+ * Brand Katalog as the library specs leave it (products-skus, rights, sku-references, voice-character-library): the
+ * Agency Admin (Editor on it), Client "Mitra Katalog", the given people, the SKU "Rose Lipstick / Rose 02" with the
+ * reference rose-02.png, the Voice "Nadia Indonesia" and the Character "Nadia" with version 1 locked.
+ */
+export async function seedKatalog(browser: Browser, env: Env, people: [email: string, role: string][]): Promise<Katalog> {
+  await bootstrapAdmin(browser, env);
+  const admin = await signIn(browser, env, adminEmail);
+  const client = await call<{ id: number }>(admin, "POST", "/clients", { data: { name: "Mitra Katalog" } });
+  const { id: brandId } = await call<{ id: number }>(admin, "POST", `/clients/${client.id}/brands`, { data: { name: "Brand Katalog" } });
+  for (const [email, role] of people) await invite(browser, admin, brandId, email, role);
+  await call(admin, "POST", `/brands/${brandId}/assignments`, { data: { email: adminEmail, role: "editor" } });
+
+  const manager = await signIn(browser, env, "manager@katalog.test");
+  const skuId = await roseLipstick(manager, brandId);
+
+  const scenes: number[] = [];
+  for (const [name, source] of [["Studio uji A", "testsrc"], ["Studio uji B", "testsrc2"]] as const) {
+    const scene = await call<{ id: number }>(manager, "POST", `/brands/${brandId}/scenes`, { multipart: { name, file: picture(`${source}.png`, `${source}=size=640x360`) } });
+    scenes.push(scene.id);
+  }
+  const voice = await call<{ id: number }>(manager, "POST", `/brands/${brandId}/voices`, { data: { name: "Nadia Indonesia" } });
+  const voiceVersion = await call<{ id: number }>(manager, "POST", `/brands/${brandId}/voices/${voice.id}/versions`, {
+    multipart: { language: "id-ID", providerVoiceId: "21m00Tcm4TlvDq8ikWAM", file: ffmpeg("nadia.wav", "audio/wav", "-i", "sine=frequency=440:duration=1", "-ar", "8000") },
+  });
+
+  const character = await call<{ id: number }>(manager, "POST", `/brands/${brandId}/characters`, {
+    multipart: { name: "Nadia", persona: "Perempuan 28 tahun, ramah, bicara santai.", file: picture("nadia.png", "testsrc=size=512x640") },
+  });
+  const version = `/brands/${brandId}/characters/${character.id}/versions/1`;
+  await call(manager, "PUT", version, { data: { subject: "woman", pronouns: "she_her", physicalDescription: "Late 20s, warm olive skin, shoulder-length dark brown hair." } });
+  await call(manager, "POST", `${version}/images`, { multipart: { kind: "angle", file: picture("side.png", "testsrc2=size=400x500") } });
+  const evidence = picture("evidence.png", "testsrc=size=640x360");
+  for (const check of ["skin_texture", "reference_angles"]) await call(manager, "POST", `${version}/checks/${check}`, { multipart: { file: evidence } });
+  for (const sceneId of scenes) await call(manager, "POST", `${version}/checks/scene_test`, { multipart: { sceneId, file: evidence } });
+  await call(manager, "POST", `${version}/checks/voice_version`, { data: { voiceVersionId: voiceVersion.id } });
+  await call(manager, "POST", `${version}/checks/lip_sync`, { multipart: { file: lipSync() } });
+  const locked = await call<{ id: number }>(manager, "POST", `${version}/lock`);
+  return { brandId, admin, manager, skuId, characterVersionId: locked.id };
+}
+
+/** The Product "Rose Lipstick" with the SKU "Rose 02" and its reference rose-02.png, made by `p`; answers the SKU id. */
+async function roseLipstick(p: Person, brandId: number) {
+  const product = await call<{ id: number }>(p, "POST", `/brands/${brandId}/products`, { data: { name: "Rose Lipstick" } });
+  const sku = await call<{ id: number }>(p, "POST", `/brands/${brandId}/products/${product.id}/skus`, { data: { name: "Rose 02" } });
+  await call(p, "POST", `/brands/${brandId}/skus/${sku.id}/references`, { multipart: { file: picture("rose-02.png", "testsrc=size=400x300") } });
+  return sku.id;
+}
+
+/**
+ * For a group whose Agency Admin already exists: Client "Mitra Katalog" with Brand Katalog, its Editor
+ * editor@katalog.test and Rose Lipstick / Rose 02 with rose-02.png. Makes nothing when Mitra Katalog exists, so a retried
+ * worker can run it again.
+ */
+export async function seedKatalogEditor(browser: Browser, env: Env) {
+  const admin = await signIn(browser, env, adminEmail);
+  const { clients } = await call<{ clients: { name: string }[] }>(admin, "GET", "/clients");
+  if (clients.some((c) => c.name === "Mitra Katalog")) return;
+  const client = await call<{ id: number }>(admin, "POST", "/clients", { data: { name: "Mitra Katalog" } });
+  const { id: brandId } = await call<{ id: number }>(admin, "POST", `/clients/${client.id}/brands`, { data: { name: "Brand Katalog" } });
+  await invite(browser, admin, brandId, "editor@katalog.test", "editor");
+  await roseLipstick(await signIn(browser, env, "editor@katalog.test"), brandId);
+}
+
+/** Records a Brand account by hand, as the Account Manager does on the Brand settings page. */
+export const recordAccount = (k: Katalog, channel: "instagram" | "tiktok", handle: string) =>
+  call(k.manager, "POST", `/brands/${k.brandId}/accounts`, { data: { channel, handle, mode: "manual" } });
+
+/**
+ * Opens a Takedown Task for every live Post of Brand Katalog that has none, as the live-post sweep does when an Approved
+ * Claim is revoked (workflow-zzz-acceptance.spec.ts revokes one; it runs in another group).
+ */
+export async function openTakedownTasks(browser: Browser, env: Env) {
+  const admin = await signIn(browser, env, adminEmail);
+  const { brands } = await call<{ brands: { id: number; name: string }[] }>(admin, "GET", "/brands");
+  const brandId = brands.find((b) => b.name === "Brand Katalog")!.id;
+  const { intents } = await call<{ intents: { id: number; status: string; takedownTasks: unknown[] }[] }>(admin, "GET", `/brands/${brandId}/publication-intents`);
+  for (const intent of intents.filter((i) => i.status === "published" && i.takedownTasks.length === 0)) {
+    await call(admin, "POST", `/brands/${brandId}/publication-intents/${intent.id}/takedown-tasks`);
+  }
+}

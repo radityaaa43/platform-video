@@ -2,7 +2,7 @@ import { expect, test, type Browser, type Locator, type Page } from "@playwright
 import { expectNoAxeViolations } from "./axe";
 import { join } from "node:path";
 
-import { serverEnv } from "../playwright.config";
+import { libraryEnv as serverEnv } from "../playwright.config";
 
 // Runs after voice-character-library.spec.ts (files run alphabetically, one worker): Brand Katalog exists with its
 // Account Manager, its Client Viewer, the SKU "Rose Lipstick / Rose 02" and the locked Character "Nadia", version 1.

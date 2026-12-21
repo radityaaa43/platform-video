@@ -5,7 +5,7 @@ import { mkdtempSync, readFileSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { serverEnv } from "../playwright.config";
+import { libraryEnv as serverEnv } from "../playwright.config";
 
 // Runs after products-skus.spec.ts (files run alphabetically, one worker): Brand Katalog has Rose Lipstick / Rose 02
 // and its Account Manager and Client Viewer exist by now.

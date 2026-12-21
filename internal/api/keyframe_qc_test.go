@@ -95,7 +95,7 @@ func TestAShotIsAnimatedOnlyFromItsFirstKeyframeThatPassesTakeQC(t *testing.T) {
 		}
 	}
 	// A still is not a clip: it cannot become a Selected Take.
-	if st := f.other.selectTake(f.brandID, actions[0], a[1].ID); st != http.StatusNotFound {
+	if st := f.other.selectTake(f.brandID, v.ID, actions[0], a[1].ID); st != http.StatusNotFound {
 		t.Errorf("selecting a still: status %d, want 404", st)
 	}
 	f.await(v.ID, 19)
