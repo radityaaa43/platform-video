@@ -43,6 +43,8 @@ type TalkingVideo struct {
 	AudioPath       string
 	AudioDurationMs int64
 	IdempotencyKey  string
+	Expressiveness  string // Avatar IV "high" (the SOP's Expressive) or "low" (Stable); empty leaves the vendor default
+	MotionPrompt    string // the Step 10 motion prompt; empty sends none
 }
 
 // Keyframe is a still request for one candidate of a Shot, composed from the pinned Character Version, Scene version and

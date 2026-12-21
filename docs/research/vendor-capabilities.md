@@ -116,7 +116,8 @@ claims repeated here were checked again on the cited pages.
 
 The adapter `internal/provider/heygen.go` sends: `type:image`, `image{type:asset_id}`,
 `audio_asset_id`, `engine{type:avatar_iv}`, `resolution:1080p`, `aspect_ratio:9:16`, `title`,
-and an `Idempotency-Key` header. It sends no motion field.
+and an `Idempotency-Key` header. Shot jobs add `expressiveness` (`high`, or `low` on a calmer
+Regenerate) and the Step 10 `motion_prompt` (#190).
 
 - **Motion settings** [H1][H2]
   - `expressiveness`: enum `high|medium|low`, "Photo avatars only. Defaults to 'low'… Avatar IV
