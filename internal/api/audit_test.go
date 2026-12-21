@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/radityaaa43/platform-video/internal/api"
 	"github.com/radityaaa43/platform-video/internal/production"
@@ -240,7 +241,7 @@ func TestDeniedBrandAccessIsRecordedAsAProbingAttempt(t *testing.T) {
 // that is missing here, and when an action here leaves no entry.
 var auditedActions = []string{
 	"access.denied", "auth.sign_in", "auth.sign_out",
-	"brand.created", "brand_assignment.granted", "brand_assignment.revoked", "brand_assignment.self_assigned", "brand_mandate.changed",
+	"brand.created", "brand_music.added", "brand_assignment.granted", "brand_assignment.revoked", "brand_assignment.self_assigned", "brand_mandate.changed",
 	"campaign.created", "campaign.updated",
 	"client.created", "client.renamed", "client.retention_policy_changed",
 	"invitation.accepted", "invitation.created", "invitation.issued", "invitation.revoked",
@@ -347,6 +348,9 @@ func (e *env) driveEveryAuditedAction() (secrets []string) {
 	}
 	if _, st := manager.putMandate(brand.ID, defaultMandate(1)); st != http.StatusOK { // brand_mandate.changed
 		t.Fatalf("change mandate: status %d", st)
+	}
+	if _, st := manager.addMusic(brand.ID, musicFields("Lisensi stok #1", 0, time.Hour), "latar.wav", toneFile(t, 1000, 1)); st != http.StatusCreated { // brand_music.added
+		t.Fatalf("add music: status %d, %s", st, manager.body)
 	}
 	e.passGate(admin, brand.ID, scene.ID) // character.*, voice.*
 	list, _ := admin.characters(brand.ID)

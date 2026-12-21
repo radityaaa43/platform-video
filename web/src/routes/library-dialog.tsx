@@ -13,7 +13,7 @@ import { Textarea } from "@/design-system/ui/textarea";
 export type FormResult = { ok: true } | { error: string; field?: string };
 
 export type FieldSpec = {
-  type: "text" | "textarea" | "file" | "select";
+  type: "text" | "textarea" | "file" | "select" | "datetime-local";
   name: string;
   label: string;
   hint?: string;
@@ -104,7 +104,7 @@ function LibraryForm({ submitLabel, hidden, fields, onDone }: Pick<Props, "submi
                 <Input
                   id={id}
                   name={f.name}
-                  type={f.type === "file" ? "file" : "text"}
+                  type={f.type}
                   accept={f.accept}
                   defaultValue={f.type === "file" ? undefined : f.defaultValue}
                   autoComplete="off"
