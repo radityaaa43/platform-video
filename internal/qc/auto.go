@@ -1,6 +1,7 @@
 package qc
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -29,6 +30,52 @@ var ErrNotAutomated = errors.New("no automated QC decision is due")
 func waived(ctx context.Context, q *db.Queries, brandID int64) (mandate.Version, bool, error) {
 	mv, err := mandate.InForce(ctx, q, brandID)
 	return mv, err == nil && !mv.ApprovalAndQCRequired, err
+}
+
+// reasonOf is the reason Automated QC gave for an aspect, cut to the 500 characters the column holds: the answer is
+// untrusted input.
+func reasonOf(reasons map[string]string, aspect string) string {
+	r := []rune(strings.TrimSpace(reasons[aspect]))
+	return string(r[:min(len(r), 500)])
+}
+
+// heldForPerson says whether Automated QC's answer leaves the decision to a QC Reviewer: it could not verify some aspects
+// (held) and nothing it saw failed. A FAIL it saw stays a FAIL. The held aspects must apply and have no result, and with
+// the results they must cover the gate.
+func heldForPerson(results map[string]string, held, applicable []string) (bool, error) {
+	if len(held) == 0 {
+		return false, nil
+	}
+	for _, a := range held {
+		if !slices.Contains(applicable, a) || results[a] != "" {
+			return false, ErrInvalidInput
+		}
+	}
+	for _, r := range results {
+		if r == "FAIL" {
+			return false, nil
+		}
+	}
+	if len(results)+len(held) != len(applicable) {
+		return false, ErrInvalidInput
+	}
+	return true, nil
+}
+
+// hold records that Automated QC left the decision on a Take or Video Version (subject) to a QC Reviewer, and the aspects
+// that person must check. Nothing else changes: the subject stays unreviewed in the QC queue.
+func hold(ctx context.Context, q *db.Queries, mv mandate.Version, brandID int64, subject string, id int64, held []string) error {
+	p := db.InsertAutomatedQCHoldParams{BrandID: brandID, Aspects: held, MandateVersionID: mv.ID}
+	if subject == "take" {
+		p.TakeID = pgtype.Int8{Int64: id, Valid: true}
+	} else {
+		p.VideoVersionID = pgtype.Int8{Int64: id, Valid: true}
+	}
+	if n, err := q.InsertAutomatedQCHold(ctx, p); err != nil || n == 0 {
+		return err
+	}
+	return audit.Record(ctx, q, audit.Event{Action: subject + ".qc_held", Brand: brandID, SubjectType: subject, SubjectID: id,
+		Metadata: map[string]string{"kind": "automated", "mandate_version": fmt.Sprint(mv.Number), "held_aspects": strings.Join(held, ",")}})
 }
 
 // AutomatedTakeAspects are the aspects Automated QC must judge for a Take, or nil when no decision is due.
@@ -63,8 +110,8 @@ type AutoTake struct {
 // version in force. The first PASS Take of a Shot becomes its Selected Take in each locked Storyboard Version that has none
 // for it, which queues assembly of a version once every Shot it lists has one; a keyframe still's PASS starts the Shot's
 // animation instead. A FAIL changes nothing else: it already counts toward the Generation Limit as the attempt that made
-// the Take.
-func (s *Service) RecordAutomatedTake(ctx context.Context, tx pgx.Tx, brandID, takeID int64, aspects map[string]string) (AutoTake, error) {
+// the Take. An answer that holds aspects for a person (heldForPerson) records only the hold.
+func (s *Service) RecordAutomatedTake(ctx context.Context, tx pgx.Tx, brandID, takeID int64, aspects, reasons map[string]string, held []string) (AutoTake, error) {
 	q := db.New(tx)
 	take, err := q.GetTakeForReview(ctx, db.GetTakeForReviewParams{ID: takeID, BrandID: pgtype.Int8{Int64: brandID, Valid: true}})
 	if errors.Is(err, pgx.ErrNoRows) || err == nil && !reviewable(take.Kind) {
@@ -82,6 +129,16 @@ func (s *Service) RecordAutomatedTake(ctx context.Context, tx pgx.Tx, brandID, t
 	} else if !ok {
 		return AutoTake{}, ErrNotAutomated
 	}
+	if h, err := heldForPerson(aspects, held, aspectsOf(take.Talking)); err != nil {
+		return AutoTake{}, err
+	} else if h {
+		if _, err := q.GetTakeReviewResult(ctx, db.GetTakeReviewResultParams{TakeID: takeID, BrandID: brandID}); err == nil {
+			return AutoTake{}, ErrNotAutomated // a QC Reviewer decided meanwhile
+		} else if !errors.Is(err, pgx.ErrNoRows) {
+			return AutoTake{}, err
+		}
+		return AutoTake{}, hold(ctx, q, mv, brandID, "take", takeID, held)
+	}
 	result, err := validAspects(aspects, take.Talking)
 	if err != nil {
 		return AutoTake{}, err
@@ -98,7 +155,7 @@ func (s *Service) RecordAutomatedTake(ctx context.Context, tx pgx.Tx, brandID, t
 		if !ok {
 			continue
 		}
-		if err := q.InsertTakeReviewAspect(ctx, db.InsertTakeReviewAspectParams{ReviewID: row.ID, Aspect: a, Result: r}); err != nil {
+		if err := q.InsertTakeReviewAspect(ctx, db.InsertTakeReviewAspectParams{ReviewID: row.ID, Aspect: a, Result: r, Reason: reasonOf(reasons, a)}); err != nil {
 			return AutoTake{}, err
 		}
 		if r == "FAIL" {
@@ -176,7 +233,7 @@ type AutoFinal struct {
 // RecordAutomatedFinal stores Automated QC's Final Video QC decision for a Video Version in tx. A PASS makes its Publication
 // Packages in the same transaction, with no Brand Approver involved: whether they need Approval is the mandate's business at
 // submission.
-func (s *Service) RecordAutomatedFinal(ctx context.Context, tx pgx.Tx, brandID, videoVersionID int64, aspects map[string]string) (AutoFinal, error) {
+func (s *Service) RecordAutomatedFinal(ctx context.Context, tx pgx.Tx, brandID, videoVersionID int64, aspects, reasons map[string]string, held []string) (AutoFinal, error) {
 	q := db.New(tx)
 	vv, err := q.GetVideoVersionForReview(ctx, db.GetVideoVersionForReviewParams{ID: videoVersionID, BrandID: brandID})
 	if errors.Is(err, pgx.ErrNoRows) || err == nil && vv.Superseded {
@@ -189,6 +246,14 @@ func (s *Service) RecordAutomatedFinal(ctx context.Context, tx pgx.Tx, brandID, 
 		return AutoFinal{}, err
 	} else if !ok {
 		return AutoFinal{}, ErrNotAutomated
+	}
+	if h, err := heldForPerson(aspects, held, FinalAspects); err != nil {
+		return AutoFinal{}, err
+	} else if h {
+		if done, err := q.HasVideoVersionReview(ctx, db.HasVideoVersionReviewParams{VideoVersionID: videoVersionID, BrandID: brandID}); err != nil || done {
+			return AutoFinal{}, cmp.Or(err, ErrNotAutomated)
+		}
+		return AutoFinal{}, hold(ctx, q, mv, brandID, "video_version", videoVersionID, held)
 	}
 	result, err := judge(aspects, FinalAspects)
 	if err != nil {
@@ -206,7 +271,7 @@ func (s *Service) RecordAutomatedFinal(ctx context.Context, tx pgx.Tx, brandID, 
 		if !ok {
 			continue
 		}
-		if err := q.InsertVideoVersionReviewAspect(ctx, db.InsertVideoVersionReviewAspectParams{ReviewID: row.ID, Aspect: a, Result: r}); err != nil {
+		if err := q.InsertVideoVersionReviewAspect(ctx, db.InsertVideoVersionReviewAspectParams{ReviewID: row.ID, Aspect: a, Result: r, Reason: reasonOf(reasons, a)}); err != nil {
 			return AutoFinal{}, err
 		}
 		if r == "FAIL" {

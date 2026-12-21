@@ -6,8 +6,8 @@
 //
 // Fakes are the default, allowed only when APP_ENV is development or test; anywhere else the worker refuses to start and
 // the jobs stay queued. PROVIDERS_LIVE=true opts into the live adapters (ADR-0015): keyframe stills on OpenAI Images,
-// speech on ElevenLabs, talking video on HeyGen, and image-to-video and Motion Transfer on fal.ai (Wan 2.2), each needing
-// its key, with PROVIDER_MAX_CALL_USD (default 5) refusing any single call estimated above it.
+// speech on ElevenLabs, talking video on HeyGen, image-to-video and Motion Transfer on fal.ai (Wan 2.2) and Automated QC
+// on Claude vision, each needing its key, with PROVIDER_MAX_CALL_USD (default 5) refusing any single call estimated above it.
 // Start it after the API has migrated the database.
 package main
 
@@ -58,7 +58,7 @@ func providers(getenv func(string) string, store storage.Storage, httpc *http.Cl
 	if !live.On {
 		return provider.NewFakeKeyframes(), provider.NewFakeActions(), &provider.Fake{}, provider.NewFakeTalking(), nil
 	}
-	slog.Warn("PROVIDERS_LIVE=true: keyframe runs on OpenAI, speech on ElevenLabs, talking video on HeyGen, image_to_video and motion_transfer on fal.ai")
+	slog.Warn("PROVIDERS_LIVE=true: keyframe runs on OpenAI, speech on ElevenLabs, talking video on HeyGen, image_to_video and motion_transfer on fal.ai, Automated QC on Claude")
 	live.Stills.Storage, live.Talking.Storage = store, store
 	// fal reads its inputs from presigned URLs. Only S3 Storage presigns; on the filesystem (no public address) fal
 	// refuses each action job at no cost, naming the reason.
@@ -67,6 +67,16 @@ func providers(getenv func(string) string, store storage.Storage, httpc *http.Cl
 	}
 	kf, act, voice, talking := production.CallCeiling(live.MaxCallMicros, live.Stills, live.Actions, live.Voice, live.Talking)
 	return kf, act, voice, talking, nil
+}
+
+// reviewer picks the Automated QC Provider (ADR 0011): Claude vision with PROVIDERS_LIVE=true, held under the per-call
+// ceiling, and the Fake otherwise. providers has already refused an incomplete live configuration.
+func reviewer(getenv func(string) string, httpc *http.Client) (provider.QCProvider, error) {
+	live, err := provider.LiveFromEnv(getenv, httpc)
+	if err != nil || !live.On {
+		return &provider.FakeQC{}, err
+	}
+	return provider.ClaudeQC{Claude: live.Planner}, nil
 }
 
 func run(ctx context.Context, getenv func(string) string) error {
@@ -91,7 +101,12 @@ func run(ctx context.Context, getenv func(string) string) error {
 		defer fsys.Close()
 		store = fsys
 	}
-	kf, act, voice, talking, err := providers(getenv, store, &http.Client{Timeout: 2 * time.Minute})
+	httpc := &http.Client{Timeout: 2 * time.Minute}
+	kf, act, voice, talking, err := providers(getenv, store, httpc)
+	if err != nil {
+		return err
+	}
+	qcProvider, err := reviewer(getenv, httpc)
 	if err != nil {
 		return err
 	}
@@ -104,13 +119,12 @@ func run(ctx context.Context, getenv func(string) string) error {
 	if err != nil {
 		return err
 	}
-	// Automated QC for Brands whose mandate waives human QC (ADR 0011). providers already refused every environment but those
-	// that allow fakes, so the Fake QC Provider is the only one here; it never reads the media.
+	// Automated QC for Brands whose mandate waives human QC (ADR 0011).
 	var captioner publication.CaptionWriter
 	if env == "development" { // as in the API: no live caption writer exists yet
 		captioner = &provider.Fake{}
 	}
-	runner.Reviewer = &provider.FakeQC{}
+	runner.Reviewer = qcProvider
 	runner.QC = &qc.Service{Pool: pool, Storage: store, Assembly: runner, Animation: runner,
 		Packages: &publication.Service{Pool: pool, Rights: &rights.Service{Pool: pool}, Captioner: captioner}}
 	if err := runner.Start(ctx); err != nil {

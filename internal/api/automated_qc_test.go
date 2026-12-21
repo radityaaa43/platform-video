@@ -30,7 +30,16 @@ type autoFixture struct {
 // the worker; start locks the Variants.
 func newAutoFixture(t *testing.T, waived bool) *autoFixture {
 	t.Helper()
-	f := &autoFixture{productionFixture: newIdleProductionFixture(t, nil), fake: &provider.FakeQC{}}
+	fake := &provider.FakeQC{}
+	f := newAutoFixtureWith(t, waived, fake)
+	f.fake = fake
+	return f
+}
+
+// newAutoFixtureWith is newAutoFixture with reviewer as the worker's Automated QC Provider.
+func newAutoFixtureWith(t *testing.T, waived bool, reviewer provider.QCProvider) *autoFixture {
+	t.Helper()
+	f := &autoFixture{productionFixture: newIdleProductionFixture(t, nil)}
 	cur, st := f.manager.mandate(f.brandID)
 	if st != http.StatusOK {
 		t.Fatalf("mandate: status %d", st)
@@ -40,7 +49,7 @@ func newAutoFixture(t *testing.T, waived bool) *autoFixture {
 	if _, st := f.manager.putMandate(f.brandID, f.body); st != http.StatusOK {
 		t.Fatalf("change mandate: status %d, %s", st, f.manager.body)
 	}
-	f.runner.Reviewer = f.fake
+	f.runner.Reviewer = reviewer
 	f.runner.QC = &qc.Service{Pool: f.e.pool, Storage: f.runner.Storage, Assembly: f.runner, Animation: f.runner,
 		Packages: &publication.Service{Pool: f.e.pool, Rights: &rights.Service{Pool: f.e.pool}}}
 	f.work()
@@ -228,7 +237,7 @@ func TestAPersonAndAutomatedQCJudgingOneStillAtOnceDoNotDeadlock(t *testing.T) {
 	(&autoFixture{productionFixture: f}).waitFor("the person's review to wait for the Shot", func() bool {
 		return f.e.count(`SELECT count(*) FROM pg_stat_activity WHERE $1::int = ANY(pg_blocking_pids(pid))`, pid) > 0
 	})
-	if _, err := svc.RecordAutomatedTake(ctx, tx, f.brandID, takeID, passAll()); err != nil {
+	if _, err := svc.RecordAutomatedTake(ctx, tx, f.brandID, takeID, passAll(), nil, nil); err != nil {
 		t.Fatalf("automated decision: %v", err)
 	}
 	if err := tx.Commit(ctx); err != nil {

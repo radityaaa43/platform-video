@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { aspects, aspectsFor, outcome, type Judgement } from "@/routes/qc-form";
+import { aspects, aspectsFor, failReasons, heldLine, outcome, type Judgement } from "@/routes/qc-form";
 
 const allPass = Object.fromEntries(aspects.map((a) => [a.key, "PASS"])) as Judgement;
 
@@ -25,5 +25,28 @@ describe("Take QC outcome", () => {
   it("fails on one FAIL, even before the other aspects are judged", () => {
     expect(outcome({ ...allPass, claims: "FAIL" }, true)).toEqual({ result: "FAIL", missing: 0 });
     expect(outcome({ identity: "FAIL" }, true)).toEqual({ result: "FAIL", missing: 6 });
+  });
+});
+
+describe("Automated QC fail reasons", () => {
+  it("names each failed aspect with its reason, in the order of the gate", () => {
+    expect(failReasons({ lip_sync: "Bibir tertinggal dari suara.", anatomy: "Enam jari di tangan kiri." })).toEqual([
+      "Anatomi: Enam jari di tangan kiri.",
+      "Sinkronisasi bibir: Bibir tertinggal dari suara.",
+    ]);
+  });
+
+  it("is empty for a Take with no reasons", () => {
+    expect(failReasons(undefined)).toEqual([]);
+  });
+});
+
+describe("Automated QC holds", () => {
+  it("names the aspects a QC Reviewer must check", () => {
+    expect(heldLine(["audio", "subtitles"])).toBe("Menunggu QC Reviewer: Automated QC tidak bisa memastikan Audio, Subtitel.");
+  });
+
+  it("says nothing when nothing waits", () => {
+    expect(heldLine(undefined)).toBeUndefined();
   });
 });

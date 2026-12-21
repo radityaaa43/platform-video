@@ -44,7 +44,7 @@ ON CONFLICT (video_version_id) DO NOTHING
 RETURNING id, created_at;
 
 -- name: InsertVideoVersionReviewAspect :exec
-INSERT INTO video_version_review_aspects (review_id, aspect, result) VALUES (@review_id, @aspect, @result);
+INSERT INTO video_version_review_aspects (review_id, aspect, result, reason) VALUES (@review_id, @aspect, @result, @reason);
 
 -- name: ListVersionVideoReviews :many
 -- The Final Video QC decisions of the Video Versions of a Storyboard Version, with who made each and the Brand Mandate version.
@@ -56,7 +56,7 @@ LEFT JOIN users u ON u.id = r.reviewer_id
 WHERE v.storyboard_version_id = @version_id AND r.brand_id = @brand_id;
 
 -- name: ListVersionVideoReviewAspects :many
-SELECT a.review_id, a.aspect, a.result
+SELECT a.review_id, a.aspect, a.result, a.reason
 FROM video_version_review_aspects a
 JOIN video_version_reviews r ON r.id = a.review_id
 JOIN video_versions v ON v.id = r.video_version_id AND v.brand_id = r.brand_id

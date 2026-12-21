@@ -109,7 +109,13 @@ func videoVersionJSON(brandID int64, v assembly.VideoVersion) map[string]any {
 		if c.Reviewer != "" {
 			qc["reviewer"] = c.Reviewer
 		}
+		if len(c.Reasons) > 0 {
+			qc["reasons"] = c.Reasons
+		}
 		out["qc"] = qc
+	}
+	if len(v.QCHeld) > 0 {
+		out["qcHeld"] = v.QCHeld
 	}
 	return out
 }
