@@ -45,6 +45,7 @@ export const themeEnv = groupEnv("theme", 500);
 export const videoEnv = groupEnv("video", 600);
 export const publicationEnv = groupEnv("publication", 700);
 export const viewsEnv = groupEnv("views", 800);
+export const campaignEnv = groupEnv("campaign", 900);
 
 type Env = typeof serverEnv;
 
@@ -70,9 +71,14 @@ const groups: { name: string; env: Env; seed?: true; specs: string[] }[] = [
     name: "library",
     env: libraryEnv,
     seed: true,
+    specs: ["products-skus", "rights", "scene-library", "sku-references", "voice-character-library"],
+  },
+  {
+    name: "campaign",
+    env: campaignEnv,
+    seed: true,
     specs: [
-      "products-skus", "rights", "scene-library", "sku-references", "voice-character-library", "workflow-campaign",
-      "workflow-storyboard", "workflow-storyboards-ai", "workflow-video-versions-accounts", "workflow-z-brand-overview",
+      "workflow-campaign", "workflow-storyboard", "workflow-storyboards-ai", "workflow-video-versions-accounts", "workflow-z-brand-overview",
       "workflow-z-instagram-connection", "workflow-zzzz-dashboard-filters", "workflow-zzzzzz-brand-kit-music",
     ],
   },

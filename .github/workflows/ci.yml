@@ -153,7 +153,7 @@ jobs:
     strategy:
       fail-fast: false # every group reports, so one red run shows every failing group
       matrix:
-        group: [admin, theme, pilot, library, production, video, publication, views, journey]
+        group: [admin, theme, pilot, library, campaign, production, video, publication, views, journey]
     services:
       postgres:
         image: postgres:18

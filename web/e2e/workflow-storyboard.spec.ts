@@ -2,7 +2,7 @@ import { expect, test, type Browser, type Page } from "@playwright/test";
 import { expectNoAxeViolations } from "./axe";
 import { join } from "node:path";
 
-import { libraryEnv as serverEnv } from "../playwright.config";
+import { campaignEnv as serverEnv } from "../playwright.config";
 
 // Runs after workflow-campaign.spec.ts (files run alphabetically, one worker): Brand Katalog has its Editor, its
 // Client Viewer and the Campaign "Peluncuran Serum Rose" (target 30 seconds, SKU "Rose Lipstick / Rose 02").

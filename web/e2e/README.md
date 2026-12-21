@@ -2,11 +2,12 @@
 
 Gotchas that cost a debugging session each. Read before writing or fixing a spec.
 
-- **Specs run in groups.** [playwright.config.ts](../playwright.config.ts) lists nine groups, each a Playwright project with its own `platform_e2e…` database and its own api, worker and publisher on its own port:
+- **Specs run in groups.** [playwright.config.ts](../playwright.config.ts) lists ten groups, each a Playwright project with its own `platform_e2e…` database and its own api, worker and publisher on its own port:
   - `admin`: the Agency Admin's own pages (first-agency-admin bootstraps the admin), team, search and Brand Purge specs.
   - `theme`: studio-theme, every page in both themes and both screens.
   - `pilot`: pilot-acceptance, from the bootstrap command on.
-  - `library`: Brand Katalog built in the browser: Products, rights, Scenes, references, Character and Voice, Campaign, Storyboards, accounts, overview, Instagram connection, Dashboard filters and Brand Kit music.
+  - `library`: Brand Katalog's catalog built in the browser: Products, rights, Scenes, references, Character and Voice. A spec that reads the locked Character or the Voice library goes here.
+  - `campaign`: Brand Katalog's Campaign, Storyboards, accounts, overview, Instagram connection, Dashboard filters and Brand Kit music.
   - `production`: the locked Storyboard, regeneration and Take QC.
   - `video`: cost, Video Versions, Final Video QC, packages and Approval.
   - `publication`: publication, metrics, Auto Publication, the Campaign board, Performance Report, the Publikasi layout, M4 acceptance and Purge.

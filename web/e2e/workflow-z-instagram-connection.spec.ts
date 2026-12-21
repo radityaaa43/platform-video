@@ -2,7 +2,7 @@ import { join } from "node:path";
 
 import { expect, test, type Browser, type Locator, type Page } from "@playwright/test";
 
-import { libraryEnv as serverEnv } from "../playwright.config";
+import { campaignEnv as serverEnv } from "../playwright.config";
 import { expectNoAxeViolations } from "./axe";
 
 // Runs after workflow-z-brand-overview.spec.ts (files run alphabetically, one worker): Brand Katalog has its Account Manager,
