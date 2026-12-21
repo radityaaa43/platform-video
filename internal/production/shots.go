@@ -145,6 +145,7 @@ type KeyframeInput struct {
 	CharacterVersionID int64  `json:"character_version_id"`
 	SceneVersionID     int64  `json:"scene_version_id,omitempty"`
 	SKUAssetID         int64  `json:"sku_asset_id,omitempty"`
+	StudySource        string `json:"study_source,omitempty"` // a Character Study's source, such as side_profile
 	RenderLog
 }
 
@@ -368,10 +369,14 @@ func (r *Runner) StudyEstimateMicros() int64 {
 // its Cost Entry attributed to the Character's Brand or, for an Agency-owned Character, to Agency Overhead. Its input is
 // a keyframe input with the Study's render log, so the worker makes it on the keyframe still Provider.
 func (r *Runner) QueueStudy(ctx context.Context, tx pgx.Tx, s catalog.StudyRequest) (int64, error) {
-	in := KeyframeInput{Candidate: s.Candidate, Prompt: s.Prompt.Text, CharacterVersionID: s.CharacterVersionID,
+	in := KeyframeInput{Candidate: s.Candidate, Prompt: s.Prompt.Text, CharacterVersionID: s.CharacterVersionID, StudySource: s.Source,
 		RenderLog: RenderLog{TemplateID: s.Prompt.TemplateID, TemplateVersion: s.Prompt.Version, Model: s.Prompt.Model, Settings: s.Prompt.Settings}}
 	if ref := s.Reference; ref != nil {
 		in.References = []Reference{{Kind: "character_image", ID: ref.ID, SHA256: ref.SHA256, Key: ref.Key}}
+	}
+	if sc := s.Scene; sc != nil { // image 2 of a Scene placement
+		in.SceneVersionID = sc.ID
+		in.References = append(in.References, Reference{Kind: "scene_version", ID: sc.ID, SHA256: sc.SHA256, Key: sc.Key})
 	}
 	raw, err := json.Marshal(in)
 	if err != nil {

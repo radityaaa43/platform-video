@@ -23,9 +23,13 @@ func (q *Queries) CountCharacterStudies(ctx context.Context, characterVersionID 
 }
 
 const getCharacterStudy = `-- name: GetCharacterStudy :one
-SELECT st.id, st.object_key, st.content_type, st.size_bytes, st.sha256, st.width, st.height
+SELECT st.id, st.object_key, st.content_type, st.size_bytes, st.sha256, st.width, st.height,
+       COALESCE(j.input->>'study_source', '')::text AS source, COALESCE(j.input->>'template_id', '')::text AS template_id,
+       COALESCE(sv.scene_id, 0)::bigint AS scene_id
 FROM character_studies st
 JOIN character_versions v ON v.id = st.character_version_id
+JOIN render_jobs j ON j.id = st.render_job_id
+LEFT JOIN scene_versions sv ON sv.id = (j.input->>'scene_version_id')::bigint
 WHERE st.id = $1 AND v.character_id = $2 AND v.version = $3
   AND (v.brand_id = $4::bigint OR ($4::bigint IS NULL AND v.brand_id IS NULL))
 `
@@ -45,9 +49,13 @@ type GetCharacterStudyRow struct {
 	Sha256      pgtype.Text
 	Width       pgtype.Int4
 	Height      pgtype.Int4
+	Source      string
+	TemplateID  string
+	SceneID     int64
 }
 
-// One Study of the owner's Character Version, with its image; the image columns are NULL until the job succeeds.
+// One Study of the owner's Character Version, with its image; the image columns are NULL until the job succeeds. scene_id
+// is the Scene a placement Study was sent, else 0.
 func (q *Queries) GetCharacterStudy(ctx context.Context, arg GetCharacterStudyParams) (GetCharacterStudyRow, error) {
 	row := q.db.QueryRow(ctx, getCharacterStudy,
 		arg.ID,
@@ -64,6 +72,9 @@ func (q *Queries) GetCharacterStudy(ctx context.Context, arg GetCharacterStudyPa
 		&i.Sha256,
 		&i.Width,
 		&i.Height,
+		&i.Source,
+		&i.TemplateID,
+		&i.SceneID,
 	)
 	return i, err
 }
@@ -103,6 +114,32 @@ func (q *Queries) GetStudyInputs(ctx context.Context, id int64) (GetStudyInputsR
 	return i, err
 }
 
+const getStudyScene = `-- name: GetStudyScene :one
+SELECT id, sha256, object_key FROM scene_versions
+WHERE scene_id = $1 AND brand_id = $2 AND purge_state = 'available'
+ORDER BY version DESC
+LIMIT 1
+`
+
+type GetStudySceneParams struct {
+	SceneID int64
+	BrandID int64
+}
+
+type GetStudySceneRow struct {
+	ID        int64
+	Sha256    string
+	ObjectKey string
+}
+
+// The newest available version of one of the Brand's Scenes: what a Scene placement Study is sent as image 2.
+func (q *Queries) GetStudyScene(ctx context.Context, arg GetStudySceneParams) (GetStudySceneRow, error) {
+	row := q.db.QueryRow(ctx, getStudyScene, arg.SceneID, arg.BrandID)
+	var i GetStudySceneRow
+	err := row.Scan(&i.ID, &i.Sha256, &i.ObjectKey)
+	return i, err
+}
+
 const insertCharacterStudy = `-- name: InsertCharacterStudy :exec
 INSERT INTO character_studies (brand_id, character_version_id, render_job_id, created_by)
 VALUES ($1::bigint, $2, $3, $4)
@@ -126,11 +163,13 @@ func (q *Queries) InsertCharacterStudy(ctx context.Context, arg InsertCharacterS
 }
 
 const listCharacterStudies = `-- name: ListCharacterStudies :many
-SELECT st.id, COALESCE(st.sha256, '')::text AS sha256, COALESCE(st.description, '')::text AS description, j.status, COALESCE(j.failure_code, '')::text AS failure_code,
+SELECT st.id, COALESCE(j.input->>'study_source', '')::text AS source, COALESCE(st.sha256, '')::text AS sha256,
+       COALESCE(st.description, '')::text AS description, j.status, COALESCE(j.failure_code, '')::text AS failure_code,
        COALESCE(j.input->>'template_id', '')::text AS template_id, COALESCE((j.input->>'template_version')::int, 0)::int AS template_version,
        COALESCE(j.input->>'model', '')::text AS model, COALESCE(j.input->>'settings', '')::text AS settings,
        COALESCE(j.input->>'prompt', '')::text AS prompt, j.estimated_cost_micros, j.actual_cost_micros,
-       COALESCE(st.sha256 = (SELECT ci.sha256 FROM character_images ci WHERE ci.character_version_id = v.id AND ci.kind = 'master'), false)::boolean AS chosen,
+       COALESCE(st.sha256 IN (SELECT ci.sha256 FROM character_images ci WHERE ci.character_version_id = v.id
+                              UNION ALL SELECT cc.sha256 FROM character_checks cc WHERE cc.character_version_id = v.id), false)::boolean AS chosen,
        u.email AS created_by, st.created_at
 FROM character_studies st
 JOIN character_versions v ON v.id = st.character_version_id
@@ -149,6 +188,7 @@ type ListCharacterStudiesParams struct {
 
 type ListCharacterStudiesRow struct {
 	ID                  int64
+	Source              string
 	Sha256              string
 	Description         string
 	Status              string
@@ -166,8 +206,8 @@ type ListCharacterStudiesRow struct {
 }
 
 // The Studies of a Character Version, newest first, with what their Render Job recorded: the Prompt Template, model,
-// settings and prompt, its status and cost. chosen is whether its image is the draft's master portrait now; description is
-// what a trait extraction wrote.
+// settings and prompt, its status and cost. chosen is whether the draft holds its image now: as its master portrait or
+// an angle, or as gate evidence; description is what a trait extraction wrote.
 func (q *Queries) ListCharacterStudies(ctx context.Context, arg ListCharacterStudiesParams) ([]ListCharacterStudiesRow, error) {
 	rows, err := q.db.Query(ctx, listCharacterStudies, arg.CharacterID, arg.Version, arg.BrandID)
 	if err != nil {
@@ -179,6 +219,7 @@ func (q *Queries) ListCharacterStudies(ctx context.Context, arg ListCharacterStu
 		var i ListCharacterStudiesRow
 		if err := rows.Scan(
 			&i.ID,
+			&i.Source,
 			&i.Sha256,
 			&i.Description,
 			&i.Status,

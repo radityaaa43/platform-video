@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -270,5 +271,139 @@ func TestAnAgencyCharacterStudyIsAgencyOverhead(t *testing.T) {
 	}
 	if n := e.count(`SELECT COALESCE(sum(actual_micros), 0)::int FROM cost_ledger WHERE brand_id IS NULL`); n != 40_000 {
 		t.Errorf("Agency Overhead is %d micros, want 40000 (counted once)", n)
+	}
+}
+
+// From the chosen master an Editor generates the three reference angles, the Step 01 cross-scene test and Scene placements
+// with the Step 03 templates. Each is sent the master portrait as image 1 and, for a placement, the Brand Scene as image 2.
+// A chosen angle Study becomes an angle reference and the reference-angle evidence; chosen placements in two Scenes pass
+// the Scene test. A cross-scene Study is only compared.
+func TestEditorGeneratesAngleAndSceneStudiesAndChoosesThem(t *testing.T) {
+	e, _ := newStudyEnv(t)
+	brandID, _, admin, editor, _ := e.catalogWithEditor()
+	portrait := pngFile(t, 512, 640, 1)
+	c, _ := editor.createCharacter(brandID, "Nadia", "", "nadia.png", portrait)
+	path := versionPath(brandID, c.ID, 1)
+	editor.setIdentity(brandID, c.ID, "woman", "she_her", "")
+	cafe, beach := pngFile(t, 360, 640, 2), pngFile(t, 360, 640, 3)
+	sceneA, st := editor.createScene(brandID, "Kafe", "kafe.png", cafe)
+	if st != http.StatusCreated {
+		t.Fatalf("scene: status %d, %s", st, editor.body)
+	}
+	sceneB, _ := editor.createScene(brandID, "Kamar", "kamar.png", beach)
+	other := e.otherBrand(admin, "Brand Lain")
+	outsider := e.joined(admin, other, "editor@lain.test", "editor")
+	foreign, st := outsider.createScene(other, "Asing", "asing.png", pngFile(t, 360, 640, 4))
+	if st != http.StatusCreated {
+		t.Fatalf("foreign scene: status %d, %s", st, outsider.body)
+	}
+
+	generate := func(body map[string]any) int {
+		t.Helper()
+		body["count"] = 1
+		return editor.do("POST", path+"/studies", body, nil)
+	}
+	// A placement names a Scene of the Brand, and place and street their setting; nothing else takes either.
+	for _, bad := range []map[string]any{
+		{"source": "recreate"},
+		{"source": "place", "sceneId": sceneA.ID},
+		{"source": "street", "sceneId": sceneA.ID, "setting": "   "},
+		{"source": "recreate", "sceneId": sceneA.ID, "setting": "podcast"},
+		{"source": "cafe", "sceneId": sceneA.ID},
+		{"source": "side_profile", "setting": "podcast"},
+	} {
+		if st := generate(bad); st != http.StatusBadRequest {
+			t.Errorf("%v: status %d, want 400", bad, st)
+		}
+	}
+	if st := generate(map[string]any{"source": "recreate", "sceneId": foreign.ID}); st != http.StatusNotFound {
+		t.Errorf("a Scene of another Brand: status %d, want 404", st)
+	}
+
+	actions := []map[string]any{
+		{"source": "side_profile"}, {"source": "genuine_smile"}, {"source": "waist_up"}, {"source": "cafe"}, {"source": "beach"},
+		{"source": "recreate", "sceneId": sceneA.ID}, {"source": "place", "sceneId": sceneB.ID, "setting": "podcast"},
+		{"source": "street", "sceneId": sceneA.ID, "setting": "new york street"},
+	}
+	for _, a := range actions {
+		if st := generate(a); st != http.StatusCreated {
+			t.Fatalf("%v: status %d, %s", a, st, editor.body)
+		}
+	}
+	bySource := map[string]characterStudyJSON{}
+	for _, s := range editor.awaitStudies(path, len(actions)) {
+		if s.Status != "succeeded" || s.Chosen {
+			t.Errorf("study %+v", s)
+		}
+		bySource[s.Source] = s
+	}
+	want := map[string]struct{ template, prompt, scene string }{
+		"side_profile":  {"step01.angle", "Hyper-realistic photo of the model from image 1, side profile.", ""},
+		"genuine_smile": {"step01.angle", "Hyper-realistic photo of the model from image 1, genuine smile.", ""},
+		"waist_up":      {"step01.angle", "Hyper-realistic photo of the model from image 1, waist-up shot.", ""},
+		"cafe":          {"step01.cafe", "hyper-realistic photo of a model from image 1 sitting in a modern coffee with minimalist design", ""},
+		"beach":         {"step01.beach", "hyper-realistic photo of a model from image 1 walking on beach in Malibu in daylight", ""},
+		"recreate":      {"step03.recreate", "Recreate image 2 with model from image 1", sha(cafe)},
+		"place":         {"step03.place", "Add a model from image 1 to a podcast setting as in image 2", sha(beach)},
+		"street":        {"step03.street", "Hyper-realistic photo taken on iPhone 14 Pro of a model from image 1 standing in a new york street, full body visible", sha(cafe)},
+	}
+	for source, w := range want {
+		s := bySource[source]
+		if s.TemplateID != w.template || !strings.HasPrefix(s.Prompt, w.prompt) {
+			t.Errorf("%s Study %+v", source, s)
+		}
+		// What the job sends: the master portrait as image 1 and, for a placement, the Scene as image 2, and nothing else.
+		refs := 1
+		if w.scene != "" {
+			refs = 2
+		}
+		if n := e.count(`SELECT count(*) FROM character_studies st JOIN render_jobs j ON j.id = st.render_job_id
+			WHERE st.id = $1 AND j.input->>'template_id' = $2 AND jsonb_array_length(j.input->'references') = $3
+			  AND j.input->'references'->0->>'sha256' = $4 AND COALESCE(j.input->'references'->1->>'sha256', '') = $5`,
+			s.ID, w.template, refs, sha(portrait), w.scene); n != 1 {
+			t.Errorf("%s Study was not sent the master portrait and its Scene", source)
+		}
+	}
+
+	var v characterVersionJSON
+	choose := func(source string) int {
+		t.Helper()
+		return editor.do("POST", fmt.Sprintf("%s/studies/%d/choose", path, bySource[source].ID), nil, &v)
+	}
+	// A cross-scene Study is only compared: it is no angle, and the cafe is no Scene of the Brand.
+	if st := choose("cafe"); st != http.StatusBadRequest {
+		t.Errorf("choosing a cross-scene Study: status %d, want 400", st)
+	}
+	if st := choose("side_profile"); st != http.StatusOK {
+		t.Fatalf("choose the side profile: status %d, %s", st, editor.body)
+	}
+	if len(v.Angles) != 1 || v.Angles[0].SHA256 != bySource["side_profile"].SHA256 || v.Master == nil || v.Master.SHA256 != sha(portrait) {
+		t.Errorf("after the angle: angles %+v, master %+v", v.Angles, v.Master)
+	}
+	if st := choose("recreate"); st != http.StatusOK {
+		t.Fatalf("choose the recreated Scene: status %d, %s", st, editor.body)
+	}
+	if st := choose("place"); st != http.StatusOK {
+		t.Fatalf("choose the placement: status %d, %s", st, editor.body)
+	}
+	scenes := map[int64]bool{}
+	for _, ch := range v.Checks {
+		if ch.Check == "scene_test" {
+			scenes[ch.SceneID] = true
+		}
+	}
+	if !scenes[sceneA.ID] || !scenes[sceneB.ID] {
+		t.Errorf("Scene checks %+v", v.Checks)
+	}
+	for _, m := range v.Missing {
+		if m.Check == "reference_angles" || m.Check == "scene_test" {
+			t.Errorf("still missing %s", m.Check)
+		}
+	}
+	after, _ := editor.studies(path)
+	for _, s := range after.Studies {
+		if wantChosen := s.Source == "side_profile" || s.Source == "recreate" || s.Source == "place"; s.Chosen != wantChosen {
+			t.Errorf("%s Study chosen %v", s.Source, s.Chosen)
+		}
 	}
 }

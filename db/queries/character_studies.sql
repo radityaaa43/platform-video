@@ -9,6 +9,13 @@ FROM character_versions v
 LEFT JOIN character_images i ON i.character_version_id = v.id AND i.kind = 'master' AND i.purge_state = 'available'
 WHERE v.id = @id;
 
+-- name: GetStudyScene :one
+-- The newest available version of one of the Brand's Scenes: what a Scene placement Study is sent as image 2.
+SELECT id, sha256, object_key FROM scene_versions
+WHERE scene_id = @scene_id AND brand_id = @brand_id AND purge_state = 'available'
+ORDER BY version DESC
+LIMIT 1;
+
 -- name: CountCharacterStudies :one
 SELECT count(*) FROM character_studies WHERE character_version_id = @character_version_id;
 
@@ -18,13 +25,15 @@ VALUES (sqlc.narg('brand_id')::bigint, @character_version_id, @render_job_id, @c
 
 -- name: ListCharacterStudies :many
 -- The Studies of a Character Version, newest first, with what their Render Job recorded: the Prompt Template, model,
--- settings and prompt, its status and cost. chosen is whether its image is the draft's master portrait now; description is
--- what a trait extraction wrote.
-SELECT st.id, COALESCE(st.sha256, '')::text AS sha256, COALESCE(st.description, '')::text AS description, j.status, COALESCE(j.failure_code, '')::text AS failure_code,
+-- settings and prompt, its status and cost. chosen is whether the draft holds its image now: as its master portrait or
+-- an angle, or as gate evidence; description is what a trait extraction wrote.
+SELECT st.id, COALESCE(j.input->>'study_source', '')::text AS source, COALESCE(st.sha256, '')::text AS sha256,
+       COALESCE(st.description, '')::text AS description, j.status, COALESCE(j.failure_code, '')::text AS failure_code,
        COALESCE(j.input->>'template_id', '')::text AS template_id, COALESCE((j.input->>'template_version')::int, 0)::int AS template_version,
        COALESCE(j.input->>'model', '')::text AS model, COALESCE(j.input->>'settings', '')::text AS settings,
        COALESCE(j.input->>'prompt', '')::text AS prompt, j.estimated_cost_micros, j.actual_cost_micros,
-       COALESCE(st.sha256 = (SELECT ci.sha256 FROM character_images ci WHERE ci.character_version_id = v.id AND ci.kind = 'master'), false)::boolean AS chosen,
+       COALESCE(st.sha256 IN (SELECT ci.sha256 FROM character_images ci WHERE ci.character_version_id = v.id
+                              UNION ALL SELECT cc.sha256 FROM character_checks cc WHERE cc.character_version_id = v.id), false)::boolean AS chosen,
        u.email AS created_by, st.created_at
 FROM character_studies st
 JOIN character_versions v ON v.id = st.character_version_id
@@ -35,10 +44,15 @@ WHERE v.character_id = @character_id AND v.version = @version
 ORDER BY st.id DESC;
 
 -- name: GetCharacterStudy :one
--- One Study of the owner's Character Version, with its image; the image columns are NULL until the job succeeds.
-SELECT st.id, st.object_key, st.content_type, st.size_bytes, st.sha256, st.width, st.height
+-- One Study of the owner's Character Version, with its image; the image columns are NULL until the job succeeds. scene_id
+-- is the Scene a placement Study was sent, else 0.
+SELECT st.id, st.object_key, st.content_type, st.size_bytes, st.sha256, st.width, st.height,
+       COALESCE(j.input->>'study_source', '')::text AS source, COALESCE(j.input->>'template_id', '')::text AS template_id,
+       COALESCE(sv.scene_id, 0)::bigint AS scene_id
 FROM character_studies st
 JOIN character_versions v ON v.id = st.character_version_id
+JOIN render_jobs j ON j.id = st.render_job_id
+LEFT JOIN scene_versions sv ON sv.id = (j.input->>'scene_version_id')::bigint
 WHERE st.id = @id AND v.character_id = @character_id AND v.version = @version
   AND (v.brand_id = sqlc.narg('brand_id')::bigint OR (sqlc.narg('brand_id')::bigint IS NULL AND v.brand_id IS NULL));
 
