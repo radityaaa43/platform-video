@@ -667,7 +667,7 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 		writeError(w, http.StatusConflict, "attempt_in_flight")
 	case errors.Is(err, production.ErrNotAwaitingExtension):
 		writeError(w, http.StatusConflict, "not_awaiting_limit_extension")
-	case errors.Is(err, production.ErrInvalidExtension):
+	case errors.Is(err, production.ErrInvalidExtension), errors.Is(err, production.ErrInvalidExpressiveness):
 		writeError(w, http.StatusBadRequest, "invalid_input")
 	case errors.Is(err, production.ErrNotFootageShot):
 		writeError(w, http.StatusConflict, "not_footage_shot")

@@ -88,10 +88,15 @@ func Allowed(g mandate.GenerationLimit, step string) int {
 
 // Regenerate is Selective Regeneration: it asks for one more attempt at one Shot of a locked Storyboard Version, with
 // the specification unchanged, which makes a new Take beside the old ones. Other Shots, Takes and Video Versions are not
-// touched. Cost never stops it (ADR-0013); only the Generation Limit does.
-func (r *Runner) Regenerate(ctx context.Context, actor access.Actor, brandID, versionID, shotID int64) (Attempt, error) {
+// touched. Cost never stops it (ADR-0013); only the Generation Limit does. A talking attempt is sent with expressiveness
+// ("" means high).
+func (r *Runner) Regenerate(ctx context.Context, actor access.Actor, brandID, versionID, shotID int64, expressiveness string) (Attempt, error) {
 	q := db.New(r.Pool)
 	if err := r.authorize(ctx, q, actor, brandID, access.ManageStoryboards); err != nil {
+		return Attempt{}, err
+	}
+	expressiveness, err := talkingSetting(expressiveness)
+	if err != nil {
 		return Attempt{}, err
 	}
 	at, err := q.GetVersionShotAttribution(ctx, db.GetVersionShotAttributionParams{VersionID: versionID, BrandID: brandID, ShotID: shotID})
@@ -115,17 +120,22 @@ func (r *Runner) Regenerate(ctx context.Context, actor access.Actor, brandID, ve
 			return err
 		}
 		owner := jobOwner{brandID, at.CampaignID, at.VariantID, actor.UserID}
-		out, err = r.tryAttempt(ctx, tx, owner, sh, versionID, step)
+		out, err = r.tryAttempt(ctx, tx, owner, sh, versionID, step, expressiveness)
 		return err
 	})
 	return out, err
 }
 
 // ExtendLimit is an Editor's Generation Limit Override: it adds attempts to a stopped Shot, records the audited action
-// (there is no approval step) and resumes the Shot with the attempt that was waiting.
-func (r *Runner) ExtendLimit(ctx context.Context, actor access.Actor, brandID, shotID int64, step string, attempts int) (Attempt, error) {
+// (there is no approval step) and resumes the Shot with the attempt that was waiting, a talking one sent with
+// expressiveness ("" means high).
+func (r *Runner) ExtendLimit(ctx context.Context, actor access.Actor, brandID, shotID int64, step string, attempts int, expressiveness string) (Attempt, error) {
 	q := db.New(r.Pool)
 	if err := r.authorize(ctx, q, actor, brandID, access.ExtendGenerationLimit); err != nil {
+		return Attempt{}, err
+	}
+	expressiveness, err := talkingSetting(expressiveness)
+	if err != nil {
 		return Attempt{}, err
 	}
 	if (step != LimitKeyframe && step != LimitAction && step != LimitTalking) || attempts < 1 || attempts > MaxExtension {
@@ -164,11 +174,22 @@ func (r *Runner) ExtendLimit(ctx context.Context, actor access.Actor, brandID, s
 		if err != nil {
 			return err
 		}
-		job, err := r.startAttempt(ctx, tx, jobOwner{brandID, at.CampaignID, at.VariantID, actor.UserID}, sh, step, int(c.Attempts))
+		job, err := r.startAttempt(ctx, tx, jobOwner{brandID, at.CampaignID, at.VariantID, actor.UserID}, sh, step, int(c.Attempts), expressiveness)
 		out = Attempt{Outcome: OutcomeStarted, Step: step, RenderJobID: job.ID, EstimatedMicros: job.EstimatedCostMicros}
 		return err
 	})
 	return out, err
+}
+
+// talkingSetting is the expressiveness a talking attempt asks for: high unless the calmer low is chosen.
+func talkingSetting(expressiveness string) (string, error) {
+	switch expressiveness {
+	case "", ExpressivenessHigh:
+		return ExpressivenessHigh, nil
+	case ExpressivenessLow:
+		return ExpressivenessLow, nil
+	}
+	return "", ErrInvalidExpressiveness
 }
 
 func (r *Runner) authorize(ctx context.Context, q *db.Queries, actor access.Actor, brandID int64, action access.BrandAction) error {
@@ -201,7 +222,7 @@ func (r *Runner) nextStep(ctx context.Context, q *db.Queries, brandID int64, sh 
 
 // tryAttempt asks for one more attempt of step, inside the caller's transaction with the Shot locked: at the limit it stops
 // the Shot and tells the Editors once, otherwise it queues the Render Job.
-func (r *Runner) tryAttempt(ctx context.Context, tx pgx.Tx, o jobOwner, sh shotRow, versionID int64, step string) (Attempt, error) {
+func (r *Runner) tryAttempt(ctx context.Context, tx pgx.Tx, o jobOwner, sh shotRow, versionID int64, step, expressiveness string) (Attempt, error) {
 	q := db.New(tx)
 	c, err := q.CountShotAttempts(ctx, db.CountShotAttemptsParams{ShotID: pgInt(sh.ID), Steps: limitSteps(step)})
 	if err != nil {
@@ -225,13 +246,13 @@ func (r *Runner) tryAttempt(ctx context.Context, tx pgx.Tx, o jobOwner, sh shotR
 		}
 		return Attempt{Outcome: OutcomeAwaitingExtension, Step: step}, err
 	}
-	job, err := r.startAttempt(ctx, tx, o, sh, step, int(c.Attempts))
+	job, err := r.startAttempt(ctx, tx, o, sh, step, int(c.Attempts), expressiveness)
 	return Attempt{Outcome: OutcomeStarted, Step: step, RenderJobID: job.ID, EstimatedMicros: job.EstimatedCostMicros}, err
 }
 
 // startAttempt queues attempt number done+1 of step. Its operation ID follows the first attempts' naming, so it is
-// unique and a repeat finds the job instead of making a second one.
-func (r *Runner) startAttempt(ctx context.Context, tx pgx.Tx, o jobOwner, sh shotRow, step string, done int) (db.RenderJob, error) {
+// unique and a repeat finds the job instead of making a second one. A talking attempt is sent with expressiveness.
+func (r *Runner) startAttempt(ctx context.Context, tx pgx.Tx, o jobOwner, sh shotRow, step string, done int, expressiveness string) (db.RenderJob, error) {
 	q := db.New(tx)
 	n := done + 1
 	var op, name string
@@ -257,7 +278,10 @@ func (r *Runner) startAttempt(ctx context.Context, tx pgx.Tx, o jobOwner, sh sho
 			} else if err != nil {
 				return db.RenderJob{}, err
 			}
-			in := TalkingShotInput{ShotID: sh.ID, Candidate: n, AudioTakeID: audio.ID, KeyframeTakeID: first}
+			in, err := talkingInput(sh.ID, n, audio.ID, first, expressiveness)
+			if err != nil {
+				return db.RenderJob{}, err
+			}
 			est := r.Talking.EstimateVideoMicros(provider.TalkingVideo{AudioDurationMs: audio.DurationMs})
 			return r.queue(ctx, tx, o, sh.ID, StepTalkingVideo, fmt.Sprintf("shot-%d-talking-%d", sh.ID, n), r.Talking.Name(), est, in)
 		}

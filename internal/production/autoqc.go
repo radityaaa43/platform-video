@@ -109,7 +109,7 @@ func (r *Runner) nextAttemptAfterFail(ctx context.Context, tx pgx.Tx, brandID, t
 	} else if err != nil {
 		return err
 	}
-	_, err = r.tryAttempt(ctx, tx, jobOwner{brandID, at.CampaignID.Int64, at.VariantID.Int64, at.RequestedBy.Int64}, sh, at.VersionID, step)
+	_, err = r.tryAttempt(ctx, tx, jobOwner{brandID, at.CampaignID.Int64, at.VariantID.Int64, at.RequestedBy.Int64}, sh, at.VersionID, step, ExpressivenessHigh)
 	if errors.Is(err, ErrAttemptInFlight) { // that attempt's own QC decides what comes next
 		return nil
 	}

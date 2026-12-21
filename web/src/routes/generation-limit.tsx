@@ -7,8 +7,9 @@ import { StatusBadge } from "@/design-system/components/status-badge";
 import { Alert, AlertDescription } from "@/design-system/ui/alert";
 import { Button } from "@/design-system/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/design-system/ui/dialog";
-import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/design-system/ui/field";
+import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel, FieldLegend, FieldSet } from "@/design-system/ui/field";
 import { Input } from "@/design-system/ui/input";
+import { RadioGroup, RadioGroupItem } from "@/design-system/ui/radio-group";
 import { toast } from "@/design-system/ui/sonner";
 import type { LimitResult } from "@/routes/generation-limit-form";
 
@@ -45,18 +46,22 @@ export function ShotLimit({ label, shot, versionId, canRegenerate, canExtend, in
         {!stopped && canRegenerate ? (
           <>
             <span>{`Perkiraan ${usd.format(shot.regenerationMicros / 1_000_000)}`}</span>
-            <Button
-              variant="outline"
-              size="sm"
-              className="max-md:h-11"
-              loading={busy}
-              disabled={inFlight}
-              aria-label={`Buat ulang ${label}`}
-              onClick={() => void fetcher.submit({ intent: "regenerate", versionId: String(versionId), shotId: String(shot.shotId) }, { method: "post" })}
-            >
-              {busy ? null : <RotateCwIcon data-icon="inline-start" />}
-              Buat ulang
-            </Button>
+            {shot.step === "talking" ? (
+              <RegenerateTalkingDialog label={label} shot={shot} versionId={versionId} disabled={inFlight} />
+            ) : (
+              <Button
+                variant="outline"
+                size="sm"
+                className="max-md:h-11"
+                loading={busy}
+                disabled={inFlight}
+                aria-label={`Buat ulang ${label}`}
+                onClick={() => void fetcher.submit({ intent: "regenerate", versionId: String(versionId), shotId: String(shot.shotId) }, { method: "post" })}
+              >
+                {busy ? null : <RotateCwIcon data-icon="inline-start" />}
+                Buat ulang
+              </Button>
+            )}
           </>
         ) : null}
       </div>
@@ -75,6 +80,83 @@ export function ShotLimit({ label, shot, versionId, canRegenerate, canExtend, in
         </div>
       ) : null}
     </>
+  );
+}
+
+// The SOP's talking settings: "Expressive" is the default, "Stable" calms gestures that came out too strong.
+const expressivenessOptions = [
+  { value: "high", label: "Ekspresif" },
+  { value: "low", label: "Stabil, gerak lebih tenang" },
+] as const;
+
+/** The choice a talking Shot's Regenerate and limit extension send as `expressiveness`. */
+function ExpressivenessField({ id }: { id: string }) {
+  return (
+    <FieldSet>
+      <FieldLegend variant="label">Gaya gerak</FieldLegend>
+      <RadioGroup name="expressiveness" defaultValue="high" aria-label="Gaya gerak">
+        {expressivenessOptions.map((o) => (
+          <Field key={o.value} orientation="horizontal">
+            <RadioGroupItem id={`${id}-${o.value}`} value={o.value} />
+            <FieldLabel htmlFor={`${id}-${o.value}`} className="font-normal">
+              {o.label}
+            </FieldLabel>
+          </Field>
+        ))}
+      </RadioGroup>
+    </FieldSet>
+  );
+}
+
+/** Regenerate of a talking Shot: the same action, with the talking setting chosen first. */
+function RegenerateTalkingDialog({ label, shot, versionId, disabled }: { label: string; shot: ShotProduction; versionId: number; disabled: boolean }) {
+  const [open, setOpen] = useState(false);
+  const onDone = useCallback(() => setOpen(false), []);
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger render={<Button variant="outline" size="sm" className="max-md:h-11" disabled={disabled} aria-label={`Buat ulang ${label}`} />}>
+        <RotateCwIcon data-icon="inline-start" />
+        Buat ulang
+      </DialogTrigger>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{`Buat ulang ${label}`}</DialogTitle>
+          <DialogDescription>{`Perkiraan ${usd.format(shot.regenerationMicros / 1_000_000)}`}</DialogDescription>
+        </DialogHeader>
+        <RegenerateTalkingForm shot={shot} versionId={versionId} onDone={onDone} />
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// Mounted only while the dialog is open, so each opening starts with a fresh fetcher.
+function RegenerateTalkingForm({ shot, versionId, onDone }: { shot: ShotProduction; versionId: number; onDone: () => void }) {
+  const fetcher = useFetcher<LimitResult>();
+  const error = fetcher.data && "error" in fetcher.data ? fetcher.data.error : undefined;
+  const done = fetcher.state === "idle" && fetcher.data && "ok" in fetcher.data;
+  useEffect(() => {
+    if (done) onDone();
+  }, [done, onDone]);
+  return (
+    <fetcher.Form method="post" className="flex flex-col gap-6">
+      <input type="hidden" name="intent" value="regenerate" />
+      <input type="hidden" name="versionId" value={versionId} />
+      <input type="hidden" name="shotId" value={shot.shotId} />
+      <FieldGroup>
+        <ExpressivenessField id="regenerate-expressiveness" />
+      </FieldGroup>
+      {error ? (
+        <Alert variant="destructive" role="alert">
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
+      ) : null}
+      <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+        <DialogClose render={<Button variant="outline" className="max-md:h-11" />}>Batal</DialogClose>
+        <Button type="submit" loading={fetcher.state !== "idle"} className="max-md:h-11">
+          Buat ulang
+        </Button>
+      </div>
+    </fetcher.Form>
   );
 }
 
@@ -129,6 +211,7 @@ function ExtendForm({ shot, onDone }: { shot: ShotProduction; onDone: () => void
           <FieldDescription id="extra-attempts-hint">Antara 1 dan 10. Percobaan yang sedang menunggu langsung dijalankan.</FieldDescription>
           {error ? <FieldError id="extra-attempts-error">{error}</FieldError> : null}
         </Field>
+        {shot.step === "talking" ? <ExpressivenessField id="extend-expressiveness" /> : null}
       </FieldGroup>
       <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
         <DialogClose render={<Button variant="outline" className="max-md:h-11" />}>Batal</DialogClose>

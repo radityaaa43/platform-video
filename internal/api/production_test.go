@@ -703,10 +703,10 @@ func TestATimeoutOfTheVoiceProviderIsNeverRetriedAndStartsNoTalkingJob(t *testin
 	}
 }
 
-func (l *lazyStarter) Regenerate(ctx context.Context, a access.Actor, brandID, versionID, shotID int64) (production.Attempt, error) {
-	return l.r.Regenerate(ctx, a, brandID, versionID, shotID)
+func (l *lazyStarter) Regenerate(ctx context.Context, a access.Actor, brandID, versionID, shotID int64, expressiveness string) (production.Attempt, error) {
+	return l.r.Regenerate(ctx, a, brandID, versionID, shotID, expressiveness)
 }
 
-func (l *lazyStarter) ExtendLimit(ctx context.Context, a access.Actor, brandID, shotID int64, step string, attempts int) (production.Attempt, error) {
-	return l.r.ExtendLimit(ctx, a, brandID, shotID, step, attempts)
+func (l *lazyStarter) ExtendLimit(ctx context.Context, a access.Actor, brandID, shotID int64, step string, attempts int, expressiveness string) (production.Attempt, error) {
+	return l.r.ExtendLimit(ctx, a, brandID, shotID, step, attempts, expressiveness)
 }

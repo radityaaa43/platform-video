@@ -17,7 +17,7 @@ import { useIsReadOnly } from "@/lib/brand-roles";
 import { cn } from "@/lib/utils";
 import { PackagesSection } from "@/routes/package-panel";
 import { ProductionSection } from "@/routes/production-jobs";
-import { extendLimit, regenerateShot, type LimitResult } from "@/routes/generation-limit-form";
+import { expressivenessOf, extendLimit, regenerateShot, type LimitResult } from "@/routes/generation-limit-form";
 import { ShotDialog } from "@/routes/shot-dialog";
 import { LockPanel } from "@/routes/storyboard-lock";
 import { TakeSelection } from "@/routes/take-selection";
@@ -62,9 +62,9 @@ export async function storyboardAction({ params, request }: ActionFunctionArgs):
     case "lock":
       return lockStoryboard(brandId, versionId);
     case "regenerate":
-      return regenerateShot(brandId, versionId, Number(form.get("shotId")));
+      return regenerateShot(brandId, versionId, Number(form.get("shotId")), expressivenessOf(form));
     case "extend":
-      return extendLimit(brandId, Number(form.get("shotId")), (["keyframe", "talking"].includes(String(form.get("step"))) ? (form.get("step") as "keyframe" | "talking") : "action"), Number(form.get("attempts")));
+      return extendLimit(brandId, Number(form.get("shotId")), (["keyframe", "talking"].includes(String(form.get("step"))) ? (form.get("step") as "keyframe" | "talking") : "action"), Number(form.get("attempts")), expressivenessOf(form));
     case "reorder":
       return reorderShots(brandId, versionId, String(form.get("shotIds") ?? "").split(",").map(Number));
     default:
