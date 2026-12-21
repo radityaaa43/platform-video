@@ -2075,6 +2075,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/brands/{brandId}/music": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+            };
+            cookie?: never;
+        };
+        /** The Brand Kit's licensed music tracks, newest first. Every role assigned on the Brand may read. */
+        get: operations["listMusic"];
+        put?: never;
+        /**
+         * Add a music track to the Brand Kit: the audio (WAV or MP3, at most 50 MiB, decoded with FFprobe), a licence note
+         *     and the period the licence covers, sent as text fields before the file part. A missing or blank note, a missing
+         *     time or an end not after the start answers 400 invalid_input. Assembly mixes the newest track whose period covers
+         *     the moment it runs. Account Manager (assigned on the Brand) only. Needs X-CSRF-Token.
+         */
+        post: operations["addMusic"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/agency/characters": {
         parameters: {
             query?: never;
@@ -3565,6 +3590,34 @@ export interface components {
             /** @description By name. */
             voices: components["schemas"]["Voice"][];
         };
+        MusicTrack: {
+            /** Format: int64 */
+            id: number;
+            filename: string;
+            /** @enum {string} */
+            contentType: "audio/wave" | "audio/mpeg";
+            /** Format: int64 */
+            size: number;
+            sha256: string;
+            /** @description The licence note. */
+            license: string;
+            /** Format: date-time */
+            validFrom: string;
+            /**
+             * Format: date-time
+             * @description Exclusive.
+             */
+            validUntil: string;
+            createdBy: string;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        MusicLibrary: {
+            /** @description The user may add music to this Brand Kit. */
+            canManage: boolean;
+            /** @description Newest first. */
+            tracks: components["schemas"]["MusicTrack"][];
+        };
         AgencyVoices: {
             /** @description By name. */
             voices: components["schemas"]["Voice"][];
@@ -4526,6 +4579,21 @@ export interface components {
                 /** @example -1.6 */
                 measuredTruePeakDbtp: number | null;
             };
+            /**
+             * @description The Brand Kit track mixed under the dialogue, ducked while people speak, and the licence it was used under.
+             *     Absent when no track's period covered the moment of assembly.
+             */
+            music?: {
+                /** Format: int64 */
+                trackId: number;
+                filename: string;
+                checksum: string;
+                license: string;
+                /** Format: date-time */
+                validFrom: string;
+                /** Format: date-time */
+                validUntil: string;
+            };
         };
         /** @description Aspect to result. A review that passed has all seven; a failed one has at least the failing aspect. */
         FinalQCAspects: {
@@ -4874,7 +4942,7 @@ export interface components {
          *     invitation_not_found, invitation_used, invitation_revoked, invitation_expired, invitation_wrong_email, assignment_not_allowed, email_taken,
          *     already_assigned, user_not_found, cannot_disable_self, mandate_changed,
          *     forbidden, not_found, name_taken, already_revoked, too_many_attempts, internal_error, and for a rejected reference
-         *     import: file_too_large, unsupported_type, invalid_image, invalid_video. Library locks: gate_failed,
+         *     import: file_too_large, unsupported_type, invalid_image, invalid_video, invalid_audio. Library locks: gate_failed,
          *     version_locked, character_version_not_locked. Storyboards: shot_limit, version_locked, draft_provider_failed, draft_outcome_unknown, draft_invalid_plan, planner_unavailable. Publication Packages: account_exists, package_not_draft, caption_in_flight, caption_required, captioner_unavailable, caption_provider_failed, caption_outcome_unknown, caption_invalid_caption. Approval: package_not_submitted, approval_not_required, already_decided, package_revision_requested, comment_required. Publishing: package_not_approved, already_scheduled, not_retryable, not_connected.
          */
         Error: {
@@ -7791,6 +7859,72 @@ export interface operations {
             404: components["responses"]["Error"];
             410: components["responses"]["Error"];
             416: components["responses"]["RangeNotSatisfiable"];
+        };
+    };
+    listMusic: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The Brand Kit's music. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MusicLibrary"];
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    addMusic: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** @example Stock licence #7, social media use */
+                    license: string;
+                    /** Format: date-time */
+                    validFrom: string;
+                    /**
+                     * Format: date-time
+                     * @description Exclusive.
+                     */
+                    validUntil: string;
+                    /** Format: binary */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Added. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MusicTrack"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
         };
     };
     listAgencyCharacters: {

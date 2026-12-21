@@ -1,4 +1,4 @@
-// Command provider-check validates Voice and Talking Video Providers for M1.
+// Command provider-check validates Voice, Talking Video and action (fal.ai Wan 2.2) Providers.
 // It uses the Fake Provider unless --live is given; live runs need --max-cost <= 5 USD
 // and stop before submit when the estimate is higher.
 package main
@@ -33,6 +33,9 @@ commands:
   talking  --op ID --audio-take N --image path [--wait 20m]
   poll     --op ID [--wait 20m]
   plan     --message "..." [--variants 2]   (script planner: drafts a storyboard, saves nothing)
+  action   --route image_to_video|motion_transfer --image-url U [--video-url U] [--replace] [--prompt "..."]
+           [--seconds 5] [--out clip.mp4] [--wait 20m]   (fal.ai Wan 2.2: saves nothing but the clip; pass URLs
+           you presigned to expire within 15 minutes)
   qc       --take N --aspect pronunciation|identity|lip_sync|artifacts --result PASS|FAIL --reviewer NAME [--notes "..."]
   resolve  --op ID (--external-id X | --failed [--cost-usd N]) --notes "what the vendor shows"
   report
@@ -64,6 +67,13 @@ func run(ctx context.Context, cmd string, args []string) error {
 	lang := fs.String("lang", "id", "language code")
 	text := fs.String("text", "", "script line")
 	fs.StringVar(text, "message", "", "core message of the Ad, for plan")
+	fs.StringVar(text, "prompt", "", "action prompt, for action")
+	route := fs.String("route", "image_to_video", "image_to_video or motion_transfer, for action")
+	imageURL := fs.String("image-url", "", "presigned URL of the keyframe, for action")
+	videoURL := fs.String("video-url", "", "presigned URL of the motion clip, for motion_transfer")
+	replace := fs.Bool("replace", false, "Motion Transfer on animate/replace instead of animate/move")
+	seconds := fs.Int("seconds", 5, "Shot length in seconds, for action")
+	out := fs.String("out", "action.mp4", "where action writes the clip")
 	variants := fs.Int("variants", 2, "number of Variants, for plan")
 	audioTake := fs.Int64("audio-take", 0, "audio Take ID with pronunciation QC PASS")
 	image := fs.String("image", "", "Character still (png/jpeg)")
@@ -89,6 +99,10 @@ func run(ctx context.Context, cmd string, args []string) error {
 
 	if cmd == "plan" { // writes nothing, so it needs no database
 		return plan(ctx, *live, maxMicros, *text, *variants)
+	}
+	if cmd == "action" { // writes only the clip, so it needs no database
+		return action(ctx, *live, maxMicros, provider.ActionVideo{Route: *route, Prompt: *text, KeyframeURI: *imageURL,
+			MotionURI: *videoURL, DurationSeconds: *seconds, IdempotencyKey: *op}, *replace, *out, *wait)
 	}
 	url := os.Getenv("DATABASE_URL")
 	if url == "" {
@@ -202,6 +216,64 @@ func plan(ctx context.Context, live bool, maxMicros int64, message string, varia
 	}
 	fmt.Printf("model=%s cost=$%.4f (%s)\n", sc.Model, usd(sc.CostMicros), sc.CostSource)
 	return nil
+}
+
+// action runs one image-to-video or Motion Transfer and writes the clip to out. Live, it calls fal.ai once, after the
+// estimate is checked against --max-cost; provider-check has no Storage, so the URLs given are sent as they are.
+func action(ctx context.Context, live bool, maxMicros int64, a provider.ActionVideo, replace bool, out string, wait time.Duration) error {
+	var p production.ActionProvider = provider.NewFakeActions()
+	if live {
+		rate, err := envUSDMicros("FAL_USD_PER_SECOND")
+		if err != nil {
+			return err
+		}
+		if os.Getenv("FAL_KEY") == "" {
+			return errors.New("--live needs FAL_KEY in .env")
+		}
+		p = &provider.Fal{APIKey: os.Getenv("FAL_KEY"), HTTP: &http.Client{Timeout: 2 * time.Minute}, MicrosPerSecond: rate, Replace: replace,
+			Presign: func(_ context.Context, u string, _ time.Duration) (string, error) { return u, nil }}
+	}
+	est := p.EstimateActionMicros(a)
+	if est > maxMicros {
+		return fmt.Errorf("estimate $%.4f exceeds --max-cost $%.4f; nothing was submitted", usd(est), usd(maxMicros))
+	}
+	id, err := p.SubmitAction(ctx, a)
+	if errors.Is(err, provider.ErrAmbiguous) {
+		return fmt.Errorf("%w: %s may hold the request; find it in its dashboard before another run. Do not resubmit", err, p.Name())
+	} else if err != nil {
+		return err
+	}
+	fmt.Printf("submitted %s %s request=%s estimate=$%.4f\n", p.Name(), a.Route, id, usd(est))
+	deadline, delay := time.Now().Add(wait), 10*time.Second
+	for {
+		st, err := p.Status(ctx, id)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "poll:", err)
+		}
+		switch st.State {
+		case provider.VideoCompleted:
+			clip, err := p.Download(ctx, st.VideoURL)
+			if err != nil {
+				return fmt.Errorf("download: %w; poll request %s again for a fresh URL", err, id)
+			}
+			if err := os.WriteFile(out, clip, 0o600); err != nil {
+				return err
+			}
+			fmt.Printf("done request=%s clip=%s (%d bytes) cost=$%.4f (estimate)\n", id, out, len(clip), usd(est))
+			return nil
+		case provider.VideoFailed:
+			return fmt.Errorf("request %s failed: %s: %s", id, st.FailureCode, st.FailureMessage)
+		}
+		if time.Now().Add(delay).After(deadline) {
+			return fmt.Errorf("request %s still %s after %s; check it in the dashboard", id, st.State, wait)
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(delay):
+		}
+		delay = min(delay*2, time.Minute)
+	}
 }
 
 func providers(live bool) (production.VoiceProvider, production.TalkingVideoProvider, error) {

@@ -189,6 +189,56 @@ func TestWithTheWaiverOffNoAutomatedQCRuns(t *testing.T) {
 	}
 }
 
+// A person's PASS and Automated QC's decision on the same keyframe still must not deadlock: both lock the Shot before they
+// write the review. Automated QC holds the Shot while the person's request waits on it, then writes its review.
+func TestAPersonAndAutomatedQCJudgingOneStillAtOnceDoNotDeadlock(t *testing.T) {
+	f := newProductionFixture(t, nil)
+	f.holdKeyframes = true
+	v := f.shotsForProduction(f.ad(f.other, "Pesan", 1), nil)[0]
+	f.lock(v)
+	f.await(v.ID, 15)
+	cur, st := f.manager.mandate(f.brandID)
+	if st != http.StatusOK {
+		t.Fatalf("mandate: status %d", st)
+	}
+	body := defaultMandate(cur.Version.Version)
+	body.ApprovalAndQCRequired = false // Automated QC decides only under a waiver
+	if _, st := f.manager.putMandate(f.brandID, body); st != http.StatusOK {
+		t.Fatalf("waive: status %d, %s", st, f.manager.body)
+	}
+	var takeID, shotID int64
+	if err := f.e.pool.QueryRow(t.Context(), `SELECT id, shot_id FROM takes WHERE brand_id = $1 AND kind = 'image' ORDER BY id LIMIT 1`, f.brandID).Scan(&takeID, &shotID); err != nil {
+		t.Fatal(err)
+	}
+	reviewer := f.e.joined(f.admin, f.brandID, "race@mitra.test", "qc_reviewer")
+	svc := &qc.Service{Pool: f.e.pool, Storage: f.runner.Storage, Assembly: f.runner, Animation: f.runner}
+
+	ctx := t.Context()
+	tx, err := f.e.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(context.Background())
+	var pid int
+	if err := tx.QueryRow(ctx, `SELECT pg_backend_pid() FROM shots WHERE id = $1 FOR NO KEY UPDATE`, shotID).Scan(&pid); err != nil {
+		t.Fatal(err)
+	}
+	human := make(chan int, 1)
+	go func() { _, st := reviewer.reviewTake(f.brandID, takeID, passAll()); human <- st }()
+	(&autoFixture{productionFixture: f}).waitFor("the person's review to wait for the Shot", func() bool {
+		return f.e.count(`SELECT count(*) FROM pg_stat_activity WHERE $1::int = ANY(pg_blocking_pids(pid))`, pid) > 0
+	})
+	if _, err := svc.RecordAutomatedTake(ctx, tx, f.brandID, takeID, passAll()); err != nil {
+		t.Fatalf("automated decision: %v", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if st := <-human; st != http.StatusConflict {
+		t.Errorf("the person's review after Automated QC decided: status %d, %s", st, reviewer.body)
+	}
+}
+
 func TestAnAutomatedFailCountsTowardTheLimitAndStartsTheNextAttempt(t *testing.T) {
 	f := newAutoFixture(t, true)
 	f.fill(1, nil)
