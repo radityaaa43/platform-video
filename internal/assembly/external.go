@@ -65,6 +65,7 @@ type FinalQC struct {
 	MandateVersion int32
 	Notes          string
 	Aspects        map[string]string
+	Reasons        map[string]string // Automated QC's reason by aspect; nil for a person
 	CreatedAt      time.Time
 }
 
@@ -236,7 +237,14 @@ func finalReviews(ctx context.Context, q *db.Queries, brandID, versionID int64) 
 		return nil, err
 	}
 	for _, a := range aspects {
-		byReview[a.ReviewID].Aspects[a.Aspect] = a.Result
+		c := byReview[a.ReviewID]
+		c.Aspects[a.Aspect] = a.Result
+		if a.Reason != "" {
+			if c.Reasons == nil {
+				c.Reasons = map[string]string{}
+			}
+			c.Reasons[a.Aspect] = a.Reason
+		}
 	}
 	return out, nil
 }

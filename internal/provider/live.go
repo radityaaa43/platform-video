@@ -12,7 +12,7 @@ import (
 
 // Live is the opt-in of ADR-0015, read from the environment by cmd/worker and cmd/api. Off, the default, means fakes
 // everywhere. On means every step with a live adapter calls its vendor, and a key it needs that is missing is an error,
-// never a fake. Automated QC has no live adapter yet.
+// never a fake.
 type Live struct {
 	On bool
 	// MaxCallMicros is PROVIDER_MAX_CALL_USD (default 5): one call whose estimate is above it is refused before it is
@@ -22,7 +22,7 @@ type Live struct {
 	Voice         *ElevenLabs
 	Talking       *HeyGen
 	Actions       *Fal
-	Planner       *Claude // the AI storyboard draft, which cmd/api calls
+	Planner       *Claude // the AI storyboard draft, which cmd/api calls, and Automated QC (ClaudeQC) in cmd/worker
 }
 
 // LiveFromEnv reads PROVIDERS_LIVE and, when it is true, the key and price assumption of every live adapter. httpc is

@@ -173,6 +173,7 @@ const auditActions: Record<string, string> = {
   "storyboard.reordered": "Urutan Shot diubah",
   "take.imported": "Take diimpor",
   "take.reviewed": "Take diperiksa QC",
+  "take.qc_held": "Take menunggu QC Reviewer",
   "take.selected": "Take dipilih",
   "usage_grant.created": "Usage Grant dicatat",
   "usage_grant.revoked": "Usage Grant dicabut",
@@ -184,6 +185,7 @@ const auditActions: Record<string, string> = {
   "video_version.external_finish_uploaded": "External Finish diunggah",
   "video_version.reassembly_requested": "Perakitan ulang diminta",
   "video_version.reviewed": "Video Version diperiksa QC",
+  "video_version.qc_held": "Video Version menunggu QC Reviewer",
   "voice.created": "Voice dibuat",
   "voice.version_locked": "Versi Voice dikunci",
 };

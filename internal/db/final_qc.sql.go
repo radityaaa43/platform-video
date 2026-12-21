@@ -131,17 +131,23 @@ func (q *Queries) InsertVideoVersionReview(ctx context.Context, arg InsertVideoV
 }
 
 const insertVideoVersionReviewAspect = `-- name: InsertVideoVersionReviewAspect :exec
-INSERT INTO video_version_review_aspects (review_id, aspect, result) VALUES ($1, $2, $3)
+INSERT INTO video_version_review_aspects (review_id, aspect, result, reason) VALUES ($1, $2, $3, $4)
 `
 
 type InsertVideoVersionReviewAspectParams struct {
 	ReviewID int64
 	Aspect   string
 	Result   string
+	Reason   string
 }
 
 func (q *Queries) InsertVideoVersionReviewAspect(ctx context.Context, arg InsertVideoVersionReviewAspectParams) error {
-	_, err := q.db.Exec(ctx, insertVideoVersionReviewAspect, arg.ReviewID, arg.Aspect, arg.Result)
+	_, err := q.db.Exec(ctx, insertVideoVersionReviewAspect,
+		arg.ReviewID,
+		arg.Aspect,
+		arg.Result,
+		arg.Reason,
+	)
 	return err
 }
 
@@ -242,7 +248,7 @@ func (q *Queries) ListFinalQCQueue(ctx context.Context, arg ListFinalQCQueuePara
 }
 
 const listVersionVideoReviewAspects = `-- name: ListVersionVideoReviewAspects :many
-SELECT a.review_id, a.aspect, a.result
+SELECT a.review_id, a.aspect, a.result, a.reason
 FROM video_version_review_aspects a
 JOIN video_version_reviews r ON r.id = a.review_id
 JOIN video_versions v ON v.id = r.video_version_id AND v.brand_id = r.brand_id
@@ -263,7 +269,12 @@ func (q *Queries) ListVersionVideoReviewAspects(ctx context.Context, arg ListVer
 	var items []VideoVersionReviewAspect
 	for rows.Next() {
 		var i VideoVersionReviewAspect
-		if err := rows.Scan(&i.ReviewID, &i.Aspect, &i.Result); err != nil {
+		if err := rows.Scan(
+			&i.ReviewID,
+			&i.Aspect,
+			&i.Result,
+			&i.Reason,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
