@@ -4,6 +4,7 @@ import { expect, test, type Browser, type Page } from "@playwright/test";
 
 import { serverEnv } from "../playwright.config";
 import { expectNoAxeViolations } from "./axe";
+import { passKeyframes } from "./keyframes";
 
 // Runs last (files run alphabetically, one worker), after workflow-zz-auto-publication.spec.ts: the acceptance gate for the Campaign to
 // publication spec (#13). Brand Katalog has its people, the SKU, the locked Character "Nadia", Approved Claims and three accounts by now.
@@ -273,6 +274,8 @@ test("flow 1: fake production completes, then the QC Reviewer passes a keyframe 
     await pane.getByRole("button", { name: "Simpan keputusan" }).click();
     await expect(still).toHaveCount(0);
   }
+  // The other 9 of the 14 stills (7 Shots: 3 shared, a Hook and a CTA per Variant) pass too, so Variant 2 is produced as well.
+  await passKeyframes(r, 9);
   await expect(async () => {
     await r.reload();
     for (const label of variantOneShots) await expect(take(label).first()).toBeVisible({ timeout: 3000 });
