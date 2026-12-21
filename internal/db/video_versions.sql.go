@@ -90,7 +90,7 @@ func (q *Queries) GetVersionLock(ctx context.Context, arg GetVersionLockParams) 
 }
 
 const getVideoVersion = `-- name: GetVideoVersion :one
-SELECT id, uri, subtitles_uri, poster_uri, checksum, version, size_bytes, origin FROM video_versions WHERE id = $1 AND brand_id = $2
+SELECT id, uri, subtitles_uri, poster_uri, srt_uri, checksum, version, size_bytes, origin FROM video_versions WHERE id = $1 AND brand_id = $2
 `
 
 type GetVideoVersionParams struct {
@@ -103,6 +103,7 @@ type GetVideoVersionRow struct {
 	Uri          string
 	SubtitlesUri string
 	PosterUri    string
+	SrtUri       string
 	Checksum     string
 	Version      int32
 	SizeBytes    int64
@@ -117,6 +118,7 @@ func (q *Queries) GetVideoVersion(ctx context.Context, arg GetVideoVersionParams
 		&i.Uri,
 		&i.SubtitlesUri,
 		&i.PosterUri,
+		&i.SrtUri,
 		&i.Checksum,
 		&i.Version,
 		&i.SizeBytes,
@@ -169,8 +171,8 @@ func (q *Queries) InsertExternalFinish(ctx context.Context, arg InsertExternalFi
 }
 
 const insertVideoVersion = `-- name: InsertVideoVersion :one
-INSERT INTO video_versions (brand_id, storyboard_version_id, version, selection_key, uri, subtitles_uri, checksum, size_bytes, duration_ms, manifest, poster_uri)
-SELECT $1, $2, COALESCE(max(version), 0) + 1, $3, $4, $5, $6, $7, $8, $9, $10
+INSERT INTO video_versions (brand_id, storyboard_version_id, version, selection_key, uri, subtitles_uri, checksum, size_bytes, duration_ms, manifest, poster_uri, srt_uri)
+SELECT $1, $2, COALESCE(max(version), 0) + 1, $3, $4, $5, $6, $7, $8, $9, $10, $11
 FROM video_versions WHERE storyboard_version_id = $2
 RETURNING id, version, created_at
 `
@@ -186,6 +188,7 @@ type InsertVideoVersionParams struct {
 	DurationMs   int64
 	Manifest     []byte
 	PosterUri    string
+	SrtUri       string
 }
 
 type InsertVideoVersionRow struct {
@@ -206,6 +209,7 @@ func (q *Queries) InsertVideoVersion(ctx context.Context, arg InsertVideoVersion
 		arg.DurationMs,
 		arg.Manifest,
 		arg.PosterUri,
+		arg.SrtUri,
 	)
 	var i InsertVideoVersionRow
 	err := row.Scan(&i.ID, &i.Version, &i.CreatedAt)

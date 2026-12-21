@@ -23,6 +23,10 @@ type ElevenLabs struct {
 // wav_24000 keeps duration exact for the HeyGen estimate; 44.1 kHz WAV needs a Pro plan.
 const elevenLabsFormat = "wav_24000"
 
+// ElevenLabsModel is the pinned speech model: its documentation lists Indonesian and it honours language_code, which
+// eleven_multilingual_v2 does not (docs/research/vendor-capabilities.md).
+const ElevenLabsModel = "eleven_v3"
+
 func (e *ElevenLabs) Name() string { return "elevenlabs" }
 
 func (e *ElevenLabs) EstimateVoiceMicros(s Speech) int64 {
@@ -30,7 +34,11 @@ func (e *ElevenLabs) EstimateVoiceMicros(s Speech) int64 {
 }
 
 func (e *ElevenLabs) Synthesize(ctx context.Context, s Speech) (Audio, error) {
-	body := map[string]any{"text": s.Text, "model_id": s.Model}
+	model := s.Model
+	if model == "" {
+		model = ElevenLabsModel
+	}
+	body := map[string]any{"text": s.Text, "model_id": model}
 	if s.Language != "" {
 		body["language_code"] = s.Language
 	}

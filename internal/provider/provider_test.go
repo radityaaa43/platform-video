@@ -52,6 +52,31 @@ func TestElevenLabsSynthesize(t *testing.T) {
 	}
 }
 
+// A request with no model gets the pinned one, whose documentation lists Indonesian; without a character-cost header
+// the estimate stays the cost.
+func TestElevenLabsPinsTheIndonesianModelAndKeepsTheEstimateWithoutCharacterCost(t *testing.T) {
+	var got map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1/text-to-speech/21m00Tcm4TlvDq8ikWAM" || r.URL.Query().Get("output_format") != "wav_24000" {
+			t.Errorf("unexpected request %s", r.URL)
+		}
+		json.NewDecoder(r.Body).Decode(&got)
+		w.Write(SilentWAV(1000))
+	}))
+	defer srv.Close()
+	e := &ElevenLabs{APIKey: "k", BaseURL: srv.URL, HTTP: srv.Client(), MicrosPerKChars: 80_000}
+	a, err := e.Synthesize(context.Background(), Speech{VoiceID: "21m00Tcm4TlvDq8ikWAM", Language: "id", Text: "Halo semua"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got["model_id"] != "eleven_v3" || got["language_code"] != "id" {
+		t.Fatalf("body %v", got)
+	}
+	if a.CostMicros != 800 || a.CostSource != "estimate" { // 10 characters at US$0.08 per 1,000
+		t.Fatalf("audio %+v", a)
+	}
+}
+
 func TestElevenLabsErrorClassification(t *testing.T) {
 	for code, want := range map[int]error{400: ErrRejected, 429: ErrRejected, 500: ErrAmbiguous} {
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(code) }))

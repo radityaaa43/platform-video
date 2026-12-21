@@ -86,14 +86,16 @@ describe("variantStage", () => {
 });
 
 describe("lockConditions", () => {
-  it("lists the six lock conditions and marks the ones without a gap as done", () => {
+  it("lists the seven lock conditions and marks the ones without a gap as done", () => {
     const rows = lockConditions([
       { check: "timeline", message: "Total durasi 20 detik belum sama dengan target 30 detik." },
       { check: "shot_purpose", shotId: 4, message: "Shot 1, Hook: tujuan belum ditulis." },
       { check: "shot_purpose", shotId: 5, message: "Shot 2, Product reveal: tujuan belum ditulis." },
+      { check: "voice", shotId: 4, message: "Shot 1, Hook: Voice Version Character ini belum punya ElevenLabs voice ID." },
     ]);
-    expect(rows).toHaveLength(6);
+    expect(rows).toHaveLength(7);
     expect(rows.filter((r) => r.done)).toHaveLength(4);
     expect(rows.find((r) => r.check === "shot_purpose")?.gaps).toHaveLength(2);
+    expect(rows.find((r) => r.check === "voice")).toMatchObject({ label: "Voice Version punya ElevenLabs voice ID", done: false });
   });
 });

@@ -58,7 +58,7 @@ func (f *Fake) Synthesize(ctx context.Context, s Speech) (Audio, error) {
 		return Audio{}, fmt.Errorf("%w: fake timeout after submit", ErrAmbiguous)
 	}
 	ms := max(int64(len(strings.Fields(s.Text)))*400, 1000) // ~150 words per minute
-	return Audio{WAV: SilentWAV(ms), DurationMs: ms, CostMicros: f.EstimateVoiceMicros(s), CostSource: "provider"}, nil
+	return Audio{WAV: toneWAV(ms), DurationMs: ms, CostMicros: f.EstimateVoiceMicros(s), CostSource: "provider"}, nil
 }
 
 func (f *Fake) EstimateVideoMicros(v TalkingVideo) int64 {

@@ -18,6 +18,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -38,6 +39,8 @@ const (
 	// shortcut: a metadata marker, not a burned-in overlay: a visible label needs a bundled font, so it comes with the Publication Package.
 	Disclosure    = "AI Disclosure: this video contains AI-generated content"
 	encodeTimeout = 8 * time.Minute
+	// The SOP export target's loudness: -16 LUFS integrated, true peak at most -1 dBTP.
+	LoudnessLUFS, TruePeakDBTP = -16, -1
 )
 
 // Error is an assembly that failed, with the code the page shows and the Take at fault (0 when none). Err is the detail
@@ -89,6 +92,8 @@ type Manifest struct {
 	Subtitles    ManifestSubtitles    `json:"subtitles"`
 	AIDisclosure ManifestAIDisclosure `json:"aiDisclosure"`
 	DurationMs   int64                `json:"durationMs"`
+	// Loudness is absent from Video Versions assembled before the SOP export target.
+	Loudness *ManifestLoudness `json:"loudness,omitempty"`
 }
 
 type ManifestFormat struct {
@@ -124,6 +129,15 @@ type ManifestSubtitles struct {
 	EmbeddedAs string `json:"embeddedAs"`
 	Cues       int    `json:"cues"`
 	Checksum   string `json:"checksum"`
+}
+
+// ManifestLoudness is the loudness target and what a measure of the assembled file found. A measure is nil when the audio is
+// silence throughout, which has no loudness to normalize.
+type ManifestLoudness struct {
+	TargetLUFS           float64  `json:"targetLufs"`
+	TargetTruePeakDBTP   float64  `json:"targetTruePeakDbtp"`
+	MeasuredLUFS         *float64 `json:"measuredLufs"`
+	MeasuredTruePeakDBTP *float64 `json:"measuredTruePeakDbtp"`
 }
 
 type ManifestAIDisclosure struct {
@@ -189,13 +203,21 @@ func (a *Assembler) Assemble(ctx context.Context, brandID, versionID int64) erro
 	if err != nil {
 		return err
 	}
-	vtt, cues := subtitles(segs)
-	subs := filepath.Join(dir, "subtitles.vtt")
+	vtt, srt, cues := subtitles(segs)
+	subs, srtFile := filepath.Join(dir, "subtitles.vtt"), filepath.Join(dir, "subtitles.srt")
 	if err := os.WriteFile(subs, vtt, 0o600); err != nil {
 		return err
 	}
+	if err := os.WriteFile(srtFile, srt, 0o600); err != nil {
+		return err
+	}
+	// Two-pass loudness: measure the joined audio, then encode it with a linear gain to the target.
 	out := filepath.Join(dir, "out.mp4")
-	if err := run(work, ffmpegArgs(segs, subs, out)); err != nil {
+	in, err := measure(work, measureArgs(segs))
+	if err == nil {
+		err = run(work, ffmpegArgs(segs, normalize(in), subs, out))
+	}
+	if err != nil {
 		if errors.Is(work.Err(), context.DeadlineExceeded) {
 			return &Error{Code: "timeout", Err: err}
 		}
@@ -208,6 +230,10 @@ func (a *Assembler) Assemble(ctx context.Context, brandID, versionID int64) erro
 	if _, w, h, ok := info.Stream("video"); !ok || w != Width || h != Height {
 		return fmt.Errorf("assembled video is %dx%d, want %dx%d", w, h, Width, Height)
 	}
+	got, err := measure(work, []string{"-protocol_whitelist", "file", "-i", out, "-map", "0:a:0", "-af", "loudnorm=print_format=json", "-f", "null", "-"})
+	if err != nil {
+		return err
+	}
 	sum, size, err := checksumOf(out)
 	if err != nil {
 		return err
@@ -219,6 +245,7 @@ func (a *Assembler) Assemble(ctx context.Context, brandID, versionID int64) erro
 	}
 	vttSum := sha256.Sum256(vtt)
 	manifest, total := manifestOf(segs, cues, hex.EncodeToString(vttSum[:]))
+	manifest.Loudness = &ManifestLoudness{TargetLUFS: LoudnessLUFS, TargetTruePeakDBTP: TruePeakDBTP, MeasuredLUFS: finite(got.I), MeasuredTruePeakDBTP: finite(got.TP)}
 	raw, err := json.Marshal(manifest)
 	if err != nil {
 		return err
@@ -242,17 +269,27 @@ func (a *Assembler) Assemble(ctx context.Context, brandID, versionID int64) erro
 		}
 		uri := fmt.Sprintf("brands/%d/video-versions/%s.mp4", brandID, sum)
 		subsURI := fmt.Sprintf("brands/%d/video-versions/%s.vtt", brandID, hex.EncodeToString(vttSum[:]))
+		var srtURI string // a video without dialogue has no SRT
+		if cues > 0 {
+			srtSum := sha256.Sum256(srt)
+			srtURI = fmt.Sprintf("brands/%d/video-versions/%s.srt", brandID, hex.EncodeToString(srtSum[:]))
+		}
 		if err := a.put(ctx, uri, out); err != nil {
 			return err
 		}
 		if err := a.put(ctx, subsURI, subs); err != nil {
 			return err
 		}
+		if srtURI != "" {
+			if err := a.put(ctx, srtURI, srtFile); err != nil {
+				return err
+			}
+		}
 		if _, err := qt.DeleteAssemblyFailure(ctx, db.DeleteAssemblyFailureParams{VersionID: versionID, BrandID: brandID}); err != nil {
 			return err
 		}
 		vv, err := qt.InsertVideoVersion(ctx, db.InsertVideoVersionParams{BrandID: brandID, VersionID: versionID, SelectionKey: key, Uri: uri,
-			SubtitlesUri: subsURI, Checksum: sum, SizeBytes: size, DurationMs: total, Manifest: raw, PosterUri: poster})
+			SubtitlesUri: subsURI, SrtUri: srtURI, Checksum: sum, SizeBytes: size, DurationMs: total, Manifest: raw, PosterUri: poster})
 		if err != nil {
 			return err
 		}
@@ -357,22 +394,20 @@ func (a *Assembler) fetch(ctx context.Context, dir string, rows []db.ListVersion
 	return segs, nil
 }
 
-// ffmpegArgs cuts every Shot to its actual duration (a short clip holds its last frame, a long one is trimmed), fits it to
-// 1080x1920 at 30 fps, lays its sound under it (or silence) and joins them. Nothing from the database reaches the
-// arguments except numbers: file names are ours.
-func ffmpegArgs(segs []segment, subs, out string) []string {
-	args := []string{"-nostdin", "-hide_banner", "-loglevel", "error", "-y"}
-	var filters, joined []string
-	next := 0
+// graph cuts every Shot to its actual duration (a short clip holds its last frame, a long one is trimmed), fits it to
+// 1080x1920 at 30 fps and lays its sound under it (or silence): the inputs, and the filters that join the video into [v]
+// and the audio into [a]. Nothing from the database reaches the arguments except numbers: file names are ours.
+func graph(segs []segment) (inputs []string, n int, video, audio []string) {
 	input := func(path string) int {
-		args = append(args, "-protocol_whitelist", "file", "-i", path)
-		next++
-		return next - 1
+		inputs = append(inputs, "-protocol_whitelist", "file", "-i", path)
+		n++
+		return n - 1
 	}
+	var vs, as string
 	for i, s := range segs {
 		d := fmt.Sprintf("%.3f", float64(s.ms)/1000)
 		v := input(s.video)
-		filters = append(filters, fmt.Sprintf("[%d:v:0]fps=%d,scale=%d:%d:force_original_aspect_ratio=increase,crop=%d:%d,setsar=1,tpad=stop_mode=clone:stop_duration=%s,trim=duration=%s,setpts=PTS-STARTPTS[v%d]",
+		video = append(video, fmt.Sprintf("[%d:v:0]fps=%d,scale=%d:%d:force_original_aspect_ratio=increase,crop=%d:%d,setsar=1,tpad=stop_mode=clone:stop_duration=%s,trim=duration=%s,setpts=PTS-STARTPTS[v%d]",
 			v, FPS, Width, Height, Width, Height, d, d, i))
 		sound := ""
 		switch {
@@ -382,19 +417,94 @@ func ffmpegArgs(segs []segment, subs, out string) []string {
 			sound = fmt.Sprintf("[%d:a:0]", v)
 		}
 		if sound != "" {
-			filters = append(filters, fmt.Sprintf("%saresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,apad,atrim=duration=%s,asetpts=PTS-STARTPTS[a%d]", sound, d, i))
+			audio = append(audio, fmt.Sprintf("%saresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,apad,atrim=duration=%s,asetpts=PTS-STARTPTS[a%d]", sound, d, i))
 		} else {
-			filters = append(filters, fmt.Sprintf("anullsrc=r=48000:cl=stereo,atrim=duration=%s,asetpts=PTS-STARTPTS[a%d]", d, i))
+			audio = append(audio, fmt.Sprintf("anullsrc=r=48000:cl=stereo,atrim=duration=%s,asetpts=PTS-STARTPTS[a%d]", d, i))
 		}
-		joined = append(joined, fmt.Sprintf("[v%d][a%d]", i, i))
+		vs += fmt.Sprintf("[v%d]", i)
+		as += fmt.Sprintf("[a%d]", i)
 	}
-	filters = append(filters, fmt.Sprintf("%sconcat=n=%d:v=1:a=1[v][a]", strings.Join(joined, ""), len(segs)))
-	sub := input(subs)
-	return append(args, "-filter_complex", strings.Join(filters, ";"),
-		"-map", "[v]", "-map", "[a]", "-map", fmt.Sprintf("%d:0", sub),
-		"-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p", "-r", fmt.Sprint(FPS),
-		"-c:a", "aac", "-b:a", "128k", "-ar", "48000", "-c:s", "mov_text", "-metadata:s:s:0", "language=und",
+	video = append(video, fmt.Sprintf("%sconcat=n=%d:v=1:a=0[v]", vs, len(segs)))
+	audio = append(audio, fmt.Sprintf("%sconcat=n=%d:v=0:a=1[a]", as, len(segs)))
+	return inputs, n, video, audio
+}
+
+// measureArgs runs loudnorm's first pass over the joined audio alone.
+func measureArgs(segs []segment) []string {
+	inputs, _, _, audio := graph(segs)
+	return append(inputs, "-filter_complex", strings.Join(audio, ";")+";[a]loudnorm=print_format=json[m]", "-map", "[m]", "-f", "null", "-")
+}
+
+// ffmpegArgs encodes the joined Shots to the SOP export target, H.264 CRF 19 yuv420p with AAC 48 kHz stereo at 192 kbps,
+// its audio through norm, and embeds the subtitles.
+func ffmpegArgs(segs []segment, norm, subs, out string) []string {
+	inputs, n, video, audio := graph(segs)
+	args := append([]string{"-nostdin", "-hide_banner", "-loglevel", "error", "-y"}, inputs...)
+	args = append(args, "-protocol_whitelist", "file", "-i", subs)
+	return append(args, "-filter_complex", strings.Join(append(video, audio...), ";")+";[a]"+norm+"[an]",
+		"-map", "[v]", "-map", "[an]", "-map", fmt.Sprintf("%d:0", n),
+		"-c:v", "libx264", "-preset", "veryfast", "-crf", "19", "-pix_fmt", "yuv420p", "-r", fmt.Sprint(FPS),
+		"-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-c:s", "mov_text", "-metadata:s:s:0", "language=und",
 		"-metadata", "comment="+Disclosure, "-movflags", "+faststart", "-threads", "2", out)
+}
+
+// loudness is what loudnorm's first pass reports: integrated loudness, true peak, loudness range, threshold and the
+// offset to the target. Silence measures -inf.
+type loudness struct{ I, TP, LRA, Thresh, Offset float64 }
+
+// measure runs FFmpeg on args, which end in loudnorm's first pass, and reads the JSON it prints.
+func measure(ctx context.Context, args []string) (loudness, error) {
+	cmd := exec.CommandContext(ctx, "ffmpeg", append([]string{"-nostdin", "-hide_banner", "-nostats", "-loglevel", "info"}, args...)...)
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	if err := cmd.Run(); err != nil {
+		return loudness{}, fmt.Errorf("ffmpeg: %w: %s", err, strings.TrimSpace(stderr.String()))
+	}
+	b := stderr.Bytes()
+	at := bytes.LastIndex(b, []byte(`"input_i"`))
+	if at < 0 {
+		return loudness{}, errors.New("loudnorm printed no measure")
+	}
+	var raw struct {
+		I      string `json:"input_i"`
+		TP     string `json:"input_tp"`
+		LRA    string `json:"input_lra"`
+		Thresh string `json:"input_thresh"`
+		Offset string `json:"target_offset"`
+	}
+	if err := json.NewDecoder(bytes.NewReader(b[bytes.LastIndexByte(b[:at], '{'):])).Decode(&raw); err != nil {
+		return loudness{}, fmt.Errorf("loudnorm measure: %w", err)
+	}
+	var l loudness
+	for _, f := range []struct {
+		dst *float64
+		src string
+	}{{&l.I, raw.I}, {&l.TP, raw.TP}, {&l.LRA, raw.LRA}, {&l.Thresh, raw.Thresh}, {&l.Offset, raw.Offset}} {
+		v, err := strconv.ParseFloat(f.src, 64) // accepts "-inf"
+		if err != nil {
+			return loudness{}, fmt.Errorf("loudnorm measure %q: %w", f.src, err)
+		}
+		*f.dst = v
+	}
+	return l, nil
+}
+
+// normalize is loudnorm's second pass for audio measured as m: a linear gain to the target. Silence (below the -70 LUFS
+// gate) has no loudness and passes untouched. The true peak aims 0.5 dB under the target because AAC encoding overshoots.
+func normalize(m loudness) string {
+	if m.I <= -70 || math.IsInf(m.TP, 0) || math.IsInf(m.Thresh, 0) {
+		return "anull"
+	}
+	return fmt.Sprintf("loudnorm=I=%d:TP=%.1f:LRA=11:measured_I=%.2f:measured_TP=%.2f:measured_LRA=%.2f:measured_thresh=%.2f:offset=%.2f:linear=true,aresample=48000",
+		LoudnessLUFS, TruePeakDBTP-0.5, m.I, m.TP, m.LRA, m.Thresh, m.Offset)
+}
+
+// finite is v, or nil when v is not a number JSON can hold (silence measures -inf).
+func finite(v float64) *float64 {
+	if math.IsInf(v, 0) || math.IsNaN(v) {
+		return nil
+	}
+	return &v
 }
 
 func run(ctx context.Context, args []string) error {
@@ -422,20 +532,22 @@ func clock(ms int64) string {
 	return fmt.Sprintf("%02d:%02d:%02d.%03d", ms/3_600_000, ms/60_000%60, ms/1000%60, ms%1000)
 }
 
-// subtitles is one WebVTT cue per spoken Shot, timed by the actual durations. The same file is embedded in the MP4 and
-// kept as the sidecar the player loads.
-func subtitles(segs []segment) (vtt []byte, cues int) {
-	var b strings.Builder
+// subtitles is one cue per spoken Shot, timed by the actual durations, as WebVTT and as SRT. The WebVTT is embedded in the
+// MP4 and kept as the sidecar the player loads; the SRT is the sidecar for channels that take SRT.
+func subtitles(segs []segment) (vtt, srt []byte, cues int) {
+	var b, r strings.Builder
 	b.WriteString("WEBVTT\n")
 	for _, s := range segs {
-		text := html.EscapeString(strings.Join(strings.Fields(s.row.Dialogue), " "))
+		text := strings.Join(strings.Fields(s.row.Dialogue), " ")
 		if text == "" || s.row.AudioMode == "silent" {
 			continue
 		}
 		cues++
-		fmt.Fprintf(&b, "\n%d\n%s --> %s\n%s\n", cues, clock(s.startMs), clock(s.startMs+s.ms), text)
+		start, end := clock(s.startMs), clock(s.startMs+s.ms)
+		fmt.Fprintf(&b, "\n%d\n%s --> %s\n%s\n", cues, start, end, html.EscapeString(text))
+		fmt.Fprintf(&r, "%d\n%s --> %s\n%s\n\n", cues, strings.Replace(start, ".", ",", 1), strings.Replace(end, ".", ",", 1), text)
 	}
-	return []byte(b.String()), cues
+	return []byte(b.String()), []byte(r.String()), cues
 }
 
 func manifestOf(segs []segment, cues int, vttChecksum string) (Manifest, int64) {

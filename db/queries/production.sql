@@ -98,13 +98,23 @@ WHERE id = @id AND status = 'queued';
 
 -- name: GetShotVoice :one
 -- What a Talking Shot's voice job needs: the dialogue, the Campaign's language and the Voice Version that the Character
--- Version's gate recorded. A locked Character Version always has one.
-SELECT s.dialogue, c.language, k.voice_version_id
+-- Version's gate recorded, with its ElevenLabs voice ID. A locked Character Version always has one.
+SELECT s.dialogue, c.language, k.voice_version_id, vv.provider_voice_id
 FROM shots s
 JOIN ads a ON a.id = s.ad_id AND a.brand_id = s.brand_id
 JOIN campaigns c ON c.id = a.campaign_id AND c.brand_id = a.brand_id
 JOIN character_checks k ON k.character_version_id = a.character_version_id AND k.check_key = 'voice_version'
+JOIN voice_versions vv ON vv.id = k.voice_version_id
 WHERE s.id = @id AND s.brand_id = @brand_id;
+
+-- name: GetAdVoiceVersionVoiceID :one
+-- The ElevenLabs voice ID of the Voice Version an ad's Character Version's gate recorded: what its Shots' speech sends.
+-- NULL when that Voice Version was saved before voice IDs were asked for.
+SELECT vv.provider_voice_id
+FROM ads a
+JOIN character_checks k ON k.character_version_id = a.character_version_id AND k.check_key = 'voice_version'
+JOIN voice_versions vv ON vv.id = k.voice_version_id
+WHERE a.id = @ad_id AND a.brand_id = @brand_id;
 
 -- name: GetShotAudioTake :one
 -- The locked audio of a Shot: the Take of its succeeded voice job. A Take never changes, so it stays the same audio.

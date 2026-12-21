@@ -572,6 +572,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/brands/{brandId}/video-versions/{videoVersionId}/subtitles.srt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                videoVersionId: number;
+            };
+            cookie?: never;
+        };
+        /**
+         * The sidecar SRT subtitles of the Video Version as an attachment, the same cues as the WebVTT, under the same rules as the
+         *     stream. 404 for a Video Version without dialogue, an External Finish and one assembled before SRT, which have none.
+         */
+        get: operations["downloadVideoVersionSRT"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/purge-ready": {
         parameters: {
             query?: never;
@@ -2019,9 +2042,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Save a Voice Version: the preview audio (WAV or MP3, at most 50 MiB) and its language, such as "id-ID",
-         *     sent as a text field before the file part. A saved Voice Version is locked and immutable from the start;
-         *     a change is a new version. Editor and Account Manager only. Needs X-CSRF-Token.
+         * Save a Voice Version: the preview audio (WAV or MP3, at most 50 MiB), its language, such as "id-ID", and
+         *     the ElevenLabs voice ID that speaks it, sent as text fields before the file part. A saved Voice Version is
+         *     locked and immutable from the start; a change is a new version. Editor and Account Manager only. Needs
+         *     X-CSRF-Token.
          */
         post: operations["lockVoiceVersion"];
         delete?: never;
@@ -3458,6 +3482,21 @@ export interface components {
             pronouns: "" | "she_her" | "he_him" | "they_them";
             /** @description Absent for a Brand Approver or Client Viewer. */
             physicalDescription?: string;
+            /** @description The Step 01 to 05 Prompt Templates filled for this version, for an operator working outside Studio. Empty until subject and pronouns are set; absent for a Brand Approver or Client Viewer. */
+            prompts?: components["schemas"]["FilledPrompt"][];
+        };
+        FilledPrompt: {
+            /** @description The Prompt Template ID, such as "step01.option4". */
+            templateId: string;
+            version: number;
+            /** @description The SOP step number, such as "01". */
+            step: string;
+            /** @description The model the SOP uses for this step. */
+            model: string;
+            /** @description The SOP's settings for this step, in Indonesian. */
+            settings: string;
+            /** @description The filled prompt, ready to copy. */
+            text: string;
         };
         Character: {
             /** Format: int64 */
@@ -3490,6 +3529,13 @@ export interface components {
              * @description Starts at 1 for each Voice; never reused or changed.
              */
             version: number;
+            /**
+             * @description null on a version saved before voice IDs were asked for; it makes no new speech.
+             * @enum {string|null}
+             */
+            provider: "elevenlabs" | null;
+            /** @description The ElevenLabs voice ID speech sends; null with provider. */
+            providerVoiceId: string | null;
             /** @example id-ID */
             language: string;
             filename: string;
@@ -4466,6 +4512,20 @@ export interface components {
             };
             /** Format: int64 */
             durationMs: number;
+            /**
+             * @description The SOP export target's loudness and an FFmpeg measure of the assembled file. Absent from Video Versions assembled
+             *     before the target. A measure is null when the audio is silence throughout.
+             */
+            loudness?: {
+                /** @example -16 */
+                targetLufs: number;
+                /** @example -1 */
+                targetTruePeakDbtp: number;
+                /** @example -16.1 */
+                measuredLufs: number | null;
+                /** @example -1.6 */
+                measuredTruePeakDbtp: number | null;
+            };
         };
         /** @description Aspect to result. A review that passed has all seven; a failed one has at least the failing aspect. */
         FinalQCAspects: {
@@ -4710,7 +4770,7 @@ export interface components {
         };
         StoryboardGateGap: {
             /** @enum {string} */
-            check: "timeline" | "shot_purpose" | "shot_assets" | "claim" | "hook" | "cta";
+            check: "timeline" | "shot_purpose" | "shot_assets" | "voice" | "claim" | "hook" | "cta";
             /** @description What is unmet, in Indonesian. */
             message: string;
             /**
@@ -5659,6 +5719,33 @@ export interface operations {
                 };
                 content: {
                     "text/vtt": string;
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            410: components["responses"]["Error"];
+        };
+    };
+    downloadVideoVersionSRT: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                videoVersionId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The SRT file. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/x-subrip": string;
                 };
             };
             401: components["responses"]["Error"];
@@ -7662,6 +7749,8 @@ export interface operations {
                 "multipart/form-data": {
                     /** @example id-ID */
                     language: string;
+                    /** @example 21m00Tcm4TlvDq8ikWAM */
+                    providerVoiceId: string;
                     /** Format: binary */
                     file: string;
                 };
