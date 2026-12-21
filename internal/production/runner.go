@@ -171,7 +171,8 @@ func (r *Runner) remoteFor(job db.RenderJob) remote {
 				if err != nil {
 					return "", fmt.Errorf("%w: %v", errPrepare, err)
 				}
-				return t.Submit(ctx, provider.TalkingVideo{ImagePath: still.Uri, AudioPath: audio.Uri, AudioDurationMs: audio.DurationMs, IdempotencyKey: j.OperationID})
+				return t.Submit(ctx, provider.TalkingVideo{ImagePath: still.Uri, AudioPath: audio.Uri, AudioDurationMs: audio.DurationMs, IdempotencyKey: j.OperationID,
+					Expressiveness: in.Expressiveness, MotionPrompt: in.MotionPrompt})
 			}}
 	}
 	a := r.Actions

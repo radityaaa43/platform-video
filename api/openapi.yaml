@@ -2775,12 +2775,21 @@ paths:
         is queued, the Shot waits for an Editor and the Editors get a notification (outcome awaiting_limit_extension).
         409 attempt_in_flight while an attempt of that step is running, not_regenerable for a Real Footage Shot. Editor and
         Account Manager only. Needs X-CSRF-Token.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                expressiveness: { $ref: "#/components/schemas/Expressiveness" }
       responses:
         "200":
           description: The attempt was queued, or the Shot stopped at its limit.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/GenerationAttempt" }
+        "400": { $ref: "#/components/responses/Error" }
         "401": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
@@ -2806,6 +2815,7 @@ paths:
               properties:
                 step: { type: string, enum: [keyframe, action, talking] }
                 attempts: { type: integer, minimum: 1, maximum: 10 }
+                expressiveness: { $ref: "#/components/schemas/Expressiveness" }
       responses:
         "200":
           description: The Shot resumed with a new attempt.
@@ -4459,6 +4469,13 @@ components:
         estimatedMicros: { type: integer, format: int64 }
         actualMicros: { type: integer, format: int64 }
         takeId: { type: integer, format: int64 }
+    Expressiveness:
+      type: string
+      enum: [high, low]
+      description: |
+        The HeyGen Avatar IV expressiveness a talking attempt is sent with, beside the Step 10 motion prompt: high (the
+        SOP's "Expressive", the default) or the calmer low (the SOP's "Stable"). Other attempts ignore it. 400
+        invalid_input for any other value.
     GenerationAttempt:
       type: object
       required: [outcome, step]

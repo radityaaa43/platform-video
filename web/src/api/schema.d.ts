@@ -4274,6 +4274,13 @@ export interface components {
             /** Format: int64 */
             takeId?: number;
         };
+        /**
+         * @description The HeyGen Avatar IV expressiveness a talking attempt is sent with, beside the Step 10 motion prompt: high (the
+         *     SOP's "Expressive", the default) or the calmer low (the SOP's "Stable"). Other attempts ignore it. 400
+         *     invalid_input for any other value.
+         * @enum {string}
+         */
+        Expressiveness: "high" | "low";
         GenerationAttempt: {
             /** @enum {string} */
             outcome: "started" | "awaiting_limit_extension";
@@ -8605,7 +8612,13 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": {
+                    expressiveness?: components["schemas"]["Expressiveness"];
+                };
+            };
+        };
         responses: {
             /** @description The attempt was queued, or the Shot stopped at its limit. */
             200: {
@@ -8616,6 +8629,7 @@ export interface operations {
                     "application/json": components["schemas"]["GenerationAttempt"];
                 };
             };
+            400: components["responses"]["Error"];
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
@@ -8638,6 +8652,7 @@ export interface operations {
                     /** @enum {string} */
                     step: "keyframe" | "action" | "talking";
                     attempts: number;
+                    expressiveness?: components["schemas"]["Expressiveness"];
                 };
             };
         };

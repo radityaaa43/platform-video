@@ -14,8 +14,8 @@ import (
 // stopped Shot's Generation Limit. cmd/api passes an insert-only production.Runner; the jobs are worked by cmd/worker.
 type Producer interface {
 	storyboard.Starter
-	Regenerate(ctx context.Context, actor access.Actor, brandID, versionID, shotID int64) (production.Attempt, error)
-	ExtendLimit(ctx context.Context, actor access.Actor, brandID, shotID int64, step string, attempts int) (production.Attempt, error)
+	Regenerate(ctx context.Context, actor access.Actor, brandID, versionID, shotID int64, expressiveness string) (production.Attempt, error)
+	ExtendLimit(ctx context.Context, actor access.Actor, brandID, shotID int64, step string, attempts int, expressiveness string) (production.Attempt, error)
 }
 
 func attemptJSON(a production.Attempt) map[string]any {
@@ -26,13 +26,20 @@ func attemptJSON(a production.Attempt) map[string]any {
 	return out
 }
 
-// regenerateShot is Selective Regeneration: one more attempt at one Shot, or its stop at the Generation Limit.
+// regenerateShot is Selective Regeneration: one more attempt at one Shot, or its stop at the Generation Limit. The body
+// is optional; a talking Shot may ask for the calmer expressiveness "low".
 func (s *server) regenerateShot(w http.ResponseWriter, r *http.Request) {
 	if s.cfg.Production == nil {
 		writeError(w, http.StatusServiceUnavailable, "production_unavailable")
 		return
 	}
-	a, err := s.cfg.Production.Regenerate(r.Context(), actor(r), brandID(r), pathID(r, "versionID"), pathID(r, "shotID"))
+	var in struct {
+		Expressiveness string `json:"expressiveness"`
+	}
+	if r.ContentLength != 0 && !decode(w, r, &in) {
+		return
+	}
+	a, err := s.cfg.Production.Regenerate(r.Context(), actor(r), brandID(r), pathID(r, "versionID"), pathID(r, "shotID"), in.Expressiveness)
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -47,13 +54,14 @@ func (s *server) extendLimit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var in struct {
-		Step     string `json:"step"`
-		Attempts int    `json:"attempts"`
+		Step           string `json:"step"`
+		Attempts       int    `json:"attempts"`
+		Expressiveness string `json:"expressiveness"`
 	}
 	if !decode(w, r, &in) {
 		return
 	}
-	a, err := s.cfg.Production.ExtendLimit(r.Context(), actor(r), brandID(r), pathID(r, "shotID"), in.Step, in.Attempts)
+	a, err := s.cfg.Production.ExtendLimit(r.Context(), actor(r), brandID(r), pathID(r, "shotID"), in.Step, in.Attempts, in.Expressiveness)
 	if err != nil {
 		s.fail(w, r, err)
 		return

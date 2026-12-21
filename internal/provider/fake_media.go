@@ -163,16 +163,34 @@ func (*FakeActions) Download(_ context.Context, url string) ([]byte, error) {
 
 // FakeTalking is the default Talking Video Provider of automatic production for tests and development. It starts one
 // generation per idempotency key and answers Find, so a timed-out submit is reconciled, never repeated.
-type FakeTalking struct{ fakeVendor }
+type FakeTalking struct {
+	fakeVendor
+	sent map[string]TalkingVideo // idempotency key -> the last request
+}
 
-func NewFakeTalking() *FakeTalking { return &FakeTalking{fakeVendor{prefix: "fake-talking"}} }
+func NewFakeTalking() *FakeTalking {
+	return &FakeTalking{fakeVendor: fakeVendor{prefix: "fake-talking"}}
+}
 
 func (*FakeTalking) Name() string { return "fake" }
 func (*FakeTalking) EstimateVideoMicros(v TalkingVideo) int64 {
 	return microsFor(v.AudioDurationMs, fakeVideoMicrosPerSec, 1000)
 }
 func (f *FakeTalking) Submit(_ context.Context, v TalkingVideo) (string, error) {
+	f.mu.Lock()
+	if f.sent == nil {
+		f.sent = map[string]TalkingVideo{}
+	}
+	f.sent[v.IdempotencyKey] = v
+	f.mu.Unlock()
 	return f.submit(v.IdempotencyKey, f.EstimateVideoMicros(v), v.AudioDurationMs)
+}
+
+// Sent is the last request submitted under an idempotency key.
+func (f *FakeTalking) Sent(key string) TalkingVideo {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.sent[key]
 }
 func (f *FakeTalking) Find(_ context.Context, key string) (string, bool, error) {
 	id, ok := f.find(key)

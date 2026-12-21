@@ -125,7 +125,8 @@ func TestHeyGenSubmitUsesExternalAudio(t *testing.T) {
 	}))
 	defer srv.Close()
 	h := &HeyGen{APIKey: "k", BaseURL: srv.URL, HTTP: srv.Client(), MicrosPerSecond: 100_000}
-	id, err := h.Submit(context.Background(), TalkingVideo{ImagePath: img, AudioPath: aud, AudioDurationMs: 1000, IdempotencyKey: "op-1"})
+	id, err := h.Submit(context.Background(), TalkingVideo{ImagePath: img, AudioPath: aud, AudioDurationMs: 1000, IdempotencyKey: "op-1",
+		Expressiveness: "high", MotionPrompt: "relaxed eye contact"})
 	if err != nil || id != "vid-1" {
 		t.Fatalf("id %q err %v", id, err)
 	}
@@ -134,6 +135,12 @@ func TestHeyGenSubmitUsesExternalAudio(t *testing.T) {
 	}
 	if engine, _ := created["engine"].(map[string]any); engine["type"] != "avatar_iv" {
 		t.Fatalf("engine not pinned: %v", created["engine"])
+	}
+	if created["resolution"] != "1080p" || created["aspect_ratio"] != "9:16" {
+		t.Fatalf("want 9:16 1080p, got %v %v", created["aspect_ratio"], created["resolution"])
+	}
+	if created["expressiveness"] != "high" || created["motion_prompt"] != "relaxed eye contact" {
+		t.Fatalf("talking settings not sent: expressiveness %v motion_prompt %v", created["expressiveness"], created["motion_prompt"])
 	}
 	if _, ok := created["voice_id"]; ok || created["script"] != nil {
 		t.Fatal("must not use a HeyGen voice")

@@ -182,13 +182,32 @@ type VoiceInput struct {
 	VoiceVersionID int64 `json:"voice_version_id"`
 }
 
-// TalkingShotInput is what a talking Render Job is idempotent over: the Shot's locked audio Take and the still the
-// candidate animates.
+// TalkingShotInput is what a talking Render Job is idempotent over: the Shot's locked audio Take, the still the
+// candidate animates, and the Avatar IV expressiveness and Step 10 motion prompt it is sent with.
 type TalkingShotInput struct {
-	ShotID         int64 `json:"shot_id"`
-	Candidate      int   `json:"candidate"`
-	AudioTakeID    int64 `json:"audio_take_id"`
-	KeyframeTakeID int64 `json:"keyframe_take_id"`
+	ShotID         int64  `json:"shot_id"`
+	Candidate      int    `json:"candidate"`
+	AudioTakeID    int64  `json:"audio_take_id"`
+	KeyframeTakeID int64  `json:"keyframe_take_id"`
+	Expressiveness string `json:"expressiveness"`
+	MotionPrompt   string `json:"motion_prompt"`
+}
+
+// The talking expressiveness settings: the SOP's "Expressive" for every talking job, and its calmer "Stable" that
+// Regenerate may ask for when gestures are too strong.
+const (
+	ExpressivenessHigh = "high"
+	ExpressivenessLow  = "low"
+)
+
+// ErrInvalidExpressiveness means a regeneration asked for a talking setting other than high or low.
+var ErrInvalidExpressiveness = errors.New("expressiveness must be high or low")
+
+// talkingInput is one talking candidate's input, sent with expressiveness and the Step 10 motion prompt.
+func talkingInput(shotID int64, candidate int, audioTakeID, stillID int64, expressiveness string) (TalkingShotInput, error) {
+	p, err := prompt.Render("step10.talking", prompt.Inputs{})
+	return TalkingShotInput{ShotID: shotID, Candidate: candidate, AudioTakeID: audioTakeID, KeyframeTakeID: stillID,
+		Expressiveness: expressiveness, MotionPrompt: p.Text}, err
 }
 
 // RenderArgs is the River job of one Render Job. The job is idempotent: running it again finds the Render Job where the
@@ -400,7 +419,10 @@ func (r *Runner) startTalking(ctx context.Context, tx pgx.Tx, owner jobOwner, sh
 	}
 	est := r.Talking.EstimateVideoMicros(provider.TalkingVideo{AudioDurationMs: audio.DurationMs})
 	for c := 1; c <= TalkingCandidates; c++ {
-		in := TalkingShotInput{ShotID: sh.ID, Candidate: c, AudioTakeID: audio.ID, KeyframeTakeID: still}
+		in, err := talkingInput(sh.ID, c, audio.ID, still, ExpressivenessHigh)
+		if err != nil {
+			return err
+		}
 		if err := r.createJob(ctx, tx, owner, sh.ID, StepTalkingVideo, fmt.Sprintf("shot-%d-talking-%d", sh.ID, c), r.Talking.Name(), est, in); err != nil {
 			return err
 		}

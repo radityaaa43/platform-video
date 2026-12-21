@@ -52,7 +52,7 @@ func (h *HeyGen) Submit(ctx context.Context, v TalkingVideo) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	payload, _ := json.Marshal(map[string]any{
+	body := map[string]any{
 		"type":           "image",
 		"image":          map[string]string{"type": "asset_id", "asset_id": image},
 		"audio_asset_id": audio,
@@ -60,7 +60,14 @@ func (h *HeyGen) Submit(ctx context.Context, v TalkingVideo) (string, error) {
 		"resolution":     "1080p",
 		"aspect_ratio":   "9:16",
 		"title":          v.IdempotencyKey,
-	})
+	}
+	if v.Expressiveness != "" {
+		body["expressiveness"] = v.Expressiveness
+	}
+	if v.MotionPrompt != "" {
+		body["motion_prompt"] = v.MotionPrompt
+	}
+	payload, _ := json.Marshal(body)
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, h.base()+"/v3/videos", bytes.NewReader(payload))
 	if err != nil {
 		return "", err
