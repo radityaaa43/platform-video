@@ -254,8 +254,8 @@ var auditedActions = []string{
 }
 
 // auditedByStudyTests are recorded once a Character Study is made, which needs the render worker or a Claude stub:
-// character_studies_test.go and character_traits_test.go drive them.
-var auditedByStudyTests = []string{"character.study_chosen", "character.reference_photo_uploaded", "character.traits_extracted"}
+// character_studies_test.go, character_traits_test.go and voice_design_studies_test.go drive them.
+var auditedByStudyTests = []string{"character.study_chosen", "character.reference_photo_uploaded", "character.traits_extracted", "character.study_voice_saved"}
 
 // auditedByVideoTests are recorded by assembly and Final Video QC, which need the render worker and real clips: video_versions_test.go, final_video_qc_test.go and purge_test.go drive them.
 var auditedByVideoTests = []string{"video_version.assembled", "video_version.assembly_failed", "video_version.downloaded", "video_version.external_finish_uploaded", "video_version.reassembly_requested", "video_version.reviewed", "purge.started", "purge.completed"}
