@@ -16,6 +16,13 @@ WHERE scene_id = @scene_id AND brand_id = @brand_id AND purge_state = 'available
 ORDER BY version DESC
 LIMIT 1;
 
+-- name: GetLipSyncStill :one
+-- A Scene still of the draft, which a lip-sync Study may animate: a Scene test whose evidence is an image.
+SELECT k.id, k.sha256::text AS sha256, k.object_key::text AS object_key
+FROM character_checks k
+WHERE k.id = @id AND k.character_version_id = @character_version_id AND k.check_key = 'scene_test'
+  AND k.content_type IN ('image/png', 'image/jpeg') AND k.purge_state = 'available';
+
 -- name: CountCharacterStudies :one
 SELECT count(*) FROM character_studies WHERE character_version_id = @character_version_id;
 
@@ -27,13 +34,16 @@ VALUES (sqlc.narg('brand_id')::bigint, @character_version_id, @render_job_id, @c
 -- The Studies of a Character Version, newest first, with what their Render Job recorded: the Prompt Template, model,
 -- settings and prompt, its status and cost. chosen is whether the draft holds its image now: as its master portrait or
 -- an angle, or as gate evidence; or whether its voice preview is a saved Voice Version. description is what a trait
--- extraction or voice-description Study wrote.
+-- extraction or voice-description Study wrote. A lip-sync Study's cost adds its voice job's, and voice_status is that job's
+-- status (0 and empty for any other Study).
 SELECT st.id, COALESCE(j.input->>'study_source', '')::text AS source, COALESCE(st.sha256, '')::text AS sha256,
        COALESCE(st.content_type, '')::text AS content_type,
        COALESCE(st.description, '')::text AS description, j.status, COALESCE(j.failure_code, '')::text AS failure_code,
        COALESCE(j.input->>'template_id', '')::text AS template_id, COALESCE((j.input->>'template_version')::int, 0)::int AS template_version,
        COALESCE(j.input->>'model', '')::text AS model, COALESCE(j.input->>'settings', '')::text AS settings,
        COALESCE(j.input->>'prompt', '')::text AS prompt, j.estimated_cost_micros, j.actual_cost_micros,
+       COALESCE(vj.estimated_cost_micros, 0)::bigint AS voice_estimated_micros, COALESCE(vj.actual_cost_micros, 0)::bigint AS voice_actual_micros,
+       COALESCE(vj.status, '')::text AS voice_status,
        (COALESCE(st.sha256 IN (SELECT ci.sha256 FROM character_images ci WHERE ci.character_version_id = v.id
                                UNION ALL SELECT cc.sha256 FROM character_checks cc WHERE cc.character_version_id = v.id), false)
         OR EXISTS (SELECT 1 FROM voice_versions vv WHERE vv.object_key = st.object_key AND vv.provider_voice_id IS NOT NULL
@@ -42,6 +52,7 @@ SELECT st.id, COALESCE(j.input->>'study_source', '')::text AS source, COALESCE(s
 FROM character_studies st
 JOIN character_versions v ON v.id = st.character_version_id
 JOIN render_jobs j ON j.id = st.render_job_id
+LEFT JOIN render_jobs vj ON vj.id = (j.input->>'voice_job_id')::bigint
 JOIN users u ON u.id = st.created_by
 WHERE v.character_id = @character_id AND v.version = @version
   AND (v.brand_id = sqlc.narg('brand_id')::bigint OR (sqlc.narg('brand_id')::bigint IS NULL AND v.brand_id IS NULL))

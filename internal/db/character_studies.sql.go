@@ -93,6 +93,32 @@ func (q *Queries) GetCharacterStudy(ctx context.Context, arg GetCharacterStudyPa
 	return i, err
 }
 
+const getLipSyncStill = `-- name: GetLipSyncStill :one
+SELECT k.id, k.sha256::text AS sha256, k.object_key::text AS object_key
+FROM character_checks k
+WHERE k.id = $1 AND k.character_version_id = $2 AND k.check_key = 'scene_test'
+  AND k.content_type IN ('image/png', 'image/jpeg') AND k.purge_state = 'available'
+`
+
+type GetLipSyncStillParams struct {
+	ID                 int64
+	CharacterVersionID int64
+}
+
+type GetLipSyncStillRow struct {
+	ID        int64
+	Sha256    string
+	ObjectKey string
+}
+
+// A Scene still of the draft, which a lip-sync Study may animate: a Scene test whose evidence is an image.
+func (q *Queries) GetLipSyncStill(ctx context.Context, arg GetLipSyncStillParams) (GetLipSyncStillRow, error) {
+	row := q.db.QueryRow(ctx, getLipSyncStill, arg.ID, arg.CharacterVersionID)
+	var i GetLipSyncStillRow
+	err := row.Scan(&i.ID, &i.Sha256, &i.ObjectKey)
+	return i, err
+}
+
 const getStudyInputs = `-- name: GetStudyInputs :one
 
 SELECT v.subject, v.pronouns, v.physical_description,
@@ -183,6 +209,8 @@ SELECT st.id, COALESCE(j.input->>'study_source', '')::text AS source, COALESCE(s
        COALESCE(j.input->>'template_id', '')::text AS template_id, COALESCE((j.input->>'template_version')::int, 0)::int AS template_version,
        COALESCE(j.input->>'model', '')::text AS model, COALESCE(j.input->>'settings', '')::text AS settings,
        COALESCE(j.input->>'prompt', '')::text AS prompt, j.estimated_cost_micros, j.actual_cost_micros,
+       COALESCE(vj.estimated_cost_micros, 0)::bigint AS voice_estimated_micros, COALESCE(vj.actual_cost_micros, 0)::bigint AS voice_actual_micros,
+       COALESCE(vj.status, '')::text AS voice_status,
        (COALESCE(st.sha256 IN (SELECT ci.sha256 FROM character_images ci WHERE ci.character_version_id = v.id
                                UNION ALL SELECT cc.sha256 FROM character_checks cc WHERE cc.character_version_id = v.id), false)
         OR EXISTS (SELECT 1 FROM voice_versions vv WHERE vv.object_key = st.object_key AND vv.provider_voice_id IS NOT NULL
@@ -191,6 +219,7 @@ SELECT st.id, COALESCE(j.input->>'study_source', '')::text AS source, COALESCE(s
 FROM character_studies st
 JOIN character_versions v ON v.id = st.character_version_id
 JOIN render_jobs j ON j.id = st.render_job_id
+LEFT JOIN render_jobs vj ON vj.id = (j.input->>'voice_job_id')::bigint
 JOIN users u ON u.id = st.created_by
 WHERE v.character_id = $1 AND v.version = $2
   AND (v.brand_id = $3::bigint OR ($3::bigint IS NULL AND v.brand_id IS NULL))
@@ -204,29 +233,33 @@ type ListCharacterStudiesParams struct {
 }
 
 type ListCharacterStudiesRow struct {
-	ID                  int64
-	Source              string
-	Sha256              string
-	ContentType         string
-	Description         string
-	Status              string
-	FailureCode         string
-	TemplateID          string
-	TemplateVersion     int32
-	Model               string
-	Settings            string
-	Prompt              string
-	EstimatedCostMicros int64
-	ActualCostMicros    pgtype.Int8
-	Chosen              bool
-	CreatedBy           string
-	CreatedAt           pgtype.Timestamptz
+	ID                   int64
+	Source               string
+	Sha256               string
+	ContentType          string
+	Description          string
+	Status               string
+	FailureCode          string
+	TemplateID           string
+	TemplateVersion      int32
+	Model                string
+	Settings             string
+	Prompt               string
+	EstimatedCostMicros  int64
+	ActualCostMicros     pgtype.Int8
+	VoiceEstimatedMicros int64
+	VoiceActualMicros    int64
+	VoiceStatus          string
+	Chosen               bool
+	CreatedBy            string
+	CreatedAt            pgtype.Timestamptz
 }
 
 // The Studies of a Character Version, newest first, with what their Render Job recorded: the Prompt Template, model,
 // settings and prompt, its status and cost. chosen is whether the draft holds its image now: as its master portrait or
 // an angle, or as gate evidence; or whether its voice preview is a saved Voice Version. description is what a trait
-// extraction or voice-description Study wrote.
+// extraction or voice-description Study wrote. A lip-sync Study's cost adds its voice job's, and voice_status is that job's
+// status (0 and empty for any other Study).
 func (q *Queries) ListCharacterStudies(ctx context.Context, arg ListCharacterStudiesParams) ([]ListCharacterStudiesRow, error) {
 	rows, err := q.db.Query(ctx, listCharacterStudies, arg.CharacterID, arg.Version, arg.BrandID)
 	if err != nil {
@@ -251,6 +284,9 @@ func (q *Queries) ListCharacterStudies(ctx context.Context, arg ListCharacterStu
 			&i.Prompt,
 			&i.EstimatedCostMicros,
 			&i.ActualCostMicros,
+			&i.VoiceEstimatedMicros,
+			&i.VoiceActualMicros,
+			&i.VoiceStatus,
 			&i.Chosen,
 			&i.CreatedBy,
 			&i.CreatedAt,

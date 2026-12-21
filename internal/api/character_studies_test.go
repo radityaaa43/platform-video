@@ -35,13 +35,20 @@ type characterStudyJSON struct {
 }
 
 type characterStudiesJSON struct {
-	EstimateMicros *int64               `json:"estimateMicros"`
-	Studies        []characterStudyJSON `json:"studies"`
+	EstimateMicros        *int64               `json:"estimateMicros"`
+	LipSyncEstimateMicros *int64               `json:"lipSyncEstimateMicros"`
+	Studies               []characterStudyJSON `json:"studies"`
 }
 
 // newStudyEnv is an env whose API queues Character Studies on an insert-only Runner and whose worker makes them on the
 // fake Providers.
 func newStudyEnv(t *testing.T) (*env, *provider.FakeKeyframes) {
+	t.Helper()
+	return newStudyEnvWith(t, &provider.Fake{})
+}
+
+// newStudyEnvWith is newStudyEnv whose worker speaks with voice.
+func newStudyEnvWith(t *testing.T, voice *provider.Fake) (*env, *provider.FakeKeyframes) {
 	t.Helper()
 	lazy := &lazyStarter{}
 	var store storage.Storage
@@ -53,7 +60,7 @@ func newStudyEnv(t *testing.T) (*env, *provider.FakeKeyframes) {
 		t.Fatal(err)
 	}
 	lazy.r = in
-	worker, err := production.NewRunner(svc, kf, provider.NewFakeActions(), &provider.Fake{}, provider.NewFakeTalking(), 10*time.Millisecond)
+	worker, err := production.NewRunner(svc, kf, provider.NewFakeActions(), voice, provider.NewFakeTalking(), 10*time.Millisecond)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -2015,8 +2015,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * The master-portrait Character Studies of a Character Version, newest first, with the estimate of one more
-         *     (ADR-0014). Studies are internal production notes: a Brand Approver or Client Viewer gets 403. Another Brand's answers 404.
+         * The Character Studies of a Character Version, newest first, with the estimates of one more master portrait and
+         *     of one more lip-sync Study (ADR-0014). Studies are internal production notes: a Brand Approver or Client Viewer gets 403. Another Brand's answers 404.
          */
         get: operations["listCharacterStudies"];
         put?: never;
@@ -2033,6 +2033,11 @@ export interface paths {
          *     version 409 version_locked. Editor and Account Manager only. Needs X-CSRF-Token.
          *     SOP Step 04 (ticket #197): source "voice_description" writes the ElevenLabs Voice Design prompt from the master
          *     portrait with the Step 04 Prompt Template; "voice_design" makes one voice preview per Study from a voice description.
+         *     SOP Step 05 (ticket #198): source "lip_sync" speaks the step05.pilot test line with ElevenLabs in the language of the
+         *     owner's saved Voice Version voiceVersionId (400 without one or without its ElevenLabs voice ID, 404 for another
+         *     owner's), and HeyGen Avatar IV animates the Scene test image sceneCheckId of this draft (404 if it names none), or
+         *     the master portrait without one, with that audio. The MP4 clip is the Study; it is two Render Jobs, a voice job and
+         *     a talking job, each with its Cost Entry.
          */
         post: operations["generateCharacterStudies"];
         delete?: never;
@@ -2084,8 +2089,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * A Study's image for inline display, streamed through the API with the policy checked on every request. A Study
-         *     without an image answers 404; a Brand Approver or Client Viewer gets 403.
+         * A Study's image, or a lip-sync Study's MP4 clip, for inline display, streamed through the API with the policy
+         *     checked on every request. A Study without one answers 404; a Brand Approver or Client Viewer gets 403.
          */
         get: operations["previewCharacterStudy"];
         put?: never;
@@ -2112,7 +2117,8 @@ export interface paths {
         put?: never;
         /**
          * Put a Study's image into the draft Character Version: a master-portrait Study as its master portrait, an angle
-         *     Study as an angle reference and the reference-angle evidence, a placement Study as the Scene test in its Scene. A
+         *     Study as an angle reference and the reference-angle evidence, a placement Study as the Scene test in its Scene, a
+         *     lip_sync Study's clip as the lip-sync evidence. A
          *     cross-scene Study is only compared and answers 400 invalid_input. A Study without an image (pending,
          *     refused or failed) answers 409 study_not_ready; a locked version 409 version_locked. Editor and Account Manager only. Needs
          *     X-CSRF-Token.
@@ -2280,8 +2286,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * The master-portrait Character Studies of a Character Version, newest first, with the estimate of one more
-         *     (ADR-0014). Studies are internal production notes: a Brand Approver or Client Viewer gets 403. Agency Admin only.
+         * The Character Studies of a Character Version, newest first, with the estimates of one more master portrait and
+         *     of one more lip-sync Study (ADR-0014). Studies are internal production notes: a Brand Approver or Client Viewer gets 403. Agency Admin only.
          */
         get: operations["listAgencyCharacterStudies"];
         put?: never;
@@ -2298,6 +2304,11 @@ export interface paths {
          *     version 409 version_locked. Agency Admin only. Needs X-CSRF-Token.
          *     SOP Step 04 (ticket #197): source "voice_description" writes the ElevenLabs Voice Design prompt from the master
          *     portrait with the Step 04 Prompt Template; "voice_design" makes one voice preview per Study from a voice description.
+         *     SOP Step 05 (ticket #198): source "lip_sync" speaks the step05.pilot test line with ElevenLabs in the language of the
+         *     owner's saved Voice Version voiceVersionId (400 without one or without its ElevenLabs voice ID, 404 for another
+         *     owner's), and HeyGen Avatar IV animates the Scene test image sceneCheckId of this draft (404 if it names none), or
+         *     the master portrait without one, with that audio. The MP4 clip is the Study; it is two Render Jobs, a voice job and
+         *     a talking job, each with its Cost Entry.
          */
         post: operations["generateAgencyCharacterStudies"];
         delete?: never;
@@ -2347,8 +2358,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * A Study's image for inline display, streamed through the API with the policy checked on every request. A Study
-         *     without an image answers 404; a Brand Approver or Client Viewer gets 403.
+         * A Study's image, or a lip-sync Study's MP4 clip, for inline display, streamed through the API with the policy
+         *     checked on every request. A Study without one answers 404; a Brand Approver or Client Viewer gets 403.
          */
         get: operations["previewAgencyCharacterStudy"];
         put?: never;
@@ -2374,7 +2385,8 @@ export interface paths {
         put?: never;
         /**
          * Put a Study's image into the draft Character Version: a master-portrait Study as its master portrait, an angle
-         *     Study as an angle reference and the reference-angle evidence, a placement Study as the Scene test in its Scene. A
+         *     Study as an angle reference and the reference-angle evidence, a placement Study as the Scene test in its Scene, a
+         *     lip_sync Study's clip as the lip-sync evidence. A
          *     cross-scene Study is only compared and answers 400 invalid_input. A Study without an image (pending,
          *     refused or failed) answers 409 study_not_ready; a locked version 409 version_locked. Agency Admin only. Needs
          *     X-CSRF-Token.
@@ -3823,7 +3835,7 @@ export interface components {
              * @description What the Study was generated from; traits is a Step 02 trait extraction from a reference photo.
              * @enum {string}
              */
-            source: "description" | "option3" | "option4" | "traits" | "side_profile" | "genuine_smile" | "waist_up" | "cafe" | "beach" | "recreate" | "place" | "street" | "voice_description" | "voice_design";
+            source: "description" | "option3" | "option4" | "traits" | "side_profile" | "genuine_smile" | "waist_up" | "cafe" | "beach" | "recreate" | "place" | "street" | "voice_description" | "voice_design" | "lip_sync";
             /** @enum {string} */
             status: "pending" | "succeeded" | "failed";
             /** @description Why a failed Study has no image, in Indonesian. */
@@ -3849,11 +3861,11 @@ export interface components {
             actualMicros?: number;
             /** @description Of its file; absent without one. */
             sha256?: string;
-            /** @description Of its file: an image, or a voice preview's audio; absent without one. */
+            /** @description Of its file: an image, a voice preview's audio, or a lip_sync Study's MP4 clip; absent without one. */
             contentType?: string;
             /** @description What a trait extraction or voice_description Study wrote; absent otherwise. */
             description?: string;
-            /** @description The draft holds its image now: as its master portrait or an angle, or as gate evidence; or its voice preview is a saved Voice Version. */
+            /** @description The draft holds its image now: as its master portrait or an angle, or as gate evidence (a lip_sync clip as the lip-sync evidence); or its voice preview is a saved Voice Version. */
             chosen: boolean;
             /** @description Email of the person who generated it. */
             createdBy: string;
@@ -3863,9 +3875,14 @@ export interface components {
         CharacterStudies: {
             /**
              * Format: int64
-             * @description The information-only estimate of one more Study, in micro-USD (ADR-0013).
+             * @description The information-only estimate of one more master-portrait Study, in micro-USD (ADR-0013).
              */
             estimateMicros?: number;
+            /**
+             * Format: int64
+             * @description The information-only estimate of one more lip-sync Study, its speech and its clip, in micro-USD.
+             */
+            lipSyncEstimateMicros?: number;
             studies: components["schemas"]["CharacterStudy"][];
         };
         Character: {
@@ -8179,7 +8196,7 @@ export interface operations {
             content: {
                 "application/json": {
                     /** @enum {string} */
-                    source: "description" | "option3" | "option4" | "side_profile" | "genuine_smile" | "waist_up" | "cafe" | "beach" | "recreate" | "place" | "street" | "voice_description" | "voice_design";
+                    source: "description" | "option3" | "option4" | "side_profile" | "genuine_smile" | "waist_up" | "cafe" | "beach" | "recreate" | "place" | "street" | "voice_description" | "voice_design" | "lip_sync";
                     count: number;
                     /**
                      * Format: int64
@@ -8197,6 +8214,16 @@ export interface operations {
                     language?: string;
                     /** @description voice_design: what each preview says, 100 to 1000 characters. */
                     previewText?: string;
+                    /**
+                     * Format: int64
+                     * @description lip_sync: the saved Voice Version that speaks the test line.
+                     */
+                    voiceVersionId?: number;
+                    /**
+                     * Format: int64
+                     * @description lip_sync: the Scene test whose image is animated; absent or 0 for the master portrait.
+                     */
+                    sceneCheckId?: number;
                 };
             };
         };
@@ -8620,7 +8647,7 @@ export interface operations {
             content: {
                 "application/json": {
                     /** @enum {string} */
-                    source: "description" | "option3" | "option4" | "side_profile" | "genuine_smile" | "waist_up" | "cafe" | "beach" | "recreate" | "place" | "street" | "voice_description" | "voice_design";
+                    source: "description" | "option3" | "option4" | "side_profile" | "genuine_smile" | "waist_up" | "cafe" | "beach" | "recreate" | "place" | "street" | "voice_description" | "voice_design" | "lip_sync";
                     count: number;
                     /**
                      * Format: int64
@@ -8638,6 +8665,16 @@ export interface operations {
                     language?: string;
                     /** @description voice_design: what each preview says, 100 to 1000 characters. */
                     previewText?: string;
+                    /**
+                     * Format: int64
+                     * @description lip_sync: the saved Voice Version that speaks the test line.
+                     */
+                    voiceVersionId?: number;
+                    /**
+                     * Format: int64
+                     * @description lip_sync: the Scene test whose image is animated; absent or 0 for the master portrait.
+                     */
+                    sceneCheckId?: number;
                 };
             };
         };

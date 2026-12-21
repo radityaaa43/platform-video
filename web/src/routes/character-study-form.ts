@@ -6,7 +6,7 @@ import type { FormResult } from "@/routes/library-dialog";
 
 /**
  * What a Study is generated from, as the Editor chooses it: a master portrait, a reference angle or the cross-scene test
- * from the master portrait, or a Step 03 placement into a Brand Scene. `setting` marks the placements whose template
+ * from the master portrait, a Step 03 placement into a Brand Scene, or the Step 05 lip-sync test. `setting` marks the placements whose template
  * names a setting.
  */
 export const studySources = [
@@ -21,6 +21,7 @@ export const studySources = [
   { value: "recreate", label: "Recreate: tiru foto Scene", group: "scene" },
   { value: "place", label: "Place: tempatkan di setting Scene", group: "scene", setting: true },
   { value: "street", label: "Street: berdiri di tempat seperti Scene", group: "scene", setting: true },
+  { value: "lip_sync", label: "Uji lip-sync (Langkah 05)", group: "lip_sync" },
 ] as const;
 
 type Source = (typeof studySources)[number]["value"];
@@ -37,7 +38,13 @@ export async function generateStudies(path: { brandId: number; characterId: numb
   if (!isSource(source)) return { error: "Pilih sumber Study.", field: "source" };
   if (!Number.isInteger(count) || count < 1 || count > maxStudies) return { error: `Pilih jumlah Study, 1 sampai ${maxStudies}.`, field: "count" };
   const spec = studySources.find((s) => s.value === source)!;
-  const body: { source: Source; count: number; sceneId?: number; setting?: string } = { source, count };
+  const body: { source: Source; count: number; sceneId?: number; setting?: string; voiceVersionId?: number; sceneCheckId?: number } = { source, count };
+  if (spec.group === "lip_sync") {
+    // The Voice Version speaks the test line; the still is a Scene test image, or the master portrait ("0").
+    body.voiceVersionId = Number(form.get("voiceVersionId"));
+    body.sceneCheckId = Number(form.get("sceneCheckId") ?? 0);
+    if (!body.voiceVersionId) return { error: "Pilih Voice Version yang punya ID suara ElevenLabs.", field: "voiceVersionId" };
+  }
   if (spec.group === "scene") {
     body.sceneId = Number(form.get("sceneId"));
     if (!body.sceneId) return { error: "Pilih Scene.", field: "sceneId" };

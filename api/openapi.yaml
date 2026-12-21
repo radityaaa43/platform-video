@@ -2148,8 +2148,8 @@ paths:
     get:
       operationId: listCharacterStudies
       summary: |
-        The master-portrait Character Studies of a Character Version, newest first, with the estimate of one more
-        (ADR-0014). Studies are internal production notes: a Brand Approver or Client Viewer gets 403. Another Brand's answers 404.
+        The Character Studies of a Character Version, newest first, with the estimates of one more master portrait and
+        of one more lip-sync Study (ADR-0014). Studies are internal production notes: a Brand Approver or Client Viewer gets 403. Another Brand's answers 404.
       responses:
         "200":
           description: The Studies.
@@ -2174,6 +2174,11 @@ paths:
         version 409 version_locked. Editor and Account Manager only. Needs X-CSRF-Token.
         SOP Step 04 (ticket #197): source "voice_description" writes the ElevenLabs Voice Design prompt from the master
         portrait with the Step 04 Prompt Template; "voice_design" makes one voice preview per Study from a voice description.
+        SOP Step 05 (ticket #198): source "lip_sync" speaks the step05.pilot test line with ElevenLabs in the language of the
+        owner's saved Voice Version voiceVersionId (400 without one or without its ElevenLabs voice ID, 404 for another
+        owner's), and HeyGen Avatar IV animates the Scene test image sceneCheckId of this draft (404 if it names none), or
+        the master portrait without one, with that audio. The MP4 clip is the Study; it is two Render Jobs, a voice job and
+        a talking job, each with its Cost Entry.
       requestBody:
         required: true
         content:
@@ -2182,13 +2187,15 @@ paths:
               type: object
               required: [source, count]
               properties:
-                source: { type: string, enum: [description, option3, option4, side_profile, genuine_smile, waist_up, cafe, beach, recreate, place, street, voice_description, voice_design] }
+                source: { type: string, enum: [description, option3, option4, side_profile, genuine_smile, waist_up, cafe, beach, recreate, place, street, voice_description, voice_design, lip_sync] }
                 count: { type: integer, minimum: 1, maximum: 4 }
                 sceneId: { type: integer, format: int64, description: The Brand Scene a placement is sent as image 2. }
                 setting: { type: string, maxLength: 100, description: 'The {space} of place, or the {place} of street.' }
                 studyId: { type: integer, format: int64, description: "voice_design: the succeeded voice_description Study it designs from." }
                 language: { type: string, description: 'voice_design: the BCP 47 language of the preview text, such as "id".' }
                 previewText: { type: string, description: "voice_design: what each preview says, 100 to 1000 characters." }
+                voiceVersionId: { type: integer, format: int64, description: "lip_sync: the saved Voice Version that speaks the test line." }
+                sceneCheckId: { type: integer, format: int64, description: "lip_sync: the Scene test whose image is animated; absent or 0 for the master portrait." }
       responses:
         "201":
           description: Queued; the Studies of the version, the new ones pending.
@@ -2247,8 +2254,8 @@ paths:
     get:
       operationId: previewCharacterStudy
       summary: |
-        A Study's image for inline display, streamed through the API with the policy checked on every request. A Study
-        without an image answers 404; a Brand Approver or Client Viewer gets 403.
+        A Study's image, or a lip-sync Study's MP4 clip, for inline display, streamed through the API with the policy
+        checked on every request. A Study without one answers 404; a Brand Approver or Client Viewer gets 403.
       responses:
         "200": { $ref: "#/components/responses/ReferenceContent" }
         "206": { $ref: "#/components/responses/ReferenceContent" }
@@ -2266,7 +2273,8 @@ paths:
       operationId: chooseCharacterStudy
       summary: |
         Put a Study's image into the draft Character Version: a master-portrait Study as its master portrait, an angle
-        Study as an angle reference and the reference-angle evidence, a placement Study as the Scene test in its Scene. A
+        Study as an angle reference and the reference-angle evidence, a placement Study as the Scene test in its Scene, a
+        lip_sync Study's clip as the lip-sync evidence. A
         cross-scene Study is only compared and answers 400 invalid_input. A Study without an image (pending,
         refused or failed) answers 409 study_not_ready; a locked version 409 version_locked. Editor and Account Manager only. Needs
         X-CSRF-Token.
@@ -2489,8 +2497,8 @@ paths:
     get:
       operationId: listAgencyCharacterStudies
       summary: |
-        The master-portrait Character Studies of a Character Version, newest first, with the estimate of one more
-        (ADR-0014). Studies are internal production notes: a Brand Approver or Client Viewer gets 403. Agency Admin only.
+        The Character Studies of a Character Version, newest first, with the estimates of one more master portrait and
+        of one more lip-sync Study (ADR-0014). Studies are internal production notes: a Brand Approver or Client Viewer gets 403. Agency Admin only.
       responses:
         "200":
           description: The Studies.
@@ -2515,6 +2523,11 @@ paths:
         version 409 version_locked. Agency Admin only. Needs X-CSRF-Token.
         SOP Step 04 (ticket #197): source "voice_description" writes the ElevenLabs Voice Design prompt from the master
         portrait with the Step 04 Prompt Template; "voice_design" makes one voice preview per Study from a voice description.
+        SOP Step 05 (ticket #198): source "lip_sync" speaks the step05.pilot test line with ElevenLabs in the language of the
+        owner's saved Voice Version voiceVersionId (400 without one or without its ElevenLabs voice ID, 404 for another
+        owner's), and HeyGen Avatar IV animates the Scene test image sceneCheckId of this draft (404 if it names none), or
+        the master portrait without one, with that audio. The MP4 clip is the Study; it is two Render Jobs, a voice job and
+        a talking job, each with its Cost Entry.
       requestBody:
         required: true
         content:
@@ -2523,13 +2536,15 @@ paths:
               type: object
               required: [source, count]
               properties:
-                source: { type: string, enum: [description, option3, option4, side_profile, genuine_smile, waist_up, cafe, beach, recreate, place, street, voice_description, voice_design] }
+                source: { type: string, enum: [description, option3, option4, side_profile, genuine_smile, waist_up, cafe, beach, recreate, place, street, voice_description, voice_design, lip_sync] }
                 count: { type: integer, minimum: 1, maximum: 4 }
                 sceneId: { type: integer, format: int64, description: The Brand Scene a placement is sent as image 2. }
                 setting: { type: string, maxLength: 100, description: 'The {space} of place, or the {place} of street.' }
                 studyId: { type: integer, format: int64, description: "voice_design: the succeeded voice_description Study it designs from." }
                 language: { type: string, description: 'voice_design: the BCP 47 language of the preview text, such as "id".' }
                 previewText: { type: string, description: "voice_design: what each preview says, 100 to 1000 characters." }
+                voiceVersionId: { type: integer, format: int64, description: "lip_sync: the saved Voice Version that speaks the test line." }
+                sceneCheckId: { type: integer, format: int64, description: "lip_sync: the Scene test whose image is animated; absent or 0 for the master portrait." }
       responses:
         "201":
           description: Queued; the Studies of the version, the new ones pending.
@@ -2586,8 +2601,8 @@ paths:
     get:
       operationId: previewAgencyCharacterStudy
       summary: |
-        A Study's image for inline display, streamed through the API with the policy checked on every request. A Study
-        without an image answers 404; a Brand Approver or Client Viewer gets 403.
+        A Study's image, or a lip-sync Study's MP4 clip, for inline display, streamed through the API with the policy
+        checked on every request. A Study without one answers 404; a Brand Approver or Client Viewer gets 403.
       responses:
         "200": { $ref: "#/components/responses/ReferenceContent" }
         "206": { $ref: "#/components/responses/ReferenceContent" }
@@ -2604,7 +2619,8 @@ paths:
       operationId: chooseAgencyCharacterStudy
       summary: |
         Put a Study's image into the draft Character Version: a master-portrait Study as its master portrait, an angle
-        Study as an angle reference and the reference-angle evidence, a placement Study as the Scene test in its Scene. A
+        Study as an angle reference and the reference-angle evidence, a placement Study as the Scene test in its Scene, a
+        lip_sync Study's clip as the lip-sync evidence. A
         cross-scene Study is only compared and answers 400 invalid_input. A Study without an image (pending,
         refused or failed) answers 409 study_not_ready; a locked version 409 version_locked. Agency Admin only. Needs
         X-CSRF-Token.
@@ -4128,7 +4144,7 @@ components:
       required: [id, source, status, templateId, templateVersion, model, settings, prompt, estimatedMicros, chosen, createdBy, createdAt]
       properties:
         id: { type: integer, format: int64 }
-        source: { type: string, enum: [description, option3, option4, traits, side_profile, genuine_smile, waist_up, cafe, beach, recreate, place, street, voice_description, voice_design], description: What the Study was generated from; traits is a Step 02 trait extraction from a reference photo. }
+        source: { type: string, enum: [description, option3, option4, traits, side_profile, genuine_smile, waist_up, cafe, beach, recreate, place, street, voice_description, voice_design, lip_sync], description: What the Study was generated from; traits is a Step 02 trait extraction from a reference photo. }
         status: { type: string, enum: [pending, succeeded, failed] }
         failureReason: { type: string, description: "Why a failed Study has no image, in Indonesian." }
         templateId: { type: string, description: 'The Prompt Template, such as "step01.option4"; empty from the description, which is the whole prompt.' }
@@ -4139,16 +4155,17 @@ components:
         estimatedMicros: { type: integer, format: int64, description: "The estimate in micro-USD, recorded when it was queued." }
         actualMicros: { type: integer, format: int64, description: "The actual cost in micro-USD, once the Render Job ended." }
         sha256: { type: string, description: Of its file; absent without one. }
-        contentType: { type: string, description: "Of its file: an image, or a voice preview's audio; absent without one." }
+        contentType: { type: string, description: "Of its file: an image, a voice preview's audio, or a lip_sync Study's MP4 clip; absent without one." }
         description: { type: string, description: "What a trait extraction or voice_description Study wrote; absent otherwise." }
-        chosen: { type: boolean, description: "The draft holds its image now: as its master portrait or an angle, or as gate evidence; or its voice preview is a saved Voice Version." }
+        chosen: { type: boolean, description: "The draft holds its image now: as its master portrait or an angle, or as gate evidence (a lip_sync clip as the lip-sync evidence); or its voice preview is a saved Voice Version." }
         createdBy: { type: string, description: Email of the person who generated it. }
         createdAt: { type: string, format: date-time }
     CharacterStudies:
       type: object
       required: [studies]
       properties:
-        estimateMicros: { type: integer, format: int64, description: "The information-only estimate of one more Study, in micro-USD (ADR-0013)." }
+        estimateMicros: { type: integer, format: int64, description: "The information-only estimate of one more master-portrait Study, in micro-USD (ADR-0013)." }
+        lipSyncEstimateMicros: { type: integer, format: int64, description: "The information-only estimate of one more lip-sync Study, its speech and its clip, in micro-USD." }
         studies:
           type: array
           items: { $ref: "#/components/schemas/CharacterStudy" }

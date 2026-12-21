@@ -215,7 +215,18 @@ export function CharacterPage() {
         studies={studies}
         base={base}
         editable={editable}
-        ready={{ description: Boolean(v.physicalDescription?.trim()), fromPortrait: Boolean(v.master && v.subject && v.pronouns), fromMaster: Boolean(v.master) }}
+        ready={{
+          description: Boolean(v.physicalDescription?.trim()),
+          fromPortrait: Boolean(v.master && v.subject && v.pronouns),
+          fromMaster: Boolean(v.master),
+          voices: voices.flatMap((vo) => vo.versions.filter((ver) => ver.providerVoiceId).map((ver) => ({ value: String(ver.id), label: `${vo.name}, versi ${ver.version} (${ver.language})` }))),
+          stills: [
+            ...v.checks
+              .filter((k) => k.check === "scene_test" && k.purgeState === "available" && k.contentType?.startsWith("image/"))
+              .map((k) => ({ value: String(k.id), label: `Uji Scene: ${k.sceneName ?? k.filename}` })),
+            ...(v.master?.purgeState === "available" ? [{ value: "0", label: "Potret master" }] : []),
+          ],
+        }}
         hidden={hidden}
         scenes={scenes.map((s) => ({ value: String(s.id), label: s.name }))}
       />

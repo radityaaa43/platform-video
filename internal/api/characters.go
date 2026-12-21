@@ -315,6 +315,9 @@ func toStudiesJSON(s catalog.Studies) map[string]any {
 	if s.EstimateMicros != nil {
 		body["estimateMicros"] = *s.EstimateMicros
 	}
+	if s.LipSyncEstimateMicros != nil {
+		body["lipSyncEstimateMicros"] = *s.LipSyncEstimateMicros
+	}
 	return body
 }
 
@@ -340,12 +343,16 @@ func (s *server) generateCharacterStudies(w http.ResponseWriter, r *http.Request
 			StudyID     int64  `json:"studyId"`
 			Language    string `json:"language"`
 			PreviewText string `json:"previewText"`
+			// A lip-sync Study's: the Voice Version that speaks, and the Scene test whose image it animates (0: the master portrait).
+			VoiceVersionID int64 `json:"voiceVersionId"`
+			SceneCheckID   int64 `json:"sceneCheckId"`
 		}
 		if !decode(w, r, &body) {
 			return
 		}
 		st, err := s.cat.GenerateStudies(r.Context(), actor(r), ownerOf(r), pathID(r, "characterID"), version, body.Source, body.Count, body.SceneID, body.Setting,
-			catalog.VoiceDesignInput{StudyID: body.StudyID, Language: body.Language, PreviewText: body.PreviewText})
+			catalog.VoiceDesignInput{StudyID: body.StudyID, Language: body.Language, PreviewText: body.PreviewText},
+			catalog.LipSyncInput{VoiceVersionID: body.VoiceVersionID, SceneCheckID: body.SceneCheckID})
 		if err != nil {
 			s.fail(w, r, err)
 			return
