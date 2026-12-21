@@ -622,6 +622,24 @@ paths:
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
         "410": { $ref: "#/components/responses/Error" }
+  /brands/{brandId}/video-versions/{videoVersionId}/subtitles.srt:
+    parameters:
+      - { name: brandId, in: path, required: true, schema: { type: integer, format: int64 } }
+      - { name: videoVersionId, in: path, required: true, schema: { type: integer, format: int64 } }
+    get:
+      operationId: downloadVideoVersionSRT
+      summary: |
+        The sidecar SRT subtitles of the Video Version as an attachment, the same cues as the WebVTT, under the same rules as the
+        stream. 404 for a Video Version without dialogue, an External Finish and one assembled before SRT, which have none.
+      responses:
+        "200":
+          description: The SRT file.
+          content:
+            application/x-subrip: { schema: { type: string, format: binary } }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "410": { $ref: "#/components/responses/Error" }
   /purge-ready:
     get:
       operationId: listPurgeReady
@@ -4564,6 +4582,17 @@ components:
             marker: { type: string, example: metadata }
             text: { type: string }
         durationMs: { type: integer, format: int64 }
+        loudness:
+          type: object
+          description: |
+            The SOP export target's loudness and an FFmpeg measure of the assembled file. Absent from Video Versions assembled
+            before the target. A measure is null when the audio is silence throughout.
+          required: [targetLufs, targetTruePeakDbtp, measuredLufs, measuredTruePeakDbtp]
+          properties:
+            targetLufs: { type: number, example: -16 }
+            targetTruePeakDbtp: { type: number, example: -1 }
+            measuredLufs: { type: [number, "null"], example: -16.1 }
+            measuredTruePeakDbtp: { type: [number, "null"], example: -1.6 }
     FinalQCAspects:
       type: object
       description: Aspect to result. A review that passed has all seven; a failed one has at least the failing aspect.

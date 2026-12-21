@@ -52,7 +52,7 @@ func (f *publishFixture) brandMedia() (brandKeys, agencyKeys []string) {
 
 	own := func(brand string) []string {
 		return f.e.keysOf(`SELECT k FROM (
-			SELECT unnest(ARRAY[uri, subtitles_uri, poster_uri]) k FROM video_versions WHERE ` + brand + `
+			SELECT unnest(ARRAY[uri, subtitles_uri, poster_uri, srt_uri]) k FROM video_versions WHERE ` + brand + `
 			UNION ALL SELECT unnest(ARRAY[uri, poster_uri]) FROM takes WHERE ` + brand + `
 			UNION ALL SELECT object_key FROM reference_files WHERE ` + brand + ` UNION ALL SELECT object_key FROM scene_versions WHERE ` + brand + `
 			UNION ALL SELECT object_key FROM voice_versions WHERE ` + brand + ` UNION ALL SELECT object_key FROM character_images WHERE ` + brand + `
