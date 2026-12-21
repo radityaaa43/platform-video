@@ -19,5 +19,55 @@ services:
       timeout: 3s
       retries: 30
 
+  # Full stack in Docker (development fakes only): `docker compose up -d --build`, then http://localhost:8080.
+  api: &app
+    build: .
+    image: platform-video-app
+    command: ["api", "serve"]
+    restart: unless-stopped
+    environment:
+      APP_ENV: development
+      DATABASE_URL: postgres://platform:platform@postgres:5432/platform?sslmode=disable
+      STORAGE_DIR: /data/storage
+      # Fictitious default for the fake Instagram channel; the api seals tokens and the publisher opens them with it.
+      ACCOUNT_TOKEN_KEY: ${ACCOUNT_TOKEN_KEY:-ZG9ja2VyLWRldi1maWN0aXRpb3VzLWtleS0zMmJ5dCE=}
+      PUBLIC_URL: http://localhost:8080
+      ADDR: 0.0.0.0:8080
+      WEB_DIR: /app/web
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - storage:/data/storage
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck: # it listens only after the migrations ran
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://localhost:8080/"]
+      interval: 5s
+      timeout: 3s
+      retries: 3
+      start_period: 30s
+
+  worker:
+    <<: *app
+    command: ["worker"]
+    ports: []
+    healthcheck:
+      disable: true
+    depends_on:
+      api:
+        condition: service_healthy
+
+  publisher:
+    <<: *app
+    command: ["publisher"]
+    ports: []
+    healthcheck:
+      disable: true
+    depends_on:
+      api:
+        condition: service_healthy
+
 volumes:
   pgdata:
+  storage:
