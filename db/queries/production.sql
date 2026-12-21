@@ -143,3 +143,30 @@ SELECT object_key, duration_ms::bigint AS duration_ms FROM reference_files
 WHERE id = ANY(@ids::bigint[]) AND brand_id = @brand_id AND kind = 'video'
 ORDER BY id
 LIMIT 1;
+
+-- name: GetShotPromptFacts :one
+-- What the Prompt Templates of a Shot's jobs are filled from besides the Shot itself: its Character Version's subject
+-- and pronouns, its Product State and its SKU's name.
+SELECT cv.subject, cv.pronouns, s.product_state, COALESCE(k.name, '')::text AS sku_name
+FROM shots s
+JOIN ads a ON a.id = s.ad_id
+JOIN character_versions cv ON cv.id = a.character_version_id
+LEFT JOIN skus k ON k.id = s.sku_id
+WHERE s.id = @id AND s.brand_id = @brand_id;
+
+-- name: ListShotReferences :many
+-- The reference files a Shot's jobs send, with their checksums, for the render log: the Character Version's portrait
+-- and angles, the Scene version, the SKU asset and the Motion Transfer source assets.
+SELECT 'character_image'::text AS kind, ci.id, ci.sha256
+FROM shots s JOIN ads a ON a.id = s.ad_id JOIN character_images ci ON ci.character_version_id = a.character_version_id
+WHERE s.id = @id AND s.brand_id = @brand_id AND ci.purge_state = 'available'
+UNION ALL
+SELECT 'scene_version', sv.id, sv.sha256 FROM shots s JOIN scene_versions sv ON sv.id = s.scene_version_id
+WHERE s.id = @id AND s.brand_id = @brand_id
+UNION ALL
+SELECT 'sku_asset', r.id, r.sha256 FROM shots s JOIN reference_files r ON r.id = s.sku_asset_id
+WHERE s.id = @id AND s.brand_id = @brand_id
+UNION ALL
+SELECT 'source_asset', r.id, r.sha256 FROM shot_source_assets x JOIN reference_files r ON r.id = x.reference_file_id
+WHERE x.shot_id = @id AND x.brand_id = @brand_id
+ORDER BY kind, id;

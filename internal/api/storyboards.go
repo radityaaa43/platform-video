@@ -150,6 +150,7 @@ type shotJSON struct {
 	Scene           *sceneRefJSON    `json:"scene"`
 	SourceAssets    []assetJSON      `json:"sourceAssets"`
 	Claims          []claimRefJSON   `json:"claims"`
+	ProductState    *string          `json:"productState"`
 }
 
 type claimRefJSON struct {
@@ -162,7 +163,7 @@ func toShotJSON(s storyboard.Shot) shotJSON {
 		ID: s.ID, VariantID: s.VariantID, ParentShotID: s.ParentShotID, Role: s.Role, Position: s.Position, UsedBy: s.UsedBy, DurationSeconds: s.DurationSeconds,
 		Framing: s.Framing, Action: s.Action, Dialogue: s.Dialogue, AudioMode: s.AudioMode, ProductionRoute: s.ProductionRoute,
 		SuggestedRoute: s.SuggestedRoute, RouteChosen: s.RouteChosen, SourceAssets: make([]assetJSON, len(s.SourceAssets)),
-		Claims: make([]claimRefJSON, len(s.Claims)),
+		Claims: make([]claimRefJSON, len(s.Claims)), ProductState: s.ProductState,
 	}
 	for i, c := range s.Claims {
 		out.Claims[i] = claimRefJSON(c)
@@ -336,6 +337,7 @@ type shotInput struct {
 	SceneVersionID  *int64  `json:"sceneVersionId"`
 	SourceAssetIDs  []int64 `json:"sourceAssetIds"`
 	ClaimIDs        []int64 `json:"claimIds"`
+	ProductState    *string `json:"productState"`
 }
 
 func (s *server) updateShot(w http.ResponseWriter, r *http.Request) {

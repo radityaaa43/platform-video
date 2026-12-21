@@ -4081,6 +4081,11 @@ export interface components {
             sourceAssets: components["schemas"]["ShotAsset"][];
             /** @description The Approved Claims the script cites. */
             claims: components["schemas"]["ShotClaim"][];
+            /**
+             * @description The condition of the SKU in the Shot; part of its creative specification.
+             * @enum {string|null}
+             */
+            productState: "closed" | "open" | "in_use" | null;
         };
         ShotInput: {
             durationSeconds: number;
@@ -4107,6 +4112,11 @@ export interface components {
             sourceAssetIds: number[];
             /** @description The Brand's Approved Claims the script cites. Omitted means none. */
             claimIds?: number[];
+            /**
+             * @description Omitted or null means none.
+             * @enum {string|null}
+             */
+            productState?: "closed" | "open" | "in_use" | null;
         };
         StoryboardOptions: {
             /** @description The Brand's Approved Claims that are not revoked. */
@@ -4562,6 +4572,24 @@ export interface components {
                 /** @example metadata */
                 marker: string;
                 text: string;
+                /**
+                 * @description The visible label burned onto every frame. Absent from Video Versions assembled before it.
+                 * @example Konten buatan AI
+                 */
+                label?: string;
+            };
+            /**
+             * @description The brief's CTA as burned onto the Shot whose role is CTA, from startMs to endMs of the video. Absent when no Shot
+             *     has that role, and from Video Versions assembled before the overlay.
+             */
+            cta?: {
+                text: string;
+                /** Format: int64 */
+                shotId: number;
+                /** Format: int64 */
+                startMs: number;
+                /** Format: int64 */
+                endMs: number;
             };
             /** Format: int64 */
             durationMs: number;

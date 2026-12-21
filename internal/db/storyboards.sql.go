@@ -118,9 +118,9 @@ func (q *Queries) DeleteShotSourceAssets(ctx context.Context, arg DeleteShotSour
 
 const duplicateShot = `-- name: DuplicateShot :one
 INSERT INTO shots (brand_id, ad_id, variant_id, role, duration_seconds, framing, action, dialogue, audio_mode, production_route,
-                   route_chosen, sku_id, sku_asset_id, scene_version_id)
+                   route_chosen, sku_id, sku_asset_id, scene_version_id, product_state)
 SELECT s.brand_id, s.ad_id, $1::bigint, s.role, s.duration_seconds, s.framing, s.action, s.dialogue, s.audio_mode, s.production_route,
-       s.route_chosen, s.sku_id, s.sku_asset_id, s.scene_version_id
+       s.route_chosen, s.sku_id, s.sku_asset_id, s.scene_version_id, s.product_state
 FROM shots s WHERE s.id = $2 AND s.brand_id = $3
 RETURNING id
 `
@@ -1033,7 +1033,7 @@ func (q *Queries) ListStoryboardShotIDs(ctx context.Context, arg ListStoryboardS
 
 const listStoryboardShots = `-- name: ListStoryboardShots :many
 SELECT s.id, s.ad_id, s.variant_id, s.parent_shot_id, s.role, ss.position, s.duration_seconds, s.framing, s.action, s.dialogue,
-       s.audio_mode, s.production_route, s.route_chosen,
+       s.audio_mode, s.production_route, s.route_chosen, s.product_state,
        s.sku_id, k.name AS sku_name, p.name AS product_name,
        s.sku_asset_id, r.version AS sku_asset_version, r.kind AS sku_asset_kind,
        s.scene_version_id, sv.version AS scene_version, sc.id AS scene_id, sc.name AS scene_name,
@@ -1068,6 +1068,7 @@ type ListStoryboardShotsRow struct {
 	AudioMode       string
 	ProductionRoute string
 	RouteChosen     bool
+	ProductState    pgtype.Text
 	SkuID           pgtype.Int8
 	SkuName         pgtype.Text
 	ProductName     pgtype.Text
@@ -1104,6 +1105,7 @@ func (q *Queries) ListStoryboardShots(ctx context.Context, arg ListStoryboardSho
 			&i.AudioMode,
 			&i.ProductionRoute,
 			&i.RouteChosen,
+			&i.ProductState,
 			&i.SkuID,
 			&i.SkuName,
 			&i.ProductName,
@@ -1231,10 +1233,10 @@ func (q *Queries) ShiftStoryboardShots(ctx context.Context, arg ShiftStoryboardS
 const updateShot = `-- name: UpdateShot :exec
 UPDATE shots
 SET duration_seconds = $1, framing = $2, action = $3, dialogue = $4, audio_mode = $5,
-    production_route = $6, route_chosen = $7,
-    sku_id = $8, sku_asset_id = $9, scene_version_id = $10,
-    updated_at = $11
-WHERE id = $12 AND brand_id = $13
+    production_route = $6, route_chosen = $7, product_state = $8,
+    sku_id = $9, sku_asset_id = $10, scene_version_id = $11,
+    updated_at = $12
+WHERE id = $13 AND brand_id = $14
 `
 
 type UpdateShotParams struct {
@@ -1245,6 +1247,7 @@ type UpdateShotParams struct {
 	AudioMode       string
 	ProductionRoute string
 	RouteChosen     bool
+	ProductState    pgtype.Text
 	SkuID           pgtype.Int8
 	SkuAssetID      pgtype.Int8
 	SceneVersionID  pgtype.Int8
@@ -1262,6 +1265,7 @@ func (q *Queries) UpdateShot(ctx context.Context, arg UpdateShotParams) error {
 		arg.AudioMode,
 		arg.ProductionRoute,
 		arg.RouteChosen,
+		arg.ProductState,
 		arg.SkuID,
 		arg.SkuAssetID,
 		arg.SceneVersionID,

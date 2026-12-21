@@ -244,6 +244,41 @@ func (q *Queries) GetShotForProduction(ctx context.Context, arg GetShotForProduc
 	return i, err
 }
 
+const getShotPromptFacts = `-- name: GetShotPromptFacts :one
+SELECT cv.subject, cv.pronouns, s.product_state, COALESCE(k.name, '')::text AS sku_name
+FROM shots s
+JOIN ads a ON a.id = s.ad_id
+JOIN character_versions cv ON cv.id = a.character_version_id
+LEFT JOIN skus k ON k.id = s.sku_id
+WHERE s.id = $1 AND s.brand_id = $2
+`
+
+type GetShotPromptFactsParams struct {
+	ID      int64
+	BrandID int64
+}
+
+type GetShotPromptFactsRow struct {
+	Subject      string
+	Pronouns     string
+	ProductState pgtype.Text
+	SkuName      string
+}
+
+// What the Prompt Templates of a Shot's jobs are filled from besides the Shot itself: its Character Version's subject
+// and pronouns, its Product State and its SKU's name.
+func (q *Queries) GetShotPromptFacts(ctx context.Context, arg GetShotPromptFactsParams) (GetShotPromptFactsRow, error) {
+	row := q.db.QueryRow(ctx, getShotPromptFacts, arg.ID, arg.BrandID)
+	var i GetShotPromptFactsRow
+	err := row.Scan(
+		&i.Subject,
+		&i.Pronouns,
+		&i.ProductState,
+		&i.SkuName,
+	)
+	return i, err
+}
+
 const getShotVoice = `-- name: GetShotVoice :one
 SELECT s.dialogue, c.language, k.voice_version_id, vv.provider_voice_id
 FROM shots s
@@ -421,6 +456,55 @@ func (q *Queries) InsertImportedTake(ctx context.Context, arg InsertImportedTake
 		&i.PurgedBy,
 	)
 	return i, err
+}
+
+const listShotReferences = `-- name: ListShotReferences :many
+SELECT 'character_image'::text AS kind, ci.id, ci.sha256
+FROM shots s JOIN ads a ON a.id = s.ad_id JOIN character_images ci ON ci.character_version_id = a.character_version_id
+WHERE s.id = $1 AND s.brand_id = $2 AND ci.purge_state = 'available'
+UNION ALL
+SELECT 'scene_version', sv.id, sv.sha256 FROM shots s JOIN scene_versions sv ON sv.id = s.scene_version_id
+WHERE s.id = $1 AND s.brand_id = $2
+UNION ALL
+SELECT 'sku_asset', r.id, r.sha256 FROM shots s JOIN reference_files r ON r.id = s.sku_asset_id
+WHERE s.id = $1 AND s.brand_id = $2
+UNION ALL
+SELECT 'source_asset', r.id, r.sha256 FROM shot_source_assets x JOIN reference_files r ON r.id = x.reference_file_id
+WHERE x.shot_id = $1 AND x.brand_id = $2
+ORDER BY kind, id
+`
+
+type ListShotReferencesParams struct {
+	ID      int64
+	BrandID int64
+}
+
+type ListShotReferencesRow struct {
+	Kind   string
+	ID     int64
+	Sha256 string
+}
+
+// The reference files a Shot's jobs send, with their checksums, for the render log: the Character Version's portrait
+// and angles, the Scene version, the SKU asset and the Motion Transfer source assets.
+func (q *Queries) ListShotReferences(ctx context.Context, arg ListShotReferencesParams) ([]ListShotReferencesRow, error) {
+	rows, err := q.db.Query(ctx, listShotReferences, arg.ID, arg.BrandID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListShotReferencesRow
+	for rows.Next() {
+		var i ListShotReferencesRow
+		if err := rows.Scan(&i.Kind, &i.ID, &i.Sha256); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listVersionProductionShots = `-- name: ListVersionProductionShots :many
