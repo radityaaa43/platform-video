@@ -56,6 +56,17 @@ type characterVersionJSON struct {
 	Subject             string  `json:"subject"`
 	Pronouns            string  `json:"pronouns"`
 	PhysicalDescription *string `json:"physicalDescription"`
+
+	Prompts []filledPromptJSON `json:"prompts"`
+}
+
+type filledPromptJSON struct {
+	TemplateID string `json:"templateId"`
+	Version    int    `json:"version"`
+	Step       string `json:"step"`
+	Model      string `json:"model"`
+	Settings   string `json:"settings"`
+	Text       string `json:"text"`
 }
 
 type characterJSON struct {
@@ -538,6 +549,49 @@ func TestEditorSetsTheIdentityOfADraftCharacterVersion(t *testing.T) {
 	}
 	if list, _ := f.editor.characters(f.brandID); list.Characters[0].Versions[0].Subject != "woman" || *list.Characters[0].Versions[0].PhysicalDescription != description {
 		t.Errorf("a refused change was kept: %+v", list.Characters[0].Versions[0])
+	}
+}
+
+func TestTheCharacterShowsItsFilledStep01To05PromptsToAgencyStaffOnly(t *testing.T) {
+	f := newGateFixture(t)
+	approver := f.e.joined(f.admin, f.brandID, "approver@mitra.test", "brand_approver")
+	if _, st := f.editor.setIdentity(f.brandID, f.character.ID, "man", "he_him", ""); st != http.StatusOK {
+		t.Fatalf("identity: status %d", st)
+	}
+
+	list, st := f.editor.characters(f.brandID)
+	got := list.Characters[0].Versions[0].Prompts
+	ids := []string{}
+	for _, p := range got {
+		ids = append(ids, p.TemplateID)
+	}
+	want := []string{"step01.option4", "step01.option3", "step01.angle", "step01.angle", "step01.angle", "step01.cafe", "step01.beach",
+		"step02.traits", "step03.recreate", "step03.place", "step03.street", "step04.voice", "step05.pilot", "step05.pilot"}
+	if st != http.StatusOK || strings.Join(ids, " ") != strings.Join(want, " ") {
+		t.Fatalf("editor's prompts: status %d, %v", st, ids)
+	}
+	option4 := got[0]
+	if option4.Version != 1 || option4.Step != "01" || option4.Model != "gpt-image-2.6-sunburst" || option4.Settings == "" ||
+		!strings.Contains(option4.Text, "of a man with human-like skin") || !strings.Contains(option4.Text, "taken in his room") {
+		t.Errorf("option 4 is not filled for the Character: %+v", option4)
+	}
+	if !strings.HasSuffix(got[4].Text, "waist-up shot. Preserve the exact face, skin texture, hair and identity of image 1.") ||
+		got[9].Text != "Add a model from image 1 to a [space] setting as in image 2" || !strings.HasPrefix(got[12].Text, "This is a test") || !strings.HasPrefix(got[13].Text, "Ini video uji") {
+		t.Errorf("angles, Scene or lip-sync lines: %q / %q / %q / %q", got[4].Text, got[9].Text, got[12].Text, got[13].Text)
+	}
+
+	// Client roles never receive prompts or vendor settings.
+	for name, b := range map[string]*browser{"Client Viewer": f.viewer, "Brand Approver": approver} {
+		list, st := b.characters(f.brandID)
+		if st != http.StatusOK || list.Characters[0].Versions[0].Prompts != nil || strings.Contains(b.body, "gpt-image") || strings.Contains(b.body, "templateId") {
+			t.Errorf("%s's list: status %d, %+v", name, st, list.Characters[0].Versions[0].Prompts)
+		}
+	}
+
+	// Without a subject and pronouns there is nothing to fill a prompt with.
+	c, _ := f.editor.createCharacter(f.brandID, "Raka", "", "raka.png", pngFile(t, 512, 512, 4))
+	if c.Versions[0].Prompts == nil || len(c.Versions[0].Prompts) != 0 {
+		t.Errorf("a Character without identity got prompts: %+v", c.Versions[0].Prompts)
 	}
 }
 

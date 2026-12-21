@@ -3457,6 +3457,21 @@ export interface components {
             pronouns: "" | "she_her" | "he_him" | "they_them";
             /** @description Absent for a Brand Approver or Client Viewer. */
             physicalDescription?: string;
+            /** @description The Step 01 to 05 Prompt Templates filled for this version, for an operator working outside Studio. Empty until subject and pronouns are set; absent for a Brand Approver or Client Viewer. */
+            prompts?: components["schemas"]["FilledPrompt"][];
+        };
+        FilledPrompt: {
+            /** @description The Prompt Template ID, such as "step01.option4". */
+            templateId: string;
+            version: number;
+            /** @description The SOP step number, such as "01". */
+            step: string;
+            /** @description The model the SOP uses for this step. */
+            model: string;
+            /** @description The SOP's settings for this step, in Indonesian. */
+            settings: string;
+            /** @description The filled prompt, ready to copy. */
+            text: string;
         };
         Character: {
             /** Format: int64 */
