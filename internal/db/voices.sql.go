@@ -39,7 +39,8 @@ func (q *Queries) CreateVoice(ctx context.Context, arg CreateVoiceParams) (Creat
 }
 
 const getVoiceVersion = `-- name: GetVoiceVersion :one
-SELECT vv.id, vv.version, vv.language, vv.original_filename, vv.content_type, vv.size_bytes, vv.sha256, u.email AS created_by, vv.created_at
+SELECT vv.id, vv.version, vv.language, vv.original_filename, vv.content_type, vv.size_bytes, vv.sha256, u.email AS created_by, vv.created_at,
+       vv.provider, vv.provider_voice_id
 FROM voice_versions vv
 JOIN users u ON u.id = vv.created_by
 WHERE vv.id = $1
@@ -55,6 +56,8 @@ type GetVoiceVersionRow struct {
 	Sha256           string
 	CreatedBy        string
 	CreatedAt        pgtype.Timestamptz
+	Provider         pgtype.Text
+	ProviderVoiceID  pgtype.Text
 }
 
 func (q *Queries) GetVoiceVersion(ctx context.Context, id int64) (GetVoiceVersionRow, error) {
@@ -70,6 +73,8 @@ func (q *Queries) GetVoiceVersion(ctx context.Context, id int64) (GetVoiceVersio
 		&i.Sha256,
 		&i.CreatedBy,
 		&i.CreatedAt,
+		&i.Provider,
+		&i.ProviderVoiceID,
 	)
 	return i, err
 }
@@ -123,9 +128,10 @@ func (q *Queries) GetVoiceVersionOwner(ctx context.Context, id int64) (GetVoiceV
 }
 
 const insertVoiceVersion = `-- name: InsertVoiceVersion :one
-INSERT INTO voice_versions (brand_id, voice_id, version, language, object_key, original_filename, content_type, size_bytes, sha256, created_by)
+INSERT INTO voice_versions (brand_id, voice_id, version, language, object_key, original_filename, content_type, size_bytes, sha256, created_by,
+                            provider, provider_voice_id)
 VALUES ($1::bigint, $2, (SELECT COALESCE(max(version), 0) + 1 FROM voice_versions WHERE voice_id = $2),
-        $3, $4, $5, $6, $7, $8, $9)
+        $3, $4, $5, $6, $7, $8, $9, $10::text, $11::text)
 RETURNING id, version
 `
 
@@ -139,6 +145,8 @@ type InsertVoiceVersionParams struct {
 	SizeBytes        int64
 	Sha256           string
 	CreatedBy        int64
+	Provider         string
+	ProviderVoiceID  string
 }
 
 type InsertVoiceVersionRow struct {
@@ -157,6 +165,8 @@ func (q *Queries) InsertVoiceVersion(ctx context.Context, arg InsertVoiceVersion
 		arg.SizeBytes,
 		arg.Sha256,
 		arg.CreatedBy,
+		arg.Provider,
+		arg.ProviderVoiceID,
 	)
 	var i InsertVoiceVersionRow
 	err := row.Scan(&i.ID, &i.Version)
@@ -165,7 +175,8 @@ func (q *Queries) InsertVoiceVersion(ctx context.Context, arg InsertVoiceVersion
 
 const listOwnerVoices = `-- name: ListOwnerVoices :many
 SELECT v.id AS voice_id, v.name, v.created_at AS voice_created_at, vv.id AS version_id, vv.version, vv.language, vv.original_filename,
-       vv.content_type, vv.size_bytes, vv.sha256, u.email AS created_by, vv.created_at, COALESCE(vv.purge_state, 'available')::text AS purge_state
+       vv.content_type, vv.size_bytes, vv.sha256, u.email AS created_by, vv.created_at, COALESCE(vv.purge_state, 'available')::text AS purge_state,
+       vv.provider, vv.provider_voice_id
 FROM voices v
 LEFT JOIN voice_versions vv ON vv.voice_id = v.id
 LEFT JOIN users u ON u.id = vv.created_by
@@ -187,6 +198,8 @@ type ListOwnerVoicesRow struct {
 	CreatedBy        pgtype.Text
 	CreatedAt        pgtype.Timestamptz
 	PurgeState       string
+	Provider         pgtype.Text
+	ProviderVoiceID  pgtype.Text
 }
 
 // Every Voice of the owner with all its versions: Voices by name, versions newest first. A Voice with no version
@@ -214,6 +227,8 @@ func (q *Queries) ListOwnerVoices(ctx context.Context, brandID pgtype.Int8) ([]L
 			&i.CreatedBy,
 			&i.CreatedAt,
 			&i.PurgeState,
+			&i.Provider,
+			&i.ProviderVoiceID,
 		); err != nil {
 			return nil, err
 		}

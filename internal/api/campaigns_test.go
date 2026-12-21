@@ -339,8 +339,9 @@ func (e *env) lockSQL(characterID int64) {
 	}
 	if _, err := e.pool.Exec(e.t.Context(), `WITH cv AS (SELECT id, brand_id, created_by FROM character_versions WHERE character_id = $1),
 		v AS (INSERT INTO voices (brand_id, name, created_by) SELECT brand_id, 'Suara ' || $1::text, created_by FROM cv RETURNING id, brand_id, created_by),
-		vv AS (INSERT INTO voice_versions (brand_id, voice_id, version, language, object_key, original_filename, content_type, size_bytes, sha256, created_by)
-			SELECT brand_id, id, 1, 'id', 'voices/sample', 'sample.wav', 'audio/wave', 1, repeat('0', 64), created_by FROM v RETURNING id)
+		vv AS (INSERT INTO voice_versions (brand_id, voice_id, version, language, object_key, original_filename, content_type, size_bytes, sha256, created_by,
+				provider, provider_voice_id)
+			SELECT brand_id, id, 1, 'id', 'voices/sample', 'sample.wav', 'audio/wave', 1, repeat('0', 64), created_by, 'elevenlabs', 'TestVoiceSample01' FROM v RETURNING id)
 		INSERT INTO character_checks (brand_id, character_version_id, check_key, voice_version_id, recorded_by)
 		SELECT cv.brand_id, cv.id, 'voice_version', vv.id, cv.created_by FROM cv, vv`, characterID); err != nil {
 		e.t.Fatal(err)

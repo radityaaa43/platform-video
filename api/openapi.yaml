@@ -2160,18 +2160,20 @@ paths:
     post:
       operationId: lockVoiceVersion
       summary: |
-        Save a Voice Version: the preview audio (WAV or MP3, at most 50 MiB) and its language, such as "id-ID",
-        sent as a text field before the file part. A saved Voice Version is locked and immutable from the start;
-        a change is a new version. Editor and Account Manager only. Needs X-CSRF-Token.
+        Save a Voice Version: the preview audio (WAV or MP3, at most 50 MiB), its language, such as "id-ID", and
+        the ElevenLabs voice ID that speaks it, sent as text fields before the file part. A saved Voice Version is
+        locked and immutable from the start; a change is a new version. Editor and Account Manager only. Needs
+        X-CSRF-Token.
       requestBody:
         required: true
         content:
           multipart/form-data:
             schema:
               type: object
-              required: [language, file]
+              required: [language, providerVoiceId, file]
               properties:
                 language: { type: string, example: id-ID }
+                providerVoiceId: { type: string, pattern: "^[A-Za-z0-9_-]{1,64}$", example: 21m00Tcm4TlvDq8ikWAM }
                 file: { type: string, format: binary }
       responses:
         "201":
@@ -3716,10 +3718,12 @@ components:
           items: { $ref: "#/components/schemas/Character" }
     VoiceVersion:
       type: object
-      required: [id, version, language, filename, contentType, size, sha256, createdBy, createdAt, purgeState]
+      required: [id, version, language, filename, contentType, size, sha256, createdBy, createdAt, purgeState, provider, providerVoiceId]
       properties:
         id: { type: integer, format: int64 }
         version: { type: integer, format: int32, description: Starts at 1 for each Voice; never reused or changed. }
+        provider: { type: [string, "null"], enum: [elevenlabs, null], description: "null on a version saved before voice IDs were asked for; it makes no new speech." }
+        providerVoiceId: { type: [string, "null"], description: The ElevenLabs voice ID speech sends; null with provider. }
         language: { type: string, example: id-ID }
         filename: { type: string }
         contentType: { type: string, enum: [audio/wave, audio/mpeg] }
@@ -4765,7 +4769,7 @@ components:
       type: object
       required: [check, message]
       properties:
-        check: { type: string, enum: [timeline, shot_purpose, shot_assets, claim, hook, cta] }
+        check: { type: string, enum: [timeline, shot_purpose, shot_assets, voice, claim, hook, cta] }
         message: { type: string, description: "What is unmet, in Indonesian." }
         shotId: { type: integer, format: int64, description: The Shot the condition is about; absent for the timeline. }
     StoryboardGateFailure:

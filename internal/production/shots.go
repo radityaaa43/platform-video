@@ -210,14 +210,17 @@ func (r *Runner) StartVersion(ctx context.Context, tx pgx.Tx, brandID, versionID
 }
 
 // startVoice queues the voice Render Job of a talking or voice-over Shot: its dialogue, in the Campaign's language,
-// spoken with the Voice Version the Character Version's gate pinned. Talking jobs wait for the audio it makes.
+// spoken with the ElevenLabs voice of the Voice Version the Character Version's gate pinned, by the pinned model.
+// Talking jobs wait for the audio it makes.
 func (r *Runner) startVoice(ctx context.Context, tx pgx.Tx, o jobOwner, shotID int64) error {
 	v, err := db.New(tx).GetShotVoice(ctx, db.GetShotVoiceParams{ID: shotID, BrandID: o.brandID})
 	if err != nil {
 		return fmt.Errorf("the Character Version of Shot %d has no locked Voice Version: %w", shotID, err)
 	}
-	// shortcut: the vendor voice ID is the Voice Version ID until a live adapter maps Voice Versions to vendor voices.
-	in := VoiceInput{Speech: provider.Speech{VoiceID: fmt.Sprint(v.VoiceVersionID.Int64), Language: v.Language, Text: strings.TrimSpace(v.Dialogue)},
+	if !v.ProviderVoiceID.Valid {
+		return fmt.Errorf("the Voice Version of Shot %d has no ElevenLabs voice ID", shotID) // the lock's gate refuses this first
+	}
+	in := VoiceInput{Speech: provider.Speech{VoiceID: v.ProviderVoiceID.String, Model: provider.ElevenLabsModel, Language: v.Language, Text: strings.TrimSpace(v.Dialogue)},
 		ShotID: shotID, VoiceVersionID: v.VoiceVersionID.Int64}
 	return r.createJob(ctx, tx, o, shotID, StepVoice, fmt.Sprintf("shot-%d-voice", shotID), r.Voice.Name(), r.Voice.EstimateVoiceMicros(in.Speech), in)
 }
