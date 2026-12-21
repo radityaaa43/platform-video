@@ -104,6 +104,28 @@ func (q *Queries) CreateShotRenderJob(ctx context.Context, arg CreateShotRenderJ
 	return i, err
 }
 
+const getAdVoiceVersionVoiceID = `-- name: GetAdVoiceVersionVoiceID :one
+SELECT vv.provider_voice_id
+FROM ads a
+JOIN character_checks k ON k.character_version_id = a.character_version_id AND k.check_key = 'voice_version'
+JOIN voice_versions vv ON vv.id = k.voice_version_id
+WHERE a.id = $1 AND a.brand_id = $2
+`
+
+type GetAdVoiceVersionVoiceIDParams struct {
+	AdID    int64
+	BrandID int64
+}
+
+// The ElevenLabs voice ID of the Voice Version an ad's Character Version's gate recorded: what its Shots' speech sends.
+// NULL when that Voice Version was saved before voice IDs were asked for.
+func (q *Queries) GetAdVoiceVersionVoiceID(ctx context.Context, arg GetAdVoiceVersionVoiceIDParams) (pgtype.Text, error) {
+	row := q.db.QueryRow(ctx, getAdVoiceVersionVoiceID, arg.AdID, arg.BrandID)
+	var provider_voice_id pgtype.Text
+	err := row.Scan(&provider_voice_id)
+	return provider_voice_id, err
+}
+
 const getShotAudioTake = `-- name: GetShotAudioTake :one
 SELECT t.id, t.uri, t.duration_ms
 FROM takes t JOIN render_jobs j ON j.id = t.render_job_id
@@ -197,11 +219,12 @@ func (q *Queries) GetShotForProduction(ctx context.Context, arg GetShotForProduc
 }
 
 const getShotVoice = `-- name: GetShotVoice :one
-SELECT s.dialogue, c.language, k.voice_version_id
+SELECT s.dialogue, c.language, k.voice_version_id, vv.provider_voice_id
 FROM shots s
 JOIN ads a ON a.id = s.ad_id AND a.brand_id = s.brand_id
 JOIN campaigns c ON c.id = a.campaign_id AND c.brand_id = a.brand_id
 JOIN character_checks k ON k.character_version_id = a.character_version_id AND k.check_key = 'voice_version'
+JOIN voice_versions vv ON vv.id = k.voice_version_id
 WHERE s.id = $1 AND s.brand_id = $2
 `
 
@@ -211,17 +234,23 @@ type GetShotVoiceParams struct {
 }
 
 type GetShotVoiceRow struct {
-	Dialogue       string
-	Language       string
-	VoiceVersionID pgtype.Int8
+	Dialogue        string
+	Language        string
+	VoiceVersionID  pgtype.Int8
+	ProviderVoiceID pgtype.Text
 }
 
 // What a Talking Shot's voice job needs: the dialogue, the Campaign's language and the Voice Version that the Character
-// Version's gate recorded. A locked Character Version always has one.
+// Version's gate recorded, with its ElevenLabs voice ID. A locked Character Version always has one.
 func (q *Queries) GetShotVoice(ctx context.Context, arg GetShotVoiceParams) (GetShotVoiceRow, error) {
 	row := q.db.QueryRow(ctx, getShotVoice, arg.ID, arg.BrandID)
 	var i GetShotVoiceRow
-	err := row.Scan(&i.Dialogue, &i.Language, &i.VoiceVersionID)
+	err := row.Scan(
+		&i.Dialogue,
+		&i.Language,
+		&i.VoiceVersionID,
+		&i.ProviderVoiceID,
+	)
 	return i, err
 }
 

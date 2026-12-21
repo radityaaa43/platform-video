@@ -2,6 +2,7 @@ package storyboard
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -20,7 +21,7 @@ import (
 // GateGap is one Step 06 condition a draft does not meet yet, with a line for the Editor. ShotID is zero for a
 // condition about the whole timeline.
 type GateGap struct {
-	Check   string // timeline, shot_purpose, shot_assets, claim, hook or cta
+	Check   string // timeline, shot_purpose, shot_assets, voice, claim, hook or cta
 	Message string // Indonesian, shown as is
 	ShotID  int64
 }
@@ -99,13 +100,19 @@ var claimReasons = map[string]string{
 
 // gaps lists every Step 06 condition the draft does not meet, in the order an Editor reads the storyboard. A Shot's
 // duration, audio mode and Production Route cannot be missing (the database requires them), so the gate checks what
-// can be: that the Shot says something, and that it names a SKU reference file.
+// can be: that the Shot says something, that it names a SKU reference file, and that its speech has a vendor voice.
 func (s *Service) gaps(ctx context.Context, q *db.Queries, actor access.Actor, v VersionView, variantID int64) ([]GateGap, error) {
 	gaps := []GateGap{} // empty, never nil: a nil list means "not computed" to VersionView.LockGaps
 	if v.TotalSeconds != v.TargetSeconds {
 		gaps = append(gaps, GateGap{Check: "timeline", Message: fmt.Sprintf("Total durasi %d detik belum sama dengan target %d detik.", v.TotalSeconds, v.TargetSeconds)})
 	}
 	claims := rights.Service{Pool: s.Pool, Now: s.Now}
+	voiceID, err := q.GetAdVoiceVersionVoiceID(ctx, db.GetAdVoiceVersionVoiceIDParams{AdID: v.AdID, BrandID: v.Brand.ID})
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return nil, err
+	}
+	// Only a Voice Version saved before voice IDs were asked for is refused; no Voice Version at all is not this check's.
+	noVoiceID := err == nil && !voiceID.Valid
 	for _, sh := range v.Shots {
 		name := fmt.Sprintf("Shot %d, %s", sh.Position, roleNames[sh.Role])
 		if sh.Action == "" && sh.Dialogue == "" {
@@ -113,6 +120,9 @@ func (s *Service) gaps(ctx context.Context, q *db.Queries, actor access.Actor, v
 		}
 		if sh.SKUAsset == nil {
 			gaps = append(gaps, GateGap{Check: "shot_assets", ShotID: sh.ID, Message: name + ": aset SKU belum dipilih."})
+		}
+		if noVoiceID && production.PlanFor(sh.ProductionRoute, sh.AudioMode).Voice {
+			gaps = append(gaps, GateGap{Check: "voice", ShotID: sh.ID, Message: name + ": Voice Version Character ini belum punya ElevenLabs voice ID. Impor Voice Version baru dengan voice ID-nya."})
 		}
 		if sh.SKU == nil {
 			continue // without a SKU there is nothing to judge a Claim's scope against; the missing asset is already reported

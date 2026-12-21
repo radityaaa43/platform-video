@@ -13,16 +13,18 @@ WHERE id = @id AND (brand_id = sqlc.narg('brand_id')::bigint OR (sqlc.narg('bran
 FOR UPDATE;
 
 -- name: InsertVoiceVersion :one
-INSERT INTO voice_versions (brand_id, voice_id, version, language, object_key, original_filename, content_type, size_bytes, sha256, created_by)
+INSERT INTO voice_versions (brand_id, voice_id, version, language, object_key, original_filename, content_type, size_bytes, sha256, created_by,
+                            provider, provider_voice_id)
 VALUES (sqlc.narg('brand_id')::bigint, @voice_id, (SELECT COALESCE(max(version), 0) + 1 FROM voice_versions WHERE voice_id = @voice_id),
-        @language, @object_key, @original_filename, @content_type, @size_bytes, @sha256, @created_by)
+        @language, @object_key, @original_filename, @content_type, @size_bytes, @sha256, @created_by, @provider::text, @provider_voice_id::text)
 RETURNING id, version;
 
 -- name: ListOwnerVoices :many
 -- Every Voice of the owner with all its versions: Voices by name, versions newest first. A Voice with no version
 -- yet still appears, with a NULL version.
 SELECT v.id AS voice_id, v.name, v.created_at AS voice_created_at, vv.id AS version_id, vv.version, vv.language, vv.original_filename,
-       vv.content_type, vv.size_bytes, vv.sha256, u.email AS created_by, vv.created_at, COALESCE(vv.purge_state, 'available')::text AS purge_state
+       vv.content_type, vv.size_bytes, vv.sha256, u.email AS created_by, vv.created_at, COALESCE(vv.purge_state, 'available')::text AS purge_state,
+       vv.provider, vv.provider_voice_id
 FROM voices v
 LEFT JOIN voice_versions vv ON vv.voice_id = v.id
 LEFT JOIN users u ON u.id = vv.created_by
@@ -39,7 +41,8 @@ WHERE vv.voice_id = @voice_id AND vv.version = @version
 SELECT id, brand_id FROM voice_versions WHERE id = $1;
 
 -- name: GetVoiceVersion :one
-SELECT vv.id, vv.version, vv.language, vv.original_filename, vv.content_type, vv.size_bytes, vv.sha256, u.email AS created_by, vv.created_at
+SELECT vv.id, vv.version, vv.language, vv.original_filename, vv.content_type, vv.size_bytes, vv.sha256, u.email AS created_by, vv.created_at,
+       vv.provider, vv.provider_voice_id
 FROM voice_versions vv
 JOIN users u ON u.id = vv.created_by
 WHERE vv.id = $1;

@@ -33,12 +33,14 @@ export async function voicesAction({ params, request }: ActionFunctionArgs): Pro
 
   const language = String(form.get("language") ?? "").trim();
   if (!/^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$/.test(language)) return fileFailure("invalid_input", audioMessages, "language");
+  const providerVoiceId = String(form.get("providerVoiceId") ?? "").trim();
+  if (!/^[A-Za-z0-9_-]{1,64}$/.test(providerVoiceId)) return { error: voiceIdMessage, field: "providerVoiceId" };
   const file = pickFile(form, audioMessages);
   if (!(file instanceof File)) return file;
   const { error, response } = await api.POST("/brands/{brandId}/voices/{voiceId}/versions", {
     params: { path: { brandId, voiceId: Number(form.get("voiceId")) } },
-    body: { language, file: "" },
-    bodySerializer: () => uploadBody({ language }, file), // the API reads "language" before "file"
+    body: { language, providerVoiceId, file: "" },
+    bodySerializer: () => uploadBody({ language, providerVoiceId }, file), // the API reads the text fields before "file"
   });
   if (response.status === 401) throw redirect("/login");
   if (!error) return { ok: true };
@@ -49,8 +51,11 @@ const dateTime = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeSty
 const number = new Intl.NumberFormat("id-ID", { maximumFractionDigits: 1 });
 const formatSize = (bytes: number) => (bytes < 1024 * 1024 ? `${number.format(bytes / 1024)} KB` : `${number.format(bytes / 1024 / 1024)} MB`);
 
+const voiceIdMessage = "Isi ElevenLabs voice ID dengan huruf, angka, - atau _, misalnya 21m00Tcm4TlvDq8ikWAM.";
+
 const versionFields: FieldSpec[] = [
   { type: "text", name: "language", label: "Bahasa", defaultValue: "id-ID", hint: "Kode bahasa, misalnya id-ID atau en-US." },
+  { type: "text", name: "providerVoiceId", label: "ElevenLabs voice ID", hint: "ID voice di ElevenLabs yang mengucapkan Voice Version ini. Ucapan Shot memakai voice ini." },
   { type: "file", name: "file", label: "Audio pratinjau", accept: "audio/wav,audio/x-wav,audio/mpeg", hint: "Audio WAV atau MP3. Ukuran paling besar 50 MB." },
 ];
 
@@ -135,6 +140,15 @@ export function VoicesPage() {
                       <>
                         <span className="block">
                           Bahasa {ver.language}, <span className="break-words">{ver.filename}</span>, {formatSize(ver.size)}
+                        </span>
+                        <span className="block">
+                          {ver.providerVoiceId ? (
+                            <>
+                              ElevenLabs voice ID <span className="break-all">{ver.providerVoiceId}</span>
+                            </>
+                          ) : (
+                            "Tanpa ElevenLabs voice ID: tidak dipakai untuk ucapan baru."
+                          )}
                         </span>
                         <span className="block">
                           Disimpan oleh <span className="break-all">{ver.createdBy}</span> pada {dateTime.format(new Date(ver.createdAt))}

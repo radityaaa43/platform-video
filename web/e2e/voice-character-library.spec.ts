@@ -94,6 +94,10 @@ test("an Account Manager builds a Voice and a Character, passes the five checks 
     const dialog = m.getByRole("dialog");
     await dialog.getByLabel("Audio pratinjau").setInputFiles(portrait);
     await dialog.getByRole("button", { name: "Simpan Voice Version" }).click();
+    await expect(dialog.getByLabel("ElevenLabs voice ID")).toHaveAccessibleDescription(/Isi ElevenLabs voice ID dengan huruf, angka, - atau _/);
+    await dialog.getByLabel("ElevenLabs voice ID").fill("21m00Tcm4TlvDq8ikWAM");
+    await dialog.getByLabel("Audio pratinjau").setInputFiles(portrait);
+    await dialog.getByRole("button", { name: "Simpan Voice Version" }).click();
     await expect(dialog.getByLabel("Audio pratinjau")).toHaveAccessibleDescription(/Jenis berkas tidak didukung. Gunakan audio WAV atau MP3/);
     await dialog.getByLabel("Bahasa").fill("Bahasa Indonesia");
     await dialog.getByLabel("Audio pratinjau").setInputFiles(wav);
@@ -103,6 +107,7 @@ test("an Account Manager builds a Voice and a Character, passes the five checks 
     await dialog.getByRole("button", { name: "Simpan Voice Version" }).click();
     await expect(dialog).toBeHidden();
     await expect(m.getByText("Versi 1")).toBeVisible();
+    await expect(m.getByText("ElevenLabs voice ID 21m00Tcm4TlvDq8ikWAM")).toBeVisible();
     await expect(m.getByText("Terkunci", { exact: true })).toBeVisible();
     await expect(m.getByLabel("Pratinjau Nadia Indonesia, versi 1")).toBeVisible();
     await expectNoAxeViolations(m);

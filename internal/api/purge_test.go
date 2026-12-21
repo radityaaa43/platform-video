@@ -116,7 +116,7 @@ func manifestTakes(vv videoVersionJSON) (ids []int64) {
 func (e *env) storedKeys() (keys []string) {
 	e.t.Helper()
 	rows, err := e.pool.Query(e.t.Context(), `SELECT DISTINCT k FROM (
-		SELECT unnest(ARRAY[uri, subtitles_uri, poster_uri]) k FROM video_versions UNION ALL SELECT unnest(ARRAY[uri, poster_uri]) FROM takes
+		SELECT unnest(ARRAY[uri, subtitles_uri, poster_uri, srt_uri]) k FROM video_versions UNION ALL SELECT unnest(ARRAY[uri, poster_uri]) FROM takes
 		UNION ALL SELECT object_key FROM reference_files UNION ALL SELECT object_key FROM scene_versions
 		UNION ALL SELECT object_key FROM voice_versions UNION ALL SELECT object_key FROM character_images) m WHERE k <> '' ORDER BY k`)
 	if err != nil {
@@ -207,7 +207,7 @@ func TestPurgingAVideoVersionDeletesItsFilesKeepsEveryRecordAndHoldsItsUnsentInt
 	if len(takes) == 0 {
 		t.Fatal("the Video Version names no Takes")
 	}
-	vvKeys := f.e.text(`SELECT concat_ws(',', uri, NULLIF(subtitles_uri, ''), NULLIF(poster_uri, '')) FROM video_versions WHERE id = $1`, vv0.ID)
+	vvKeys := f.e.text(`SELECT concat_ws(',', uri, NULLIF(subtitles_uri, ''), NULLIF(poster_uri, ''), NULLIF(srt_uri, '')) FROM video_versions WHERE id = $1`, vv0.ID)
 	vvKey := f.e.text(`SELECT uri FROM video_versions WHERE id = $1`, vv0.ID)
 	kept := slices.DeleteFunc(f.e.storedKeys(), func(k string) bool { return strings.Contains(","+vvKeys+",", ","+k+",") })
 	if len(kept) == 0 {

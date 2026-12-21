@@ -19,7 +19,13 @@ type voiceVersionJSON struct {
 	SHA256      string `json:"sha256"`
 	CreatedBy   string `json:"createdBy"`
 	CreatedAt   string `json:"createdAt"`
+	// Provider and ProviderVoiceID are null (read as "") on a Voice Version saved before voice IDs were asked for.
+	Provider        string `json:"provider"`
+	ProviderVoiceID string `json:"providerVoiceId"`
 }
+
+// testVoiceID is the ElevenLabs voice ID lockVoiceVersion imports with; the samples are fictitious.
+const testVoiceID = "TestVoiceNadia01"
 
 type voiceJSON struct {
 	ID        int64              `json:"id"`
@@ -66,8 +72,13 @@ func (b *browser) createVoice(brandID int64, name string) (voiceJSON, int) {
 
 func (b *browser) lockVoiceVersion(brandID, voiceID int64, language, filename string, content []byte) (voiceVersionJSON, int) {
 	b.e.t.Helper()
+	return b.importVoiceVersion(brandID, voiceID, map[string]string{"language": language, "providerVoiceId": testVoiceID}, filename, content)
+}
+
+func (b *browser) importVoiceVersion(brandID, voiceID int64, fields map[string]string, filename string, content []byte) (voiceVersionJSON, int) {
+	b.e.t.Helper()
 	var v voiceVersionJSON
-	st := b.uploadForm(fmt.Sprintf("%s/%d/versions", voicesPath(brandID), voiceID), map[string]string{"language": language}, filename, content, &v)
+	st := b.uploadForm(fmt.Sprintf("%s/%d/versions", voicesPath(brandID), voiceID), fields, filename, content, &v)
 	return v, st
 }
 
@@ -95,7 +106,8 @@ func TestEditorCreatesAVoiceAndLocksVersionsWithPreviewAudio(t *testing.T) {
 	}
 	v1, st := editor.lockVoiceVersion(brandID, voice.ID, "id-ID", "nadia.wav", audio)
 	if st != http.StatusCreated || v1.Version != 1 || v1.Language != "id-ID" || v1.Filename != "nadia.wav" || v1.ContentType != "audio/wave" ||
-		v1.Size != int64(len(audio)) || v1.SHA256 != sha(audio) || v1.CreatedBy != "editor@mitra.test" || v1.CreatedAt == "" {
+		v1.Size != int64(len(audio)) || v1.SHA256 != sha(audio) || v1.CreatedBy != "editor@mitra.test" || v1.CreatedAt == "" ||
+		v1.Provider != "elevenlabs" || v1.ProviderVoiceID != testVoiceID {
 		t.Fatalf("version 1: status %d, %+v", st, v1)
 	}
 	// The audio is stored privately, content-addressed within the Brand, and nothing waits in quarantine.
@@ -135,16 +147,19 @@ func TestVoiceInputIsValidatedAndRefusedFilesLeaveNothingBehind(t *testing.T) {
 		t.Fatalf("blank name: status %d, want 400", st)
 	}
 	for name, c := range map[string]struct {
-		language string
-		content  []byte
-		want     int
+		language, voiceID string
+		content           []byte
+		want              int
 	}{
-		"a language that is not a tag": {"Bahasa Indonesia", wavFile(3), http.StatusBadRequest},
-		"no language":                  {"", wavFile(3), http.StatusBadRequest},
-		"an image":                     {"id-ID", pngFile(t, 300, 300, 1), http.StatusBadRequest},
-		"text":                         {"id-ID", []byte("not audio"), http.StatusBadRequest},
+		"a language that is not a tag":       {"Bahasa Indonesia", testVoiceID, wavFile(3), http.StatusBadRequest},
+		"no language":                        {"", testVoiceID, wavFile(3), http.StatusBadRequest},
+		"no ElevenLabs voice ID":             {"id-ID", "  ", wavFile(3), http.StatusBadRequest},
+		"a voice ID that is not a vendor ID": {"id-ID", "voices/../x", wavFile(3), http.StatusBadRequest},
+		"an image":                           {"id-ID", testVoiceID, pngFile(t, 300, 300, 1), http.StatusBadRequest},
+		"text":                               {"id-ID", testVoiceID, []byte("not audio"), http.StatusBadRequest},
 	} {
-		if _, st := editor.lockVoiceVersion(brandID, voice.ID, c.language, "x.wav", c.content); st != c.want {
+		fields := map[string]string{"language": c.language, "providerVoiceId": c.voiceID}
+		if _, st := editor.importVoiceVersion(brandID, voice.ID, fields, "x.wav", c.content); st != c.want {
 			t.Errorf("%s: status %d, want %d", name, st, c.want)
 		}
 	}
