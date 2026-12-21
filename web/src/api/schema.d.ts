@@ -2021,15 +2021,16 @@ export interface paths {
         get: operations["listCharacterStudies"];
         put?: never;
         /**
-         * Generate 1 to 4 master-portrait Studies of a draft Character Version: from its physical description
-         *     (text-to-image, source "description"), or from its master portrait with the Step 01 Option 3 or Option 4 Prompt
-         *     Template (source "option3" or "option4", which need subject and pronouns); from its master portrait, a Step 01
-         *     reference angle (side_profile, genuine_smile, waist_up) or cross-scene test (cafe, beach), or a Step 03 placement
-         *     into a Scene of the Brand, sent as image 2 (recreate, place, street; sceneId required, and setting for place and
-         *     street). Each Study is a Render Job of the
-         *     Character Version, made by the worker, with a Cost Entry attributed to the Character's Brand, or to Agency
-         *     Overhead for an Agency-owned Character. A count outside 1 to 4, an unknown source, one the draft cannot fill yet, or
-         *     a sceneId or setting the source does not take answers 400 invalid_input; a Scene outside the Brand 404; a locked version 409 version_locked. Editor and Account Manager only. Needs X-CSRF-Token.
+         * Generate 1 to 4 Studies of a draft Character Version: from its physical description (text-to-image,
+         *     source "description"), or from its master portrait with the Step 01 Option 3 or Option 4 Prompt Template
+         *     (source "option3" or "option4", which need subject and pronouns); from its master portrait, a Step 01
+         *     reference angle (side_profile, genuine_smile, waist_up) or cross-scene test (cafe, beach), or a Step 03
+         *     placement into a Scene of the Brand, sent as image 2 (recreate, place, street; sceneId required, and
+         *     setting for place and street). Each Study is a Render Job of the Character Version, made by the worker,
+         *     with a Cost Entry attributed to the Character's Brand, or to Agency Overhead for an Agency-owned
+         *     Character. A count outside 1 to 4, an unknown source, one the draft cannot fill yet, or a sceneId or
+         *     setting the source does not take answers 400 invalid_input; a Scene outside the Brand 404; a locked
+         *     version 409 version_locked. Editor and Account Manager only. Needs X-CSRF-Token.
          */
         post: operations["generateCharacterStudies"];
         delete?: never;
@@ -2256,15 +2257,16 @@ export interface paths {
         get: operations["listAgencyCharacterStudies"];
         put?: never;
         /**
-         * Generate 1 to 4 master-portrait Studies of a draft Character Version: from its physical description
-         *     (text-to-image, source "description"), or from its master portrait with the Step 01 Option 3 or Option 4 Prompt
-         *     Template (source "option3" or "option4", which need subject and pronouns); from its master portrait, a Step 01
-         *     reference angle (side_profile, genuine_smile, waist_up) or cross-scene test (cafe, beach), or a Step 03 placement
-         *     into a Scene of the Brand, sent as image 2 (recreate, place, street; sceneId required, and setting for place and
-         *     street). Each Study is a Render Job of the
-         *     Character Version, made by the worker, with a Cost Entry attributed to the Character's Brand, or to Agency
-         *     Overhead for an Agency-owned Character. A count outside 1 to 4, an unknown source, one the draft cannot fill yet, or
-         *     a sceneId or setting the source does not take answers 400 invalid_input; a Scene outside the Brand 404; a locked version 409 version_locked. Agency Admin only. Needs X-CSRF-Token.
+         * Generate 1 to 4 Studies of a draft Character Version: from its physical description (text-to-image,
+         *     source "description"), or from its master portrait with the Step 01 Option 3 or Option 4 Prompt Template
+         *     (source "option3" or "option4", which need subject and pronouns); from its master portrait, a Step 01
+         *     reference angle (side_profile, genuine_smile, waist_up) or cross-scene test (cafe, beach), or a Step 03
+         *     placement into a Scene of the Brand, sent as image 2 (recreate, place, street; sceneId required, and
+         *     setting for place and street). Each Study is a Render Job of the Character Version, made by the worker,
+         *     with a Cost Entry attributed to the Character's Brand, or to Agency Overhead for an Agency-owned
+         *     Character. A count outside 1 to 4, an unknown source, one the draft cannot fill yet, or a sceneId or
+         *     setting the source does not take answers 400 invalid_input; a Scene outside the Brand 404; a locked
+         *     version 409 version_locked. Agency Admin only. Needs X-CSRF-Token.
          */
         post: operations["generateAgencyCharacterStudies"];
         delete?: never;

@@ -43,7 +43,7 @@ export async function generateStudies(path: { brandId: number; characterId: numb
     if (!body.sceneId) return { error: "Pilih Scene.", field: "sceneId" };
     if ("setting" in spec) {
       body.setting = String(form.get("setting") ?? "").trim();
-      if (!body.setting) return { error: "Isi setting untuk place atau street.", field: "setting" };
+      if (!body.setting) return { error: "Isi latar untuk Place atau Street.", field: "setting" };
     }
   }
   const { error, response } = await api.POST("/brands/{brandId}/characters/{characterId}/versions/{version}/studies", {

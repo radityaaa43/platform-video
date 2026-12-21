@@ -45,7 +45,7 @@ describe("generateStudies", () => {
 
   it("asks a Scene placement for its Scene, and place and street for their setting", async () => {
     expect(await generateStudies(path, form("recreate", "1"))).toEqual({ error: "Pilih Scene.", field: "sceneId" });
-    expect(await generateStudies(path, form("street", "1", { sceneId: "4", setting: "  " }))).toEqual({ error: "Isi setting untuk place atau street.", field: "setting" });
+    expect(await generateStudies(path, form("street", "1", { sceneId: "4", setting: "  " }))).toEqual({ error: "Isi latar untuk Place atau Street.", field: "setting" });
     expect(post).not.toHaveBeenCalled();
   });
 

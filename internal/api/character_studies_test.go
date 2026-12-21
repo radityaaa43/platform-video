@@ -285,12 +285,12 @@ func TestEditorGeneratesAngleAndSceneStudiesAndChoosesThem(t *testing.T) {
 	c, _ := editor.createCharacter(brandID, "Nadia", "", "nadia.png", portrait)
 	path := versionPath(brandID, c.ID, 1)
 	editor.setIdentity(brandID, c.ID, "woman", "she_her", "")
-	cafe, beach := pngFile(t, 360, 640, 2), pngFile(t, 360, 640, 3)
+	cafe, room := pngFile(t, 360, 640, 2), pngFile(t, 360, 640, 3)
 	sceneA, st := editor.createScene(brandID, "Kafe", "kafe.png", cafe)
 	if st != http.StatusCreated {
 		t.Fatalf("scene: status %d, %s", st, editor.body)
 	}
-	sceneB, _ := editor.createScene(brandID, "Kamar", "kamar.png", beach)
+	sceneB, _ := editor.createScene(brandID, "Kamar", "kamar.png", room)
 	other := e.otherBrand(admin, "Brand Lain")
 	outsider := e.joined(admin, other, "editor@lain.test", "editor")
 	foreign, st := outsider.createScene(other, "Asing", "asing.png", pngFile(t, 360, 640, 4))
@@ -344,7 +344,7 @@ func TestEditorGeneratesAngleAndSceneStudiesAndChoosesThem(t *testing.T) {
 		"cafe":          {"step01.cafe", "hyper-realistic photo of a model from image 1 sitting in a modern coffee with minimalist design", ""},
 		"beach":         {"step01.beach", "hyper-realistic photo of a model from image 1 walking on beach in Malibu in daylight", ""},
 		"recreate":      {"step03.recreate", "Recreate image 2 with model from image 1", sha(cafe)},
-		"place":         {"step03.place", "Add a model from image 1 to a podcast setting as in image 2", sha(beach)},
+		"place":         {"step03.place", "Add a model from image 1 to a podcast setting as in image 2", sha(room)},
 		"street":        {"step03.street", "Hyper-realistic photo taken on iPhone 14 Pro of a model from image 1 standing in a new york street, full body visible", sha(cafe)},
 	}
 	for source, w := range want {

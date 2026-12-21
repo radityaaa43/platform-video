@@ -77,7 +77,7 @@ export function StudyPanel({ studies, base, editable, ready, hidden, scenes }: {
                 sources={placements}
                 extra={[
                   { type: "select", name: "sceneId", label: "Scene (gambar 2)", options: scenes, defaultValue: scenes[0]!.value },
-                  { type: "text", name: "setting", label: "Setting", hint: "Wajib untuk Place (misalnya podcast) dan Street (misalnya new york street); diabaikan untuk Recreate." },
+                  { type: "text", name: "setting", label: "Latar", hint: "Wajib untuk Place (misalnya podcast) dan Street (misalnya new york street), dalam bahasa Inggris seperti Prompt Template; diabaikan untuk Recreate." },
                 ]}
               />
             ) : null}

@@ -271,8 +271,9 @@ func (s *Service) ChooseStudy(ctx context.Context, actor access.Actor, owner Own
 		event := audit.Event{Action: "character.study_chosen", Metadata: map[string]string{"study_id": strconv.FormatInt(st.ID, 10), "as": becomes}}
 		switch becomes {
 		case "master", "angle":
-			if _, err := q.InsertCharacterImage(ctx, db.InsertCharacterImageParams{BrandID: owner.column(), CharacterVersionID: versionID, Kind: becomes, ObjectKey: st.ObjectKey.String,
-				OriginalFilename: filename, ContentType: st.ContentType.String, SizeBytes: st.SizeBytes.Int64, Sha256: st.Sha256.String, Width: st.Width.Int32, Height: st.Height.Int32, CreatedBy: actor.UserID}); err != nil || becomes == "master" {
+			_, err = q.InsertCharacterImage(ctx, db.InsertCharacterImageParams{BrandID: owner.column(), CharacterVersionID: versionID, Kind: becomes, ObjectKey: st.ObjectKey.String,
+				OriginalFilename: filename, ContentType: st.ContentType.String, SizeBytes: st.SizeBytes.Int64, Sha256: st.Sha256.String, Width: st.Width.Int32, Height: st.Height.Int32, CreatedBy: actor.UserID})
+			if err != nil || becomes != "angle" {
 				return event, err
 			}
 			_, err = q.UpsertCharacterCheck(ctx, db.UpsertCharacterCheckParams{BrandID: owner.column(), CharacterVersionID: versionID, CheckKey: "reference_angles",
