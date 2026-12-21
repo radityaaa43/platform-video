@@ -41,7 +41,7 @@ func newAutoFixture(t *testing.T, waived bool) *autoFixture {
 		t.Fatalf("change mandate: status %d, %s", st, f.manager.body)
 	}
 	f.runner.Reviewer = f.fake
-	f.runner.QC = &qc.Service{Pool: f.e.pool, Storage: f.runner.Storage, Assembly: f.runner,
+	f.runner.QC = &qc.Service{Pool: f.e.pool, Storage: f.runner.Storage, Assembly: f.runner, Animation: f.runner,
 		Packages: &publication.Service{Pool: f.e.pool, Rights: &rights.Service{Pool: f.e.pool}}}
 	f.work()
 	for _, ch := range []string{"instagram", "tiktok"} {
@@ -87,14 +87,14 @@ func (f *autoFixture) videoVersions(v versionJSON) []videoVersionJSON {
 	return out.Video.Versions
 }
 
-// failTakes makes Automated QC FAIL contact on the Takes of the Shot for which fail answers true; it is given how many
-// video Takes of the Shot are older than the one judged.
+// failTakes makes Automated QC FAIL contact on the video Takes of the Shot for which fail answers true; it is given how many
+// video Takes of the Shot are older than the one judged. Keyframe stills pass.
 func (f *autoFixture) failTakes(shotID int64, fail func(earlier int) bool) {
 	f.fake.Failing = func(r provider.QCRequest) []string {
 		var shot int64
 		var earlier int
 		if r.Subject != provider.QCTake || f.e.pool.QueryRow(context.Background(), `SELECT t.shot_id, (SELECT count(*) FROM takes x WHERE x.shot_id = t.shot_id AND x.kind = 'video' AND x.id < t.id)::int
-			FROM takes t WHERE t.id = $1`, r.ID).Scan(&shot, &earlier) != nil || shot != shotID || !fail(earlier) {
+			FROM takes t WHERE t.id = $1 AND t.kind = 'video'`, r.ID).Scan(&shot, &earlier) != nil || shot != shotID || !fail(earlier) {
 			return nil
 		}
 		return []string{"contact"}
@@ -128,10 +128,10 @@ func TestAutomatedQCPassesTakesSelectsTheFirstPassAndPackagesWithoutAnyPerson(t 
 		}
 	}
 	mandateVersion := f.e.count(`SELECT version FROM brand_mandate_versions WHERE brand_id = $1 ORDER BY version DESC LIMIT 1`, f.brandID)
-	takes := f.e.count(`SELECT count(*) FROM takes WHERE brand_id = $1 AND kind = 'video'`, f.brandID)
+	takes := f.e.count(`SELECT count(*) FROM takes WHERE brand_id = $1 AND kind IN ('video', 'image')`, f.brandID)
 	if n := f.e.count(`SELECT count(*) FROM take_reviews r JOIN brand_mandate_versions m ON m.id = r.mandate_version_id
 		WHERE r.brand_id = $1 AND r.kind = 'automated' AND r.reviewer_id IS NULL AND m.version = $2`, f.brandID, mandateVersion); n != takes {
-		t.Errorf("%d automated reviews under mandate version %d for %d video Takes", n, mandateVersion, takes)
+		t.Errorf("%d automated reviews under mandate version %d for %d video Takes and keyframe stills", n, mandateVersion, takes)
 	}
 	if n := f.e.count(`SELECT count(*) FROM take_reviews WHERE kind <> 'automated' OR reviewer_id IS NOT NULL`); n != 0 {
 		t.Errorf("%d human reviews, want none", n)
@@ -144,7 +144,7 @@ func TestAutomatedQCPassesTakesSelectsTheFirstPassAndPackagesWithoutAnyPerson(t 
 		t.Errorf("%d selections by a person, want none", n)
 	}
 	if calls := f.fake.Calls(); len(calls) != takes+2 {
-		t.Errorf("%d QC calls, want one per video Take (%d) and per Video Version (2)", len(calls), takes)
+		t.Errorf("%d QC calls, want one per video Take and keyframe still (%d) and per Video Version (2)", len(calls), takes)
 	}
 	// Final Video QC ran on every aspect, and the packages exist for both accounts of each Variant, made on behalf of the Editor who locked.
 	if n := f.e.count(`SELECT count(*) FROM video_version_review_aspects a JOIN video_version_reviews r ON r.id = a.review_id WHERE r.brand_id = $1 AND r.kind = 'automated'`, f.brandID); n != 14 {
@@ -179,8 +179,9 @@ func TestWithTheWaiverOffNoAutomatedQCRuns(t *testing.T) {
 	f.start(1)
 	f.await(f.vs[0].ID, 19)
 	time.Sleep(500 * time.Millisecond) // a job that was going to run has had its chance
-	if n := f.e.count(`SELECT count(*) FROM take_reviews`); n != 0 {
-		t.Errorf("%d reviews, want none", n)
+	// The stills await passed carry a person's review; Automated QC recorded nothing.
+	if n := f.e.count(`SELECT count(*) FROM take_reviews WHERE kind = 'automated'`); n != 0 {
+		t.Errorf("%d automated reviews, want none", n)
 	}
 	if c := f.fake.Calls(); len(c) != 0 {
 		t.Errorf("%d QC calls, want none", len(c))

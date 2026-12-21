@@ -12,7 +12,7 @@ import (
 const getBrandOverviewCounts = `-- name: GetBrandOverviewCounts :one
 SELECT (SELECT count(*) FROM campaigns WHERE brand_id = $1::bigint)::int AS campaigns,
        (SELECT count(*) FROM skus WHERE brand_id = $1::bigint)::int AS skus,
-       (SELECT count(*) FROM takes t WHERE t.brand_id = $1::bigint AND t.kind = 'video'
+       (SELECT count(*) FROM takes t WHERE t.brand_id = $1::bigint AND t.kind IN ('video', 'image')
           AND NOT EXISTS (SELECT 1 FROM take_reviews r WHERE r.take_id = t.id))::int AS takes_waiting_for_qc
 `
 
@@ -22,7 +22,7 @@ type GetBrandOverviewCountsRow struct {
 	TakesWaitingForQc int32
 }
 
-// What the Brand overview counts. A Take waits for QC while it is a video Take with no review, as in the QC queue.
+// What the Brand overview counts. A Take waits for QC while it is a video Take or keyframe still with no review, as in the QC queue.
 func (q *Queries) GetBrandOverviewCounts(ctx context.Context, brandID int64) (GetBrandOverviewCountsRow, error) {
 	row := q.db.QueryRow(ctx, getBrandOverviewCounts, brandID)
 	var i GetBrandOverviewCountsRow

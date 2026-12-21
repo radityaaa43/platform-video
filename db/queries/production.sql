@@ -40,11 +40,16 @@ SELECT s.id, s.role, s.framing, s.action, s.audio_mode, s.production_route, s.du
 FROM shots s JOIN ads a ON a.id = s.ad_id
 WHERE s.id = @id AND s.brand_id = @brand_id;
 
--- name: ListShotKeyframes :many
-SELECT j.id, j.status, COALESCE(t.id, 0)::bigint AS take_id
-FROM render_jobs j LEFT JOIN takes t ON t.render_job_id = j.id
-WHERE j.shot_id = @shot_id AND j.step = 'keyframe'
-ORDER BY j.id;
+-- name: GetShotFirstPassedKeyframe :one
+-- The keyframe still of the Shot that passed Take QC first: the one its action job or talking candidates animate. No row
+-- while none has passed.
+SELECT t.id
+FROM takes t
+JOIN render_jobs j ON j.id = t.render_job_id
+JOIN take_reviews r ON r.take_id = t.id
+WHERE j.shot_id = @shot_id AND j.step = 'keyframe' AND r.result = 'PASS'
+ORDER BY r.id
+LIMIT 1;
 
 -- name: ListVersionRenderJobs :many
 -- Every Render Job of the Shots a Storyboard Version lists, with the Take it produced. A Shot shared with another

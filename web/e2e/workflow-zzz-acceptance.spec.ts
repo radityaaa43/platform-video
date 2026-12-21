@@ -4,6 +4,7 @@ import { expect, test, type Browser, type Page } from "@playwright/test";
 
 import { serverEnv } from "../playwright.config";
 import { expectNoAxeViolations } from "./axe";
+import { passKeyframes } from "./keyframes";
 
 // Runs last (files run alphabetically, one worker), after workflow-zz-auto-publication.spec.ts: the acceptance gate for the Campaign to
 // publication spec (#13). Brand Katalog has its people, the SKU, the locked Character "Nadia", Approved Claims and three accounts by now.
@@ -249,7 +250,7 @@ const videoSection = (page: Page) => page.getByRole("region", { name: "Video Ver
 /** The Shots of Variant 1, in the order the Editor reads them. */
 const variantOneShots = ["Shot 1, Hook", "Shot 2, Product reveal", "Shot 3, Demonstration", "Shot 4, Result detail", "Shot 5, CTA"];
 
-test("flow 1: fake production completes, then the QC Reviewer passes a Take of every Shot of Variant 1, the first by keyboard", async ({ browser }) => {
+test("flow 1: fake production completes, then the QC Reviewer passes a keyframe and a Take of every Shot of Variant 1, the first by keyboard", async ({ browser }) => {
   test.setTimeout(240_000);
   const e = await newPerson(browser, editorEmail);
   await openStoryboard(e, flow1.campaign, flow1.message);
@@ -261,9 +262,24 @@ test("flow 1: fake production completes, then the QC Reviewer passes a Take of e
   await r.getByRole("navigation", { name: "Navigasi utama" }).getByRole("link", { name: "Antrean QC" }).click();
   await expect(r.getByRole("heading", { name: "Antrean QC", level: 1 })).toBeVisible();
   // A row reads "Shot 1, Hook · Take 1" over "Variant 1 · <Campaign>"; the queue holds every Brand Katalog Take, so pick this Campaign's.
-  const rowPattern = (shotLabel: string) => new RegExp(`^${shotLabel} · Take 1[\\s\\S]*Variant ${/Hook|CTA/.test(shotLabel) ? 1 : "\\d"} · ${flow1.campaign}`);
+  const rowPattern = (shotLabel: string, what = "Take") => new RegExp(`^${shotLabel} · ${what} 1[\\s\\S]*Variant ${/Hook|CTA/.test(shotLabel) ? 1 : "\\d"} · ${flow1.campaign}`);
   const take = (shotLabel: string) => r.getByRole("option").filter({ hasText: rowPattern(shotLabel) });
   const pane = r.getByRole("region", { name: "Tinjauan", exact: true });
+  // Only a keyframe still that passed is animated: the reviewer passes the first still of each Shot, then its clip arrives.
+  for (const label of variantOneShots) {
+    const still = r.getByRole("option").filter({ hasText: rowPattern(label, "Keyframe") });
+    await still.first().click();
+    await expect(pane.getByRole("img", { name: /· Keyframe 1$/ })).toBeVisible();
+    await pane.getByRole("button", { name: "Semua lulus" }).click();
+    await pane.getByRole("button", { name: "Simpan keputusan" }).click();
+    await expect(still).toHaveCount(0);
+  }
+  // The other 9 of the 14 stills (7 Shots: 3 shared, a Hook and a CTA per Variant) pass too, so Variant 2 is produced as well.
+  await passKeyframes(r, 9);
+  await expect(async () => {
+    await r.reload();
+    for (const label of variantOneShots) await expect(take(label).first()).toBeVisible({ timeout: 3000 });
+  }).toPass({ timeout: 120_000, intervals: [2000] });
   for (const [i, label] of variantOneShots.entries()) {
     const row = take(label).first();
     await expect(row).toBeVisible();

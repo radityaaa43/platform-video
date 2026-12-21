@@ -120,6 +120,9 @@ type Take struct {
 	PurgeState              string // "available", "purge_pending" or "purged": the file is gone unless it is available
 }
 
+// passedStill says whether the Take is a keyframe still that passed Take QC: only such a still is animated.
+func (t Take) passedStill() bool { return t.Kind == "image" && t.QC == "PASS" }
+
 type Production struct {
 	RenderJobs []RenderJob
 	Takes      []Take
@@ -131,8 +134,9 @@ type Production struct {
 }
 
 // pending reports whether production of the Shots is unfinished: a job has not ended, a Shot has no still queued yet, or
-// a Shot has a still (and for a Talking Shot its audio) but not yet the action or talking jobs its route calls for.
-func pending(shots []Shot, jobs []RenderJob) bool {
+// a Shot has a still that passed Take QC (and for a Talking Shot its audio) but not yet the action or talking jobs its
+// route calls for. A still waiting for Take QC waits for a reviewer, not for production.
+func pending(shots []Shot, jobs []RenderJob, takes []Take) bool {
 	for _, sh := range shots {
 		plan := production.PlanFor(sh.ProductionRoute, sh.AudioMode)
 		var stills, made, action, talking int
@@ -154,7 +158,9 @@ func pending(shots []Shot, jobs []RenderJob) bool {
 			if j.Status != "succeeded" && j.Status != "failed" && j.Status != "cancelled" {
 				return true
 			}
-			if j.Step == production.StepKeyframe && j.Status == "succeeded" {
+		}
+		for _, t := range takes {
+			if t.ShotID == sh.ID && t.passedStill() {
 				made++
 			}
 		}
@@ -193,7 +199,7 @@ func loadProduction(ctx context.Context, q *db.Queries, brandID, versionID int64
 	for i, t := range takes {
 		out.Takes[i] = Take{ID: t.ID, ShotID: t.ShotID.Int64, RenderJobID: t.RenderJobID, Kind: t.Kind, Source: t.Source, CreatedAt: t.CreatedAt.Time, QC: qcOf[t.ID].Qc, Selected: qcOf[t.ID].Selected, HasPoster: t.PosterUri != "", PurgeState: t.PurgeState}
 	}
-	out.Pending = pending(shots, out.RenderJobs)
+	out.Pending = pending(shots, out.RenderJobs, out.Takes)
 	return out, nil
 }
 
@@ -224,7 +230,7 @@ func (s *Service) loadVersion(ctx context.Context, q *db.Queries, brand db.GetBr
 		v.Production, err = loadProduction(ctx, q, brand.ID, versionID, v.Shots)
 		if err == nil {
 			v.Production.CanExtendLimit = canDo(brand, access.ExtendGenerationLimit)
-			v.Production.Shots, err = s.shotProductions(ctx, q, brand.ID, versionID, v.Shots, v.Production.RenderJobs)
+			v.Production.Shots, err = s.shotProductions(ctx, q, brand.ID, versionID, v.Shots, v.Production.RenderJobs, v.Production.Takes)
 		}
 	}
 	return v, err

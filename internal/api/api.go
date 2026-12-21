@@ -99,6 +99,9 @@ func New(cfg Config, ids *identity.Service) http.Handler {
 	if q, ok := cfg.Production.(qc.AssemblyQueue); ok { // the same insert-only Runner that queues production queues assembly
 		s.qc.Assembly = q
 	}
+	if q, ok := cfg.Production.(qc.AnimationQueue); ok { // and animates a keyframe still that passes
+		s.qc.Animation = q
+	}
 	s.work = &workqueue.Service{Pool: ids.Pool, QC: s.qc, Notes: s.notes}
 	s.pub = &publication.Service{Pool: ids.Pool, Rights: s.rights, Captioner: cfg.Captioner, Instagram: cfg.Instagram, TokenKey: cfg.TokenKey, RedirectURI: s.origin + instagramCallbackPath, Now: ids.Now}
 	s.qc.Packages = s.pub

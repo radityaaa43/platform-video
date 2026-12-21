@@ -131,6 +131,25 @@ func (q *Queries) GetShotAudioTake(ctx context.Context, arg GetShotAudioTakePara
 	return i, err
 }
 
+const getShotFirstPassedKeyframe = `-- name: GetShotFirstPassedKeyframe :one
+SELECT t.id
+FROM takes t
+JOIN render_jobs j ON j.id = t.render_job_id
+JOIN take_reviews r ON r.take_id = t.id
+WHERE j.shot_id = $1 AND j.step = 'keyframe' AND r.result = 'PASS'
+ORDER BY r.id
+LIMIT 1
+`
+
+// The keyframe still of the Shot that passed Take QC first: the one its action job or talking candidates animate. No row
+// while none has passed.
+func (q *Queries) GetShotFirstPassedKeyframe(ctx context.Context, shotID pgtype.Int8) (int64, error) {
+	row := q.db.QueryRow(ctx, getShotFirstPassedKeyframe, shotID)
+	var id int64
+	err := row.Scan(&id)
+	return id, err
+}
+
 const getShotForProduction = `-- name: GetShotForProduction :one
 SELECT s.id, s.role, s.framing, s.action, s.audio_mode, s.production_route, s.duration_seconds,
        s.sku_asset_id, s.scene_version_id, a.character_version_id,
@@ -347,39 +366,6 @@ func (q *Queries) InsertImportedTake(ctx context.Context, arg InsertImportedTake
 		&i.PurgedBy,
 	)
 	return i, err
-}
-
-const listShotKeyframes = `-- name: ListShotKeyframes :many
-SELECT j.id, j.status, COALESCE(t.id, 0)::bigint AS take_id
-FROM render_jobs j LEFT JOIN takes t ON t.render_job_id = j.id
-WHERE j.shot_id = $1 AND j.step = 'keyframe'
-ORDER BY j.id
-`
-
-type ListShotKeyframesRow struct {
-	ID     int64
-	Status string
-	TakeID int64
-}
-
-func (q *Queries) ListShotKeyframes(ctx context.Context, shotID pgtype.Int8) ([]ListShotKeyframesRow, error) {
-	rows, err := q.db.Query(ctx, listShotKeyframes, shotID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []ListShotKeyframesRow
-	for rows.Next() {
-		var i ListShotKeyframesRow
-		if err := rows.Scan(&i.ID, &i.Status, &i.TakeID); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
 }
 
 const listVersionProductionShots = `-- name: ListVersionProductionShots :many

@@ -13,8 +13,8 @@ import (
 	"github.com/radityaaa43/platform-video/internal/qc"
 )
 
-// AutoQCArgs is one Automated QC job (ADR 0011): the Take, or the Video Version, to judge. It is queued for every video Take
-// and every Video Version; the worker does nothing unless the Brand Mandate in force waives human QC.
+// AutoQCArgs is one Automated QC job (ADR 0011): the Take, or the Video Version, to judge. It is queued for every video Take,
+// keyframe still and Video Version; the worker does nothing unless the Brand Mandate in force waives human QC.
 type AutoQCArgs struct {
 	BrandID        int64 `json:"brand_id"`
 	TakeID         int64 `json:"take_id,omitempty"`

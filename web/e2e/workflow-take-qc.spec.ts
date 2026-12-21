@@ -5,8 +5,9 @@ import { join } from "node:path";
 import { serverEnv } from "../playwright.config";
 
 // Runs after workflow-storyboards-lock.spec.ts (files run alphabetically, one worker): Brand Katalog has its Account
-// Manager, its Editor and Variants 1 and 2 locked, whose fake Provider has finished. The three Shots they share each
-// have one video Take, made on the Editor's lock. This file adds a QC Reviewer, works the queue and picks Selected Takes.
+// Manager, its Editor, its QC Reviewer and Variants 1 and 2 locked, whose fake Provider has finished. The three Shots they
+// share each have one video Take, made from the keyframe still the QC Reviewer passed. This file works the queue and picks
+// Selected Takes.
 const adminEmail = "admin@agency.test";
 const managerEmail = "manager@katalog.test";
 const editorEmail = "editor@katalog.test";
@@ -77,28 +78,6 @@ test("a person who is not a QC Reviewer has no queue link and sees an empty queu
   await expect(e.getByText("Tidak ada Take yang menunggu")).toBeVisible();
   await expect(e.getByRole("listbox")).toHaveCount(0);
   await expectNoAxeViolations(e);
-});
-
-test("the Agency Admin invites a QC Reviewer to Brand Katalog", async ({ browser }) => {
-  const admin = await newPerson(browser, adminEmail);
-  await admin.goto("/clients");
-  await admin.getByRole("link", { name: /Mitra Katalog/ }).click();
-  await admin.getByRole("link", { name: /Brand Katalog/ }).click();
-  await admin.getByRole("button", { name: "Undang orang" }).click();
-  const dialog = admin.getByRole("dialog");
-  await dialog.getByLabel("Email").fill(reviewerEmail);
-  await dialog.getByRole("radio", { name: "QC Reviewer" }).click();
-  await dialog.getByRole("button", { name: "Buat undangan" }).click();
-  const link = await dialog.getByLabel("Tautan undangan").inputValue();
-  await dialog.getByRole("button", { name: "Selesai" }).click();
-
-  const context = await browser.newContext({ baseURL: serverEnv.PUBLIC_URL, locale: "id-ID" });
-  const page = await context.newPage();
-  await page.goto(link);
-  await page.getByLabel("Kata sandi baru").fill(password);
-  await page.getByLabel("Ulangi kata sandi").fill(password);
-  await page.getByRole("button", { name: "Simpan kata sandi" }).click();
-  await expect(page).toHaveURL(/\/login\?accepted=1$/);
 });
 
 const queue = (page: Page) => page.getByRole("region", { name: "Perlu tindakan Anda" });

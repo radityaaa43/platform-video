@@ -1,14 +1,18 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { expectNoAxeViolations } from "./axe";
+import { passKeyframes } from "./keyframes";
 import { join } from "node:path";
 
 import { serverEnv } from "../playwright.config";
 
 // Runs after workflow-storyboard.spec.ts (files run alphabetically, one worker): Brand Katalog has its Editor, its
 // Client Viewer and the Campaign "Peluncuran Serum Rose" (target 30 seconds). This file makes its own Ad with 3
-// Variants: Variants 1 and 2 end up locked, Variant 3 stays a draft with unmet conditions.
+// Variants: Variants 1 and 2 end up locked, Variant 3 stays a draft with unmet conditions. It adds the QC Reviewer, who
+// passes the keyframe stills so the Shots are animated.
 const password = "correct horse battery";
+const adminEmail = "admin@agency.test";
 const editorEmail = "editor@katalog.test";
+const reviewerEmail = "qc@katalog.test";
 const viewerEmail = "viewer@katalog.test";
 const message = "Serum Rose lembap 14 hari";
 
@@ -184,10 +188,64 @@ test("the Campaign page shows how far each Storyboard is, and where to start a n
   await expect(e.getByRole("button", { name: "Buat Storyboard" })).toHaveCount(1);
 });
 
+test("no Shot is animated until a QC Reviewer passes one of its keyframe stills", async ({ browser }) => {
+  // Variant 1 was locked above: its fake stills and audio finish, and nothing animates a still nobody reviewed.
+  const e = await newPerson(browser, editorEmail);
+  await openStoryboard(e);
+  await e.getByRole("tab", { name: "Produksi", exact: true }).click();
+  await expect(e.getByRole("region", { name: "Produksi" }).getByText("12 dari 12 Render Job selesai")).toBeVisible({ timeout: 60_000 });
+
+  // The Agency Admin invites a QC Reviewer to Brand Katalog.
+  const admin = await newPerson(browser, adminEmail);
+  await admin.goto("/clients");
+  await admin.getByRole("link", { name: /Mitra Katalog/ }).click();
+  await admin.getByRole("link", { name: /Brand Katalog/ }).click();
+  await admin.getByRole("button", { name: "Undang orang" }).click();
+  const dialog = admin.getByRole("dialog");
+  await dialog.getByLabel("Email").fill(reviewerEmail);
+  await dialog.getByRole("radio", { name: "QC Reviewer" }).click();
+  await dialog.getByRole("button", { name: "Buat undangan" }).click();
+  const link = await dialog.getByLabel("Tautan undangan").inputValue();
+  await dialog.getByRole("button", { name: "Selesai" }).click();
+  const context = await browser.newContext({ baseURL: serverEnv.PUBLIC_URL, locale: "id-ID" });
+  const page = await context.newPage();
+  await page.goto(link);
+  await page.getByLabel("Kata sandi baru").fill(password);
+  await page.getByLabel("Ulangi kata sandi").fill(password);
+  await page.getByRole("button", { name: "Simpan kata sandi" }).click();
+  await expect(page).toHaveURL(/\/login\?accepted=1$/);
+
+  // A still waits in the QC queue like any Take: seen at once, judged on the critical aspects, with no lip-sync.
+  const r = await newPerson(browser, reviewerEmail);
+  await r.goto("/qc");
+  const still = r.getByRole("option").filter({ hasText: /· Keyframe 1/ }).first();
+  await expect(still).toBeVisible();
+  await still.click();
+  const pane = r.getByRole("region", { name: "Tinjauan", exact: true });
+  await expect(pane.getByRole("img", { name: /· Keyframe 1$/ })).toBeVisible();
+  await expect(pane.locator("video")).toHaveCount(0);
+  await expect(pane.getByRole("button", { name: "Identitas: lulus" })).toBeVisible();
+  await expect(pane.getByRole("button", { name: /^Sinkronisasi bibir/ })).toHaveCount(0);
+  await expectNoAxeViolations(r);
+  await shot(r, "keyframe-qc-1440", "t186");
+  await r.setViewportSize(screens[1]);
+  await expect(pane.getByRole("img", { name: /· Keyframe 1$/ })).toBeVisible();
+  await expectNoHorizontalOverflow(r);
+  await expectNoAxeViolations(r);
+  await shot(r, "keyframe-qc-390", "t186");
+  await r.setViewportSize(screens[0]);
+  await pane.getByRole("button", { name: "Semua lulus" }).click();
+  await expect(pane.getByText("Hasil: Lulus. Shot ini dianimasikan dari keyframe pertama yang lulus.")).toBeVisible();
+  await pane.getByRole("button", { name: "Simpan keputusan" }).click();
+  await expect(r.getByText("Keputusan QC tersimpan").first()).toBeVisible();
+  // The other 13 stills of Variants 1 and 2 pass too, so every Shot is animated.
+  await passKeyframes(r, 13);
+});
+
 test("locking starts production by itself and the Variant page shows each Render Job to an Editor", async ({ browser }) => {
   const e = await newPerson(browser, editorEmail);
   await openStoryboard(e);
-  // Variant 1 was locked above: its fake keyframes and action videos finish with no further action.
+  // Variant 1 was locked above and its stills passed QC: its fake action videos finish with no further action.
   await e.getByRole("tab", { name: "Produksi", exact: true }).click(); // the page opens on the current stage, which production has moved past
   const production = e.getByRole("region", { name: "Produksi" });
   await expect(production.getByText("19 dari 19 Render Job selesai")).toBeVisible({ timeout: 60_000 });

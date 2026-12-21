@@ -1,8 +1,8 @@
 -- name: GetBrandOverviewCounts :one
--- What the Brand overview counts. A Take waits for QC while it is a video Take with no review, as in the QC queue.
+-- What the Brand overview counts. A Take waits for QC while it is a video Take or keyframe still with no review, as in the QC queue.
 SELECT (SELECT count(*) FROM campaigns WHERE brand_id = @brand_id::bigint)::int AS campaigns,
        (SELECT count(*) FROM skus WHERE brand_id = @brand_id::bigint)::int AS skus,
-       (SELECT count(*) FROM takes t WHERE t.brand_id = @brand_id::bigint AND t.kind = 'video'
+       (SELECT count(*) FROM takes t WHERE t.brand_id = @brand_id::bigint AND t.kind IN ('video', 'image')
           AND NOT EXISTS (SELECT 1 FROM take_reviews r WHERE r.take_id = t.id))::int AS takes_waiting_for_qc;
 
 -- name: ListBrandRunningVariants :many

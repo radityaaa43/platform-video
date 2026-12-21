@@ -82,7 +82,7 @@ func run(ctx context.Context, getenv func(string) string) error {
 		captioner = &provider.Fake{}
 	}
 	runner.Reviewer = &provider.FakeQC{}
-	runner.QC = &qc.Service{Pool: pool, Storage: store, Assembly: runner,
+	runner.QC = &qc.Service{Pool: pool, Storage: store, Assembly: runner, Animation: runner,
 		Packages: &publication.Service{Pool: pool, Rights: &rights.Service{Pool: pool}, Captioner: captioner}}
 	if err := runner.Start(ctx); err != nil {
 		return err

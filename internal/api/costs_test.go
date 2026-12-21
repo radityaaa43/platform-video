@@ -34,12 +34,13 @@ type costFixture struct {
 func (f *costFixture) settled(versionID int64, min int) productionView {
 	f.e.t.Helper()
 	for deadline := time.Now().Add(20 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
+		passed := f.passKeyframes()
 		f.other.storyboard(f.brandID, versionID)
 		var p productionView
 		if err := json.Unmarshal([]byte(f.other.body), &p); err != nil {
 			f.e.t.Fatal(err)
 		}
-		if p.Production != nil && !p.Production.Pending && len(p.Production.RenderJobs) >= min {
+		if p.Production != nil && !p.Production.Pending && len(p.Production.RenderJobs) >= min && passed == 0 {
 			return p
 		}
 	}

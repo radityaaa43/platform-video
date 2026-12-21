@@ -141,7 +141,7 @@ WHERE sv.locked_at IS NOT NULL
   AND sv.version = (SELECT max(x.version) FROM storyboard_versions x WHERE x.variant_id = sv.variant_id)
   AND sv.brand_id IN (SELECT ba.brand_id FROM brand_assignments ba WHERE ba.user_id = $1::bigint AND ba.role = ANY($2::text[]))
   AND NOT EXISTS (
-      SELECT 1 FROM takes t JOIN take_reviews r ON r.take_id = t.id AND r.result = 'PASS' WHERE t.shot_id = ss.shot_id)
+      SELECT 1 FROM takes t JOIN take_reviews r ON r.take_id = t.id AND r.result = 'PASS' WHERE t.shot_id = ss.shot_id AND t.kind = 'video')
 GROUP BY sv.id, sv.brand_id, b.name, ca.id, ca.name, a.id, v.id, v.position
 ORDER BY sv.id DESC
 LIMIT 50
@@ -163,8 +163,8 @@ type ListVariantsWithShotsWithoutPassTakeRow struct {
 	Shots           int32
 }
 
-// Per Variant, how many Shots of its latest Storyboard Version have no Take with QC PASS, when that version is locked (a
-// draft has no Takes yet and is on the list of drafts). Brand scope as ListDraftStoryboardVersions. Newest first.
+// Per Variant, how many Shots of its latest Storyboard Version have no video Take with QC PASS (a passed keyframe still is
+// not one), when that version is locked (a draft has no Takes yet and is on the list of drafts). Brand scope as ListDraftStoryboardVersions. Newest first.
 // shortcut: the first 50 only and no paging.
 func (q *Queries) ListVariantsWithShotsWithoutPassTake(ctx context.Context, arg ListVariantsWithShotsWithoutPassTakeParams) ([]ListVariantsWithShotsWithoutPassTakeRow, error) {
 	rows, err := q.db.Query(ctx, listVariantsWithShotsWithoutPassTake, arg.UserID, arg.Roles)
