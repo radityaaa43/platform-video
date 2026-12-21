@@ -85,6 +85,18 @@ fi
 
 if e2eJob; then
 	step "Playwright and axe (web/e2e against the Go API serving web/dist), group ${E2E_GROUP:-all}"
-	# CI sets PLAYWRIGHT_INSTALL_FLAGS=--with-deps to add the system libraries Chromium needs.
-	(cd web && npx playwright install ${PLAYWRIGHT_INSTALL_FLAGS:-} chromium && npm run --silent e2e -- ${E2E_GROUP:+--project="$E2E_GROUP"})
+	(
+		cd web
+		npx playwright install chromium # a no-op when the browser is present, as in CI from actions/cache
+		# The runner image ships most of Chromium's system packages and the Ubuntu mirror has timed jobs out (#228), so CI
+		# installs them only when Chromium cannot launch.
+		if [ -n "${CI:-}" ]; then
+			if node -e "require('@playwright/test').chromium.launch().then(b => b.close())"; then
+				echo "Chromium launches: no system packages to install"
+			else
+				npx playwright install-deps chromium
+			fi
+		fi
+		npm run --silent e2e -- ${E2E_GROUP:+--project="$E2E_GROUP"}
+	)
 fi
