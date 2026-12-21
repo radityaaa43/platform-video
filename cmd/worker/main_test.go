@@ -36,7 +36,7 @@ func (v *vendor) RoundTrip(r *http.Request) (*http.Response, error) {
 
 func liveEnv(extra map[string]string) func(string) string {
 	m := map[string]string{"APP_ENV": "test", "PROVIDERS_LIVE": "true", "ELEVENLABS_API_KEY": "fake", "HEYGEN_API_KEY": "fake", "FAL_KEY": "fake",
-		"ELEVENLABS_USD_PER_1K_CHARS": "0.08", "HEYGEN_USD_PER_SECOND": "0.10", "FAL_USD_PER_SECOND": "0.08"}
+		"ANTHROPIC_API_KEY": "fake", "ELEVENLABS_USD_PER_1K_CHARS": "0.08", "HEYGEN_USD_PER_SECOND": "0.10", "FAL_USD_PER_SECOND": "0.08"}
 	for k, v := range extra {
 		m[k] = v
 	}
