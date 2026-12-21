@@ -21,7 +21,7 @@ Each agent gets values no other running agent uses:
 
 ## Agent duties
 
-- Test-first at the spec's seams, required skills loaded, `scripts/check.sh` (full) and Playwright green.
+- Test-first at the spec's seams, required skills loaded, `scripts/check.sh fast`, the Go tests of touched packages and the affected Playwright specs green. The full suite runs once, in CI on the pull request: one full local run takes about an hour, and runs queue behind the machine-wide lock.
 - Code review against the base commit (`code-review`, both sub-agents) on every diff, however small; the report quotes both verdicts.
 - Before touching `web/e2e`, read [web/e2e/README.md](../../web/e2e/README.md).
 - Build UI from the design system's standard components. A component the project lacks comes from shadcn/ui first (`npx shadcn@4.24.1 search` then `add`, blocks included: sidebar, dashboard, table, form, chart), restyled to the design-system tokens; hand-write a reusable component only when shadcn/ui has nothing suitable.

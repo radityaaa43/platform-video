@@ -39,7 +39,7 @@ Load with the Skill tool before editing: `mattpocock-skills:tdd`, plus every row
 - Run `npm ci` in web/ of your worktree before web commands.
 
 ## Finish
-1. `scripts/check.sh` (full, not fast) must pass, plus `cd web && npm run build && npx playwright test`.
+1. `scripts/check.sh fast` must pass, plus `go test -p 2 -timeout 45m` on the Go packages you touched and, under the e2e lock, only the Playwright specs your change touches or whose pages it changes (`npx playwright test <spec>...`). Do not run the full Playwright suite or the full `scripts/check.sh` locally: CI runs both on the pull request and is the authority.
 2. Run the `mattpocock-skills:code-review` skill on every diff, however small, with the fixed point you recorded in Start step 2 and the ticket #{N}, at LOW effort: spawn its Standards and Spec sub-agents with `effort: "low"`. Fix real findings.
 3. Commit on your worktree branch with conventional commit messages, each ending with the line: `Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>`.
 
