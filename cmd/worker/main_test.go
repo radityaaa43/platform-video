@@ -265,3 +265,17 @@ func TestWithS3StorageALiveActionJobSendsPresignedURLsToFal(t *testing.T) {
 		t.Fatalf("reading the presigned URL: %d %q", res.StatusCode, b)
 	}
 }
+
+// Automated QC is Claude vision only with PROVIDERS_LIVE=true, under the per-call ceiling; otherwise the Fake judges.
+func TestAutomatedQCIsClaudeOnlyWhenLive(t *testing.T) {
+	if r, err := reviewer(envOf(map[string]string{"APP_ENV": "test"}), nil); err != nil || r.Name() != "fake" {
+		t.Errorf("without PROVIDERS_LIVE: %v, %v", r, err)
+	}
+	r, err := reviewer(liveEnv(map[string]string{"PROVIDER_MAX_CALL_USD": "0.10"}), &http.Client{Transport: &vendor{}})
+	if err != nil || r.Name() != "claude" {
+		t.Fatalf("live: %v, %v", r, err)
+	}
+	if c, ok := r.(provider.ClaudeQC); !ok || c.APIKey != "fake" || c.MaxCallMicros != 100_000 {
+		t.Errorf("live Automated QC %+v", r)
+	}
+}

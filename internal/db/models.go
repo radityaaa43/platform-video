@@ -688,6 +688,7 @@ type TakeReviewAspect struct {
 	ReviewID int64
 	Aspect   string
 	Result   string
+	Reason   string
 }
 
 type TakedownTask struct {
@@ -780,6 +781,7 @@ type VideoVersionReviewAspect struct {
 	ReviewID int64
 	Aspect   string
 	Result   string
+	Reason   string
 }
 
 type Voice struct {

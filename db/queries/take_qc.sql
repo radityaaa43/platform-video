@@ -50,6 +50,10 @@ WHERE t.id = @id AND t.brand_id = @brand_id AND t.shot_id IS NOT NULL;
 -- name: GetTakeMedia :one
 SELECT id, kind, uri, size_bytes, poster_uri FROM takes WHERE id = @id AND brand_id = @brand_id AND kind IN ('video', 'image') AND shot_id IS NOT NULL;
 
+-- name: GetTakeQCMedia :one
+-- What Automated QC looks at in a Take: its file and length, and the line its Shot speaks.
+SELECT t.uri, t.duration_ms, s.dialogue FROM takes t JOIN shots s ON s.id = t.shot_id WHERE t.id = @id AND t.brand_id = @brand_id;
+
 -- name: InsertTakeReview :one
 -- Returns pgx.ErrNoRows when the Take was reviewed already.
 INSERT INTO take_reviews (take_id, brand_id, kind, result, reviewer_id, mandate_version_id, notes)
@@ -58,7 +62,7 @@ ON CONFLICT (take_id) DO NOTHING
 RETURNING id, created_at;
 
 -- name: InsertTakeReviewAspect :exec
-INSERT INTO take_review_aspects (review_id, aspect, result) VALUES (@review_id, @aspect, @result);
+INSERT INTO take_review_aspects (review_id, aspect, result, reason) VALUES (@review_id, @aspect, @result, @reason);
 
 -- name: GetSelectedTakeID :one
 SELECT take_id FROM selected_takes WHERE storyboard_version_id = @version_id AND shot_id = @shot_id AND brand_id = @brand_id;
@@ -84,8 +88,10 @@ RETURNING selected_at;
 SELECT result FROM take_reviews WHERE take_id = @take_id AND brand_id = @brand_id;
 
 -- name: ListVersionTakeQC :many
--- The QC result ('' when not reviewed) and Selected Take flag, in this version, of every Take of the Shots it lists.
-SELECT t.id, COALESCE(r.result, '')::text AS qc, (st.take_id IS NOT NULL)::boolean AS selected
+-- The QC result ('' when not reviewed), why each failed aspect failed (Automated QC's reasons) and Selected Take flag,
+-- in this version, of every Take of the Shots it lists.
+SELECT t.id, COALESCE(r.result, '')::text AS qc, (st.take_id IS NOT NULL)::boolean AS selected,
+       COALESCE((SELECT jsonb_object_agg(a.aspect, a.reason) FROM take_review_aspects a WHERE a.review_id = r.id AND a.result = 'FAIL' AND a.reason <> ''), '{}')::jsonb AS reasons
 FROM takes t
 LEFT JOIN take_reviews r ON r.take_id = t.id
 LEFT JOIN selected_takes st ON st.take_id = t.id AND st.storyboard_version_id = @version_id

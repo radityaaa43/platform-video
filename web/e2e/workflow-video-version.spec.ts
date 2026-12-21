@@ -219,6 +219,40 @@ test("a failed assembly says why and an Editor asks for it again with Rakit ulan
   await expect.poll(() => retried).toBe(1);
 });
 
+test("a Take and a Video Version that Automated QC failed tell the Editor why", async ({ browser }) => {
+  // The API's answer once Automated QC (Claude vision, under a waived Brand Mandate) failed a Take and the Video Version; the
+  // Go tests run that flow with the adapter stubbed.
+  const e = await newPerson(browser, editorEmail);
+  await e.route(/\/api\/v1\/brands\/\d+\/storyboard-versions\/\d+$/, async (route) => {
+    const res = await route.fetch();
+    const body = await res.json();
+    const take = body.production.takes.find((t: Take) => t.kind === "video" && !t.selected);
+    Object.assign(take, { qc: "FAIL", qcReasons: { contact: "Jari menembus botol saat diangkat." } });
+    body.video.versions[0].packageable = false;
+    body.video.versions[0].qc = {
+      id: 1,
+      kind: "automated",
+      result: "FAIL",
+      mandateVersion: 1,
+      createdAt: new Date().toISOString(),
+      aspects: { continuity: "PASS", cta: "FAIL" },
+      reasons: { continuity: "Shot tersambung rapi.", cta: "CTA tidak terlihat di Shot penutup." },
+    };
+    await route.fulfill({ response: res, json: body });
+  });
+  await openStoryboard(e);
+  await openTab(e, "Take");
+  await expect(takeSection(e).getByText("Kontak fisik: Jari menembus botol saat diangkat.")).toBeVisible();
+  await expectNoAxeViolations(e);
+  await openTab(e, "Video");
+  await section(e).getByRole("button", { name: /^Gagal: / }).click();
+  await expect(section(e).getByText("CTA tidak terlihat di Shot penutup.")).toBeVisible();
+  await expect(section(e).getByText("Shot tersambung rapi.")).toBeVisible();
+  await expectNoAxeViolations(e);
+  await expectNoHorizontalOverflow(e);
+  await shot(e, "automated-qc-reasons");
+});
+
 for (const theme of themes) {
   for (const screen of screens) {
     test(`the Video Version section is accessible and fits the screen, ${theme} theme, ${screen.width} px`, async ({ browser }) => {

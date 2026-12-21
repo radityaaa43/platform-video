@@ -31,6 +31,13 @@ func waived(ctx context.Context, q *db.Queries, brandID int64) (mandate.Version,
 	return mv, err == nil && !mv.ApprovalAndQCRequired, err
 }
 
+// reasonOf is the reason Automated QC gave for an aspect, cut to the 500 characters the column holds: the answer is
+// untrusted input.
+func reasonOf(reasons map[string]string, aspect string) string {
+	r := []rune(strings.TrimSpace(reasons[aspect]))
+	return string(r[:min(len(r), 500)])
+}
+
 // AutomatedTakeAspects are the aspects Automated QC must judge for a Take, or nil when no decision is due.
 func (s *Service) AutomatedTakeAspects(ctx context.Context, brandID, takeID int64) ([]string, error) {
 	q := db.New(s.Pool)
@@ -64,7 +71,7 @@ type AutoTake struct {
 // for it, which queues assembly of a version once every Shot it lists has one; a keyframe still's PASS starts the Shot's
 // animation instead. A FAIL changes nothing else: it already counts toward the Generation Limit as the attempt that made
 // the Take.
-func (s *Service) RecordAutomatedTake(ctx context.Context, tx pgx.Tx, brandID, takeID int64, aspects map[string]string) (AutoTake, error) {
+func (s *Service) RecordAutomatedTake(ctx context.Context, tx pgx.Tx, brandID, takeID int64, aspects, reasons map[string]string) (AutoTake, error) {
 	q := db.New(tx)
 	take, err := q.GetTakeForReview(ctx, db.GetTakeForReviewParams{ID: takeID, BrandID: pgtype.Int8{Int64: brandID, Valid: true}})
 	if errors.Is(err, pgx.ErrNoRows) || err == nil && !reviewable(take.Kind) {
@@ -98,7 +105,7 @@ func (s *Service) RecordAutomatedTake(ctx context.Context, tx pgx.Tx, brandID, t
 		if !ok {
 			continue
 		}
-		if err := q.InsertTakeReviewAspect(ctx, db.InsertTakeReviewAspectParams{ReviewID: row.ID, Aspect: a, Result: r}); err != nil {
+		if err := q.InsertTakeReviewAspect(ctx, db.InsertTakeReviewAspectParams{ReviewID: row.ID, Aspect: a, Result: r, Reason: reasonOf(reasons, a)}); err != nil {
 			return AutoTake{}, err
 		}
 		if r == "FAIL" {
@@ -176,7 +183,7 @@ type AutoFinal struct {
 // RecordAutomatedFinal stores Automated QC's Final Video QC decision for a Video Version in tx. A PASS makes its Publication
 // Packages in the same transaction, with no Brand Approver involved: whether they need Approval is the mandate's business at
 // submission.
-func (s *Service) RecordAutomatedFinal(ctx context.Context, tx pgx.Tx, brandID, videoVersionID int64, aspects map[string]string) (AutoFinal, error) {
+func (s *Service) RecordAutomatedFinal(ctx context.Context, tx pgx.Tx, brandID, videoVersionID int64, aspects, reasons map[string]string) (AutoFinal, error) {
 	q := db.New(tx)
 	vv, err := q.GetVideoVersionForReview(ctx, db.GetVideoVersionForReviewParams{ID: videoVersionID, BrandID: brandID})
 	if errors.Is(err, pgx.ErrNoRows) || err == nil && vv.Superseded {
@@ -206,7 +213,7 @@ func (s *Service) RecordAutomatedFinal(ctx context.Context, tx pgx.Tx, brandID, 
 		if !ok {
 			continue
 		}
-		if err := q.InsertVideoVersionReviewAspect(ctx, db.InsertVideoVersionReviewAspectParams{ReviewID: row.ID, Aspect: a, Result: r}); err != nil {
+		if err := q.InsertVideoVersionReviewAspect(ctx, db.InsertVideoVersionReviewAspectParams{ReviewID: row.ID, Aspect: a, Result: r, Reason: reasonOf(reasons, a)}); err != nil {
 			return AutoFinal{}, err
 		}
 		if r == "FAIL" {

@@ -4181,6 +4181,10 @@ export interface components {
              * @enum {string}
              */
             qc?: "PASS" | "FAIL";
+            /** @description Why each failed aspect failed, as Automated QC said, so the Editor knows what to regenerate; absent when nothing failed or the decision was a QC Reviewer's. */
+            qcReasons?: {
+                [key: string]: string;
+            };
             /** @description True for the Shot's Selected Take in this Storyboard Version (ADR-0016). */
             selected?: boolean;
             /** @description The Take's poster (a JPEG frame), under the same policy as its stream. Absent when it has none: an audio Take, an older Take, or a failed extraction. */
@@ -4648,6 +4652,10 @@ export interface components {
             mandateVersion: number;
             notes?: string;
             aspects: components["schemas"]["FinalQCAspects"];
+            /** @description Automated QC's reason by aspect; absent for a QC Reviewer's decision. */
+            reasons?: {
+                [key: string]: string;
+            };
             /** Format: date-time */
             createdAt: string;
         };

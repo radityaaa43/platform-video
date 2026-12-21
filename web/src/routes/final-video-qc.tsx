@@ -173,7 +173,7 @@ export function FinalQCPanel({ brandId, versionId, current, canFinish }: { brand
           <FoldedGroup title={summary(qc)}>
             <DataList>
               {judged(qc).map((a) => (
-                <DataListRow key={a.key} title={a.label} trailing={<StatusBadge tone={qc.aspects[a.key] === "PASS" ? "pass" : "fail"}>{qc.aspects[a.key] === "PASS" ? "Lulus" : "Gagal"}</StatusBadge>} />
+                <DataListRow key={a.key} title={a.label} meta={qc.reasons?.[a.key]} trailing={<StatusBadge tone={qc.aspects[a.key] === "PASS" ? "pass" : "fail"}>{qc.aspects[a.key] === "PASS" ? "Lulus" : "Gagal"}</StatusBadge>} />
               ))}
             </DataList>
           </FoldedGroup>

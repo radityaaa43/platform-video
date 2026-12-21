@@ -37,15 +37,16 @@ const (
 
 func (c *Claude) Name() string { return "claude" }
 
-// Message sends one user prompt and returns the text of the answer, which the JSON schema constrains, with the cost of
-// the usage Anthropic reports. A paid answer that holds nothing usable (a refusal, a cut-off at max_tokens) returns no
-// text and no error, so the caller records its cost and refuses it.
-func (c *Claude) Message(ctx context.Context, text string, schema map[string]any) ([]byte, int64, error) {
+// Message sends one user message and returns the text of the answer, which the JSON schema constrains, with the cost of
+// the usage Anthropic reports. content is the prompt text, or a list of content blocks (images, then text) for vision.
+// A paid answer that holds nothing usable (a refusal, a cut-off at max_tokens) returns no text and no error, so the
+// caller records its cost and refuses it.
+func (c *Claude) Message(ctx context.Context, content any, schema map[string]any) ([]byte, int64, error) {
 	payload, err := json.Marshal(map[string]any{
 		"model":         ClaudeModel,
 		"max_tokens":    claudeMaxTokens,
 		"output_config": map[string]any{"effort": "medium", "format": map[string]any{"type": "json_schema", "schema": schema}},
-		"messages":      []map[string]any{{"role": "user", "content": text}},
+		"messages":      []map[string]any{{"role": "user", "content": content}},
 	})
 	if err != nil {
 		return nil, 0, err

@@ -4411,6 +4411,7 @@ components:
         renderJobId: { type: integer, format: int64, description: The Render Job that generated it; absent for an imported clip. }
         createdAt: { type: string, format: date-time }
         qc: { type: string, enum: [PASS, FAIL], description: "The result of its Take QC; absent until it is reviewed." }
+        qcReasons: { type: object, additionalProperties: { type: string }, description: "Why each failed aspect failed, as Automated QC said, so the Editor knows what to regenerate; absent when nothing failed or the decision was a QC Reviewer's." }
         selected: { type: boolean, description: "True for the Shot's Selected Take in this Storyboard Version (ADR-0016)." }
         posterUrl: { type: string, description: "The Take's poster (a JPEG frame), under the same policy as its stream. Absent when it has none: an audio Take, an older Take, or a failed extraction." }
         purgeState: { type: string, enum: [available, purge_pending, purged], description: "Anything but available: the Take's file is gone or going (410 media_purged), so it is not played." }
@@ -4761,6 +4762,7 @@ components:
         mandateVersion: { type: integer, description: "The Brand Mandate version in force when the review was recorded." }
         notes: { type: string }
         aspects: { $ref: "#/components/schemas/FinalQCAspects" }
+        reasons: { type: object, additionalProperties: { type: string }, description: "Automated QC's reason by aspect; absent for a QC Reviewer's decision." }
         createdAt: { type: string, format: date-time }
     FinalVideoReview:
       type: object

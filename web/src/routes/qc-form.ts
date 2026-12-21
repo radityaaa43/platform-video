@@ -14,6 +14,9 @@ export const aspects = [
 /** Lip-sync applies only to a Take of a Talking Shot; for any other Take the aspect is not asked for and not stored. */
 export const aspectsFor = (talking: boolean) => aspects.filter((a) => talking || a.key !== "lip_sync");
 
+/** Why a Take failed, as Automated QC said: "Label: reason" for each failed aspect, in the order of the gate. */
+export const failReasons = (reasons: Record<string, string> = {}) => aspects.filter((a) => reasons[a.key]).map((a) => `${a.label}: ${reasons[a.key]}`);
+
 export type AspectKey = (typeof aspects)[number]["key"];
 export type Verdict = "PASS" | "FAIL";
 export type Judgement = Partial<Record<AspectKey, Verdict>>;

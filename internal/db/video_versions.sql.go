@@ -111,7 +111,7 @@ func (q *Queries) GetVersionLock(ctx context.Context, arg GetVersionLockParams) 
 }
 
 const getVideoVersion = `-- name: GetVideoVersion :one
-SELECT id, uri, subtitles_uri, poster_uri, srt_uri, checksum, version, size_bytes, origin FROM video_versions WHERE id = $1 AND brand_id = $2
+SELECT id, uri, subtitles_uri, poster_uri, srt_uri, checksum, version, size_bytes, origin, duration_ms FROM video_versions WHERE id = $1 AND brand_id = $2
 `
 
 type GetVideoVersionParams struct {
@@ -129,6 +129,7 @@ type GetVideoVersionRow struct {
 	Version      int32
 	SizeBytes    int64
 	Origin       string
+	DurationMs   int64
 }
 
 func (q *Queries) GetVideoVersion(ctx context.Context, arg GetVideoVersionParams) (GetVideoVersionRow, error) {
@@ -144,6 +145,7 @@ func (q *Queries) GetVideoVersion(ctx context.Context, arg GetVideoVersionParams
 		&i.Version,
 		&i.SizeBytes,
 		&i.Origin,
+		&i.DurationMs,
 	)
 	return i, err
 }

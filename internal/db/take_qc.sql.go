@@ -131,6 +131,29 @@ func (q *Queries) GetTakeMedia(ctx context.Context, arg GetTakeMediaParams) (Get
 	return i, err
 }
 
+const getTakeQCMedia = `-- name: GetTakeQCMedia :one
+SELECT t.uri, t.duration_ms, s.dialogue FROM takes t JOIN shots s ON s.id = t.shot_id WHERE t.id = $1 AND t.brand_id = $2
+`
+
+type GetTakeQCMediaParams struct {
+	ID      int64
+	BrandID pgtype.Int8
+}
+
+type GetTakeQCMediaRow struct {
+	Uri        string
+	DurationMs int64
+	Dialogue   string
+}
+
+// What Automated QC looks at in a Take: its file and length, and the line its Shot speaks.
+func (q *Queries) GetTakeQCMedia(ctx context.Context, arg GetTakeQCMediaParams) (GetTakeQCMediaRow, error) {
+	row := q.db.QueryRow(ctx, getTakeQCMedia, arg.ID, arg.BrandID)
+	var i GetTakeQCMediaRow
+	err := row.Scan(&i.Uri, &i.DurationMs, &i.Dialogue)
+	return i, err
+}
+
 const getTakeReviewResult = `-- name: GetTakeReviewResult :one
 SELECT result FROM take_reviews WHERE take_id = $1 AND brand_id = $2
 `
@@ -216,17 +239,23 @@ func (q *Queries) InsertTakeReview(ctx context.Context, arg InsertTakeReviewPara
 }
 
 const insertTakeReviewAspect = `-- name: InsertTakeReviewAspect :exec
-INSERT INTO take_review_aspects (review_id, aspect, result) VALUES ($1, $2, $3)
+INSERT INTO take_review_aspects (review_id, aspect, result, reason) VALUES ($1, $2, $3, $4)
 `
 
 type InsertTakeReviewAspectParams struct {
 	ReviewID int64
 	Aspect   string
 	Result   string
+	Reason   string
 }
 
 func (q *Queries) InsertTakeReviewAspect(ctx context.Context, arg InsertTakeReviewAspectParams) error {
-	_, err := q.db.Exec(ctx, insertTakeReviewAspect, arg.ReviewID, arg.Aspect, arg.Result)
+	_, err := q.db.Exec(ctx, insertTakeReviewAspect,
+		arg.ReviewID,
+		arg.Aspect,
+		arg.Result,
+		arg.Reason,
+	)
 	return err
 }
 
@@ -438,7 +467,8 @@ func (q *Queries) ListVersionSiblingSelections(ctx context.Context, arg ListVers
 }
 
 const listVersionTakeQC = `-- name: ListVersionTakeQC :many
-SELECT t.id, COALESCE(r.result, '')::text AS qc, (st.take_id IS NOT NULL)::boolean AS selected
+SELECT t.id, COALESCE(r.result, '')::text AS qc, (st.take_id IS NOT NULL)::boolean AS selected,
+       COALESCE((SELECT jsonb_object_agg(a.aspect, a.reason) FROM take_review_aspects a WHERE a.review_id = r.id AND a.result = 'FAIL' AND a.reason <> ''), '{}')::jsonb AS reasons
 FROM takes t
 LEFT JOIN take_reviews r ON r.take_id = t.id
 LEFT JOIN selected_takes st ON st.take_id = t.id AND st.storyboard_version_id = $1
@@ -455,9 +485,11 @@ type ListVersionTakeQCRow struct {
 	ID       int64
 	Qc       string
 	Selected bool
+	Reasons  []byte
 }
 
-// The QC result (” when not reviewed) and Selected Take flag, in this version, of every Take of the Shots it lists.
+// The QC result (” when not reviewed), why each failed aspect failed (Automated QC's reasons) and Selected Take flag,
+// in this version, of every Take of the Shots it lists.
 func (q *Queries) ListVersionTakeQC(ctx context.Context, arg ListVersionTakeQCParams) ([]ListVersionTakeQCRow, error) {
 	rows, err := q.db.Query(ctx, listVersionTakeQC, arg.VersionID, arg.BrandID)
 	if err != nil {
@@ -467,7 +499,12 @@ func (q *Queries) ListVersionTakeQC(ctx context.Context, arg ListVersionTakeQCPa
 	var items []ListVersionTakeQCRow
 	for rows.Next() {
 		var i ListVersionTakeQCRow
-		if err := rows.Scan(&i.ID, &i.Qc, &i.Selected); err != nil {
+		if err := rows.Scan(
+			&i.ID,
+			&i.Qc,
+			&i.Selected,
+			&i.Reasons,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

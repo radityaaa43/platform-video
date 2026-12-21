@@ -44,6 +44,7 @@ type videoVersionJSON struct {
 		Reviewer       string            `json:"reviewer"`
 		MandateVersion int               `json:"mandateVersion"`
 		Aspects        map[string]string `json:"aspects"`
+		Reasons        map[string]string `json:"reasons"`
 	} `json:"qc"`
 	External *struct {
 		Assets []struct {

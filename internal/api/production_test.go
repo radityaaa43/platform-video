@@ -146,11 +146,13 @@ type renderJobJSON struct {
 }
 
 type takeJSON struct {
-	ID          int64  `json:"id"`
-	ShotID      int64  `json:"shotId"`
-	Kind        string `json:"kind"`
-	Source      string `json:"source"`
-	RenderJobID *int64 `json:"renderJobId"`
+	ID          int64             `json:"id"`
+	ShotID      int64             `json:"shotId"`
+	Kind        string            `json:"kind"`
+	Source      string            `json:"source"`
+	RenderJobID *int64            `json:"renderJobId"`
+	QC          string            `json:"qc"`
+	QCReasons   map[string]string `json:"qcReasons"`
 }
 
 // shotsForProduction fills every Shot as readyShots does, but the shared Shots have a voice-over, so they need a voice

@@ -17,13 +17,27 @@ type QCRequest struct {
 	Subject string
 	ID      int64
 	Aspects []string
+	// Media samples what is judged. Only a Provider that looks at the media calls it, so the Fake never runs FFmpeg.
+	Media func(context.Context) (QCMedia, error)
+}
+
+// QCMedia is what a vision Provider judges: JPEG frames spread over the Take or Video Version, in order, and the line
+// spoken on camera for lip-sync, empty when lip-sync is not asked.
+type QCMedia struct {
+	Frames     [][]byte
+	Transcript string
+}
+
+// QCVerdict is a QC Provider's answer: PASS or FAIL by aspect, and the reason it gave for each (none from the Fake).
+type QCVerdict struct {
+	Results, Reasons map[string]string
 }
 
 // QCProvider is the Automated QC Provider: it judges the same critical gate a QC Reviewer does and answers PASS or FAIL
 // per aspect. Its answer is untrusted input: the caller checks it covers exactly the aspects asked.
 type QCProvider interface {
 	Name() string
-	Review(context.Context, QCRequest) (map[string]string, error)
+	Review(context.Context, QCRequest) (QCVerdict, error)
 }
 
 // FakeQC answers PASS for every aspect, except the ones Failing names for a request. Failing may be nil.
@@ -44,7 +58,7 @@ func (f *FakeQC) Calls() []QCRequest {
 	return append([]QCRequest(nil), f.calls...)
 }
 
-func (f *FakeQC) Review(_ context.Context, r QCRequest) (map[string]string, error) {
+func (f *FakeQC) Review(_ context.Context, r QCRequest) (QCVerdict, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.calls = append(f.calls, r)
@@ -57,5 +71,5 @@ func (f *FakeQC) Review(_ context.Context, r QCRequest) (map[string]string, erro
 			out[a] = "FAIL"
 		}
 	}
-	return out, nil
+	return QCVerdict{Results: out}, nil
 }
