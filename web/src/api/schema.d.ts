@@ -3241,10 +3241,12 @@ export interface components {
         };
         /**
          * @description The total of every Cost Entry once, with the part that is shared Shots. A shared Shot is charged once, to the Ad; it is
-         *     never summed into a Variant, whose total is its own Shots only.
+         *     never summed into a Variant, whose total is its own Shots only. automatedQC is the part that is paid Automated QC
+         *     calls, each charged to the Variant it judged (a shared Shot's Take to the Ad); an ambiguous call counts at its estimate.
          */
         SharedCostTotals: components["schemas"]["CostTotals"] & {
             sharedShots: components["schemas"]["CostTotals"];
+            automatedQC: components["schemas"]["CostTotals"];
         };
         ClientSummary: {
             /** Format: int64 */

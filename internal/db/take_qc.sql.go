@@ -11,6 +11,23 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const completeAutomatedQCCall = `-- name: CompleteAutomatedQCCall :exec
+UPDATE automated_qc_calls SET actual_cost_micros = $1, cost_source = 'provider'
+WHERE id = $2 AND brand_id = $3 AND actual_cost_micros IS NULL
+`
+
+type CompleteAutomatedQCCallParams struct {
+	ActualCostMicros pgtype.Int8
+	ID               int64
+	BrandID          int64
+}
+
+// The actual cost the Provider reported, set once.
+func (q *Queries) CompleteAutomatedQCCall(ctx context.Context, arg CompleteAutomatedQCCallParams) error {
+	_, err := q.db.Exec(ctx, completeAutomatedQCCall, arg.ActualCostMicros, arg.ID, arg.BrandID)
+	return err
+}
+
 const countShotOpenKeyframes = `-- name: CountShotOpenKeyframes :one
 SELECT count(*)::int FROM takes t
 WHERE t.shot_id = $1 AND t.brand_id = $2 AND t.kind = 'image' AND t.id <> $3
@@ -168,6 +185,32 @@ func (q *Queries) GetTakeReviewResult(ctx context.Context, arg GetTakeReviewResu
 	var result string
 	err := row.Scan(&result)
 	return result, err
+}
+
+const insertAutomatedQCCall = `-- name: InsertAutomatedQCCall :one
+INSERT INTO automated_qc_calls (brand_id, take_id, video_version_id, estimated_cost_micros)
+VALUES ($1, $2, $3, $4)
+RETURNING id
+`
+
+type InsertAutomatedQCCallParams struct {
+	BrandID             int64
+	TakeID              pgtype.Int8
+	VideoVersionID      pgtype.Int8
+	EstimatedCostMicros int64
+}
+
+// A paid Automated QC call, at its estimate, before it is sent to a Take (take_id) or a Video Version (video_version_id).
+func (q *Queries) InsertAutomatedQCCall(ctx context.Context, arg InsertAutomatedQCCallParams) (int64, error) {
+	row := q.db.QueryRow(ctx, insertAutomatedQCCall,
+		arg.BrandID,
+		arg.TakeID,
+		arg.VideoVersionID,
+		arg.EstimatedCostMicros,
+	)
+	var id int64
+	err := row.Scan(&id)
+	return id, err
 }
 
 const insertAutomatedQCHold = `-- name: InsertAutomatedQCHold :execrows

@@ -17,10 +17,12 @@ type Totals struct {
 	ActualMicros    int64 `json:"actualMicros"`
 }
 
-// Shared is a Campaign's or Ad's total with the part that is shared Shots, charged once and never summed into a Variant.
+// Shared is a Campaign's or Ad's total with the part that is shared Shots, charged once and never summed into a Variant,
+// and the part that is Automated QC calls.
 type Shared struct {
 	Totals
 	SharedShots Totals `json:"sharedShots"`
+	AutomatedQC Totals `json:"automatedQC"`
 }
 
 // Clients returns each Client's total over the Brands the actor may see cost for, keyed by Client. A Client without cost is absent.
@@ -70,7 +72,7 @@ func Campaigns(ctx context.Context, q *db.Queries, brandID int64) (map[int64]Sha
 	rows, err := q.CampaignCosts(ctx, brandID)
 	out := map[int64]Shared{}
 	for _, r := range rows {
-		out[r.CampaignID] = Shared{Totals{r.EstimatedMicros, r.ActualMicros}, Totals{r.SharedEstimatedMicros, r.SharedActualMicros}}
+		out[r.CampaignID] = Shared{Totals{r.EstimatedMicros, r.ActualMicros}, Totals{r.SharedEstimatedMicros, r.SharedActualMicros}, Totals{r.QcEstimatedMicros, r.QcActualMicros}}
 	}
 	return out, err
 }
@@ -80,7 +82,7 @@ func Ads(ctx context.Context, q *db.Queries, brandID, campaignID int64) (map[int
 	rows, err := q.AdCosts(ctx, db.AdCostsParams{BrandID: brandID, CampaignID: campaignID})
 	out := map[int64]Shared{}
 	for _, r := range rows {
-		out[r.AdID] = Shared{Totals{r.EstimatedMicros, r.ActualMicros}, Totals{r.SharedEstimatedMicros, r.SharedActualMicros}}
+		out[r.AdID] = Shared{Totals{r.EstimatedMicros, r.ActualMicros}, Totals{r.SharedEstimatedMicros, r.SharedActualMicros}, Totals{r.QcEstimatedMicros, r.QcActualMicros}}
 	}
 	return out, err
 }

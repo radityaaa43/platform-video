@@ -74,19 +74,49 @@ func (r *Runner) autoQCTake(ctx context.Context, a AutoQCArgs) error {
 	if err != nil || aspects == nil {
 		return err
 	}
-	verdict, err := r.Reviewer.Review(ctx, provider.QCRequest{Subject: provider.QCTake, ID: a.TakeID, Aspects: aspects,
-		Media: r.takeMedia(a.BrandID, a.TakeID, aspects)})
-	if err != nil {
+	return r.review(ctx, provider.QCRequest{Subject: provider.QCTake, ID: a.TakeID, Aspects: aspects, Media: r.takeMedia(a.BrandID, a.TakeID, aspects)},
+		db.InsertAutomatedQCCallParams{BrandID: a.BrandID, TakeID: pgInt(a.TakeID)}, func(ctx context.Context, tx pgx.Tx, v provider.QCVerdict) error {
+			res, err := r.QC.RecordAutomatedTake(ctx, tx, a.BrandID, a.TakeID, v.Results, v.Reasons, v.Held)
+			if err != nil || !res.Retry {
+				return err
+			}
+			return r.nextAttemptAfterFail(ctx, tx, a.BrandID, a.TakeID)
+		})
+}
+
+// review asks the Automated QC Provider, then records its decision with record in one transaction with the call's actual
+// cost (ADR-0013). A paid call's estimate is committed before the send, so an ambiguous call stays charged at it.
+func (r *Runner) review(ctx context.Context, req provider.QCRequest, call db.InsertAutomatedQCCallParams, record func(context.Context, pgx.Tx, provider.QCVerdict) error) error {
+	var id int64
+	req.Sending = func(ctx context.Context, estimatedMicros int64) (err error) {
+		call.EstimatedCostMicros = estimatedMicros
+		id, err = db.New(r.Pool).InsertAutomatedQCCall(ctx, call)
 		return err
 	}
+	verdict, err := r.Reviewer.Review(ctx, req)
 	ctx = context.WithoutCancel(ctx) // the Provider has answered and charged: the decision is kept even if the worker is stopping
-	return pgx.BeginFunc(ctx, r.Pool, func(tx pgx.Tx) error {
-		res, err := r.QC.RecordAutomatedTake(ctx, tx, a.BrandID, a.TakeID, verdict.Results, verdict.Reasons, verdict.Held)
-		if err != nil || !res.Retry {
+	settle := func(q *db.Queries) error {
+		if id == 0 { // not paid: the Fake, or refused before the send
+			return nil
+		}
+		return q.CompleteAutomatedQCCall(ctx, db.CompleteAutomatedQCCallParams{ID: id, BrandID: call.BrandID, ActualCostMicros: pgInt(verdict.CostMicros)})
+	}
+	if err != nil {
+		if errors.Is(err, provider.ErrRejected) { // the Provider answered: what it charged, if anything, is known
+			err = errors.Join(err, settle(db.New(r.Pool)))
+		}
+		return err
+	}
+	err = pgx.BeginFunc(ctx, r.Pool, func(tx pgx.Tx) error {
+		if err := settle(db.New(tx)); err != nil {
 			return err
 		}
-		return r.nextAttemptAfterFail(ctx, tx, a.BrandID, a.TakeID)
+		return record(ctx, tx, verdict)
 	})
+	if err != nil { // no decision was kept, but the answer was paid
+		err = errors.Join(err, settle(db.New(r.Pool)))
+	}
+	return err
 }
 
 // nextAttemptAfterFail asks for the attempt that follows an automated FAIL, in the transaction that recorded it: it starts
@@ -122,20 +152,14 @@ func (r *Runner) autoQCFinal(ctx context.Context, a AutoQCArgs) error {
 	if err != nil || !pending {
 		return err
 	}
-	aspects := qc.FinalAspects
-	verdict, err := r.Reviewer.Review(ctx, provider.QCRequest{Subject: provider.QCVideoVersion, ID: a.VideoVersionID, Aspects: aspects,
-		Media: r.videoMedia(a.BrandID, a.VideoVersionID)})
-	if err != nil {
-		return err
-	}
 	var out qc.AutoFinal
-	ctx = context.WithoutCancel(ctx) // as in autoQCTake
-	err = pgx.BeginFunc(ctx, r.Pool, func(tx pgx.Tx) (err error) {
-		out, err = r.QC.RecordAutomatedFinal(ctx, tx, a.BrandID, a.VideoVersionID, verdict.Results, verdict.Reasons, verdict.Held)
-		return err
-	})
+	err = r.review(ctx, provider.QCRequest{Subject: provider.QCVideoVersion, ID: a.VideoVersionID, Aspects: qc.FinalAspects, Media: r.videoMedia(a.BrandID, a.VideoVersionID)},
+		db.InsertAutomatedQCCallParams{BrandID: a.BrandID, VideoVersionID: pgInt(a.VideoVersionID)}, func(ctx context.Context, tx pgx.Tx, v provider.QCVerdict) (err error) {
+			out, err = r.QC.RecordAutomatedFinal(ctx, tx, a.BrandID, a.VideoVersionID, v.Results, v.Reasons, v.Held)
+			return err
+		})
 	if err == nil {
-		r.QC.DraftCaptions(ctx, a.BrandID, out)
+		r.QC.DraftCaptions(context.WithoutCancel(ctx), a.BrandID, out) // as in review: the decision is kept
 	}
 	return err
 }

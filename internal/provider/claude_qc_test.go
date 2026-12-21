@@ -128,7 +128,24 @@ func TestClaudeQCRefusesWithoutSendingOrWhenTheAnswerHoldsNoVerdict(t *testing.T
 		!strings.Contains(err.Error(), "PROVIDER_MAX_CALL_USD") || sent != 0 {
 		t.Errorf("over the ceiling: %v, sent %d", err, sent)
 	}
-	if _, err := c.Review(context.Background(), qcRequest([]byte("\xff\xd8"))); !errors.Is(err, ErrRejected) || sent != 1 {
-		t.Errorf("a refusal: %v, sent %d", err, sent)
+	// Only a call that is sent is announced, with its estimate first; a paid refusal still says what it cost (ticket #233).
+	var estimates []int64
+	paid := qcRequest([]byte("\xff\xd8"))
+	paid.Sending = func(_ context.Context, est int64) error {
+		if sent != 0 {
+			t.Error("announced after the send")
+		}
+		estimates = append(estimates, est)
+		return nil
+	}
+	if _, err := capped.Review(context.Background(), paid); !errors.Is(err, ErrRejected) || len(estimates) != 0 {
+		t.Errorf("over the ceiling: %v, announced %v", err, estimates)
+	}
+	v, err := c.Review(context.Background(), paid)
+	if !errors.Is(err, ErrRejected) || sent != 1 || len(estimates) != 1 || estimates[0] < 16000*20 {
+		t.Errorf("a refusal: %v, sent %d, announced %v", err, sent, estimates)
+	}
+	if v.CostMicros != 1200*4+900*20 {
+		t.Errorf("a paid refusal cost %d micros, want the reported usage priced", v.CostMicros)
 	}
 }

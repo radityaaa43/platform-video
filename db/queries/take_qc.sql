@@ -163,3 +163,14 @@ SELECT id FROM brands WHERE id = $1 FOR NO KEY UPDATE;
 SELECT count(*)::int FROM takes t
 WHERE t.shot_id = @shot_id AND t.brand_id = @brand_id AND t.kind = 'image' AND t.id <> @except_id
   AND NOT EXISTS (SELECT 1 FROM take_reviews r WHERE r.take_id = t.id AND r.result = 'FAIL');
+
+-- name: InsertAutomatedQCCall :one
+-- A paid Automated QC call, at its estimate, before it is sent to a Take (take_id) or a Video Version (video_version_id).
+INSERT INTO automated_qc_calls (brand_id, take_id, video_version_id, estimated_cost_micros)
+VALUES (@brand_id, sqlc.narg(take_id), sqlc.narg(video_version_id), @estimated_cost_micros)
+RETURNING id;
+
+-- name: CompleteAutomatedQCCall :exec
+-- The actual cost the Provider reported, set once.
+UPDATE automated_qc_calls SET actual_cost_micros = @actual_cost_micros, cost_source = 'provider'
+WHERE id = @id AND brand_id = @brand_id AND actual_cost_micros IS NULL;

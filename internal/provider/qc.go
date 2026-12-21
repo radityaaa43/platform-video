@@ -19,6 +19,9 @@ type QCRequest struct {
 	Aspects []string
 	// Media samples what is judged. Only a Provider that looks at the media calls it, so the Fake never runs FFmpeg.
 	Media func(context.Context) (QCMedia, error)
+	// Sending, when set, gets the estimate just before a paid send and may stop it with an error: the caller records the
+	// estimate first, so no failure after the send hides the call. A Provider that is not paid (the Fake) never calls it.
+	Sending func(ctx context.Context, estimatedMicros int64) error
 }
 
 // QCMedia is what a vision Provider judges: JPEG frames spread over the Take or Video Version, in order, and the line
@@ -29,10 +32,12 @@ type QCMedia struct {
 }
 
 // QCVerdict is a QC Provider's answer: PASS or FAIL by aspect, and the reason it gave for each (none from the Fake).
-// Held are the aspects it could not verify from the media; they get no verdict and wait for a QC Reviewer.
+// Held are the aspects it could not verify from the media; they get no verdict and wait for a QC Reviewer. CostMicros is
+// what the call cost, priced from the usage the Provider reported; it comes with ErrRejected too when the answer was paid.
 type QCVerdict struct {
 	Results, Reasons map[string]string
 	Held             []string
+	CostMicros       int64
 }
 
 // QCProvider is the Automated QC Provider: it judges the same critical gate a QC Reviewer does and answers PASS or FAIL

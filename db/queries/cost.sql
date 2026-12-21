@@ -41,12 +41,15 @@ FROM cost_ledger
 WHERE brand_id IS NULL;
 
 -- name: CampaignCosts :many
--- Per Campaign of a Brand: the total of every Cost Entry once, and the part that is shared Shots (charged once, to the Ad).
+-- Per Campaign of a Brand: the total of every Cost Entry once, the part that is shared Shots (charged once, to the Ad), and
+-- the part that is Automated QC calls.
 SELECT campaign_id,
        COALESCE(sum(estimated_micros), 0)::bigint AS estimated_micros,
        COALESCE(sum(actual_micros), 0)::bigint AS actual_micros,
        COALESCE(sum(estimated_micros) FILTER (WHERE shared), 0)::bigint AS shared_estimated_micros,
-       COALESCE(sum(actual_micros) FILTER (WHERE shared), 0)::bigint AS shared_actual_micros
+       COALESCE(sum(actual_micros) FILTER (WHERE shared), 0)::bigint AS shared_actual_micros,
+       COALESCE(sum(estimated_micros) FILTER (WHERE qc), 0)::bigint AS qc_estimated_micros,
+       COALESCE(sum(actual_micros) FILTER (WHERE qc), 0)::bigint AS qc_actual_micros
 FROM cost_ledger
 WHERE brand_id = @brand_id::bigint
 GROUP BY campaign_id;
@@ -57,7 +60,9 @@ SELECT ad_id,
        COALESCE(sum(estimated_micros), 0)::bigint AS estimated_micros,
        COALESCE(sum(actual_micros), 0)::bigint AS actual_micros,
        COALESCE(sum(estimated_micros) FILTER (WHERE shared), 0)::bigint AS shared_estimated_micros,
-       COALESCE(sum(actual_micros) FILTER (WHERE shared), 0)::bigint AS shared_actual_micros
+       COALESCE(sum(actual_micros) FILTER (WHERE shared), 0)::bigint AS shared_actual_micros,
+       COALESCE(sum(estimated_micros) FILTER (WHERE qc), 0)::bigint AS qc_estimated_micros,
+       COALESCE(sum(actual_micros) FILTER (WHERE qc), 0)::bigint AS qc_actual_micros
 FROM cost_ledger
 WHERE brand_id = @brand_id::bigint AND campaign_id = @campaign_id::bigint AND ad_id IS NOT NULL
 GROUP BY ad_id;

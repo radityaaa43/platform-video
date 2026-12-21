@@ -58,8 +58,12 @@ func (c ClaudeQC) Review(ctx context.Context, r QCRequest) (QCVerdict, error) {
 			"source": map[string]any{"type": "base64", "media_type": "image/jpeg", "data": base64.StdEncoding.EncodeToString(f)}})
 	}
 	content = append(content, map[string]any{"type": "text", "text": text})
-	// shortcut: the call's cost is not recorded, because a Cost Entry needs a Render Job; record it once QC has one.
-	answer, _, err := c.Message(ctx, content, qcSchema(r.Aspects))
+	if r.Sending != nil {
+		if err := r.Sending(ctx, est); err != nil {
+			return QCVerdict{}, err
+		}
+	}
+	answer, cost, err := c.Message(ctx, content, qcSchema(r.Aspects))
 	if err != nil {
 		return QCVerdict{}, err
 	}
@@ -68,9 +72,9 @@ func (c ClaudeQC) Review(ctx context.Context, r QCRequest) (QCVerdict, error) {
 		Reason string `json:"reason"`
 	}
 	if err := json.Unmarshal(answer, &a); err != nil {
-		return QCVerdict{}, fmt.Errorf("%w: Anthropic's answer holds no verdict", ErrRejected)
+		return QCVerdict{CostMicros: cost}, fmt.Errorf("%w: Anthropic's answer holds no verdict", ErrRejected)
 	}
-	v := QCVerdict{Results: make(map[string]string, len(a)), Reasons: make(map[string]string, len(a))}
+	v := QCVerdict{Results: make(map[string]string, len(a)), Reasons: make(map[string]string, len(a)), CostMicros: cost}
 	for _, aspect := range r.Aspects {
 		x, ok := a[aspect]
 		switch {

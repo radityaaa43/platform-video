@@ -86,6 +86,7 @@ export function CampaignPage() {
           <>
             <StatTile label="Biaya Campaign" value={money(c.cost.actualMicros)} hint={`Perkiraan ${money(c.cost.estimatedMicros)}. Hanya informasi.`} />
             <StatTile label="Shot bersama" value={money(c.cost.sharedShots.actualMicros)} hint="Dicatat sekali, sudah termasuk dalam biaya Campaign" />
+            <StatTile label="Automated QC" value={money(c.cost.automatedQC.actualMicros)} hint={`Perkiraan ${money(c.cost.automatedQC.estimatedMicros)}, sudah termasuk dalam biaya Campaign`} />
           </>
         ) : null}
       </StatGrid>

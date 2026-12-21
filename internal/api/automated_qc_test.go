@@ -179,6 +179,10 @@ func TestAutomatedQCPassesTakesSelectsTheFirstPassAndPackagesWithoutAnyPerson(t 
 		AND (metadata->>'kind' <> 'automated' OR actor_user_id IS NOT NULL)`, f.brandID); n != 0 {
 		t.Errorf("%d QC audit events that are not automated", n)
 	}
+	// The Fake is not paid: nothing is charged for its decisions (ticket #233).
+	if c := f.qcCost().AutomatedQC; c != (totalsJSON{}) {
+		t.Errorf("Automated QC cost %+v with the Fake, want nothing", c)
+	}
 }
 
 func TestWithTheWaiverOffNoAutomatedQCRuns(t *testing.T) {
