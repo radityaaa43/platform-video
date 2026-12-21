@@ -94,7 +94,7 @@ type Manifest struct {
 	DurationMs   int64                `json:"durationMs"`
 	// Loudness is absent from Video Versions assembled before the SOP export target.
 	Loudness *ManifestLoudness `json:"loudness,omitempty"`
-	// Music is the Brand Kit track mixed under the dialogue; absent when no track was valid on the day of assembly.
+	// Music is the Brand Kit track mixed under the dialogue; absent when no track was valid at the moment of assembly.
 	Music *ManifestMusic `json:"music,omitempty"`
 }
 
@@ -372,7 +372,7 @@ func (a *Assembler) pull(ctx context.Context, key, path string) error {
 	return err
 }
 
-// fetchMusic copies the Brand Kit's newest music track whose licence covers today to dir. With none, the video has no music.
+// fetchMusic copies the Brand Kit's newest music track whose licence covers this moment to dir. With none, the video has no music.
 func (a *Assembler) fetchMusic(ctx context.Context, q *db.Queries, dir string, brandID int64) (string, *ManifestMusic, error) {
 	row, err := q.GetAssemblyMusic(ctx, db.GetAssemblyMusicParams{BrandID: brandID, At: pgtype.Timestamptz{Time: time.Now(), Valid: true}})
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -468,8 +468,8 @@ func graph(segs []segment, music string) (inputs []string, n int, video, audio [
 	}
 	inputs = append(inputs, "-stream_loop", "-1", "-protocol_whitelist", "file", "-i", music)
 	n++
-	// The bed sits 12 dB under its own level, and the sidechain compressor lowers it by about 10 dB more while the
-	// dialogue (a 220 Hz tone at -20 dBFS from the fake voice) is above -34 dBFS.
+	// The bed sits 12 dB under its own level, and the sidechain compressor lowers it by up to about 10 dB more while the
+	// dialogue is above -34 dBFS: whenever someone speaks at a normal level.
 	audio = append(audio, fmt.Sprintf("%sconcat=n=%d:v=0:a=1,asplit=2[dlg][key]", as, len(segs)),
 		fmt.Sprintf("[%d:a:0]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,volume=0.25,atrim=duration=%.3f,asetpts=PTS-STARTPTS[bed]", n-1, float64(total)/1000),
 		"[bed][key]sidechaincompress=threshold=0.02:ratio=8:attack=20:release=400[ducked]",

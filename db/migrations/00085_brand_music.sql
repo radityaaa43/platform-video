@@ -1,6 +1,6 @@
 -- +goose Up
 -- Spec #180, ticket #201: the Brand Kit holds licensed music. Each track records its licence note and the period
--- [valid_from, valid_until) the licence covers; assembly mixes the newest track valid on the day it runs.
+-- [valid_from, valid_until) the licence covers; assembly mixes the newest track valid at the moment it runs.
 -- A track is only ever inserted: a changed licence is another track.
 -- Data impact: additive (a new empty table). Recovery is the Down section; the stored audio objects it leaves are
 -- unreferenced.

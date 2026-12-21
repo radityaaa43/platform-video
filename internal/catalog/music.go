@@ -32,7 +32,6 @@ type MusicTrack struct {
 
 // MusicLibrary is a Brand Kit's music, newest first, and whether the actor may add to it.
 type MusicLibrary struct {
-	Brand     db.GetBrandAccessRow
 	CanManage bool
 	Tracks    []MusicTrack
 }
@@ -51,7 +50,7 @@ func (s *Service) ListMusic(ctx context.Context, actor access.Actor, brandID int
 	if err != nil {
 		return MusicLibrary{}, err
 	}
-	out := MusicLibrary{Brand: brand, CanManage: access.AuthorizeBrand(brand.HeldRoles, access.ManageBrandKit) == nil, Tracks: []MusicTrack{}}
+	out := MusicLibrary{CanManage: access.AuthorizeBrand(brand.HeldRoles, access.ManageBrandKit) == nil, Tracks: []MusicTrack{}}
 	for _, r := range rows {
 		out.Tracks = append(out.Tracks, MusicTrack{ID: r.ID, Filename: r.OriginalFilename, ContentType: r.ContentType, Size: r.SizeBytes, SHA256: r.Sha256,
 			LicenseNote: r.LicenseNote, ValidFrom: r.ValidFrom.Time, ValidUntil: r.ValidUntil.Time, CreatedBy: r.CreatedBy, CreatedAt: r.CreatedAt.Time})
