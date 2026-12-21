@@ -71,13 +71,19 @@ jobs:
         with:
           go-version-file: go.mod
       # The Ubuntu mirror has served FFmpeg at 55 kB/s (19 min), so its packages are cached.
+      # Keyed on the runner image: a newer image refuses the cached .debs, and a fixed key never refreshed, so every
+      # job fell back to the mirror (5 min at 204 kB/s on #236).
+      - name: Runner image
+        if: steps.changes.outputs.code == 'true'
+        id: image
+        run: echo "version=$ImageOS-$ImageVersion" >> "$GITHUB_OUTPUT"
       - name: Cache FFmpeg packages
         if: steps.changes.outputs.code == 'true'
         id: ffmpeg-debs
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/ffmpeg-debs
-          key: ffmpeg-debs-ubuntu-24.04-v1
+          key: ffmpeg-debs-${{ steps.image.outputs.version }}
       - name: Install FFmpeg (reference import checks video with FFprobe)
         if: steps.changes.outputs.code == 'true'
         env:
@@ -187,13 +193,19 @@ jobs:
           cache: npm
           cache-dependency-path: web/package-lock.json
       # The Ubuntu mirror has served FFmpeg at 55 kB/s (19 min), so its packages are cached.
+      # Keyed on the runner image: a newer image refuses the cached .debs, and a fixed key never refreshed, so every
+      # job fell back to the mirror (5 min at 204 kB/s on #236).
+      - name: Runner image
+        if: steps.changes.outputs.code == 'true'
+        id: image
+        run: echo "version=$ImageOS-$ImageVersion" >> "$GITHUB_OUTPUT"
       - name: Cache FFmpeg packages
         if: steps.changes.outputs.code == 'true'
         id: ffmpeg-debs
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/ffmpeg-debs
-          key: ffmpeg-debs-ubuntu-24.04-v1
+          key: ffmpeg-debs-${{ steps.image.outputs.version }}
       - name: Install FFmpeg (reference import checks video with FFprobe)
         if: steps.changes.outputs.code == 'true'
         env:
