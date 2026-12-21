@@ -40,7 +40,7 @@ Before editing, load every project skill whose row the change touches; touching 
 
 ## Definition of done
 - Implement one testable behavior at a time; prefer existing components and Go package conventions.
-- M1: gofmt, go vet and go test against real PostgreSQL, including race detection in GitHub Actions (Linux, SHA-pinned actions). Provider calls are fake by default; paid calls need `--live --max-cost`. M2 adds TS strict, ESLint, Vitest, critical Playwright and axe.
+- M1: gofmt, go vet and go test against real PostgreSQL, including race detection in GitHub Actions (Linux, SHA-pinned actions). Provider calls are fake by default; live Providers run only with `PROVIDERS_LIVE=true` and each vendor key, under the per-call ceiling `PROVIDER_MAX_CALL_USD` (ADR-0015); `provider-check` paid runs need `--live --max-cost`. M2 adds TS strict, ESLint, Vitest, critical Playwright and axe.
 - Enable visual regression after the Studio baseline stabilizes; test applicable domain invariants from day one.
 - Report actual test results, relevant UI evidence, unresolved gaps, and changed files.
 - Never commit secrets, confidential Client assets, or unreviewed skill executables.

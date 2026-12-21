@@ -21,8 +21,8 @@ import (
 )
 
 // Runner drives the Render Jobs of automatic production through River: a lock creates them (StartVersion) and a worker
-// takes each one from submit to a Take. Only fakes implement the Provider interfaces today; a live adapter must not be
-// wired in without the CLI's --live --max-cost. The API holds an insert-only Runner (NewInserter) and cmd/worker the
+// takes each one from submit to a Take. Fakes are the default; cmd/worker wires a live adapter only with PROVIDERS_LIVE=true,
+// under CallCeiling (ADR-0015). The API holds an insert-only Runner (NewInserter) and cmd/worker the
 // working one (NewRunner); both share this code.
 type Runner struct {
 	*Service

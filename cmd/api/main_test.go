@@ -79,6 +79,29 @@ func TestProductionConfigHasNoDevelopmentDefaults(t *testing.T) {
 	}
 }
 
+// The API follows the worker's PROVIDERS_LIVE switch (ADR-0015): its jobs are priced and named by the Providers the worker
+// calls, and drafting never falls back to a fake when live is on.
+func TestTheAPIFollowsTheLiveProviderSwitch(t *testing.T) {
+	if _, err := loadConfig(envOf(map[string]string{"APP_ENV": "development", "PROVIDERS_LIVE": "true", "HEYGEN_API_KEY": "k"})); err == nil || !strings.Contains(err.Error(), "ELEVENLABS_API_KEY") {
+		t.Errorf("live without the ElevenLabs key: %v", err)
+	}
+	c, err := loadConfig(envOf(map[string]string{"APP_ENV": "development"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if planner, voice, talking := providersFor(c); planner == nil || voice.Name() != "fake" || talking.Name() != "fake" {
+		t.Errorf("default: %v %s %s, want fakes", planner, voice.Name(), talking.Name())
+	}
+	c, err = loadConfig(envOf(map[string]string{"APP_ENV": "development", "PROVIDERS_LIVE": "true", "ELEVENLABS_API_KEY": "k", "HEYGEN_API_KEY": "k",
+		"ELEVENLABS_USD_PER_1K_CHARS": "0.08", "HEYGEN_USD_PER_SECOND": "0.10"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if planner, voice, talking := providersFor(c); planner != nil || voice.Name() != "elevenlabs" || talking.Name() != "heygen" {
+		t.Errorf("live: %v %s %s", planner, voice.Name(), talking.Name())
+	}
+}
+
 func TestInstagramConfigIsAllOrNothingAndTheKeyIsValidated(t *testing.T) {
 	good := "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=" // 32 bytes of 0x01, base64
 	dev := func(extra map[string]string) map[string]string {

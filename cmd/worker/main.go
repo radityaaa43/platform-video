@@ -4,9 +4,11 @@
 //
 //	worker
 //
-// Only the fake Providers exist, and they are allowed only when APP_ENV is development or test. Anywhere else the worker
-// refuses to start and the jobs stay queued: a live Provider needs its own adapter and explicit configuration, never a
-// default. Start it after the API has migrated the database.
+// Fakes are the default, allowed only when APP_ENV is development or test; anywhere else the worker refuses to start and
+// the jobs stay queued. PROVIDERS_LIVE=true opts into the live adapters (ADR-0015): speech on ElevenLabs and talking
+// video on HeyGen, each needing its key, with PROVIDER_MAX_CALL_USD (default 5) refusing any single call estimated above
+// it. Stills and actions have no live adapter yet and stay fakes, so the worker still runs only in development and test.
+// Start it after the API has migrated the database.
 package main
 
 import (
@@ -15,6 +17,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"os"
 	"os/signal"
 	"syscall"
@@ -39,21 +42,30 @@ func main() {
 	}
 }
 
-// providers picks the Providers for env. A live Provider is never a default, and none is configurable yet.
-func providers(env string) (production.KeyframeProvider, production.ActionProvider, production.VoiceProvider, production.TalkingShotProvider, error) {
-	switch env {
+// providers picks the Providers. A live Provider is never a default: it runs only with PROVIDERS_LIVE=true, and then a
+// key it needs that is missing refuses the start instead of falling back to a fake. Every live call is held under the
+// per-call ceiling. store holds the Takes a live Provider reads; httpc is the live adapters' client.
+func providers(getenv func(string) string, store storage.Storage, httpc *http.Client) (production.KeyframeProvider, production.ActionProvider, production.VoiceProvider, production.TalkingShotProvider, error) {
+	switch env := getenv("APP_ENV"); env {
 	case "development", "test":
+	default:
+		return nil, nil, nil, nil, fmt.Errorf("no live Provider is configured for APP_ENV=%q and fakes are allowed only in development and test; Render Jobs stay queued", env)
+	}
+	live, err := provider.LiveFromEnv(getenv, httpc)
+	if err != nil {
+		return nil, nil, nil, nil, err
+	}
+	if !live.On {
 		return provider.NewFakeKeyframes(), provider.NewFakeActions(), &provider.Fake{}, provider.NewFakeTalking(), nil
 	}
-	return nil, nil, nil, nil, fmt.Errorf("no live Provider is configured for APP_ENV=%q and fakes are allowed only in development and test; Render Jobs stay queued", env)
+	slog.Warn("PROVIDERS_LIVE=true: speech runs on ElevenLabs and talking video on HeyGen; keyframe, image_to_video and motion_transfer have no live adapter yet and run on fakes")
+	live.Talking.Storage = store
+	kf, act, voice, talking := production.CallCeiling(live.MaxCallMicros, provider.NewFakeKeyframes(), provider.NewFakeActions(), live.Voice, live.Talking)
+	return kf, act, voice, talking, nil
 }
 
 func run(ctx context.Context, getenv func(string) string) error {
 	env, url, dir := getenv("APP_ENV"), getenv("DATABASE_URL"), getenv("STORAGE_DIR")
-	kf, act, voice, talking, err := providers(env)
-	if err != nil {
-		return err
-	}
 	if env == "development" { // the API's defaults
 		url = cmp.Or(url, "postgres://platform:platform@127.0.0.1:5432/platform?sslmode=disable")
 		dir = cmp.Or(dir, "var/storage")
@@ -66,6 +78,10 @@ func run(ctx context.Context, getenv func(string) string) error {
 		return fmt.Errorf("storage: %w", err)
 	}
 	defer store.Close()
+	kf, act, voice, talking, err := providers(getenv, store, &http.Client{Timeout: 2 * time.Minute})
+	if err != nil {
+		return err
+	}
 	pool, err := pgxpool.New(ctx, url)
 	if err != nil {
 		return err

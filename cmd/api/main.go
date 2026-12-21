@@ -30,6 +30,7 @@ import (
 	"github.com/radityaaa43/platform-video/internal/provider"
 	"github.com/radityaaa43/platform-video/internal/publication"
 	"github.com/radityaaa43/platform-video/internal/storage"
+	"github.com/radityaaa43/platform-video/internal/storyboard"
 )
 
 func main() {
@@ -53,6 +54,7 @@ type config struct {
 	// mean no Instagram app: development then uses the in-process fake, production leaves "Hubungkan Instagram" unavailable.
 	TokenKey                     []byte
 	InstagramID, InstagramSecret string
+	Live                         provider.Live // PROVIDERS_LIVE, as the worker reads it (ADR-0015)
 }
 
 // loadConfig reads the environment. Development has local defaults; production has none, so a
@@ -80,6 +82,10 @@ func loadConfig(getenv func(string) string) (config, error) {
 	}
 	if c.Env == "production" && c.InstagramID != "" && c.TokenKey == nil {
 		return c, errors.New("ACCOUNT_TOKEN_KEY is required when INSTAGRAM_CLIENT_ID is set in production")
+	}
+	var err error
+	if c.Live, err = provider.LiveFromEnv(getenv, nil); err != nil { // this process never calls them: no HTTP client
+		return c, err
 	}
 	switch c.Env {
 	case "development":
@@ -155,15 +161,15 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdout 
 
 func serve(ctx context.Context, cfg config, ids *identity.Service, store storage.Storage) error {
 	apiCfg := api.Config{PublicURL: cfg.PublicURL, WebDir: cfg.WebDir, ClientIPHeader: cfg.ClientIPHeader, Storage: store}
-	if cfg.Env == "development" { // no live script planner, caption writer or media Provider exists yet: production answers 503 instead of faking a draft
-		apiCfg.Planner = &provider.Fake{}
+	if cfg.Env == "development" { // no live caption writer exists yet: production answers 503 instead of faking a caption
 		apiCfg.Captioner = &provider.Fake{}
 	}
 	// A lock always queues its production in River, in its own transaction, in every environment. This server only
-	// inserts; cmd/worker works the jobs and picks the Provider. The fakes here are the rate card for the estimate and
-	// Provider name stored on each job; they generate nothing. A live Provider needs its own adapter behind the CLI's
-	// --live --max-cost.
-	inserter, err := production.NewInserter(&production.Service{Pool: ids.Pool, Storage: store}, provider.NewFakeKeyframes(), provider.NewFakeActions(), &provider.Fake{}, provider.NewFakeTalking())
+	// inserts; cmd/worker works the jobs and picks the Provider. The Providers here are the rate card for the estimate and
+	// Provider name stored on each job; they generate nothing.
+	planner, voice, talking := providersFor(cfg)
+	apiCfg.Planner = planner
+	inserter, err := production.NewInserter(&production.Service{Pool: ids.Pool, Storage: store}, provider.NewFakeKeyframes(), provider.NewFakeActions(), voice, talking)
 	if err != nil {
 		return err
 	}
@@ -201,6 +207,20 @@ func serve(ctx context.Context, cfg config, ids *identity.Service, store storage
 		defer cancel()
 		return srv.Shutdown(shutdown)
 	}
+}
+
+// providersFor follows the worker's switch (ADR-0015). Without PROVIDERS_LIVE, development drafts with the fake planner
+// (production answers 503 instead of faking a draft) and jobs are priced and named by the fakes. With it, jobs are priced
+// and named by the live adapters the worker calls, and drafting has no planner, so it answers 503, until a live one exists.
+func providersFor(cfg config) (storyboard.ScriptPlanner, production.VoiceProvider, production.TalkingShotProvider) {
+	if cfg.Live.On {
+		return nil, cfg.Live.Voice, cfg.Live.Talking
+	}
+	var planner storyboard.ScriptPlanner
+	if cfg.Env == "development" {
+		planner = &provider.Fake{}
+	}
+	return planner, &provider.Fake{}, provider.NewFakeTalking()
 }
 
 // fakeInstagramPath is where development serves the fake Instagram authorization server.

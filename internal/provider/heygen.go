@@ -12,6 +12,8 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+
+	"github.com/radityaaa43/platform-video/internal/storage"
 )
 
 // HeyGen is the Talking Video adapter: image + locked external audio through
@@ -22,6 +24,9 @@ type HeyGen struct {
 	BaseURL         string // default https://api.heygen.com
 	HTTP            *http.Client
 	MicrosPerSecond int64 // price assumption; the API reports no cost
+	// Storage, when set, holds the still and the audio under the keys Submit is given (the worker's Takes); without it
+	// they are file paths (provider-check).
+	Storage storage.Storage
 }
 
 func (h *HeyGen) Name() string { return "heygen" }
@@ -76,6 +81,38 @@ func (h *HeyGen) Submit(ctx context.Context, v TalkingVideo) (string, error) {
 	return out.Data.VideoID, nil
 }
 
+// Find reconciles an uncertain submit: HeyGen has no lookup by idempotency key, so it lists the videos titled with the
+// key (Submit sets the title) and only an exact title counts, because the filter matches substrings.
+func (h *HeyGen) Find(ctx context.Context, key string) (string, bool, error) {
+	q := url.Values{"title": {key}, "limit": {"100"}}
+	for {
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, h.base()+"/v3/videos?"+q.Encode(), nil)
+		if err != nil {
+			return "", false, err
+		}
+		var out struct {
+			Data []struct {
+				ID    string `json:"id"`
+				Title string `json:"title"`
+			} `json:"data"`
+			HasMore   bool   `json:"has_more"`
+			NextToken string `json:"next_token"`
+		}
+		if err := h.do(req, &out, false); err != nil {
+			return "", false, err
+		}
+		for _, v := range out.Data {
+			if v.Title == key {
+				return v.ID, true, nil
+			}
+		}
+		if !out.HasMore || out.NextToken == "" {
+			return "", false, nil
+		}
+		q.Set("token", out.NextToken)
+	}
+}
+
 func (h *HeyGen) Status(ctx context.Context, id string) (VideoStatus, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, h.base()+"/v3/videos/"+url.PathEscape(id), nil)
 	if err != nil {
@@ -128,7 +165,7 @@ func (h *HeyGen) Download(ctx context.Context, u string) ([]byte, error) {
 }
 
 func (h *HeyGen) upload(ctx context.Context, path string) (string, error) {
-	f, err := os.ReadFile(path)
+	f, err := h.read(ctx, path)
 	if err != nil {
 		return "", err
 	}
@@ -154,6 +191,18 @@ func (h *HeyGen) upload(ctx context.Context, path string) (string, error) {
 		return "", fmt.Errorf("upload %s: %w", filepath.Base(path), err)
 	}
 	return out.Data.AssetID, nil
+}
+
+func (h *HeyGen) read(ctx context.Context, path string) ([]byte, error) {
+	if h.Storage == nil {
+		return os.ReadFile(path)
+	}
+	r, err := h.Storage.Open(ctx, path, 0, -1)
+	if err != nil {
+		return nil, err
+	}
+	defer r.Close()
+	return io.ReadAll(r)
 }
 
 // do sends req and decodes data. Only paid calls (paid=true) turn transport
