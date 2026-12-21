@@ -1,6 +1,7 @@
 package storage_test
 
 import (
+	"context"
 	"errors"
 	"io"
 	"net/http"
@@ -48,7 +49,7 @@ func TestS3PresignsShortLivedReadURLsOnAPrivateBucket(t *testing.T) {
 	if _, err := s.Put(ctx, "presign/object", strings.NewReader("keyframe")); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { s.Delete(ctx, "presign/object") })
+	t.Cleanup(func() { s.Delete(context.WithoutCancel(ctx), "presign/object") })
 
 	raw, err := s.Presign(ctx, "presign/object", 15*time.Minute)
 	if err != nil {
@@ -125,6 +126,9 @@ func contract(t *testing.T, s storage.Storage) {
 	}
 	if got := read("a/b/object", 0, 0); got != "" {
 		t.Fatalf("zero-length read %q", got)
+	}
+	if got := read("a/b/object", 10, -1) + read("a/b/object", 20, 5); got != "" {
+		t.Fatalf("read at or past the end %q, want nothing", got)
 	}
 	if _, err := s.Put(ctx, "a/b/object", strings.NewReader("new")); err != nil || read("a/b/object", 0, -1) != "new" {
 		t.Fatalf("put over an existing key must replace it: %v", err)

@@ -52,12 +52,12 @@ func S3FromEnv(getenv func(string) string) (*S3, error) {
 	}
 	lookup := minio.BucketLookupAuto
 	if v := getenv("S3_PATH_STYLE"); v != "" {
-		path, err := strconv.ParseBool(v)
+		pathStyle, err := strconv.ParseBool(v)
 		if err != nil {
 			return nil, errors.New("S3_PATH_STYLE must be true or false")
 		}
 		lookup = minio.BucketLookupDNS
-		if path {
+		if pathStyle {
 			lookup = minio.BucketLookupPath
 		}
 	}
@@ -107,8 +107,11 @@ func (s *S3) Open(ctx context.Context, key string, offset, length int64) (io.Rea
 	}
 	if _, err := obj.Stat(); err != nil { // the first request: GetObject alone sends nothing
 		obj.Close()
-		if minio.ToErrorResponse(err).Code == minio.NoSuchKey {
+		switch minio.ToErrorResponse(err).Code {
+		case minio.NoSuchKey:
 			return nil, ErrNotFound
+		case "InvalidRange": // an offset at or past the end reads nothing, as on the filesystem
+			return io.NopCloser(strings.NewReader("")), nil
 		}
 		return nil, err
 	}
