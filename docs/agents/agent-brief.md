@@ -39,7 +39,7 @@ Load with the Skill tool before editing: `mattpocock-skills:tdd`, plus every row
 - Run `npm ci` in web/ of your worktree before web commands.
 
 ## Finish
-1. `scripts/check.sh fast` must pass, plus `go build ./... && go vet ./...` and `go test -p 2 -run '<your new tests and the tests in files you changed>'` on the packages you touched. Run Playwright only if your change alters a page or a spec: then, under the e2e lock, the chain up to the affected specs (specs depend on users and data earlier specs create). Never run whole Go packages such as internal/api, the full Playwright suite or the full `scripts/check.sh` locally: CI runs them on the pull request and is the authority.
+1. `scripts/check.sh fast` must pass, plus `go build ./... && go vet ./...` and `go test -run '<the tests of the feature you changed>'` on the packages you touched. Only if web/ changed: typecheck, ESLint, `npm run build` and Vitest for the related test files (`npx vitest run <files>`). Run no Playwright locally, and never whole Go packages such as internal/api or the full `scripts/check.sh`: CI runs them on the pull request and is the authority.
 2. Run the `mattpocock-skills:code-review` skill on every diff, however small, with the fixed point you recorded in Start step 2 and the ticket #{N}, at LOW effort: spawn its Standards and Spec sub-agents with `effort: "low"`. Fix real findings.
 3. Commit on your worktree branch with conventional commit messages, each ending with the line: `Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>`.
 
@@ -54,5 +54,5 @@ Branch name and worktree path; commit list; exact test results (go test counts, 
 
 ## Standing rules
 - Read [web/e2e/README.md](../../web/e2e/README.md) before touching Playwright specs. Wrap every Playwright run in the machine-wide lock and reap leaked servers afterwards (parallel-development.md "Isolation"). Your servers use ports 8{N} and 8{N}+100.
-- If you change no Go, run tsc, ESLint, Vitest and `npm run build`, plus the Playwright chain only when a page or spec changed. Report exactly what you ran.
+- If you change no Go, run only the web checks above. You still write Playwright specs for UI flows; CI runs them. Report exactly what you ran.
 - Test keys must not be high-entropy literals (gitleaks). No live Provider or Meta calls.

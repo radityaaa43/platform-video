@@ -21,7 +21,7 @@ Each agent gets values no other running agent uses:
 
 ## Agent duties
 
-- Test-first at the spec's seams, required skills loaded, `scripts/check.sh fast`, `go build`/`go vet`, the new and changed Go tests (`-run`), and the Playwright chain up to the affected specs only when a page changed. Whole packages and the full suite run once, in CI on the pull request: internal/api alone takes 20 to 30 minutes locally with several agents on one PostgreSQL.
+- Test-first at the spec's seams, required skills loaded, `scripts/check.sh fast`, `go build`/`go vet`, the Go tests of the changed feature (`-run`), and the related Vitest files plus typecheck, lint and build only when web/ changed. No Playwright locally. Whole packages and the full suite, Playwright included, run once in CI on the pull request: internal/api alone takes 20 to 30 minutes locally with several agents on one PostgreSQL, and a Playwright chain queues behind the machine-wide lock.
 - Code review against the base commit (`code-review`, both sub-agents) on every diff, however small; the report quotes both verdicts.
 - Before touching `web/e2e`, read [web/e2e/README.md](../../web/e2e/README.md).
 - Build UI from the design system's standard components. A component the project lacks comes from shadcn/ui first (`npx shadcn@4.24.1 search` then `add`, blocks included: sidebar, dashboard, table, form, chart), restyled to the design-system tokens; hand-write a reusable component only when shadcn/ui has nothing suitable.
