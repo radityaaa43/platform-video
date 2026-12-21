@@ -37,6 +37,7 @@ type shotJSON struct {
 	SourceAssets    []assetJSON                         `json:"sourceAssets"`
 	ParentShotID    *int64                              `json:"parentShotId"`
 	Claims          []struct{ ID int64 }                `json:"claims"`
+	ProductState    *string                             `json:"productState"`
 }
 
 type variantJSON struct {

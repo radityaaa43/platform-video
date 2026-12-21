@@ -4081,6 +4081,11 @@ export interface components {
             sourceAssets: components["schemas"]["ShotAsset"][];
             /** @description The Approved Claims the script cites. */
             claims: components["schemas"]["ShotClaim"][];
+            /**
+             * @description The condition of the SKU in the Shot; part of its creative specification.
+             * @enum {string|null}
+             */
+            productState: "closed" | "open" | "in_use" | null;
         };
         ShotInput: {
             durationSeconds: number;
@@ -4107,6 +4112,11 @@ export interface components {
             sourceAssetIds: number[];
             /** @description The Brand's Approved Claims the script cites. Omitted means none. */
             claimIds?: number[];
+            /**
+             * @description Omitted or null means none.
+             * @enum {string|null}
+             */
+            productState?: "closed" | "open" | "in_use" | null;
         };
         StoryboardOptions: {
             /** @description The Brand's Approved Claims that are not revoked. */

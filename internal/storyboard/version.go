@@ -50,6 +50,7 @@ type Shot struct {
 	Framing, Action, Dialogue, AudioMode string
 	ProductionRoute, SuggestedRoute      string
 	RouteChosen                          bool
+	ProductState                         *string // closed, open or in_use; nil for none
 	SKU                                  *SKU
 	SKUAsset                             *Asset
 	Scene                                *SceneRef
@@ -311,6 +312,9 @@ func loadShots(ctx context.Context, q *db.Queries, brandID, versionID int64) ([]
 		if r.VariantID.Valid {
 			sh.VariantID = &r.VariantID.Int64
 		}
+		if r.ProductState.Valid {
+			sh.ProductState = &r.ProductState.String
+		}
 		if r.ParentShotID.Valid {
 			sh.ParentShotID = &r.ParentShotID.Int64
 		}
@@ -393,9 +397,10 @@ type ShotInput struct {
 	SKUID, SKUAssetID, SceneVersionID    *int64
 	SourceAssetIDs                       []int64
 	ClaimIDs                             []int64
+	ProductState                         *string
 }
 
-func sameID(have, want *int64) bool {
+func sameID[T comparable](have, want *T) bool {
 	return (have == nil) == (want == nil) && (have == nil || *have == *want)
 }
 
@@ -421,7 +426,7 @@ func (sh Shot) sameSpec(in ShotInput, route string) bool {
 		claims[i] = c.ID
 	}
 	return sh.DurationSeconds == int32(in.DurationSeconds) && sh.Framing == in.Framing && sh.Action == in.Action && sh.Dialogue == in.Dialogue &&
-		sh.AudioMode == in.AudioMode && sh.ProductionRoute == route && sameID(sku, in.SKUID) && sameID(asset, in.SKUAssetID) && sameID(scene, in.SceneVersionID) &&
+		sh.AudioMode == in.AudioMode && sh.ProductionRoute == route && sameID(sku, in.SKUID) && sameID(asset, in.SKUAssetID) && sameID(scene, in.SceneVersionID) && sameID(sh.ProductState, in.ProductState) &&
 		slices.Equal(slices.Sorted(slices.Values(sources)), in.SourceAssetIDs) && slices.Equal(claims, in.ClaimIDs)
 }
 
@@ -430,6 +435,13 @@ func ptrInt8(v *int64) pgtype.Int8 {
 		return pgtype.Int8{}
 	}
 	return pgtype.Int8{Int64: *v, Valid: true}
+}
+
+func ptrText(v *string) pgtype.Text {
+	if v == nil {
+		return pgtype.Text{}
+	}
+	return pgtype.Text{String: *v, Valid: true}
 }
 
 // UpdateShot rewrites the specification of a Shot in a draft Storyboard Version. A Shot the Ad owns is shared, so
@@ -496,7 +508,7 @@ func (s *Service) UpdateShot(ctx context.Context, actor access.Actor, brandID, v
 		if err := q.UpdateShot(ctx, db.UpdateShotParams{
 			ID: target, BrandID: brandID, DurationSeconds: int32(in.DurationSeconds), Framing: in.Framing, Action: in.Action, Dialogue: in.Dialogue,
 			AudioMode: in.AudioMode, ProductionRoute: route, RouteChosen: chosen, SkuID: ptrInt8(in.SKUID), SkuAssetID: ptrInt8(in.SKUAssetID),
-			SceneVersionID: ptrInt8(in.SceneVersionID), UpdatedAt: pgtype.Timestamptz{Time: s.now(), Valid: true},
+			SceneVersionID: ptrInt8(in.SceneVersionID), ProductState: ptrText(in.ProductState), UpdatedAt: pgtype.Timestamptz{Time: s.now(), Valid: true},
 		}); err != nil {
 			return err
 		}
@@ -541,6 +553,9 @@ func (s *Service) check(ctx context.Context, q *db.Queries, brandID, adID int64,
 	}
 	if in.ProductionRoute != "" && !slices.Contains(routes, in.ProductionRoute) {
 		bad = append(bad, "productionRoute")
+	}
+	if in.ProductState != nil && !slices.Contains(productStates, *in.ProductState) {
+		bad = append(bad, "productState")
 	}
 	skuOK := false
 	if in.SKUID != nil {

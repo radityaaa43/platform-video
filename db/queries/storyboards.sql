@@ -125,7 +125,7 @@ SELECT id, locked_at FROM storyboard_versions WHERE id = @id AND brand_id = @bra
 
 -- name: ListStoryboardShots :many
 SELECT s.id, s.ad_id, s.variant_id, s.parent_shot_id, s.role, ss.position, s.duration_seconds, s.framing, s.action, s.dialogue,
-       s.audio_mode, s.production_route, s.route_chosen,
+       s.audio_mode, s.production_route, s.route_chosen, s.product_state,
        s.sku_id, k.name AS sku_name, p.name AS product_name,
        s.sku_asset_id, r.version AS sku_asset_version, r.kind AS sku_asset_kind,
        s.scene_version_id, sv.version AS scene_version, sc.id AS scene_id, sc.name AS scene_name,
@@ -166,7 +166,7 @@ SELECT id, ad_id, variant_id, role FROM shots WHERE id = @id AND brand_id = @bra
 -- name: UpdateShot :exec
 UPDATE shots
 SET duration_seconds = @duration_seconds, framing = @framing, action = @action, dialogue = @dialogue, audio_mode = @audio_mode,
-    production_route = @production_route, route_chosen = @route_chosen,
+    production_route = @production_route, route_chosen = @route_chosen, product_state = sqlc.narg('product_state'),
     sku_id = sqlc.narg('sku_id'), sku_asset_id = sqlc.narg('sku_asset_id'), scene_version_id = sqlc.narg('scene_version_id'),
     updated_at = @updated_at
 WHERE id = @id AND brand_id = @brand_id;
@@ -191,9 +191,9 @@ SELECT count(*) FROM scene_versions WHERE id = @id AND brand_id = @brand_id;
 -- name: DuplicateShot :one
 -- A copy of a Shot owned by @variant_id, with its Storyboard-independent specification.
 INSERT INTO shots (brand_id, ad_id, variant_id, role, duration_seconds, framing, action, dialogue, audio_mode, production_route,
-                   route_chosen, sku_id, sku_asset_id, scene_version_id)
+                   route_chosen, sku_id, sku_asset_id, scene_version_id, product_state)
 SELECT s.brand_id, s.ad_id, @variant_id::bigint, s.role, s.duration_seconds, s.framing, s.action, s.dialogue, s.audio_mode, s.production_route,
-       s.route_chosen, s.sku_id, s.sku_asset_id, s.scene_version_id
+       s.route_chosen, s.sku_id, s.sku_asset_id, s.scene_version_id, s.product_state
 FROM shots s WHERE s.id = @id AND s.brand_id = @brand_id
 RETURNING id;
 

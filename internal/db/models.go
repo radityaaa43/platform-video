@@ -568,6 +568,7 @@ type Shot struct {
 	CreatedAt       pgtype.Timestamptz
 	UpdatedAt       pgtype.Timestamptz
 	ParentShotID    pgtype.Int8
+	ProductState    pgtype.Text
 }
 
 type ShotClaim struct {
