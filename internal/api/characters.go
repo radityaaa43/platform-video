@@ -296,6 +296,7 @@ type characterStudyJSON struct {
 	EstimatedMicros int64     `json:"estimatedMicros"`
 	ActualMicros    *int64    `json:"actualMicros,omitempty"`
 	SHA256          string    `json:"sha256,omitempty"`
+	ContentType     string    `json:"contentType,omitempty"`
 	Description     string    `json:"description,omitempty"`
 	Chosen          bool      `json:"chosen"`
 	CreatedBy       string    `json:"createdBy"`
@@ -307,7 +308,8 @@ func toStudiesJSON(s catalog.Studies) map[string]any {
 	for _, st := range s.Studies {
 		out = append(out, characterStudyJSON{ID: st.ID, Source: st.Source, Status: st.Status, FailureReason: st.FailureReason, TemplateID: st.TemplateID,
 			TemplateVersion: st.TemplateVersion, Model: st.Model, Settings: st.Settings, Prompt: st.Prompt, EstimatedMicros: st.EstimatedMicros,
-			ActualMicros: st.ActualMicros, SHA256: st.SHA256, Description: st.Description, Chosen: st.Chosen, CreatedBy: st.CreatedBy, CreatedAt: st.CreatedAt})
+			ActualMicros: st.ActualMicros, SHA256: st.SHA256, ContentType: st.ContentType, Description: st.Description, Chosen: st.Chosen,
+			CreatedBy: st.CreatedBy, CreatedAt: st.CreatedAt})
 	}
 	body := map[string]any{"studies": out}
 	if s.EstimateMicros != nil {
@@ -334,11 +336,16 @@ func (s *server) generateCharacterStudies(w http.ResponseWriter, r *http.Request
 			Count   int    `json:"count"`
 			SceneID int64  `json:"sceneId"`
 			Setting string `json:"setting"`
+			// A voice design's: the voice-description Study it designs from, and the preview text with its language.
+			StudyID     int64  `json:"studyId"`
+			Language    string `json:"language"`
+			PreviewText string `json:"previewText"`
 		}
 		if !decode(w, r, &body) {
 			return
 		}
-		st, err := s.cat.GenerateStudies(r.Context(), actor(r), ownerOf(r), pathID(r, "characterID"), version, body.Source, body.Count, body.SceneID, body.Setting)
+		st, err := s.cat.GenerateStudies(r.Context(), actor(r), ownerOf(r), pathID(r, "characterID"), version, body.Source, body.Count, body.SceneID, body.Setting,
+			catalog.VoiceDesignInput{StudyID: body.StudyID, Language: body.Language, PreviewText: body.PreviewText})
 		if err != nil {
 			s.fail(w, r, err)
 			return
@@ -361,6 +368,23 @@ func (s *server) extractCharacterTraits(w http.ResponseWriter, r *http.Request) 
 func (s *server) chooseCharacterStudy(w http.ResponseWriter, r *http.Request) {
 	s.withVersion(w, r, func(version int32) {
 		v, err := s.cat.ChooseStudy(r.Context(), actor(r), ownerOf(r), pathID(r, "characterID"), version, pathID(r, "studyID"))
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, toCharacterVersionJSON(v))
+	})
+}
+
+func (s *server) saveCharacterStudyVoice(w http.ResponseWriter, r *http.Request) {
+	s.withVersion(w, r, func(version int32) {
+		var body struct {
+			Name string `json:"name"`
+		}
+		if !decode(w, r, &body) {
+			return
+		}
+		v, err := s.cat.SaveStudyVoice(r.Context(), actor(r), ownerOf(r), pathID(r, "characterID"), version, pathID(r, "studyID"), body.Name)
 		if err != nil {
 			s.fail(w, r, err)
 			return

@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 
@@ -15,6 +16,7 @@ import (
 	"github.com/radityaaa43/platform-video/internal/audit"
 	"github.com/radityaaa43/platform-video/internal/db"
 	"github.com/radityaaa43/platform-video/internal/prompt"
+	"github.com/radityaaa43/platform-video/internal/provider"
 )
 
 // MaxStudies is how many Character Studies one action may ask for (ADR-0014).
@@ -23,11 +25,16 @@ const MaxStudies = 4
 // ErrStudyNotReady means the Study has no image to choose: it is still being made, or it was refused or failed (HTTP 409).
 var ErrStudyNotReady = errors.New("character study has no image")
 
+// ErrStudySaved means the voice preview is already saved as a Voice Version, so no second vendor voice is made (HTTP 409).
+var ErrStudySaved = errors.New("character study already saved")
+
 // StudyQueue queues the Render Job of one Character Study, with its Cost Entry, in the caller's transaction; the
 // insert-only production Runner does. Its estimate is the rate card's, information and never a gate (ADR-0013).
+// CreateVoice makes a voice-design Study's preview a voice of the vendor account and returns its voice ID.
 type StudyQueue interface {
 	StudyEstimateMicros() int64
 	QueueStudy(ctx context.Context, tx pgx.Tx, s StudyRequest) (renderJobID int64, err error)
+	CreateVoice(ctx context.Context, name, description, generatedVoiceID string) (voiceID string, err error)
 }
 
 // StudyRequest is one Character Study to generate.
@@ -39,8 +46,18 @@ type StudyRequest struct {
 	Candidate          int
 	RequestedBy        int64
 	Prompt             prompt.Prompt
-	Reference          *StudyReference // the master portrait sent as image 1; nil for a Study from the description
+	Reference          *StudyReference // the master portrait sent as image 1; nil for a Study from the description or a voice design
 	Scene              *StudyReference // the Scene version a placement Study is sent as image 2; nil for every other Study
+	PreviewText        string          // a voice design's, in Language
+	Language           string
+}
+
+// VoiceDesignInput is what a voice-design action needs beyond its count: the voice-description Study it designs from,
+// and the preview text (100 to 1000 characters) with its language.
+type VoiceDesignInput struct {
+	StudyID     int64
+	Language    string
+	PreviewText string
 }
 
 // StudyReference is the image a Study is sent, with the Storage key the Provider reads it from.
@@ -63,9 +80,10 @@ type Study struct {
 	Prompt          string
 	EstimatedMicros int64
 	ActualMicros    *int64
-	SHA256          string // of its image; empty without one
-	Description     string // the physical description a trait extraction wrote; empty otherwise
-	Chosen          bool   // the draft holds its image: as its master portrait or an angle, or as gate evidence
+	SHA256          string // of its file; empty without one
+	ContentType     string // of its file: an image, or a voice preview's audio
+	Description     string // what a trait extraction or voice-description Study wrote; empty otherwise
+	Chosen          bool   // the draft holds its image (master portrait, angle or gate evidence), or its voice preview is a saved Voice Version
 	CreatedBy       string
 	CreatedAt       time.Time
 }
@@ -97,6 +115,9 @@ var studySources = map[string]studySource{
 	"recreate":      {template: "step03.recreate", becomes: "scene"},
 	"place":         {template: "step03.place", becomes: "scene", setting: true},
 	"street":        {template: "step03.street", becomes: "scene", setting: true},
+	// Step 04: a voice description is written from the master portrait; a voice design is a preview of one.
+	"voice_description": {template: "step04.voice"},
+	"voice_design":      {},
 }
 
 // sourceOf is a Study's source. A trait extraction, and a Study queued before its source was recorded, are told by
@@ -147,8 +168,8 @@ func (s *Service) studies(ctx context.Context, q *db.Queries, owner Owner, chara
 	}
 	for _, r := range rows {
 		st := Study{ID: r.ID, Source: sourceOf(r.Source, r.TemplateID), Status: "pending", TemplateID: r.TemplateID, TemplateVersion: int(r.TemplateVersion), Model: r.Model,
-			Settings: r.Settings, Prompt: r.Prompt, EstimatedMicros: r.EstimatedCostMicros, SHA256: r.Sha256, Description: r.Description, Chosen: r.Chosen,
-			CreatedBy: r.CreatedBy, CreatedAt: r.CreatedAt.Time}
+			Settings: r.Settings, Prompt: r.Prompt, EstimatedMicros: r.EstimatedCostMicros, SHA256: r.Sha256, ContentType: r.ContentType, Description: r.Description,
+			Chosen: r.Chosen, CreatedBy: r.CreatedBy, CreatedAt: r.CreatedAt.Time}
 		if r.ActualCostMicros.Valid {
 			st.ActualMicros = &r.ActualCostMicros.Int64
 		}
@@ -171,9 +192,10 @@ func (s *Service) studies(ctx context.Context, q *db.Queries, owner Owner, chara
 
 // GenerateStudies queues count (1 to 4) Studies of a draft Character Version from source: master portraits from its
 // physical description (text-to-image) or with Step 01 Option 3 or 4, the reference angles and the cross-scene test from
-// its master portrait, or a Step 03 placement into the Brand Scene sceneID, set in setting for place and street. Each is
+// its master portrait, or a Step 03 placement into the Brand Scene sceneID, set in setting for place and street. A Step 04
+// voice description is written from its master portrait, and a voice design is a preview of one, as design asks. Each is
 // a Render Job of the Character Version with its Cost Entry, made by the worker; the version's row lock orders them.
-func (s *Service) GenerateStudies(ctx context.Context, actor access.Actor, owner Owner, characterID int64, version int32, source string, count int, sceneID int64, setting string) (Studies, error) {
+func (s *Service) GenerateStudies(ctx context.Context, actor access.Actor, owner Owner, characterID int64, version int32, source string, count int, sceneID int64, setting string, design VoiceDesignInput) (Studies, error) {
 	var out Studies
 	err := pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
 		q := db.New(tx)
@@ -209,7 +231,14 @@ func (s *Service) GenerateStudies(ctx context.Context, actor access.Actor, owner
 		}
 		var p prompt.Prompt
 		var ref *StudyReference
+		var preview, lang string
 		switch {
+		case source == "voice_design":
+			description, err := voiceDescription(ctx, q, owner, characterID, version, design)
+			if err != nil {
+				return err
+			}
+			p, preview, lang = prompt.VoiceDesign(description), strings.TrimSpace(design.PreviewText), design.Language
 		case source == "description":
 			if strings.TrimSpace(in.PhysicalDescription) == "" {
 				return ErrInvalidInput
@@ -230,7 +259,7 @@ func (s *Service) GenerateStudies(ctx context.Context, actor access.Actor, owner
 		for i := 1; i <= count; i++ {
 			n := int(made) + i
 			jobID, err := s.Studies.QueueStudy(ctx, tx, StudyRequest{Operation: fmt.Sprintf("character-version-%d-study-%d", versionID, n), Source: source, Owner: owner,
-				CharacterVersionID: versionID, Candidate: n, RequestedBy: actor.UserID, Prompt: p, Reference: ref, Scene: scene})
+				CharacterVersionID: versionID, Candidate: n, RequestedBy: actor.UserID, Prompt: p, Reference: ref, Scene: scene, PreviewText: preview, Language: lang})
 			if err != nil {
 				return err
 			}
@@ -250,6 +279,74 @@ func (s *Service) GenerateStudies(ctx context.Context, actor access.Actor, owner
 		return err
 	})
 	return out, err
+}
+
+// voiceDescription is what a voice design is made from: the description a succeeded voice-description Study of the same
+// draft wrote, checked with the preview text and language the design asks for.
+func voiceDescription(ctx context.Context, q *db.Queries, owner Owner, characterID int64, version int32, d VoiceDesignInput) (string, error) {
+	if n := utf8.RuneCountInString(strings.TrimSpace(d.PreviewText)); n < 100 || n > 1000 || !language.MatchString(d.Language) {
+		return "", ErrInvalidInput
+	}
+	st, err := q.GetCharacterStudy(ctx, db.GetCharacterStudyParams{ID: d.StudyID, CharacterID: characterID, Version: version, BrandID: owner.column()})
+	if errors.Is(err, pgx.ErrNoRows) || err == nil && (st.Source != "voice_description" || !st.Description.Valid) {
+		return "", ErrInvalidInput
+	}
+	return st.Description.String, err
+}
+
+// SaveStudyVoice saves a voice-design Study's preview as a new Voice of the owner named name: the vendor voice is created
+// from the preview's generated voice ID, and the preview becomes the Voice's first Voice Version, spoken by that voice ID.
+// The draft's Voice Version check then cites it, as RecordVoiceCheck does.
+func (s *Service) SaveStudyVoice(ctx context.Context, actor access.Actor, owner Owner, characterID int64, version int32, studyID int64, name string) (CharacterVersion, error) {
+	if err := s.precheck(ctx, actor, owner, characterID, version); err != nil {
+		return CharacterVersion{}, err
+	}
+	name, err := cleanName(name)
+	if err != nil {
+		return CharacterVersion{}, err
+	}
+	st, err := db.New(s.Pool).GetCharacterStudy(ctx, db.GetCharacterStudyParams{ID: studyID, CharacterID: characterID, Version: version, BrandID: owner.column()})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return CharacterVersion{}, access.ErrNotVisible
+	} else if err != nil {
+		return CharacterVersion{}, err
+	}
+	if !st.GeneratedVoiceID.Valid {
+		return CharacterVersion{}, ErrStudyNotReady
+	}
+	if st.VoiceSaved {
+		return CharacterVersion{}, ErrStudySaved
+	}
+	// shortcut: the vendor voice is created before the transaction, so a name already taken leaves an unused vendor voice
+	// (free, deletable at ElevenLabs); check the name first if that ever matters.
+	voiceID, err := s.Studies.CreateVoice(ctx, name, st.Prompt, st.GeneratedVoiceID.String)
+	if errors.Is(err, provider.ErrRejected) {
+		return CharacterVersion{}, Rejection("voice_rejected")
+	} else if err != nil {
+		return CharacterVersion{}, err
+	}
+	if !vendorVoiceID.MatchString(voiceID) {
+		return CharacterVersion{}, fmt.Errorf("the vendor answered with an unusable voice ID %q", voiceID)
+	}
+	return s.changeDraft(ctx, actor, owner, characterID, version, func(q *db.Queries, versionID int64) (audit.Event, error) {
+		v, err := q.CreateVoice(ctx, db.CreateVoiceParams{BrandID: owner.column(), Name: name, CreatedBy: actor.UserID})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return audit.Event{}, ErrNameTaken
+		} else if err != nil {
+			return audit.Event{}, err
+		}
+		ext := map[string]string{"audio/mpeg": "mp3", "audio/wave": "wav"}[st.ContentType.String]
+		vv, err := q.InsertVoiceVersion(ctx, db.InsertVoiceVersionParams{BrandID: owner.column(), VoiceID: v.ID, Language: st.Language, ObjectKey: st.ObjectKey.String,
+			OriginalFilename: fmt.Sprintf("study-%d.%s", st.ID, ext), ContentType: st.ContentType.String, SizeBytes: st.SizeBytes.Int64, Sha256: st.Sha256.String,
+			CreatedBy: actor.UserID, Provider: "elevenlabs", ProviderVoiceID: voiceID})
+		if err != nil {
+			return audit.Event{}, err
+		}
+		_, err = q.UpsertCharacterCheck(ctx, db.UpsertCharacterCheckParams{BrandID: owner.column(), CharacterVersionID: versionID, CheckKey: "voice_version",
+			VoiceVersionID: pgInt8(vv.ID), RecordedBy: actor.UserID})
+		return audit.Event{Action: "character.study_voice_saved", Metadata: map[string]string{"study_id": strconv.FormatInt(st.ID, 10),
+			"voice_id": strconv.FormatInt(v.ID, 10), "voice_version_id": strconv.FormatInt(vv.ID, 10), "provider_voice_id": voiceID}}, err
+	})
 }
 
 // ChooseStudy puts a Study's image into the draft Character Version as an upload of it would be: a master-portrait Study

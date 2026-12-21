@@ -26,14 +26,18 @@ VALUES (sqlc.narg('brand_id')::bigint, @character_version_id, @render_job_id, @c
 -- name: ListCharacterStudies :many
 -- The Studies of a Character Version, newest first, with what their Render Job recorded: the Prompt Template, model,
 -- settings and prompt, its status and cost. chosen is whether the draft holds its image now: as its master portrait or
--- an angle, or as gate evidence; description is what a trait extraction wrote.
+-- an angle, or as gate evidence; or whether its voice preview is a saved Voice Version. description is what a trait
+-- extraction or voice-description Study wrote.
 SELECT st.id, COALESCE(j.input->>'study_source', '')::text AS source, COALESCE(st.sha256, '')::text AS sha256,
+       COALESCE(st.content_type, '')::text AS content_type,
        COALESCE(st.description, '')::text AS description, j.status, COALESCE(j.failure_code, '')::text AS failure_code,
        COALESCE(j.input->>'template_id', '')::text AS template_id, COALESCE((j.input->>'template_version')::int, 0)::int AS template_version,
        COALESCE(j.input->>'model', '')::text AS model, COALESCE(j.input->>'settings', '')::text AS settings,
        COALESCE(j.input->>'prompt', '')::text AS prompt, j.estimated_cost_micros, j.actual_cost_micros,
-       COALESCE(st.sha256 IN (SELECT ci.sha256 FROM character_images ci WHERE ci.character_version_id = v.id
-                              UNION ALL SELECT cc.sha256 FROM character_checks cc WHERE cc.character_version_id = v.id), false)::boolean AS chosen,
+       (COALESCE(st.sha256 IN (SELECT ci.sha256 FROM character_images ci WHERE ci.character_version_id = v.id
+                               UNION ALL SELECT cc.sha256 FROM character_checks cc WHERE cc.character_version_id = v.id), false)
+        OR EXISTS (SELECT 1 FROM voice_versions vv WHERE vv.object_key = st.object_key AND vv.provider_voice_id IS NOT NULL
+                   AND vv.brand_id IS NOT DISTINCT FROM st.brand_id))::boolean AS chosen,
        u.email AS created_by, st.created_at
 FROM character_studies st
 JOIN character_versions v ON v.id = st.character_version_id
@@ -44,11 +48,15 @@ WHERE v.character_id = @character_id AND v.version = @version
 ORDER BY st.id DESC;
 
 -- name: GetCharacterStudy :one
--- One Study of the owner's Character Version, with its image; the image columns are NULL until the job succeeds. scene_id
--- is the Scene a placement Study was sent, else 0.
-SELECT st.id, st.object_key, st.content_type, st.size_bytes, st.sha256, st.width, st.height,
+-- One Study of the owner's Character Version, with its file or written description; they are NULL until the job
+-- succeeds. scene_id is the Scene a placement Study was sent, else 0; language is a voice preview's, prompt the voice
+-- description it was designed from, and voice_saved whether a Voice Version was saved from it.
+SELECT st.id, st.object_key, st.content_type, st.size_bytes, st.sha256, st.width, st.height, st.description, st.generated_voice_id,
        COALESCE(j.input->>'study_source', '')::text AS source, COALESCE(j.input->>'template_id', '')::text AS template_id,
-       COALESCE(sv.scene_id, 0)::bigint AS scene_id
+       COALESCE(sv.scene_id, 0)::bigint AS scene_id,
+       COALESCE(j.input->>'language', '')::text AS language, COALESCE(j.input->>'prompt', '')::text AS prompt,
+       EXISTS (SELECT 1 FROM voice_versions vv WHERE vv.object_key = st.object_key AND vv.provider_voice_id IS NOT NULL
+               AND vv.brand_id IS NOT DISTINCT FROM st.brand_id)::boolean AS voice_saved
 FROM character_studies st
 JOIN character_versions v ON v.id = st.character_version_id
 JOIN render_jobs j ON j.id = st.render_job_id
@@ -57,11 +65,13 @@ WHERE st.id = @id AND v.character_id = @character_id AND v.version = @version
   AND (v.brand_id = sqlc.narg('brand_id')::bigint OR (sqlc.narg('brand_id')::bigint IS NULL AND v.brand_id IS NULL));
 
 -- name: SetCharacterStudyImage :exec
--- Set once, when the Study's Render Job succeeds.
+-- Set once, when the Study's Render Job succeeds: an image with its size in pixels, or a voice preview with its
+-- generated voice ID.
 UPDATE character_studies
-SET object_key = @object_key, content_type = @content_type, size_bytes = @size_bytes, sha256 = @sha256, width = @width, height = @height
+SET object_key = @object_key, content_type = @content_type, size_bytes = @size_bytes, sha256 = @sha256, width = @width, height = @height,
+    generated_voice_id = sqlc.narg('generated_voice_id')::text
 WHERE render_job_id = @render_job_id AND object_key IS NULL;
 
 -- name: SetCharacterStudyDescription :exec
--- Set once, when a trait extraction's Render Job succeeds.
+-- Set once, when a trait extraction's or voice-description Study's Render Job succeeds.
 UPDATE character_studies SET description = @description WHERE render_job_id = @render_job_id AND description IS NULL;

@@ -61,6 +61,8 @@ export function StudyPanel({ studies, base, editable, ready, hidden, scenes }: {
   const estimate = studies.estimateMicros;
   const dialog = { estimate, hidden };
   const anything = masters.length + references.length + placements.length > 0;
+  // Voice Studies have their own panel (VoiceStudyPanel); this one compares master portraits.
+  const portraits = studies.studies.filter((s) => s.source !== "voice_description" && s.source !== "voice_design");
   return (
     <Section
       title="Character Study"
@@ -90,10 +92,10 @@ export function StudyPanel({ studies, base, editable, ready, hidden, scenes }: {
           ? "Isi deskripsi fisik, atau subjek dan kata ganti, agar Study bisa dibuat."
           : "Potret master dari deskripsi fisik atau dengan Option 3 dan Option 4, lalu dari potret master: tiga sudut referensi, uji lintas Scene dan penempatan di Scene Brand. Bandingkan hasilnya, lalu pilih yang dipakai sebagai potret master, sudut referensi atau bukti uji Scene."}
       </p>
-      {studies.studies.length > 0 ? (
+      {portraits.length > 0 ? (
         <MediaGrid>
-          {studies.studies.map((s, i) => (
-            <StudyTile key={s.id} s={s} n={studies.studies.length - i} base={base} editable={editable} hidden={hidden} />
+          {portraits.map((s, i) => (
+            <StudyTile key={s.id} s={s} n={portraits.length - i} base={base} editable={editable} hidden={hidden} />
           ))}
         </MediaGrid>
       ) : null}

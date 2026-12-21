@@ -38,6 +38,10 @@ const (
 	StepVoice          = "voice"
 	StepTalkingVideo   = "talking_video"
 	StepMasterPortrait = "master_portrait" // a Character Study's still: owned by a draft Character Version, not a Shot
+	// The voice Character Studies of SOP Step 04: the voice description a vision model writes from the master portrait,
+	// and one Voice Design preview of that description.
+	StepVoiceDescription = "voice_description"
+	StepVoiceDesign      = "voice_design"
 )
 
 // KeyframeProvider generates the stills of a Shot. Like every paid Provider it honors the idempotency key, so Find can
@@ -57,6 +61,23 @@ type KeyframeProvider interface {
 type StillMaker interface {
 	KeyframeProvider
 	MakeKeyframe(context.Context, provider.Keyframe) (provider.Still, error)
+}
+
+// VoiceDesigner is a VoiceProvider that also designs voices (ElevenLabs Voice Design, SOP Step 04). A design answers
+// with its preview in the same call, as speech does, so an uncertain call waits for an operator, never a second paid
+// call. CreateVoice makes a chosen preview a voice of the vendor account.
+type VoiceDesigner interface {
+	VoiceProvider
+	EstimateVoiceDesignMicros(provider.VoiceDesign) int64
+	DesignVoice(context.Context, provider.VoiceDesign) (provider.VoicePreview, error)
+	CreateVoice(ctx context.Context, name, description, generatedVoiceID string) (voiceID string, err error)
+}
+
+// VoicePrompter writes the voice description of SOP Step 04 from the master portrait (Claude vision), in one call.
+type VoicePrompter interface {
+	Name() string
+	EstimateVoicePromptMicros() int64
+	WriteVoicePrompt(context.Context, provider.VoicePrompt) (provider.VoiceDescription, error)
 }
 
 // ActionProvider animates a keyframe: image-to-video, or Motion Transfer from source assets.
@@ -147,6 +168,14 @@ type KeyframeInput struct {
 	SKUAssetID         int64  `json:"sku_asset_id,omitempty"`
 	StudySource        string `json:"study_source,omitempty"` // a Character Study's source, such as side_profile
 	RenderLog
+}
+
+// StudyInput is what a Character Study's Render Job is idempotent over: a keyframe input with the Study's render log,
+// and for a voice design the preview text and its language.
+type StudyInput struct {
+	KeyframeInput
+	PreviewText string `json:"preview_text,omitempty"`
+	Language    string `json:"language,omitempty"`
 }
 
 // ActionInput is what an action Render Job is idempotent over.
@@ -366,11 +395,13 @@ func (r *Runner) StudyEstimateMicros() int64 {
 }
 
 // QueueStudy records the Render Job of one Character Study (ADR-0014) in tx: owned by the draft Character Version, with
-// its Cost Entry attributed to the Character's Brand or, for an Agency-owned Character, to Agency Overhead. Its input is
-// a keyframe input with the Study's render log, so the worker makes it on the keyframe still Provider.
+// its Cost Entry attributed to the Character's Brand or, for an Agency-owned Character, to Agency Overhead. A master
+// portrait is made on the keyframe still Provider, a voice description on the VoicePrompter and a voice design on the
+// voice Provider, each priced by its own rate card.
 func (r *Runner) QueueStudy(ctx context.Context, tx pgx.Tx, s catalog.StudyRequest) (int64, error) {
-	in := KeyframeInput{Candidate: s.Candidate, Prompt: s.Prompt.Text, CharacterVersionID: s.CharacterVersionID, StudySource: s.Source,
-		RenderLog: RenderLog{TemplateID: s.Prompt.TemplateID, TemplateVersion: s.Prompt.Version, Model: s.Prompt.Model, Settings: s.Prompt.Settings}}
+	in := StudyInput{KeyframeInput: KeyframeInput{Candidate: s.Candidate, Prompt: s.Prompt.Text, CharacterVersionID: s.CharacterVersionID, StudySource: s.Source,
+		RenderLog: RenderLog{TemplateID: s.Prompt.TemplateID, TemplateVersion: s.Prompt.Version, Model: s.Prompt.Model, Settings: s.Prompt.Settings}},
+		PreviewText: s.PreviewText, Language: s.Language}
 	if ref := s.Reference; ref != nil {
 		in.References = []Reference{{Kind: "character_image", ID: ref.ID, SHA256: ref.SHA256, Key: ref.Key}}
 	}
@@ -382,10 +413,23 @@ func (r *Runner) QueueStudy(ctx context.Context, tx pgx.Tx, s catalog.StudyReque
 	if err != nil {
 		return 0, err
 	}
+	step, prov, est := StepMasterPortrait, r.Keyframes.Name(), r.StudyEstimateMicros()
+	switch s.Source {
+	case StepVoiceDescription:
+		if r.Prompter == nil {
+			return 0, errors.New("no VoicePrompter is set for voice description Studies")
+		}
+		step, prov, est = s.Source, r.Prompter.Name(), r.Prompter.EstimateVoicePromptMicros()
+	case StepVoiceDesign:
+		d, err := r.designer()
+		if err != nil {
+			return 0, err
+		}
+		step, prov, est = s.Source, d.Name(), d.EstimateVoiceDesignMicros(provider.VoiceDesign{Description: s.Prompt.Text, Text: s.PreviewText})
+	}
 	brand := pgtype.Int8{Int64: s.Owner.BrandID, Valid: !s.Owner.Agency}
-	est := r.StudyEstimateMicros()
 	q := db.New(tx)
-	id, err := q.CreateCharacterRenderJob(ctx, db.CreateCharacterRenderJobParams{OperationID: s.Operation, Step: StepMasterPortrait, Provider: r.Keyframes.Name(),
+	id, err := q.CreateCharacterRenderJob(ctx, db.CreateCharacterRenderJobParams{OperationID: s.Operation, Step: step, Provider: prov,
 		Input: raw, InputChecksum: checksum(raw), EstimatedMicros: est, BrandID: brand, CharacterVersionID: pgInt(s.CharacterVersionID), RequestedBy: pgInt(s.RequestedBy)})
 	if err != nil {
 		return 0, err
@@ -395,6 +439,23 @@ func (r *Runner) QueueStudy(ctx context.Context, tx pgx.Tx, s catalog.StudyReque
 	}
 	_, err = r.Client.InsertTx(ctx, tx, RenderArgs{RenderJobID: id}, nil)
 	return id, err
+}
+
+// CreateVoice makes a voice-design Study's preview a voice of the vendor account and returns its voice ID.
+func (r *Runner) CreateVoice(ctx context.Context, name, description, generatedVoiceID string) (string, error) {
+	d, err := r.designer()
+	if err != nil {
+		return "", err
+	}
+	return d.CreateVoice(ctx, name, description, generatedVoiceID)
+}
+
+// designer is the voice Provider as a VoiceDesigner, which every voice Provider but a speech-only one is.
+func (r *Runner) designer() (VoiceDesigner, error) {
+	if d, ok := r.Voice.(VoiceDesigner); ok {
+		return d, nil
+	}
+	return nil, fmt.Errorf("the voice Provider %s designs no voices", r.Voice.Name())
 }
 
 // afterKeyframe starts the action job, or the talking candidates, of a Shot from the first of its stills that passed Take

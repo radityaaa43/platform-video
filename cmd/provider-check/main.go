@@ -1,4 +1,5 @@
-// Command provider-check validates Voice, Talking Video, action (fal.ai Wan 2.2) and keyframe (OpenAI Images) Providers.
+// Command provider-check validates Voice, Voice Design (ElevenLabs), Talking Video, action (fal.ai Wan 2.2) and keyframe
+// (OpenAI Images) Providers.
 // It uses the Fake Provider unless --live is given; live runs need --max-cost <= 5 USD
 // and stop before submit when the estimate is higher.
 package main
@@ -39,6 +40,8 @@ commands:
            you presigned to expire within 15 minutes)
   keyframe --refs a.png,b.jpg,c.png --prompt "..." [--out keyframe.png]   (OpenAI gpt-image-2.6-sunburst edit, 9:16
            2K, quality medium; reference files in Prompt Template order, at most 16; live only, saves nothing but the still)
+  voice-design --description "..." --text "..." [--name N] [--out preview.mp3]   (ElevenLabs Voice Design eleven_ttv_v3:
+           preview text 100-1000 characters; --name also creates the voice; live only, saves nothing but the preview)
   qc       --take N --aspect pronunciation|identity|lip_sync|artifacts --result PASS|FAIL --reviewer NAME [--notes "..."]
   resolve  --op ID (--external-id X | --failed [--cost-usd N]) --notes "what the vendor shows"
   report
@@ -90,6 +93,8 @@ func run(ctx context.Context, cmd string, args []string) error {
 	externalID := fs.String("external-id", "", "vendor job ID found during reconciliation")
 	failed := fs.Bool("failed", false, "close an ambiguous job as failed")
 	costUSD := fs.Float64("cost-usd", -1, "what the vendor charged for a failed job, if known")
+	description := fs.String("description", "", "voice description, for voice-design")
+	name := fs.String("name", "", "voice name; voice-design then also creates the voice")
 	fs.Parse(args)
 
 	if *live && (*maxCost <= 0 || *maxCost > runCapUSD) {
@@ -111,6 +116,9 @@ func run(ctx context.Context, cmd string, args []string) error {
 	if cmd == "keyframe" { // writes only the still, so it needs no database
 		return keyframe(ctx, *live, maxMicros, provider.Keyframe{Prompt: *text, IdempotencyKey: *op,
 			References: strings.FieldsFunc(*refs, func(r rune) bool { return r == ',' })}, cmp.Or(*out, "keyframe.png"))
+	}
+	if cmd == "voice-design" { // writes only the preview, so it needs no database
+		return voiceDesign(ctx, *live, maxMicros, provider.VoiceDesign{Description: *description, Text: *text}, *name, cmp.Or(*out, "preview.mp3"))
 	}
 	url := os.Getenv("DATABASE_URL")
 	if url == "" {
@@ -308,6 +316,43 @@ func keyframe(ctx context.Context, live bool, maxMicros int64, k provider.Keyfra
 		return err
 	}
 	fmt.Printf("done model=%s still=%s (%d bytes) cost=$%.4f (provider) estimate=$%.4f\n", provider.OpenAIImageModel, out, len(still.PNG), usd(still.CostMicros), usd(est))
+	return nil
+}
+
+// voiceDesign designs one voice preview on ElevenLabs and writes it to out; with name it also creates the voice from it.
+// It has no fake: only --live runs it, once, after the estimate is checked against --max-cost.
+func voiceDesign(ctx context.Context, live bool, maxMicros int64, d provider.VoiceDesign, name, out string) error {
+	if !live {
+		return errors.New("voice-design has no fake: add --live --max-cost <USD>")
+	}
+	rate, err := envUSDMicros("ELEVENLABS_USD_PER_1K_CHARS")
+	if err != nil {
+		return err
+	}
+	if os.Getenv("ELEVENLABS_API_KEY") == "" {
+		return errors.New("--live needs ELEVENLABS_API_KEY in .env")
+	}
+	p := &provider.ElevenLabs{APIKey: os.Getenv("ELEVENLABS_API_KEY"), HTTP: &http.Client{Timeout: 2 * time.Minute}, MicrosPerKChars: rate, MaxCallMicros: maxMicros}
+	est := p.EstimateVoiceDesignMicros(d)
+	preview, err := p.DesignVoice(ctx, d)
+	if errors.Is(err, provider.ErrAmbiguous) {
+		return fmt.Errorf("%w: ElevenLabs may have designed and charged the preview; check its usage before another run. Do not resend", err)
+	} else if err != nil {
+		return err
+	}
+	if err := os.WriteFile(out, preview.Audio, 0o600); err != nil {
+		return err
+	}
+	fmt.Printf("done model=%s preview=%s generated_voice_id=%s cost=$%.4f (%s) estimate=$%.4f\n", provider.ElevenLabsDesignModel, out, preview.GeneratedVoiceID,
+		usd(preview.CostMicros), preview.CostSource, usd(est))
+	if name == "" {
+		return nil
+	}
+	voiceID, err := p.CreateVoice(ctx, name, d.Description, preview.GeneratedVoiceID)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("created voice_id=%s\n", voiceID)
 	return nil
 }
 

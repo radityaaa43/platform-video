@@ -2031,6 +2031,8 @@ export interface paths {
          *     Character. A count outside 1 to 4, an unknown source, one the draft cannot fill yet, or a sceneId or
          *     setting the source does not take answers 400 invalid_input; a Scene outside the Brand 404; a locked
          *     version 409 version_locked. Editor and Account Manager only. Needs X-CSRF-Token.
+         *     SOP Step 04 (ticket #197): source "voice_description" writes the ElevenLabs Voice Design prompt from the master
+         *     portrait with the Step 04 Prompt Template; "voice_design" makes one voice preview per Study from a voice description.
          */
         post: operations["generateCharacterStudies"];
         delete?: never;
@@ -2116,6 +2118,33 @@ export interface paths {
          *     X-CSRF-Token.
          */
         post: operations["chooseCharacterStudy"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/brands/{brandId}/characters/{characterId}/versions/{version}/studies/{studyId}/voice": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                characterId: number;
+                version: number;
+                studyId: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Save a voice-design Study's preview as a new Voice named name: the ElevenLabs voice is created from the preview, and
+         *     the preview becomes the Voice's first Voice Version with that voice ID, which the draft's Voice Version check then
+         *     cites. A Study without a preview answers 409 study_not_ready; one already saved 409 study_saved; a name in use 409; a refusal by ElevenLabs 400
+         *     voice_rejected; a locked version 409 version_locked. Editor and Account Manager only. Needs X-CSRF-Token.
+         */
+        post: operations["saveCharacterStudyVoice"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2267,6 +2296,8 @@ export interface paths {
          *     Character. A count outside 1 to 4, an unknown source, one the draft cannot fill yet, or a sceneId or
          *     setting the source does not take answers 400 invalid_input; a Scene outside the Brand 404; a locked
          *     version 409 version_locked. Agency Admin only. Needs X-CSRF-Token.
+         *     SOP Step 04 (ticket #197): source "voice_description" writes the ElevenLabs Voice Design prompt from the master
+         *     portrait with the Step 04 Prompt Template; "voice_design" makes one voice preview per Study from a voice description.
          */
         post: operations["generateAgencyCharacterStudies"];
         delete?: never;
@@ -2349,6 +2380,32 @@ export interface paths {
          *     X-CSRF-Token.
          */
         post: operations["chooseAgencyCharacterStudy"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agency/characters/{characterId}/versions/{version}/studies/{studyId}/voice": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                characterId: number;
+                version: number;
+                studyId: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Save a voice-design Study's preview as a new Voice named name: the ElevenLabs voice is created from the preview, and
+         *     the preview becomes the Voice's first Voice Version with that voice ID, which the draft's Voice Version check then
+         *     cites. A Study without a preview answers 409 study_not_ready; one already saved 409 study_saved; a name in use 409; a refusal by ElevenLabs 400
+         *     voice_rejected; a locked version 409 version_locked. Agency Admin only. Needs X-CSRF-Token.
+         */
+        post: operations["saveAgencyCharacterStudyVoice"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3766,7 +3823,7 @@ export interface components {
              * @description What the Study was generated from; traits is a Step 02 trait extraction from a reference photo.
              * @enum {string}
              */
-            source: "description" | "option3" | "option4" | "traits" | "side_profile" | "genuine_smile" | "waist_up" | "cafe" | "beach" | "recreate" | "place" | "street";
+            source: "description" | "option3" | "option4" | "traits" | "side_profile" | "genuine_smile" | "waist_up" | "cafe" | "beach" | "recreate" | "place" | "street" | "voice_description" | "voice_design";
             /** @enum {string} */
             status: "pending" | "succeeded" | "failed";
             /** @description Why a failed Study has no image, in Indonesian. */
@@ -3790,11 +3847,13 @@ export interface components {
              * @description The actual cost in micro-USD, once the Render Job ended.
              */
             actualMicros?: number;
-            /** @description Of its image; absent without one. */
+            /** @description Of its file; absent without one. */
             sha256?: string;
-            /** @description The physical description a trait extraction wrote; absent otherwise. */
+            /** @description Of its file: an image, or a voice preview's audio; absent without one. */
+            contentType?: string;
+            /** @description What a trait extraction or voice_description Study wrote; absent otherwise. */
             description?: string;
-            /** @description The draft holds its image now: as its master portrait or an angle, or as gate evidence. */
+            /** @description The draft holds its image now: as its master portrait or an angle, or as gate evidence; or its voice preview is a saved Voice Version. */
             chosen: boolean;
             /** @description Email of the person who generated it. */
             createdBy: string;
@@ -8120,7 +8179,7 @@ export interface operations {
             content: {
                 "application/json": {
                     /** @enum {string} */
-                    source: "description" | "option3" | "option4" | "side_profile" | "genuine_smile" | "waist_up" | "cafe" | "beach" | "recreate" | "place" | "street";
+                    source: "description" | "option3" | "option4" | "side_profile" | "genuine_smile" | "waist_up" | "cafe" | "beach" | "recreate" | "place" | "street" | "voice_description" | "voice_design";
                     count: number;
                     /**
                      * Format: int64
@@ -8129,6 +8188,15 @@ export interface operations {
                     sceneId?: number;
                     /** @description The {space} of place, or the {place} of street. */
                     setting?: string;
+                    /**
+                     * Format: int64
+                     * @description voice_design: the succeeded voice_description Study it designs from.
+                     */
+                    studyId?: number;
+                    /** @description voice_design: the BCP 47 language of the preview text, such as "id". */
+                    language?: string;
+                    /** @description voice_design: what each preview says, 100 to 1000 characters. */
+                    previewText?: string;
                 };
             };
         };
@@ -8233,6 +8301,42 @@ export interface operations {
                     "application/json": components["schemas"]["CharacterVersion"];
                 };
             };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    saveCharacterStudyVoice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                characterId: number;
+                version: number;
+                studyId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Saved; the draft Character Version. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CharacterVersion"];
+                };
+            };
+            400: components["responses"]["Error"];
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
@@ -8516,7 +8620,7 @@ export interface operations {
             content: {
                 "application/json": {
                     /** @enum {string} */
-                    source: "description" | "option3" | "option4" | "side_profile" | "genuine_smile" | "waist_up" | "cafe" | "beach" | "recreate" | "place" | "street";
+                    source: "description" | "option3" | "option4" | "side_profile" | "genuine_smile" | "waist_up" | "cafe" | "beach" | "recreate" | "place" | "street" | "voice_description" | "voice_design";
                     count: number;
                     /**
                      * Format: int64
@@ -8525,6 +8629,15 @@ export interface operations {
                     sceneId?: number;
                     /** @description The {space} of place, or the {place} of street. */
                     setting?: string;
+                    /**
+                     * Format: int64
+                     * @description voice_design: the succeeded voice_description Study it designs from.
+                     */
+                    studyId?: number;
+                    /** @description voice_design: the BCP 47 language of the preview text, such as "id". */
+                    language?: string;
+                    /** @description voice_design: what each preview says, 100 to 1000 characters. */
+                    previewText?: string;
                 };
             };
         };
@@ -8626,6 +8739,41 @@ export interface operations {
                     "application/json": components["schemas"]["CharacterVersion"];
                 };
             };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    saveAgencyCharacterStudyVoice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                characterId: number;
+                version: number;
+                studyId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Saved; the draft Character Version. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CharacterVersion"];
+                };
+            };
+            400: components["responses"]["Error"];
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];

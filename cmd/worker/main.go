@@ -125,6 +125,11 @@ func run(ctx context.Context, getenv func(string) string) error {
 		captioner = &provider.Fake{}
 	}
 	runner.Reviewer = qcProvider
+	// The Step 04 voice description is written by the same Claude vision client when live, by the Fake otherwise.
+	runner.Prompter = &provider.Fake{}
+	if c, ok := qcProvider.(provider.ClaudeQC); ok {
+		runner.Prompter = c.Claude
+	}
 	runner.QC = &qc.Service{Pool: pool, Storage: store, Assembly: runner, Animation: runner,
 		Packages: &publication.Service{Pool: pool, Rights: &rights.Service{Pool: pool}, Captioner: captioner}}
 	if err := runner.Start(ctx); err != nil {

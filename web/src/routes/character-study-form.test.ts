@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { api } from "@/api/client";
 
-import { generateStudies } from "./character-study-form";
+import { generateStudies, generateVoiceStudies, samplePreviews, saveStudyVoice } from "./character-study-form";
 
 vi.mock("@/api/client", () => ({ api: { POST: vi.fn() } }));
 const post = vi.mocked(api.POST);
@@ -56,5 +56,44 @@ describe("generateStudies", () => {
       { source: "place", count: 3, sceneId: 4, setting: "podcast" },
       { source: "recreate", count: 1, sceneId: 5 },
     ]);
+  });
+});
+
+function design(fields: Record<string, string>) {
+  const f = new FormData();
+  for (const [k, v] of Object.entries({ source: "voice_design", count: "1", studyId: "7", language: "id", previewText: samplePreviews.id!, ...fields })) f.set(k, v);
+  return f;
+}
+
+// A voice design names its voice description, a language and a preview text of 100 to 1000 characters.
+describe("generateVoiceStudies", () => {
+  it("refuses a preview text outside 100 to 1000 characters, saying how long it is", async () => {
+    expect(await generateVoiceStudies(path, design({ previewText: "Halo." }))).toEqual({
+      error: "Teks preview harus 100 sampai 1000 karakter; sekarang 5.",
+      field: "previewText",
+    });
+    expect(await generateVoiceStudies(path, design({ previewText: "a".repeat(1001) }))).toMatchObject({ field: "previewText" });
+  });
+
+  it("refuses a design without its voice description or language", async () => {
+    expect(await generateVoiceStudies(path, design({ studyId: "" }))).toEqual({ error: "Pilih deskripsi suara.", field: "studyId" });
+    expect(await generateVoiceStudies(path, design({ language: "fr" }))).toEqual({ error: "Pilih bahasa preview.", field: "language" });
+  });
+
+  it("refuses a source that is not a voice Study", async () => {
+    expect(await generateVoiceStudies(path, design({ source: "option4" }))).toEqual({ error: "Pilih sumber Study.", field: "source" });
+  });
+
+  it("offers sample preview texts the API accepts", () => {
+    for (const text of Object.values(samplePreviews)) expect([...text].length).toBeGreaterThanOrEqual(100);
+  });
+});
+
+describe("saveStudyVoice", () => {
+  it("asks for the Voice name", async () => {
+    const f = new FormData();
+    f.set("studyId", "3");
+    f.set("name", "  ");
+    expect(await saveStudyVoice(path, f)).toEqual({ error: "Isi nama Voice.", field: "name" });
   });
 });

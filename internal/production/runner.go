@@ -5,8 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"time"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -39,6 +41,9 @@ type Runner struct {
 	// mandate waives human QC; set them before Start.
 	QC       *qc.Service
 	Reviewer provider.QCProvider
+	// Prompter writes the voice description of a voice Character Study (SOP Step 04). The API's Runner prices and names
+	// the job with it, and the worker's makes it; set it before use. A voice design is made by Voice, a VoiceDesigner.
+	Prompter VoicePrompter
 }
 
 // NewInserter builds the Runner the API holds: a River client with no workers, which only inserts the jobs a lock
@@ -216,7 +221,7 @@ func (r *Runner) advance(ctx context.Context, jobID int64) (bool, error) {
 		_, err := q.TransitionRenderJob(ctx, db.TransitionRenderJobParams{ID: job.ID, ToStatus: "needs_reconciliation", FromStatuses: []string{"submitting"}})
 		return true, err
 	case "needs_reconciliation":
-		if job.Step == StepVoice { // speech has no idempotency lookup, so an operator settles it (ResolveFailed): never a second paid call
+		if job.Step == StepVoice || job.Step == StepVoiceDescription || job.Step == StepVoiceDesign { // speech, voice design and Claude have no idempotency lookup, so an operator settles it (ResolveFailed): never a second paid call
 			return false, nil
 		}
 		return r.reconcile(ctx, job, rm)
@@ -279,6 +284,9 @@ func (r *Runner) submit(ctx context.Context, job db.RenderJob, rm remote) (bool,
 	if claimed.Step == StepVoice {
 		return false, r.synthesize(ctx, claimed)
 	}
+	if claimed.Step == StepVoiceDescription || claimed.Step == StepVoiceDesign {
+		return false, r.voiceStudy(ctx, claimed)
+	}
 	if s, ok := r.Keyframes.(StillMaker); ok && (claimed.Step == StepKeyframe || claimed.Step == StepMasterPortrait) {
 		return false, r.makeStill(ctx, claimed, s)
 	}
@@ -332,6 +340,71 @@ func (r *Runner) synthesize(ctx context.Context, job db.RenderJob) error {
 	return err
 }
 
+// voiceStudy makes a voice Character Study in one call, as speech is made: the Step 04 voice description from the master
+// portrait, or one Voice Design preview of a description. A refusal ends the job at no cost, and a paid answer with no
+// usable description at its cost; any other failure may have been charged, so the job waits for an operator instead of
+// being sent again.
+func (r *Runner) voiceStudy(ctx context.Context, job db.RenderJob) error {
+	var in StudyInput
+	var image []byte
+	err := json.Unmarshal(job.Input, &in)
+	if err == nil && job.Step == StepVoiceDescription {
+		image, err = r.readReference(ctx, in.References)
+	}
+	var designer VoiceDesigner
+	if err == nil && job.Step == StepVoiceDesign {
+		designer, err = r.designer()
+	}
+	if err == nil && job.Step == StepVoiceDescription && r.Prompter == nil {
+		err = errors.New("no VoicePrompter is set")
+	}
+	if err != nil {
+		_, terr := r.q().TransitionRenderJob(ctx, db.TransitionRenderJobParams{ID: job.ID, ToStatus: "queued", FromStatuses: []string{"submitting"}})
+		return errors.Join(fmt.Errorf("%w: %v", errPrepare, err), terr) // River retries the job
+	}
+	start := time.Now()
+	var desc provider.VoiceDescription
+	var preview provider.VoicePreview
+	if job.Step == StepVoiceDescription {
+		desc, err = r.Prompter.WriteVoicePrompt(ctx, provider.VoicePrompt{Prompt: in.Prompt, Image: image})
+		if err == nil && (desc.Text == "" || utf8.RuneCountInString(desc.Text) > 4000) {
+			return r.rejectAt(ctx, job, start, fmt.Errorf("%w: the answer holds no usable voice description", provider.ErrRejected), desc.CostMicros)
+		}
+	} else {
+		preview, err = designer.DesignVoice(ctx, provider.VoiceDesign{Description: in.Prompt, Text: in.PreviewText})
+	}
+	switch {
+	case errors.Is(err, provider.ErrRejected):
+		return r.reject(ctx, job, start, err)
+	case err != nil:
+		_, err = r.submitFailed(ctx, job, start, fmt.Errorf("%w: %v", provider.ErrAmbiguous, err))
+		return err
+	}
+	ctx = context.WithoutCancel(ctx)
+	if err := r.attempt(ctx, job.ID, "submit", "ok", "", start); err != nil {
+		return err
+	}
+	if job.Step == StepVoiceDescription {
+		_, err = r.CompleteVoiceDescription(ctx, job, desc)
+	} else {
+		_, err = r.CompleteVoicePreview(ctx, job, preview)
+	}
+	return err
+}
+
+// readReference reads the first reference file of a job from Storage: the master portrait of a voice description.
+func (r *Runner) readReference(ctx context.Context, refs []Reference) ([]byte, error) {
+	if len(refs) == 0 {
+		return nil, errors.New("the job has no reference file")
+	}
+	f, err := r.Storage.Open(ctx, refs[0].Key, 0, -1)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	return io.ReadAll(f)
+}
+
 // keyframeRequest is the still request of a keyframe job: its input, with the Storage keys of the files its render log
 // lists, in that order.
 func keyframeRequest(j db.RenderJob) (provider.Keyframe, error) {
@@ -378,14 +451,20 @@ func (r *Runner) makeStill(ctx context.Context, job db.RenderJob, s StillMaker) 
 
 // reject ends a job the Provider refused: nothing was charged, so its actual cost is 0, set in the same transaction.
 func (r *Runner) reject(ctx context.Context, job db.RenderJob, start time.Time, cause error) error {
+	return r.rejectAt(ctx, job, start, cause, 0)
+}
+
+// rejectAt is reject for an answer that was charged costMicros but holds nothing usable.
+func (r *Runner) rejectAt(ctx context.Context, job db.RenderJob, start time.Time, cause error, costMicros int64) error {
 	ctx = context.WithoutCancel(ctx)
+	cost := pgtype.Int8{Int64: costMicros, Valid: true}
 	err := pgx.BeginFunc(ctx, r.Pool, func(tx pgx.Tx) error {
 		qt := r.q().WithTx(tx)
 		if _, err := qt.FailRenderJob(ctx, db.FailRenderJobParams{ID: job.ID, FailureCode: text("rejected"), FailureMessage: text(cause.Error()),
-			ActualCostMicros: pgtype.Int8{Valid: true}, CostSource: text("provider")}); err != nil {
+			ActualCostMicros: cost, CostSource: text("provider")}); err != nil {
 			return err
 		}
-		return qt.SetCostEntryActual(ctx, db.SetCostEntryActualParams{RenderJobID: job.ID, ActualMicros: pgtype.Int8{Valid: true}, CostSource: text("provider")})
+		return qt.SetCostEntryActual(ctx, db.SetCostEntryActualParams{RenderJobID: job.ID, ActualMicros: cost, CostSource: text("provider")})
 	})
 	if err != nil {
 		return err

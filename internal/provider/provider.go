@@ -171,6 +171,35 @@ type Caption struct {
 	CostSource string // "provider" when the Provider reported usage, else "estimate"
 }
 
+// VoicePrompt asks a vision model for the voice description of SOP Step 04: the filled Prompt Template and the master
+// portrait it describes.
+type VoicePrompt struct {
+	Prompt string
+	Image  []byte
+}
+
+// VoiceDescription is the ElevenLabs Voice Design prompt a vision model wrote, and the cost of the usage it reported.
+// Text is empty when a paid answer held none.
+type VoiceDescription struct {
+	Text       string
+	CostMicros int64
+}
+
+// VoiceDesign asks for a voice preview: the voice described by Description, speaking Text (100 to 1000 characters).
+type VoiceDesign struct {
+	Description string
+	Text        string
+}
+
+// VoicePreview is one designed voice preview, with the generated voice ID a vendor voice is created from.
+type VoicePreview struct {
+	Audio            []byte
+	MediaType        string // audio/mpeg or audio/wave
+	GeneratedVoiceID string
+	CostMicros       int64
+	CostSource       string // "provider" when the Provider reported usage, else "estimate"
+}
+
 type VideoState string
 
 const (

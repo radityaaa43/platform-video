@@ -15,7 +15,8 @@ import { errorMessage } from "@/messages";
 import { pronounOptions, saveIdentity } from "@/routes/character-identity-form";
 import { PromptPanel } from "@/routes/character-prompts";
 import { StudyPanel } from "@/routes/character-studies";
-import { generateStudies } from "@/routes/character-study-form";
+import { generateStudies, generateVoiceStudies, saveStudyVoice } from "@/routes/character-study-form";
+import { VoiceStudyPanel } from "@/routes/character-voice-studies";
 import { FormDialog, type FieldSpec, type FormResult } from "@/routes/library-dialog";
 import { evidenceMessages, fileFailure, imageMessages, pickFile, uploadBody } from "@/routes/library-upload";
 
@@ -63,6 +64,8 @@ export async function characterAction({ params, request }: ActionFunctionArgs): 
   if (intent === "identity") return saveIdentity(path, form);
 
   if (intent === "studies") return generateStudies(path, form);
+  if (intent === "voice-studies") return generateVoiceStudies(path, form);
+  if (intent === "save-voice") return saveStudyVoice(path, form);
 
   if (intent === "choose-study") {
     const { error, response } = await api.POST("/brands/{brandId}/characters/{characterId}/versions/{version}/studies/{studyId}/choose", {
@@ -216,6 +219,10 @@ export function CharacterPage() {
         hidden={hidden}
         scenes={scenes.map((s) => ({ value: String(s.id), label: s.name }))}
       />
+
+      {studies ? (
+        <VoiceStudyPanel studies={studies.studies} base={base} editable={editable} hasMaster={Boolean(v.master)} characterName={character.name} hidden={hidden} />
+      ) : null}
 
       <Section title="Pemeriksaan sebelum dikunci">
         <DataList>
