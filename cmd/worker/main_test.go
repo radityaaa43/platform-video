@@ -2,9 +2,14 @@ package main
 
 import (
 	"bytes"
+	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -148,5 +153,73 @@ func TestLiveActionsNeedTheFalKeyAndAPresignedInput(t *testing.T) {
 	}
 	if n := v.calls.Load(); n != 0 {
 		t.Errorf("%d requests left the worker", n)
+	}
+}
+
+// S3 Storage is all or nothing: some S3_ variables without the rest stop the worker at start, naming what is missing.
+func TestPartlySetS3StorageStopsTheWorkerAtStartNamingTheMissingVariable(t *testing.T) {
+	err := run(t.Context(), envOf(map[string]string{"APP_ENV": "test", "DATABASE_URL": "postgres://nowhere.invalid/platform", "STORAGE_DIR": t.TempDir(),
+		"S3_ENDPOINT": "http://127.0.0.1:9000", "S3_BUCKET": "platform", "S3_ACCESS_KEY_ID": "platform"}))
+	if err == nil || !strings.Contains(err.Error(), "S3_SECRET_ACCESS_KEY") || strings.Contains(err.Error(), "S3_BUCKET") {
+		t.Fatalf("want a refusal naming S3_SECRET_ACCESS_KEY only, got %v", err)
+	}
+}
+
+// With S3 Storage the worker hands its presign to fal: a live action job sends a presigned URL that reads the keyframe
+// from the private bucket for 15 minutes, instead of being refused. Needs MinIO (TEST_S3_*), as in internal/storage.
+func TestWithS3StorageALiveActionJobSendsPresignedURLsToFal(t *testing.T) {
+	if os.Getenv("TEST_S3_ENDPOINT") == "" {
+		t.Skip("TEST_S3_ENDPOINT is unset: no MinIO to test against")
+	}
+	s3, err := storage.S3FromEnv(func(k string) string { return os.Getenv("TEST_" + k) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := t.Context()
+	key := "worker-test/still.png"
+	if _, err := s3.Put(ctx, key, strings.NewReader("keyframe bytes")); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { s3.Delete(context.WithoutCancel(ctx), key) })
+
+	var sent struct {
+		ImageURL string `json:"image_url"`
+	}
+	fal := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/fal-ai/wan/v2.2-a14b/image-to-video" || r.Header.Get("Authorization") != "Key fake" {
+			t.Errorf("unexpected request %s", r.URL)
+		}
+		_ = json.NewDecoder(r.Body).Decode(&sent)
+		_, _ = io.WriteString(w, `{"request_id":"req-1"}`)
+	}))
+	defer fal.Close()
+	toFal := &vendor{reply: func(r *http.Request) *http.Response { // what the worker sends to queue.fal.run reaches fal above
+		r.URL.Scheme, r.URL.Host = "http", fal.Listener.Addr().String()
+		res, err := http.DefaultTransport.RoundTrip(r)
+		if err != nil {
+			t.Error(err)
+			return &http.Response{StatusCode: http.StatusBadGateway, Body: http.NoBody}
+		}
+		return res
+	}}
+	_, act, _, _, err := providers(liveEnv(nil), s3, &http.Client{Transport: toFal})
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, err := act.SubmitAction(ctx, provider.ActionVideo{Route: "image_to_video", KeyframeURI: key, DurationSeconds: 6, IdempotencyKey: "op-1"})
+	if err != nil || id != "req-1" || toFal.calls.Load() != 1 {
+		t.Fatalf("submit: %q, %v, %d requests", id, err, toFal.calls.Load())
+	}
+	u, err := url.Parse(sent.ImageURL)
+	if err != nil || u.Query().Get("X-Amz-Signature") == "" || u.Query().Get("X-Amz-Expires") != "900" {
+		t.Fatalf("image_url %q is not a 15-minute presigned URL", sent.ImageURL)
+	}
+	res, err := http.Get(sent.ImageURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	if b, _ := io.ReadAll(res.Body); res.StatusCode != http.StatusOK || string(b) != "keyframe bytes" {
+		t.Fatalf("reading the presigned URL: %d %q", res.StatusCode, b)
 	}
 }

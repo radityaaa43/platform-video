@@ -29,9 +29,25 @@ jobs:
         options: >-
           --health-cmd "pg_isready -U platform -d platform_test"
           --health-interval 2s --health-timeout 3s --health-retries 30
+      # S3 Storage contract tests (internal/storage, cmd/worker); the same image as compose.yaml, pinned by digest.
+      minio:
+        image: pgsty/minio:RELEASE.2026-08-04T00-00-00Z@sha256:b6bfe7239bfc83fb90d31612d9704d86039dd714f7904b3f1ad68f211e602372
+        command: server /data
+        env:
+          MINIO_ROOT_USER: platform
+          MINIO_ROOT_PASSWORD: platform-secret
+        ports:
+          - 9000:9000
+        options: >-
+          --health-cmd "mc ready local"
+          --health-interval 2s --health-timeout 3s --health-retries 30
     env:
       # Throwaway service-container credentials; no Provider keys exist in CI.
       TEST_DATABASE_URL: postgres://platform:platform@localhost:5432/platform_test?sslmode=disable
+      TEST_S3_ENDPOINT: http://localhost:9000
+      TEST_S3_BUCKET: platform-test
+      TEST_S3_ACCESS_KEY_ID: platform
+      TEST_S3_SECRET_ACCESS_KEY: platform-secret
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -71,6 +87,12 @@ jobs:
           sudo apt-get install -y --no-install-recommends ~/ffmpeg-debs/*.deb ||
             { sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg; }
           ffprobe -version | head -1
+      # A service container takes no init command, so the private test bucket is made with the mc inside it.
+      - name: Create the MinIO test bucket
+        if: steps.changes.outputs.code == 'true'
+        env:
+          MINIO_CONTAINER: ${{ job.services.minio.id }}
+        run: docker exec "$MINIO_CONTAINER" sh -c 'mc alias set ci http://127.0.0.1:9000 "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD" && mc mb ci/platform-test'
       - name: Fast checks (docs-only change)
         if: steps.changes.outputs.code != 'true'
         run: scripts/check.sh fast

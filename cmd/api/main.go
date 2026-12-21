@@ -49,7 +49,8 @@ type config struct {
 	Addr           string
 	WebDir         string
 	ClientIPHeader string
-	StorageDir     string // the filesystem Storage; Cloudflare R2 replaces it before the pilot holds real Client material
+	StorageDir     string      // the filesystem Storage, used when S3 is nil
+	S3             *storage.S3 // the S3_ variables: MinIO in development, Cloudflare R2 before the pilot holds real Client material
 	// TokenKey encrypts Instagram account tokens at rest; the client id and secret are those of the Instagram app. Empty id and secret
 	// mean no Instagram app: development then uses the in-process fake, production leaves "Hubungkan Instagram" unavailable.
 	TokenKey                     []byte
@@ -87,6 +88,9 @@ func loadConfig(getenv func(string) string) (config, error) {
 	if c.Live, err = provider.LiveFromEnv(getenv, nil); err != nil { // this process never calls them: no HTTP client
 		return c, err
 	}
+	if c.S3, err = storage.S3FromEnv(getenv); err != nil {
+		return c, err
+	}
 	switch c.Env {
 	case "development":
 		if c.DatabaseURL == "" {
@@ -103,7 +107,11 @@ func loadConfig(getenv func(string) string) (config, error) {
 		}
 		return c, nil
 	case "production":
-		for _, kv := range [][2]string{{"DATABASE_URL", c.DatabaseURL}, {"PUBLIC_URL", c.PublicURL}, {"ADDR", c.Addr}, {"WEB_DIR", c.WebDir}, {"STORAGE_DIR", c.StorageDir}} {
+		required := [][2]string{{"DATABASE_URL", c.DatabaseURL}, {"PUBLIC_URL", c.PublicURL}, {"ADDR", c.Addr}, {"WEB_DIR", c.WebDir}}
+		if c.S3 == nil {
+			required = append(required, [2]string{"STORAGE_DIR", c.StorageDir})
+		}
+		for _, kv := range required {
 			if kv[1] == "" {
 				return c, fmt.Errorf("%s is required when APP_ENV=production", kv[0])
 			}
@@ -149,6 +157,9 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdout 
 			strings.ToLower(strings.TrimSpace(*email)), identity.InvitationTTL, link)
 		return nil
 	case "serve":
+		if cfg.S3 != nil {
+			return serve(ctx, cfg, ids, cfg.S3)
+		}
 		store, err := storage.NewFilesystem(cfg.StorageDir)
 		if err != nil {
 			return fmt.Errorf("storage: %w", err)

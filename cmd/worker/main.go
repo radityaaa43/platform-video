@@ -61,8 +61,11 @@ func providers(getenv func(string) string, store storage.Storage, httpc *http.Cl
 	}
 	slog.Warn("PROVIDERS_LIVE=true: speech runs on ElevenLabs, talking video on HeyGen, image_to_video and motion_transfer on fal.ai; keyframe has no live adapter yet and runs on a fake")
 	live.Talking.Storage = store
-	// shortcut: no Storage presigns URLs yet (the filesystem has no public address), so fal refuses each action job at no
-	// cost, naming the reason; set live.Actions.Presign once object storage (R2) is wired.
+	// fal reads its inputs from presigned URLs. Only S3 Storage presigns; on the filesystem (no public address) fal
+	// refuses each action job at no cost, naming the reason.
+	if s3, ok := store.(*storage.S3); ok {
+		live.Actions.Presign = s3.Presign
+	}
 	kf, act, voice, talking := production.CallCeiling(live.MaxCallMicros, provider.NewFakeKeyframes(), live.Actions, live.Voice, live.Talking)
 	return kf, act, voice, talking, nil
 }
@@ -73,14 +76,22 @@ func run(ctx context.Context, getenv func(string) string) error {
 		url = cmp.Or(url, "postgres://platform:platform@127.0.0.1:5432/platform?sslmode=disable")
 		dir = cmp.Or(dir, "var/storage")
 	}
-	if url == "" || dir == "" {
-		return errors.New("DATABASE_URL and STORAGE_DIR are required")
-	}
-	store, err := storage.NewFilesystem(dir)
+	s3, err := storage.S3FromEnv(getenv)
 	if err != nil {
-		return fmt.Errorf("storage: %w", err)
+		return err
 	}
-	defer store.Close()
+	if url == "" || (dir == "" && s3 == nil) {
+		return errors.New("DATABASE_URL and STORAGE_DIR (or the S3_ variables) are required")
+	}
+	var store storage.Storage = s3
+	if s3 == nil {
+		fsys, err := storage.NewFilesystem(dir)
+		if err != nil {
+			return fmt.Errorf("storage: %w", err)
+		}
+		defer fsys.Close()
+		store = fsys
+	}
 	kf, act, voice, talking, err := providers(getenv, store, &http.Client{Timeout: 2 * time.Minute})
 	if err != nil {
 		return err
