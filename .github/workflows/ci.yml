@@ -206,7 +206,10 @@ jobs:
       - name: Playwright version
         if: steps.changes.outputs.code == 'true'
         id: playwright
-        run: echo "version=$(node -p "require('./web/package-lock.json').packages['node_modules/@playwright/test'].version")" >> "$GITHUB_OUTPUT"
+        run: |
+          # The assignment fails the step when the lockfile entry is missing, rather than writing an empty key.
+          version=$(node -p "require('./web/package-lock.json').packages['node_modules/@playwright/test'].version")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
       - name: Cache the Playwright browser
         if: steps.changes.outputs.code == 'true'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
