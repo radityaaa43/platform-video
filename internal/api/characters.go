@@ -330,13 +330,15 @@ func (s *server) listCharacterStudies(w http.ResponseWriter, r *http.Request) {
 func (s *server) generateCharacterStudies(w http.ResponseWriter, r *http.Request) {
 	s.withVersion(w, r, func(version int32) {
 		var body struct {
-			Source string `json:"source"`
-			Count  int    `json:"count"`
+			Source  string `json:"source"`
+			Count   int    `json:"count"`
+			SceneID int64  `json:"sceneId"`
+			Setting string `json:"setting"`
 		}
 		if !decode(w, r, &body) {
 			return
 		}
-		st, err := s.cat.GenerateStudies(r.Context(), actor(r), ownerOf(r), pathID(r, "characterID"), version, body.Source, body.Count)
+		st, err := s.cat.GenerateStudies(r.Context(), actor(r), ownerOf(r), pathID(r, "characterID"), version, body.Source, body.Count, body.SceneID, body.Setting)
 		if err != nil {
 			s.fail(w, r, err)
 			return

@@ -212,8 +212,9 @@ export function CharacterPage() {
         studies={studies}
         base={base}
         editable={editable}
-        ready={{ description: Boolean(v.physicalDescription?.trim()), fromPortrait: Boolean(v.master && v.subject && v.pronouns) }}
+        ready={{ description: Boolean(v.physicalDescription?.trim()), fromPortrait: Boolean(v.master && v.subject && v.pronouns), fromMaster: Boolean(v.master) }}
         hidden={hidden}
+        scenes={scenes.map((s) => ({ value: String(s.id), label: s.name }))}
       />
 
       <Section title="Pemeriksaan sebelum dikunci">

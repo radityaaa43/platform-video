@@ -61,7 +61,9 @@ test("an Account Manager generates master-portrait Studies, compares them and ch
     characterUrl = m.url();
 
     const studies = m.getByRole("region", { name: "Character Study", exact: true });
-    await expect(studies.getByText("Isi deskripsi fisik, atau subjek dan kata ganti, agar Study bisa dibuat.")).toBeVisible();
+    // The uploaded master portrait already allows angles; a master-portrait Study needs the identity first.
+    await expect(studies.getByRole("button", { name: "Sudut dan lintas Scene" })).toBeVisible();
+    await expect(studies.getByRole("button", { name: "Potret master", exact: true })).toHaveCount(0);
     await m.getByRole("button", { name: "Ubah identitas" }).click();
     const identity = m.getByRole("dialog");
     await identity.getByLabel("Subjek").fill("woman");
@@ -73,7 +75,7 @@ test("an Account Manager generates master-portrait Studies, compares them and ch
 
   await test.step("the estimate shows before generating, and two Studies from the description are generated", async () => {
     const studies = m.getByRole("region", { name: "Character Study", exact: true });
-    await studies.getByRole("button", { name: "Buat Study" }).click();
+    await studies.getByRole("button", { name: "Potret master", exact: true }).click();
     const dialog = m.getByRole("dialog");
     await expect(dialog).toContainText(/Perkiraan biaya .+ per Study, .+ untuk 4 Study\./);
     await expect(dialog.getByRole("combobox", { name: "Sumber" })).toContainText("Deskripsi fisik (text-to-image)");
@@ -102,6 +104,18 @@ test("an Account Manager generates master-portrait Studies, compares them and ch
     await expect(chosen.getByText("Potret master", { exact: true })).toBeVisible();
     await expect(studies.getByRole("button", { name: "Pilih sebagai potret master: Study 2" })).toHaveCount(0);
     await expect(studies.getByRole("button", { name: "Pilih sebagai potret master: Study 1" })).toBeVisible();
+    await expectNoAxeViolations(m);
+  });
+
+  await test.step("a side-profile Study from the chosen master becomes an angle reference", async () => {
+    const studies = m.getByRole("region", { name: "Character Study", exact: true });
+    await studies.getByRole("button", { name: "Sudut dan lintas Scene" }).click();
+    const dialog = m.getByRole("dialog");
+    await expect(dialog.getByRole("combobox", { name: "Sumber" })).toContainText("Sudut: side profile");
+    await dialog.getByRole("button", { name: "Buat Study" }).click();
+    await expect(dialog).toBeHidden();
+    await studies.getByRole("button", { name: "Pilih sebagai sudut referensi: Study 3" }).click({ timeout: 60_000 });
+    await expect(studies.getByRole("listitem").filter({ hasText: "Study 3" }).getByText("Sudut referensi", { exact: true })).toBeVisible();
     await expectNoAxeViolations(m);
   });
 

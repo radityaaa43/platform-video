@@ -2021,12 +2021,16 @@ export interface paths {
         get: operations["listCharacterStudies"];
         put?: never;
         /**
-         * Generate 1 to 4 master-portrait Studies of a draft Character Version: from its physical description
-         *     (text-to-image, source "description"), or from its master portrait with the Step 01 Option 3 or Option 4 Prompt
-         *     Template (source "option3" or "option4", which need subject and pronouns). Each Study is a Render Job of the
-         *     Character Version, made by the worker, with a Cost Entry attributed to the Character's Brand, or to Agency
-         *     Overhead for an Agency-owned Character. A count outside 1 to 4, an unknown source or one the draft cannot fill yet
-         *     answers 400 invalid_input; a locked version 409 version_locked. Editor and Account Manager only. Needs X-CSRF-Token.
+         * Generate 1 to 4 Studies of a draft Character Version: from its physical description (text-to-image,
+         *     source "description"), or from its master portrait with the Step 01 Option 3 or Option 4 Prompt Template
+         *     (source "option3" or "option4", which need subject and pronouns); from its master portrait, a Step 01
+         *     reference angle (side_profile, genuine_smile, waist_up) or cross-scene test (cafe, beach), or a Step 03
+         *     placement into a Scene of the Brand, sent as image 2 (recreate, place, street; sceneId required, and
+         *     setting for place and street). Each Study is a Render Job of the Character Version, made by the worker,
+         *     with a Cost Entry attributed to the Character's Brand, or to Agency Overhead for an Agency-owned
+         *     Character. A count outside 1 to 4, an unknown source, one the draft cannot fill yet, or a sceneId or
+         *     setting the source does not take answers 400 invalid_input; a Scene outside the Brand 404; a locked
+         *     version 409 version_locked. Editor and Account Manager only. Needs X-CSRF-Token.
          */
         post: operations["generateCharacterStudies"];
         delete?: never;
@@ -2105,7 +2109,9 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Make a Study's image the master portrait of the draft Character Version. A Study without an image (pending,
+         * Put a Study's image into the draft Character Version: a master-portrait Study as its master portrait, an angle
+         *     Study as an angle reference and the reference-angle evidence, a placement Study as the Scene test in its Scene. A
+         *     cross-scene Study is only compared and answers 400 invalid_input. A Study without an image (pending,
          *     refused or failed) answers 409 study_not_ready; a locked version 409 version_locked. Editor and Account Manager only. Needs
          *     X-CSRF-Token.
          */
@@ -2251,12 +2257,16 @@ export interface paths {
         get: operations["listAgencyCharacterStudies"];
         put?: never;
         /**
-         * Generate 1 to 4 master-portrait Studies of a draft Character Version: from its physical description
-         *     (text-to-image, source "description"), or from its master portrait with the Step 01 Option 3 or Option 4 Prompt
-         *     Template (source "option3" or "option4", which need subject and pronouns). Each Study is a Render Job of the
-         *     Character Version, made by the worker, with a Cost Entry attributed to the Character's Brand, or to Agency
-         *     Overhead for an Agency-owned Character. A count outside 1 to 4, an unknown source or one the draft cannot fill yet
-         *     answers 400 invalid_input; a locked version 409 version_locked. Agency Admin only. Needs X-CSRF-Token.
+         * Generate 1 to 4 Studies of a draft Character Version: from its physical description (text-to-image,
+         *     source "description"), or from its master portrait with the Step 01 Option 3 or Option 4 Prompt Template
+         *     (source "option3" or "option4", which need subject and pronouns); from its master portrait, a Step 01
+         *     reference angle (side_profile, genuine_smile, waist_up) or cross-scene test (cafe, beach), or a Step 03
+         *     placement into a Scene of the Brand, sent as image 2 (recreate, place, street; sceneId required, and
+         *     setting for place and street). Each Study is a Render Job of the Character Version, made by the worker,
+         *     with a Cost Entry attributed to the Character's Brand, or to Agency Overhead for an Agency-owned
+         *     Character. A count outside 1 to 4, an unknown source, one the draft cannot fill yet, or a sceneId or
+         *     setting the source does not take answers 400 invalid_input; a Scene outside the Brand 404; a locked
+         *     version 409 version_locked. Agency Admin only. Needs X-CSRF-Token.
          */
         post: operations["generateAgencyCharacterStudies"];
         delete?: never;
@@ -2332,7 +2342,9 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Make a Study's image the master portrait of the draft Character Version. A Study without an image (pending,
+         * Put a Study's image into the draft Character Version: a master-portrait Study as its master portrait, an angle
+         *     Study as an angle reference and the reference-angle evidence, a placement Study as the Scene test in its Scene. A
+         *     cross-scene Study is only compared and answers 400 invalid_input. A Study without an image (pending,
          *     refused or failed) answers 409 study_not_ready; a locked version 409 version_locked. Agency Admin only. Needs
          *     X-CSRF-Token.
          */
@@ -3754,7 +3766,7 @@ export interface components {
              * @description What the Study was generated from; traits is a Step 02 trait extraction from a reference photo.
              * @enum {string}
              */
-            source: "description" | "option3" | "option4" | "traits";
+            source: "description" | "option3" | "option4" | "traits" | "side_profile" | "genuine_smile" | "waist_up" | "cafe" | "beach" | "recreate" | "place" | "street";
             /** @enum {string} */
             status: "pending" | "succeeded" | "failed";
             /** @description Why a failed Study has no image, in Indonesian. */
@@ -3782,7 +3794,7 @@ export interface components {
             sha256?: string;
             /** @description The physical description a trait extraction wrote; absent otherwise. */
             description?: string;
-            /** @description Its image is the draft's master portrait now. */
+            /** @description The draft holds its image now: as its master portrait or an angle, or as gate evidence. */
             chosen: boolean;
             /** @description Email of the person who generated it. */
             createdBy: string;
@@ -8108,8 +8120,15 @@ export interface operations {
             content: {
                 "application/json": {
                     /** @enum {string} */
-                    source: "description" | "option3" | "option4";
+                    source: "description" | "option3" | "option4" | "side_profile" | "genuine_smile" | "waist_up" | "cafe" | "beach" | "recreate" | "place" | "street";
                     count: number;
+                    /**
+                     * Format: int64
+                     * @description The Brand Scene a placement is sent as image 2.
+                     */
+                    sceneId?: number;
+                    /** @description The {space} of place, or the {place} of street. */
+                    setting?: string;
                 };
             };
         };
@@ -8497,8 +8516,15 @@ export interface operations {
             content: {
                 "application/json": {
                     /** @enum {string} */
-                    source: "description" | "option3" | "option4";
+                    source: "description" | "option3" | "option4" | "side_profile" | "genuine_smile" | "waist_up" | "cafe" | "beach" | "recreate" | "place" | "street";
                     count: number;
+                    /**
+                     * Format: int64
+                     * @description The Brand Scene a placement is sent as image 2.
+                     */
+                    sceneId?: number;
+                    /** @description The {space} of place, or the {place} of street. */
+                    setting?: string;
                 };
             };
         };

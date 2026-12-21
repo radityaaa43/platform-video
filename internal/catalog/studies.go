@@ -30,15 +30,17 @@ type StudyQueue interface {
 	QueueStudy(ctx context.Context, tx pgx.Tx, s StudyRequest) (renderJobID int64, err error)
 }
 
-// StudyRequest is one master-portrait Study to generate.
+// StudyRequest is one Character Study to generate.
 type StudyRequest struct {
 	Operation          string
-	Owner              Owner // the Brand its Cost Entry is attributed to; the Agency's is Agency Overhead
+	Source             string // one of studySources
+	Owner              Owner  // the Brand its Cost Entry is attributed to; the Agency's is Agency Overhead
 	CharacterVersionID int64
 	Candidate          int
 	RequestedBy        int64
 	Prompt             prompt.Prompt
-	Reference          *StudyReference // the master portrait an Option 3 or 4 Study starts from; nil from the description
+	Reference          *StudyReference // the master portrait sent as image 1; nil for a Study from the description
+	Scene              *StudyReference // the Scene version a placement Study is sent as image 2; nil for every other Study
 }
 
 // StudyReference is the image a Study is sent, with the Storage key the Provider reads it from.
@@ -48,10 +50,10 @@ type StudyReference struct {
 	Key    string
 }
 
-// Study is one master-portrait Character Study: an immutable record of what its Render Job was asked and produced.
+// Study is one Character Study: an immutable record of what its Render Job was asked and produced.
 type Study struct {
 	ID              int64
-	Source          string // description, option3, option4, or traits for a Step 02 trait extraction
+	Source          string // one of studySources, or traits for a Step 02 trait extraction
 	Status          string // pending, succeeded or failed
 	FailureReason   string // Indonesian, shown as is; empty unless failed
 	TemplateID      string // empty for a Study from the description, whose prompt is the description itself
@@ -63,7 +65,7 @@ type Study struct {
 	ActualMicros    *int64
 	SHA256          string // of its image; empty without one
 	Description     string // the physical description a trait extraction wrote; empty otherwise
-	Chosen          bool   // its image is the draft's master portrait
+	Chosen          bool   // the draft holds its image: as its master portrait or an angle, or as gate evidence
 	CreatedBy       string
 	CreatedAt       time.Time
 }
@@ -74,9 +76,42 @@ type Studies struct {
 	Studies        []Study
 }
 
-// studyTemplates are the Prompt Templates a master-portrait Study may start from an existing image with; "description"
-// has none.
-var studyTemplates = map[string]string{"option3": "step01.option3", "option4": "step01.option4"}
+// studySource is how a Study is generated and what choosing it makes of it: a master portrait, an angle reference with
+// the reference-angle evidence, or the Scene test in its Scene; a cross-scene Study ("") is only compared.
+type studySource struct {
+	template, angle, becomes string
+	setting                  bool // the Editor names the {space} or {place} it is set in
+}
+
+// studySources are the Studies an Editor may generate (ADR-0014). Every one but "description", whose prompt is the
+// physical description itself, is sent the master portrait as image 1; a Step 03 placement, a Brand Scene as image 2.
+var studySources = map[string]studySource{
+	"description":   {becomes: "master"},
+	"option4":       {template: "step01.option4", becomes: "master"},
+	"option3":       {template: "step01.option3", becomes: "master"},
+	"side_profile":  {template: "step01.angle", angle: "side profile", becomes: "angle"},
+	"genuine_smile": {template: "step01.angle", angle: "genuine smile", becomes: "angle"},
+	"waist_up":      {template: "step01.angle", angle: "waist-up shot", becomes: "angle"},
+	"cafe":          {template: "step01.cafe"},
+	"beach":         {template: "step01.beach"},
+	"recreate":      {template: "step03.recreate", becomes: "scene"},
+	"place":         {template: "step03.place", becomes: "scene", setting: true},
+	"street":        {template: "step03.street", becomes: "scene", setting: true},
+}
+
+// sourceOf is a Study's source. A trait extraction, and a Study queued before its source was recorded, are told by
+// their template.
+func sourceOf(source, templateID string) string {
+	switch {
+	case source != "":
+		return source
+	case templateID == traitsTemplate:
+		return "traits"
+	case templateID == "":
+		return "description"
+	}
+	return strings.TrimPrefix(templateID, "step01.")
+}
 
 // studyFailures say in Indonesian why a Study has no image, so the Editor knows whether to change the input or retry later.
 var studyFailures = map[string]string{
@@ -111,17 +146,9 @@ func (s *Service) studies(ctx context.Context, q *db.Queries, owner Owner, chara
 		out.EstimateMicros = &e
 	}
 	for _, r := range rows {
-		st := Study{ID: r.ID, Source: "description", Status: "pending", TemplateID: r.TemplateID, TemplateVersion: int(r.TemplateVersion), Model: r.Model,
+		st := Study{ID: r.ID, Source: sourceOf(r.Source, r.TemplateID), Status: "pending", TemplateID: r.TemplateID, TemplateVersion: int(r.TemplateVersion), Model: r.Model,
 			Settings: r.Settings, Prompt: r.Prompt, EstimatedMicros: r.EstimatedCostMicros, SHA256: r.Sha256, Description: r.Description, Chosen: r.Chosen,
 			CreatedBy: r.CreatedBy, CreatedAt: r.CreatedAt.Time}
-		for source, id := range studyTemplates {
-			if id == r.TemplateID {
-				st.Source = source
-			}
-		}
-		if r.TemplateID == traitsTemplate {
-			st.Source = "traits"
-		}
 		if r.ActualCostMicros.Valid {
 			st.ActualMicros = &r.ActualCostMicros.Int64
 		}
@@ -142,10 +169,11 @@ func (s *Service) studies(ctx context.Context, q *db.Queries, owner Owner, chara
 	return out, nil
 }
 
-// GenerateStudies queues count (1 to 4) master-portrait Studies of a draft Character Version: from its physical
-// description (text-to-image), or from its master portrait with the Step 01 Option 3 or Option 4 Prompt Template. Each
-// is a Render Job of the Character Version with its Cost Entry, made by the worker; the version's row lock orders them.
-func (s *Service) GenerateStudies(ctx context.Context, actor access.Actor, owner Owner, characterID int64, version int32, source string, count int) (Studies, error) {
+// GenerateStudies queues count (1 to 4) Studies of a draft Character Version from source: master portraits from its
+// physical description (text-to-image) or with Step 01 Option 3 or 4, the reference angles and the cross-scene test from
+// its master portrait, or a Step 03 placement into the Brand Scene sceneID, set in setting for place and street. Each is
+// a Render Job of the Character Version with its Cost Entry, made by the worker; the version's row lock orders them.
+func (s *Service) GenerateStudies(ctx context.Context, actor access.Actor, owner Owner, characterID int64, version int32, source string, count int, sceneID int64, setting string) (Studies, error) {
 	var out Studies
 	err := pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
 		q := db.New(tx)
@@ -160,20 +188,40 @@ func (s *Service) GenerateStudies(ctx context.Context, actor access.Actor, owner
 		if err != nil {
 			return err
 		}
+		src, known := studySources[source]
+		setting = strings.TrimSpace(setting)
+		if !known || count < 1 || count > MaxStudies || (src.becomes == "scene") != (sceneID != 0) || src.setting != (setting != "") || len(setting) > maxSubject {
+			return ErrInvalidInput
+		}
+		var scene *StudyReference
+		if sceneID != 0 {
+			// shortcut: as for the Scene test, only a Scene of the same Brand, so an Agency-owned Character has none yet.
+			if owner.Agency {
+				return access.ErrNotVisible
+			}
+			sv, err := q.GetStudyScene(ctx, db.GetStudySceneParams{SceneID: sceneID, BrandID: owner.BrandID})
+			if errors.Is(err, pgx.ErrNoRows) {
+				return access.ErrNotVisible
+			} else if err != nil {
+				return err
+			}
+			scene = &StudyReference{ID: sv.ID, SHA256: sv.Sha256, Key: sv.ObjectKey}
+		}
 		var p prompt.Prompt
 		var ref *StudyReference
-		switch id, fromImage := studyTemplates[source]; {
-		case count < 1 || count > MaxStudies:
-			return ErrInvalidInput
-		case source == "description" && strings.TrimSpace(in.PhysicalDescription) != "":
+		switch {
+		case source == "description":
+			if strings.TrimSpace(in.PhysicalDescription) == "" {
+				return ErrInvalidInput
+			}
 			p = prompt.Portrait(in.PhysicalDescription)
-		case fromImage && in.MasterID != 0 && in.Subject != "":
-			if p, err = prompt.Render(id, prompt.Inputs{Subject: in.Subject, Pronouns: in.Pronouns}); err != nil {
+		case in.MasterID == 0, src.becomes == "master" && in.Subject == "":
+			return ErrInvalidInput // a source this draft cannot fill yet
+		default:
+			if p, err = prompt.Render(src.template, prompt.Inputs{Subject: in.Subject, Pronouns: in.Pronouns, Angle: src.angle, Space: setting, Place: setting}); err != nil {
 				return ErrInvalidInput // no pronouns yet
 			}
 			ref = &StudyReference{ID: in.MasterID, SHA256: in.MasterSha256, Key: in.MasterKey}
-		default:
-			return ErrInvalidInput // an unknown source, or one this draft cannot fill yet
 		}
 		made, err := q.CountCharacterStudies(ctx, versionID)
 		if err != nil {
@@ -181,8 +229,8 @@ func (s *Service) GenerateStudies(ctx context.Context, actor access.Actor, owner
 		}
 		for i := 1; i <= count; i++ {
 			n := int(made) + i
-			jobID, err := s.Studies.QueueStudy(ctx, tx, StudyRequest{Operation: fmt.Sprintf("character-version-%d-study-%d", versionID, n), Owner: owner,
-				CharacterVersionID: versionID, Candidate: n, RequestedBy: actor.UserID, Prompt: p, Reference: ref})
+			jobID, err := s.Studies.QueueStudy(ctx, tx, StudyRequest{Operation: fmt.Sprintf("character-version-%d-study-%d", versionID, n), Source: source, Owner: owner,
+				CharacterVersionID: versionID, Candidate: n, RequestedBy: actor.UserID, Prompt: p, Reference: ref, Scene: scene})
 			if err != nil {
 				return err
 			}
@@ -190,8 +238,12 @@ func (s *Service) GenerateStudies(ctx context.Context, actor access.Actor, owner
 				return err
 			}
 		}
+		meta := map[string]string{"source": source, "count": strconv.Itoa(count)}
+		if sceneID != 0 {
+			meta["scene_id"] = strconv.FormatInt(sceneID, 10)
+		}
 		if err := audit.Record(ctx, q, audit.Event{Actor: actor.UserID, Action: "character.studies_requested", Brand: owner.auditBrand(), SubjectType: "character_version",
-			SubjectID: versionID, Metadata: map[string]string{"source": source, "count": strconv.Itoa(count)}}); err != nil {
+			SubjectID: versionID, Metadata: meta}); err != nil {
 			return err
 		}
 		out, err = s.studies(ctx, q, owner, characterID, version)
@@ -200,7 +252,9 @@ func (s *Service) GenerateStudies(ctx context.Context, actor access.Actor, owner
 	return out, err
 }
 
-// ChooseStudy makes a Study's image the master portrait of the draft Character Version, as an uploaded portrait would be.
+// ChooseStudy puts a Study's image into the draft Character Version as an upload of it would be: a master-portrait Study
+// as the master portrait, an angle Study as an angle reference and the reference-angle evidence, a placement Study as the
+// Scene test in its Scene. A cross-scene Study is only compared (ErrInvalidInput).
 func (s *Service) ChooseStudy(ctx context.Context, actor access.Actor, owner Owner, characterID int64, version int32, studyID int64) (CharacterVersion, error) {
 	return s.changeDraft(ctx, actor, owner, characterID, version, func(q *db.Queries, versionID int64) (audit.Event, error) {
 		st, err := q.GetCharacterStudy(ctx, db.GetCharacterStudyParams{ID: studyID, CharacterID: characterID, Version: version, BrandID: owner.column()})
@@ -212,10 +266,25 @@ func (s *Service) ChooseStudy(ctx context.Context, actor access.Actor, owner Own
 		if !st.ObjectKey.Valid {
 			return audit.Event{}, ErrStudyNotReady
 		}
+		becomes := studySources[sourceOf(st.Source, st.TemplateID)].becomes
 		filename := fmt.Sprintf("study-%d.%s", st.ID, strings.TrimPrefix(st.ContentType.String, "image/"))
-		_, err = q.InsertCharacterImage(ctx, db.InsertCharacterImageParams{BrandID: owner.column(), CharacterVersionID: versionID, Kind: "master", ObjectKey: st.ObjectKey.String,
-			OriginalFilename: filename, ContentType: st.ContentType.String, SizeBytes: st.SizeBytes.Int64, Sha256: st.Sha256.String, Width: st.Width.Int32, Height: st.Height.Int32, CreatedBy: actor.UserID})
-		return audit.Event{Action: "character.study_chosen", Metadata: map[string]string{"study_id": strconv.FormatInt(st.ID, 10)}}, err
+		event := audit.Event{Action: "character.study_chosen", Metadata: map[string]string{"study_id": strconv.FormatInt(st.ID, 10), "as": becomes}}
+		switch becomes {
+		case "master", "angle":
+			_, err = q.InsertCharacterImage(ctx, db.InsertCharacterImageParams{BrandID: owner.column(), CharacterVersionID: versionID, Kind: becomes, ObjectKey: st.ObjectKey.String,
+				OriginalFilename: filename, ContentType: st.ContentType.String, SizeBytes: st.SizeBytes.Int64, Sha256: st.Sha256.String, Width: st.Width.Int32, Height: st.Height.Int32, CreatedBy: actor.UserID})
+			if err != nil || becomes != "angle" {
+				return event, err
+			}
+			_, err = q.UpsertCharacterCheck(ctx, db.UpsertCharacterCheckParams{BrandID: owner.column(), CharacterVersionID: versionID, CheckKey: "reference_angles",
+				ObjectKey: st.ObjectKey, OriginalFilename: pgText(filename), ContentType: st.ContentType, SizeBytes: st.SizeBytes, Sha256: st.Sha256, RecordedBy: actor.UserID})
+		case "scene":
+			_, err = q.UpsertCharacterSceneCheck(ctx, db.UpsertCharacterSceneCheckParams{BrandID: owner.column(), CharacterVersionID: versionID, SceneID: pgInt8(st.SceneID),
+				ObjectKey: st.ObjectKey, OriginalFilename: pgText(filename), ContentType: st.ContentType, SizeBytes: st.SizeBytes, Sha256: st.Sha256, RecordedBy: actor.UserID})
+		default:
+			return audit.Event{}, ErrInvalidInput
+		}
+		return event, err
 	})
 }
 
