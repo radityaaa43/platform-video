@@ -4665,6 +4665,18 @@ components:
           properties:
             marker: { type: string, example: metadata }
             text: { type: string }
+            label: { type: string, example: Konten buatan AI, description: The visible label burned onto every frame. Absent from Video Versions assembled before it. }
+        cta:
+          type: object
+          description: |
+            The brief's CTA as burned onto the Shot whose role is CTA, from startMs to endMs of the video. Absent when no Shot
+            has that role, and from Video Versions assembled before the overlay.
+          required: [text, shotId, startMs, endMs]
+          properties:
+            text: { type: string }
+            shotId: { type: integer, format: int64 }
+            startMs: { type: integer, format: int64 }
+            endMs: { type: integer, format: int64 }
         durationMs: { type: integer, format: int64 }
         loudness:
           type: object

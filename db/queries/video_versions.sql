@@ -81,3 +81,11 @@ INSERT INTO video_versions (brand_id, storyboard_version_id, version, selection_
 SELECT @brand_id, @version_id, COALESCE(max(version), 0) + 1, '', @uri, '', @checksum, @size_bytes, @duration_ms, @manifest, 'external', @created_by, @poster_uri
 FROM video_versions WHERE storyboard_version_id = @version_id
 RETURNING id, version, created_at;
+
+-- name: GetVersionBriefCTA :one
+-- The brief's CTA, which assembly burns onto the Shot whose role is CTA.
+SELECT c.cta FROM storyboard_versions sv
+JOIN variants v ON v.id = sv.variant_id AND v.brand_id = sv.brand_id
+JOIN ads a ON a.id = v.ad_id AND a.brand_id = v.brand_id
+JOIN campaigns c ON c.id = a.campaign_id AND c.brand_id = a.brand_id
+WHERE sv.id = @version_id AND sv.brand_id = @brand_id;

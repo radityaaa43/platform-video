@@ -72,6 +72,27 @@ func (q *Queries) GetLatestVideoSelection(ctx context.Context, arg GetLatestVide
 	return i, err
 }
 
+const getVersionBriefCTA = `-- name: GetVersionBriefCTA :one
+SELECT c.cta FROM storyboard_versions sv
+JOIN variants v ON v.id = sv.variant_id AND v.brand_id = sv.brand_id
+JOIN ads a ON a.id = v.ad_id AND a.brand_id = v.brand_id
+JOIN campaigns c ON c.id = a.campaign_id AND c.brand_id = a.brand_id
+WHERE sv.id = $1 AND sv.brand_id = $2
+`
+
+type GetVersionBriefCTAParams struct {
+	VersionID int64
+	BrandID   int64
+}
+
+// The brief's CTA, which assembly burns onto the Shot whose role is CTA.
+func (q *Queries) GetVersionBriefCTA(ctx context.Context, arg GetVersionBriefCTAParams) (string, error) {
+	row := q.db.QueryRow(ctx, getVersionBriefCTA, arg.VersionID, arg.BrandID)
+	var cta string
+	err := row.Scan(&cta)
+	return cta, err
+}
+
 const getVersionLock = `-- name: GetVersionLock :one
 SELECT (locked_at IS NOT NULL)::boolean AS locked FROM storyboard_versions WHERE id = $1 AND brand_id = $2
 `
