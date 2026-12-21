@@ -16,6 +16,7 @@ import (
 	"github.com/radityaaa43/platform-video/internal/access"
 	"github.com/radityaaa43/platform-video/internal/audit"
 	"github.com/radityaaa43/platform-video/internal/db"
+	"github.com/radityaaa43/platform-video/internal/prompt"
 	"github.com/radityaaa43/platform-video/internal/purge"
 )
 
@@ -130,6 +131,8 @@ type CharacterVersion struct {
 	Subject             string  // the noun the Prompt Templates use, such as "woman"; empty until set
 	Pronouns            string  // she_her, he_him or they_them; empty until set
 	PhysicalDescription *string // nil when the actor may not read it (Client roles)
+
+	Prompts []prompt.Prompt // the filled Step 01 to 05 Prompt Templates; nil for Client roles, empty until subject and pronouns are set
 }
 
 // Character is a synthetic presenter. Its persona is only this description.
@@ -206,11 +209,40 @@ func loadCharacters(ctx context.Context, q *db.Queries, owner Owner) ([]Characte
 		vs := byCharacter[c.ID]
 		for i := range vs {
 			vs[i].Missing = []GateGap{}
+			if vs[i].Prompts, err = characterPrompts(vs[i].Subject, vs[i].Pronouns); err != nil {
+				return nil, err
+			}
 			if !vs[i].Locked {
 				vs[i].Missing = append(missingIdentity(vs[i].Subject, vs[i].Pronouns), missingChecks(recorded[vs[i].ID])...)
 			}
 		}
 		out = append(out, Character{ID: c.ID, Name: c.Name, Persona: c.Persona, CreatedBy: c.CreatedBy, CreatedAt: c.CreatedAt.Time, Versions: vs})
+	}
+	return out, nil
+}
+
+// characterPrompts fills the Step 01 to 05 Prompt Templates for an operator working outside Studio. The Scene
+// placeholders stay as the SOP's guide writes them, for the operator to replace.
+func characterPrompts(subject, pronouns string) ([]prompt.Prompt, error) {
+	out := []prompt.Prompt{}
+	if subject == "" || pronouns == "" {
+		return out, nil
+	}
+	in := prompt.Inputs{Subject: subject, Pronouns: pronouns, Space: "[space]", Place: "[place]"}
+	steps := []struct{ id, angle, language string }{
+		{id: "step01.option4"}, {id: "step01.option3"},
+		{id: "step01.angle", angle: "side profile"}, {id: "step01.angle", angle: "genuine smile"}, {id: "step01.angle", angle: "waist-up shot"},
+		{id: "step01.cafe"}, {id: "step01.beach"}, {id: "step02.traits"},
+		{id: "step03.recreate"}, {id: "step03.place"}, {id: "step03.street"}, {id: "step04.voice"},
+		{id: "step05.pilot", language: "en"}, {id: "step05.pilot", language: "id"},
+	}
+	for _, s := range steps {
+		in.Angle, in.Language = s.angle, s.language
+		p, err := prompt.Render(s.id, in)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, p)
 	}
 	return out, nil
 }
@@ -246,6 +278,7 @@ func (s *Service) ListCharacters(ctx context.Context, actor access.Actor, owner 
 		for _, c := range chars {
 			for i := range c.Versions {
 				c.Versions[i].PhysicalDescription = nil
+				c.Versions[i].Prompts = nil
 			}
 		}
 	}
