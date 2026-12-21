@@ -57,7 +57,7 @@ function UseInOtherVariants({ brandId, take, label, choices }: { brandId: number
   const onDone = useCallback(() => setOpen(false), []);
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger render={<Button variant="outline" size="sm" className="max-md:h-11" aria-label={`Pakai juga ${label} di Variant lain`} />}>
+      <DialogTrigger render={<Button variant="outline" size="sm" className="max-md:h-11" aria-label={`Pakai juga di Variant lain (${label})`} />}>
         <CopyCheckIcon data-icon="inline-start" />
         Pakai juga di Variant lain
       </DialogTrigger>

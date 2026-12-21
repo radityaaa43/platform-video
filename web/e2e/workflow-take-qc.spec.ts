@@ -249,7 +249,7 @@ test("a QC Reviewer works the queue with the keyboard: j and k, arrows, Enter, p
   await expect(p.getByText("7 aspek belum dinilai.")).toBeVisible();
 });
 
-test("an Editor picks a Selected Take among PASS Takes only, and the shared Shot keeps it in every Variant", async ({ browser }) => {
+test("an Editor picks a Selected Take among PASS Takes only, and uses it in another Variant on purpose", async ({ browser }) => {
   const e = await newPerson(browser, editorEmail);
   await openStoryboard(e);
   await openTab(e, "Take");
@@ -290,7 +290,16 @@ test("an Editor picks a Selected Take among PASS Takes only, and the shared Shot
   await expect(passed.getByRole("button", { name: /Pilih/ })).toHaveCount(0);
   await shot(e, "selected-take", 2600);
 
-  // Variant 2 lists the same shared Shot, so it shows the same Selected Take.
+  // ADR-0016: the choice belongs to Variant 1's version. Variant 2 lists the same shared Shot and gets the Take only when the
+  // Editor uses it there too.
+  await passed.getByRole("button", { name: "Pakai juga di Variant lain (Take 1)" }).click();
+  const use = e.getByRole("dialog", { name: "Pakai juga di Variant lain" });
+  await expect(use.getByRole("button", { name: "Pakai", exact: true })).toBeDisabled();
+  await use.getByRole("checkbox", { name: /^Variant 2, versi \d+$/ }).click();
+  await expectNoAxeViolations(e);
+  await use.getByRole("button", { name: "Pakai", exact: true }).click();
+  await expect(use).toBeHidden();
+  await expect(passed.getByRole("button", { name: /^Pakai juga di Variant lain/ })).toHaveCount(0); // no other Variant is left to use it in
   await e.getByRole("navigation", { name: "Variant" }).getByRole("link", { name: /Variant 2/ }).click();
   await expect(e.getByRole("navigation", { name: "Variant" }).getByRole("link", { name: /Variant 2/ })).toHaveAttribute("aria-current", "page");
   await openTab(e, "Take");
