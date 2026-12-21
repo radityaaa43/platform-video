@@ -215,8 +215,10 @@ FROM unnest(@shot_ids::bigint[]) WITH ORDINALITY AS o(shot_id, pos)
 WHERE ss.storyboard_version_id = @version_id AND ss.brand_id = @brand_id AND ss.shot_id = o.shot_id;
 
 -- name: GetCampaignDraftBrief :one
--- What the script planner drafts from besides the SKUs, Scenes and Claims: the brief and the pinned Character's persona.
-SELECT c.goal, c.audience, c.target_duration_seconds, c.language, c.tone, c.cta, ch.name AS character_name, ch.persona
+-- What the script planner drafts from besides the SKUs, Scenes and Claims: the brief and the pinned Character's persona,
+-- subject and physical description.
+SELECT c.goal, c.audience, c.target_duration_seconds, c.language, c.tone, c.cta, ch.name AS character_name, ch.persona,
+       v.subject, v.physical_description
 FROM campaigns c
 JOIN character_versions v ON v.id = c.default_character_version_id
 JOIN characters ch ON ch.id = v.character_id

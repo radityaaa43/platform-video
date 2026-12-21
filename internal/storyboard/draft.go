@@ -20,7 +20,7 @@ import (
 
 // ScriptPlanner is the script planner Provider: it drafts the Shots of every Variant from the brief. Every call is
 // paid and is made at most once per request; nothing here retries it, and an ambiguous outcome is left to the Editor.
-// Tests use provider.Fake; a live planner is reachable only through cmd/provider-check.
+// Tests and development use provider.Fake; PROVIDERS_LIVE=true drafts with provider.Claude (ADR-0015).
 type ScriptPlanner interface {
 	Name() string
 	EstimateScriptMicros(provider.ScriptRequest) int64
@@ -74,11 +74,16 @@ func (s *Service) draft(ctx context.Context, actor access.Actor, brandID, campai
 	req := provider.ScriptRequest{
 		CoreMessage: strings.TrimSpace(in.CoreMessage), Variants: in.Variants, Goal: brief.Goal, Audience: brief.Audience,
 		Language: brief.Language, Tone: brief.Tone, CTA: brief.Cta, Target: int(brief.TargetDurationSeconds),
-		Character: brief.CharacterName, Persona: brief.Persona,
+		Character: brief.CharacterName, Subject: brief.Subject, Persona: brief.Persona, Description: brief.PhysicalDescription,
 	}
+	var products []string
 	for _, k := range skus {
 		req.SKUs = append(req.SKUs, k.ProductName+" - "+k.Name)
+		if !slices.Contains(products, k.ProductName) {
+			products = append(products, k.ProductName)
+		}
 	}
+	req.Category = strings.Join(products, ", ")
 	scenes, err := q.ListShotSceneChoices(ctx, brandID)
 	if err != nil {
 		return nil, err
