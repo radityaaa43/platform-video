@@ -136,6 +136,7 @@ const (
 	SchedulePublication                      // schedule a package, retry an uncertain publish and close a Takedown Task: Account Manager and Publisher
 	EnterMetrics                             // enter Metric Snapshots by hand on a Post: Account Manager and Publisher
 	ReadProductionNotes                      // see internal production notes, such as a Character's physical description: Agency staff roles only
+	ManageBrandKit                           // add licensed music to the Brand Kit: Account Manager only
 )
 
 // AuthorizeBrand checks action on a Brand where the actor holds the roles in held. Production material needs a
@@ -166,7 +167,7 @@ func AuthorizeBrand(held []string, action BrandAction) error {
 		if slices.ContainsFunc(held, func(r string) bool { return r != "client_viewer" }) {
 			return nil
 		}
-	case ManageMandate, ManageCampaigns, ManageAccounts:
+	case ManageMandate, ManageCampaigns, ManageAccounts, ManageBrandKit:
 		if slices.Contains(held, "account_manager") {
 			return nil
 		}

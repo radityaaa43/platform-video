@@ -19,16 +19,24 @@ import { useIsReadOnly } from "@/lib/brand-roles";
 import { errorMessage } from "@/messages";
 import type { appLoader } from "@/routes/app-layout";
 import { AccountsSection } from "@/routes/brand-accounts";
+import { MusicSection } from "@/routes/brand-music";
+import { musicFailure, readMusic } from "@/routes/brand-music-form";
+import type { FormResult } from "@/routes/library-dialog";
+import { uploadBody } from "@/routes/library-upload";
 import { PurgeBrand } from "@/routes/purge";
 import { accountHandle, invalidHandle, maxHandle, publicationSummary, type PackageResult } from "@/routes/publication-form";
 
 export async function brandSettingsLoader({ params }: LoaderFunctionArgs) {
   const path = { brandId: Number(params.brandId) };
-  const [mandate, accounts] = await Promise.all([api.GET("/brands/{brandId}/mandate", { params: { path } }), api.GET("/brands/{brandId}/accounts", { params: { path } })]);
+  const [mandate, accounts, music] = await Promise.all([
+    api.GET("/brands/{brandId}/mandate", { params: { path } }),
+    api.GET("/brands/{brandId}/accounts", { params: { path } }),
+    api.GET("/brands/{brandId}/music", { params: { path } }),
+  ]);
   if (mandate.response.status === 401) throw redirect("/login");
   if (!mandate.data) throw new Response(null, { status: mandate.response.status });
   // A Client Viewer may read the mandate but not the accounts: the server refuses them, and the page leaves that section out.
-  return { ...mandate.data, accounts: accounts.data };
+  return { ...mandate.data, accounts: accounts.data, music: music.data };
 }
 
 /** What the action answers a save with: the new version number, or a message to show. */
@@ -62,9 +70,24 @@ async function accountAction(brandId: number, intent: string, form: FormData): P
   return error ? { error: errorMessage(error.error) } : { ok: true, message: "Akun dicatat. Video Version berikutnya yang lolos Final Video QC mendapat package untuk akun ini." };
 }
 
-export async function brandSettingsAction({ params, request }: ActionFunctionArgs): Promise<SettingsResult | PackageResult> {
+/** The Brand Kit music form posts here with the intent "music": a licence note, its period and the audio file. */
+async function musicAction(brandId: number, form: FormData): Promise<FormResult> {
+  const music = readMusic(form);
+  if (!("file" in music)) return music;
+  const { license, validFrom, validUntil, file } = music;
+  const { error, response } = await api.POST("/brands/{brandId}/music", {
+    params: { path: { brandId } },
+    body: { license, validFrom, validUntil, file: "" },
+    bodySerializer: () => uploadBody({ license, validFrom, validUntil }, file), // the API reads the text fields before "file"
+  });
+  if (response.status === 401) throw redirect("/login");
+  return error ? musicFailure(error.error) : { ok: true };
+}
+
+export async function brandSettingsAction({ params, request }: ActionFunctionArgs): Promise<SettingsResult | PackageResult | FormResult> {
   const form = await request.formData();
   const intent = form.get("intent");
+  if (intent === "music") return musicAction(Number(params.brandId), form);
   if (typeof intent === "string") return accountAction(Number(params.brandId), intent, form);
   const limit = {
     stillsMin: Number(form.get("stillsMin")),
@@ -116,7 +139,7 @@ export function BrandSettingsPage() {
   const mandate = useLoaderData<typeof brandSettingsLoader>();
   const agencyRole = useRouteLoaderData<typeof appLoader>("app")?.user.agencyRole;
   const result = useActionData<SettingsResult>();
-  const { brand, canManage, version, accounts } = mandate;
+  const { brand, canManage, version, accounts, music } = mandate;
   const reduced = useIsReadOnly(brand.id);
   const saved = result && "saved" in result ? result.saved : undefined;
   useEffect(() => {
@@ -159,6 +182,7 @@ export function BrandSettingsPage() {
         </Alert>
       )}
       {reduced || !accounts ? null : <AccountsSection accounts={accounts.accounts} canManage={accounts.canManage} canConnect={accounts.canConnect} />}
+      {reduced || !music ? null : <MusicSection tracks={music.tracks} canManage={music.canManage} />}
       {/* A new version remounts the form, so its state always starts from the version in force. */}
       <MandateForm key={version.version} mandate={mandate} error={result && "error" in result ? result.error : undefined} />
       {agencyRole === "agency_admin" ? (
