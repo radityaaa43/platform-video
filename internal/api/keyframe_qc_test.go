@@ -24,8 +24,8 @@ func TestAShotIsAnimatedOnlyFromItsFirstKeyframeThatPassesTakeQC(t *testing.T) {
 	v := f.shotsForProduction(f.ad(f.other, "Pesan", 1), nil)[0]
 	f.lock(v)
 	// The stills and the locked audio are made; nothing is animated from a still nobody reviewed.
-	p := f.await(v.ID, 12)
-	if got := countSteps(p.Production.RenderJobs); got["keyframe"] != 10 || got["voice"] != 2 || len(got) != 2 {
+	p := f.await(v.ID, 15)
+	if got := countSteps(p.Production.RenderJobs); got["keyframe"] != 10 || got["voice"] != 5 || len(got) != 2 {
 		t.Fatalf("steps before any keyframe passed: %v", got)
 	}
 
@@ -98,7 +98,7 @@ func TestAShotIsAnimatedOnlyFromItsFirstKeyframeThatPassesTakeQC(t *testing.T) {
 	if st := f.other.selectTake(f.brandID, v.ID, actions[0], a[1].ID); st != http.StatusNotFound {
 		t.Errorf("selecting a still: status %d, want 404", st)
 	}
-	f.await(v.ID, 16)
+	f.await(v.ID, 19)
 }
 
 func TestAutomatedQCDecidesKeyframesAndProductionContinuesWithoutAnyPerson(t *testing.T) {

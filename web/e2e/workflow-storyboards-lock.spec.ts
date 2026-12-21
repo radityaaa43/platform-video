@@ -193,7 +193,7 @@ test("no Shot is animated until a QC Reviewer passes one of its keyframe stills"
   const e = await newPerson(browser, editorEmail);
   await openStoryboard(e);
   await e.getByRole("tab", { name: "Produksi", exact: true }).click();
-  await expect(e.getByRole("region", { name: "Produksi" }).getByText("12 dari 12 Render Job selesai")).toBeVisible({ timeout: 60_000 });
+  await expect(e.getByRole("region", { name: "Produksi" }).getByText("15 dari 15 Render Job selesai")).toBeVisible({ timeout: 60_000 });
 
   // The Agency Admin invites a QC Reviewer to Brand Katalog.
   const admin = await newPerson(browser, adminEmail);
