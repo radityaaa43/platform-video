@@ -108,7 +108,7 @@ test("an Editor locks a Variant only when the Step 06 gate holds, reads it as lo
 
   // A raw draft names every unmet condition before any click, and its Lock button waits with the reason.
   const gaps = e.getByRole("group", { name: "Syarat penguncian" });
-  await expect(gaps).toContainText(/\d dari 6 selesai/);
+  await expect(gaps).toContainText(/\d dari 7 selesai/);
   await expect(e.getByRole("alert", { name: "Syarat penguncian" })).toHaveCount(0); // neutral until a lock was tried
   await expect(gaps.getByText("Total durasi 20 detik belum sama dengan target 30 detik.")).toBeVisible();
   await expect(gaps.getByText(/Shot 1, Hook: tujuan belum ditulis/)).toBeVisible();
@@ -126,7 +126,7 @@ test("an Editor locks a Variant only when the Step 06 gate holds, reads it as lo
   for (const [label, action, dialogue] of shared) await fillShot(e, label, { seconds: 6, action, dialogue });
   await fillShot(e, "Shot 5, CTA", { seconds: 6, action: "Presenter menunjuk tautan", dialogue: "Coba sekarang." });
   await expect(e.getByText("Total 30 dari target 30 detik")).toBeVisible();
-  await expect(gaps).toContainText("6 dari 6 selesai");
+  await expect(gaps).toContainText("7 dari 7 selesai");
   // The confirmation shows what the lock implies.
   await lockButton.click();
   const confirm = e.getByRole("dialog");
@@ -326,7 +326,7 @@ for (const theme of themes) {
       await openVariant(page, 3);
       const gaps = page.getByRole("group", { name: "Syarat penguncian" });
       await expect(gaps).toBeVisible(); // neutral: a progress list, not an alert, before anyone tried
-      await expect(gaps).toContainText(/\d dari 6 selesai/);
+      await expect(gaps).toContainText(/\d dari 7 selesai/);
       await expect(strip.getByText(/^Selesaikan \d syarat penguncian$/)).toBeVisible();
       await expect(page.getByRole("tab", { name: "Shot", selected: true })).toBeVisible();
       await expect(page.getByRole("button", { name: "Kunci Storyboard Version" })).toBeEnabled();
