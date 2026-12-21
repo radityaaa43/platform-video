@@ -2,12 +2,15 @@ import { join } from "node:path";
 
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { expectNoAxeViolations } from "./axe";
+import { seedKatalogEditor } from "./seed";
+
+import { serverEnv } from "../playwright.config";
 
 // Runs after pilot-shape.spec.ts (files run alphabetically, one worker), which leaves the admin and two Clients.
 const email = "admin@agency.test";
 const password = "correct horse battery";
 const emptyClient = "Klien Tanpa Brand";
-const editorEmail = "editor@katalog.test"; // left by sku-references.spec.ts with Brand Katalog, Rose Lipstick / Rose 02 and two reference versions
+const editorEmail = "editor@katalog.test"; // seeded below with Brand Katalog, Rose Lipstick / Rose 02 and rose-02.png
 
 const themes = ["light", "dark"] as const;
 const screens = [
@@ -41,6 +44,11 @@ async function personPage(browser: Browser, theme: (typeof themes)[number], scre
   await expect(page).toHaveURL(/\/brands$/);
   return { context, page };
 }
+
+// The Katalog specs run in another group, with their own database; the Editor's pages need their Brand and SKU here too.
+test.beforeAll(async ({ browser }) => {
+  await seedKatalogEditor(browser, serverEnv);
+});
 
 for (const theme of themes) {
   for (const screen of screens) {

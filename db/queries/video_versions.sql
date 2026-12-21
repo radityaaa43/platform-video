@@ -1,12 +1,11 @@
--- name: ListCompleteVersionsForShot :many
--- The locked Storyboard Versions that list a Shot and whose every Shot has a Selected Take: the ones ready to assemble.
+-- name: ListCompleteVersions :many
+-- Those of @version_ids that are locked and have a Selected Take for every Shot they list: the ones ready to assemble.
 SELECT v.id
 FROM storyboard_versions v
-JOIN storyboard_shots own ON own.storyboard_version_id = v.id AND own.shot_id = @shot_id
-WHERE v.brand_id = @brand_id AND v.locked_at IS NOT NULL
+WHERE v.id = ANY(@version_ids::bigint[]) AND v.brand_id = @brand_id AND v.locked_at IS NOT NULL
   AND NOT EXISTS (
       SELECT 1 FROM storyboard_shots ss
-      LEFT JOIN selected_takes st ON st.shot_id = ss.shot_id
+      LEFT JOIN selected_takes st ON st.storyboard_version_id = ss.storyboard_version_id AND st.shot_id = ss.shot_id
       WHERE ss.storyboard_version_id = v.id AND st.shot_id IS NULL)
 ORDER BY v.id;
 
@@ -18,7 +17,7 @@ SELECT ss.position, s.id AS shot_id, s.role, s.dialogue, s.audio_mode, s.duratio
        COALESCE(au.id, 0)::bigint AS audio_take_id, COALESCE(au.uri, '')::text AS audio_uri, COALESCE(au.checksum, '')::text AS audio_checksum
 FROM storyboard_shots ss
 JOIN shots s ON s.id = ss.shot_id AND s.brand_id = ss.brand_id
-LEFT JOIN selected_takes st ON st.shot_id = s.id
+LEFT JOIN selected_takes st ON st.storyboard_version_id = ss.storyboard_version_id AND st.shot_id = s.id
 LEFT JOIN takes t ON t.id = st.take_id
 LEFT JOIN LATERAL (
     SELECT a.id, a.uri, a.checksum FROM takes a JOIN render_jobs j ON j.id = a.render_job_id

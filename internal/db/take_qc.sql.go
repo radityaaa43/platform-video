@@ -53,16 +53,17 @@ func (q *Queries) CountShotUnreviewedTakes(ctx context.Context, arg CountShotUnr
 }
 
 const getSelectedTakeID = `-- name: GetSelectedTakeID :one
-SELECT take_id FROM selected_takes WHERE shot_id = $1 AND brand_id = $2
+SELECT take_id FROM selected_takes WHERE storyboard_version_id = $1 AND shot_id = $2 AND brand_id = $3
 `
 
 type GetSelectedTakeIDParams struct {
-	ShotID  int64
-	BrandID int64
+	VersionID int64
+	ShotID    int64
+	BrandID   int64
 }
 
 func (q *Queries) GetSelectedTakeID(ctx context.Context, arg GetSelectedTakeIDParams) (int64, error) {
-	row := q.db.QueryRow(ctx, getSelectedTakeID, arg.ShotID, arg.BrandID)
+	row := q.db.QueryRow(ctx, getSelectedTakeID, arg.VersionID, arg.ShotID, arg.BrandID)
 	var take_id int64
 	err := row.Scan(&take_id)
 	return take_id, err
@@ -229,6 +230,39 @@ func (q *Queries) InsertTakeReviewAspect(ctx context.Context, arg InsertTakeRevi
 	return err
 }
 
+const listLockedVersionsListingShot = `-- name: ListLockedVersionsListingShot :many
+SELECT v.id FROM storyboard_versions v
+JOIN storyboard_shots ss ON ss.storyboard_version_id = v.id AND ss.shot_id = $1
+WHERE v.id = ANY($2::bigint[]) AND v.brand_id = $3 AND v.locked_at IS NOT NULL
+`
+
+type ListLockedVersionsListingShotParams struct {
+	ShotID     int64
+	VersionIds []int64
+	BrandID    int64
+}
+
+// Those of @version_ids that are locked Storyboard Versions of the Brand listing the Shot: the ones it can be selected in.
+func (q *Queries) ListLockedVersionsListingShot(ctx context.Context, arg ListLockedVersionsListingShotParams) ([]int64, error) {
+	rows, err := q.db.Query(ctx, listLockedVersionsListingShot, arg.ShotID, arg.VersionIds, arg.BrandID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listTakeQCQueue = `-- name: ListTakeQCQueue :many
 WITH my_brands AS (
     SELECT DISTINCT brand_id FROM brand_assignments WHERE user_id = $1::bigint AND role = ANY($2::text[])
@@ -349,18 +383,72 @@ func (q *Queries) ListTakeQCQueue(ctx context.Context, arg ListTakeQCQueueParams
 	return items, nil
 }
 
+const listVersionSiblingSelections = `-- name: ListVersionSiblingSelections :many
+SELECT DISTINCT ON (own.shot_id, va.position) own.shot_id, sv.id AS version_id, sv.version, va.position AS variant_position,
+       COALESCE(st.take_id, 0)::bigint AS selected_take_id
+FROM storyboard_shots own
+JOIN storyboard_versions me ON me.id = own.storyboard_version_id
+JOIN storyboard_shots ss ON ss.shot_id = own.shot_id
+JOIN storyboard_versions sv ON sv.id = ss.storyboard_version_id AND sv.locked_at IS NOT NULL AND sv.variant_id <> me.variant_id
+JOIN variants va ON va.id = sv.variant_id
+LEFT JOIN selected_takes st ON st.storyboard_version_id = sv.id AND st.shot_id = own.shot_id
+WHERE own.storyboard_version_id = $1 AND own.brand_id = $2
+ORDER BY own.shot_id, va.position, sv.version DESC
+`
+
+type ListVersionSiblingSelectionsParams struct {
+	VersionID int64
+	BrandID   int64
+}
+
+type ListVersionSiblingSelectionsRow struct {
+	ShotID          int64
+	VersionID       int64
+	Version         int32
+	VariantPosition int32
+	SelectedTakeID  int64
+}
+
+// For each Shot the Storyboard Version lists, the latest locked Storyboard Version of every other Variant that lists it
+// too, with its Selected Take for the Shot (0 when it has none): where an Editor may also use a Take (ADR-0016).
+func (q *Queries) ListVersionSiblingSelections(ctx context.Context, arg ListVersionSiblingSelectionsParams) ([]ListVersionSiblingSelectionsRow, error) {
+	rows, err := q.db.Query(ctx, listVersionSiblingSelections, arg.VersionID, arg.BrandID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListVersionSiblingSelectionsRow
+	for rows.Next() {
+		var i ListVersionSiblingSelectionsRow
+		if err := rows.Scan(
+			&i.ShotID,
+			&i.VersionID,
+			&i.Version,
+			&i.VariantPosition,
+			&i.SelectedTakeID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listVersionTakeQC = `-- name: ListVersionTakeQC :many
 SELECT t.id, COALESCE(r.result, '')::text AS qc, (st.take_id IS NOT NULL)::boolean AS selected
 FROM takes t
 LEFT JOIN take_reviews r ON r.take_id = t.id
-LEFT JOIN selected_takes st ON st.take_id = t.id
-WHERE t.brand_id = $1
-  AND t.shot_id IN (SELECT shot_id FROM storyboard_shots WHERE storyboard_version_id = $2 AND brand_id = $1)
+LEFT JOIN selected_takes st ON st.take_id = t.id AND st.storyboard_version_id = $1
+WHERE t.brand_id = $2
+  AND t.shot_id IN (SELECT shot_id FROM storyboard_shots WHERE storyboard_version_id = $1 AND brand_id = $2)
 `
 
 type ListVersionTakeQCParams struct {
-	BrandID   pgtype.Int8
 	VersionID int64
+	BrandID   pgtype.Int8
 }
 
 type ListVersionTakeQCRow struct {
@@ -369,9 +457,9 @@ type ListVersionTakeQCRow struct {
 	Selected bool
 }
 
-// The QC result (” when not reviewed) and Selected Take flag of every Take of the Shots a Storyboard Version lists.
+// The QC result (” when not reviewed) and Selected Take flag, in this version, of every Take of the Shots it lists.
 func (q *Queries) ListVersionTakeQC(ctx context.Context, arg ListVersionTakeQCParams) ([]ListVersionTakeQCRow, error) {
-	rows, err := q.db.Query(ctx, listVersionTakeQC, arg.BrandID, arg.VersionID)
+	rows, err := q.db.Query(ctx, listVersionTakeQC, arg.VersionID, arg.BrandID)
 	if err != nil {
 		return nil, err
 	}
@@ -404,35 +492,65 @@ func (q *Queries) LockBrandSelections(ctx context.Context, id int64) (int64, err
 	return id_2, err
 }
 
-const setAutomatedSelectedTake = `-- name: SetAutomatedSelectedTake :execrows
-INSERT INTO selected_takes (shot_id, brand_id, take_id)
-VALUES ($1, $2, $3)
-ON CONFLICT (shot_id) DO NOTHING
+const setAutomatedSelectedTakes = `-- name: SetAutomatedSelectedTakes :many
+INSERT INTO selected_takes (storyboard_version_id, shot_id, brand_id, take_id)
+SELECT ss.storyboard_version_id, ss.shot_id, ss.brand_id, first.take_id
+FROM storyboard_versions v
+JOIN storyboard_shots own ON own.storyboard_version_id = v.id AND own.shot_id = $1
+JOIN storyboard_shots ss ON ss.storyboard_version_id = v.id
+JOIN LATERAL (
+    SELECT t.id AS take_id FROM takes t JOIN take_reviews r ON r.take_id = t.id AND r.result = 'PASS'
+    WHERE t.shot_id = ss.shot_id AND t.brand_id = ss.brand_id AND t.kind = 'video'
+    ORDER BY t.id LIMIT 1
+) first ON true
+WHERE v.brand_id = $2 AND v.locked_at IS NOT NULL
+ON CONFLICT (storyboard_version_id, shot_id) DO NOTHING
+RETURNING storyboard_version_id, shot_id, take_id
 `
 
-type SetAutomatedSelectedTakeParams struct {
+type SetAutomatedSelectedTakesParams struct {
 	ShotID  int64
 	BrandID int64
-	TakeID  int64
 }
 
-// The first PASS Take of a Shot is its Selected Take, chosen by nobody: a Shot that has one keeps it. 1 when this Take was selected.
-func (q *Queries) SetAutomatedSelectedTake(ctx context.Context, arg SetAutomatedSelectedTakeParams) (int64, error) {
-	result, err := q.db.Exec(ctx, setAutomatedSelectedTake, arg.ShotID, arg.BrandID, arg.TakeID)
+type SetAutomatedSelectedTakesRow struct {
+	StoryboardVersionID int64
+	ShotID              int64
+	TakeID              int64
+}
+
+// Automated QC's selection, chosen by nobody (ADR 0011, ADR-0016): in every locked Storyboard Version that lists the Shot,
+// each listed Shot without a Selected Take gets its first PASS Take. A version locked after its shared Shots passed so
+// gets them too; a Shot that has a Selected Take in a version keeps it. Returns what was selected where.
+func (q *Queries) SetAutomatedSelectedTakes(ctx context.Context, arg SetAutomatedSelectedTakesParams) ([]SetAutomatedSelectedTakesRow, error) {
+	rows, err := q.db.Query(ctx, setAutomatedSelectedTakes, arg.ShotID, arg.BrandID)
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
-	return result.RowsAffected(), nil
+	defer rows.Close()
+	var items []SetAutomatedSelectedTakesRow
+	for rows.Next() {
+		var i SetAutomatedSelectedTakesRow
+		if err := rows.Scan(&i.StoryboardVersionID, &i.ShotID, &i.TakeID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const setSelectedTake = `-- name: SetSelectedTake :one
-INSERT INTO selected_takes (shot_id, brand_id, take_id, selected_by)
-VALUES ($1, $2, $3, $4)
-ON CONFLICT (shot_id) DO UPDATE SET take_id = EXCLUDED.take_id, selected_by = EXCLUDED.selected_by, selected_at = now()
+INSERT INTO selected_takes (storyboard_version_id, shot_id, brand_id, take_id, selected_by)
+VALUES ($1, $2, $3, $4, $5)
+ON CONFLICT (storyboard_version_id, shot_id) DO UPDATE SET take_id = EXCLUDED.take_id, selected_by = EXCLUDED.selected_by, selected_at = now()
 RETURNING selected_at
 `
 
 type SetSelectedTakeParams struct {
+	VersionID  int64
 	ShotID     int64
 	BrandID    int64
 	TakeID     int64
@@ -442,6 +560,7 @@ type SetSelectedTakeParams struct {
 // The foreign key to take_reviews refuses a Take whose review is not PASS (foreign_key_violation).
 func (q *Queries) SetSelectedTake(ctx context.Context, arg SetSelectedTakeParams) (pgtype.Timestamptz, error) {
 	row := q.db.QueryRow(ctx, setSelectedTake,
+		arg.VersionID,
 		arg.ShotID,
 		arg.BrandID,
 		arg.TakeID,
@@ -450,4 +569,21 @@ func (q *Queries) SetSelectedTake(ctx context.Context, arg SetSelectedTakeParams
 	var selected_at pgtype.Timestamptz
 	err := row.Scan(&selected_at)
 	return selected_at, err
+}
+
+const shotHasSelectedTake = `-- name: ShotHasSelectedTake :one
+SELECT EXISTS (SELECT 1 FROM selected_takes WHERE shot_id = $1 AND brand_id = $2)::boolean
+`
+
+type ShotHasSelectedTakeParams struct {
+	ShotID  int64
+	BrandID int64
+}
+
+// Whether any Storyboard Version that lists the Shot has a Selected Take for it.
+func (q *Queries) ShotHasSelectedTake(ctx context.Context, arg ShotHasSelectedTakeParams) (bool, error) {
+	row := q.db.QueryRow(ctx, shotHasSelectedTake, arg.ShotID, arg.BrandID)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
 }

@@ -182,8 +182,15 @@ func (r *Runner) remoteFor(job db.RenderJob) remote {
 			if err != nil {
 				return "", fmt.Errorf("%w: %v", errPrepare, err)
 			}
+			var motion db.GetMotionReferenceRow // none: the Provider refuses a Motion Transfer that needs one
+			if j.Step == StepMotionTransfer && len(in.SourceAssetIDs) > 0 {
+				motion, err = r.q().GetMotionReference(ctx, db.GetMotionReferenceParams{Ids: in.SourceAssetIDs, BrandID: j.BrandID.Int64})
+				if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+					return "", fmt.Errorf("%w: %v", errPrepare, err)
+				}
+			}
 			return a.SubmitAction(ctx, provider.ActionVideo{Route: j.Step, Prompt: in.Prompt, KeyframeURI: take.Uri,
-				SourceAssetIDs: in.SourceAssetIDs, DurationSeconds: in.DurationSeconds, IdempotencyKey: j.OperationID})
+				SourceAssetIDs: in.SourceAssetIDs, MotionURI: motion.ObjectKey, MotionDurationMs: motion.DurationMs, DurationSeconds: in.DurationSeconds, IdempotencyKey: j.OperationID})
 		}}
 }
 
@@ -342,6 +349,9 @@ func (r *Runner) reconcile(ctx context.Context, job db.RenderJob, rm remote) (bo
 	q := r.q()
 	start := time.Now()
 	id, found, err := rm.find(ctx, job.OperationID)
+	if errors.Is(err, provider.ErrNoLookup) {
+		return true, nil // only an operator can find the work (provider-check resolve): look again until one has
+	}
 	if err != nil {
 		return true, r.attempt(ctx, job.ID, "reconcile", "error", err.Error(), start) // ask again later
 	}
@@ -366,6 +376,9 @@ func (r *Runner) poll(ctx context.Context, job db.RenderJob, rm remote) (bool, e
 	}
 	if err := r.attempt(ctx, job.ID, "poll", "ok", "", start); err != nil {
 		return false, err
+	}
+	if st.CostSource == "" { // the Provider reports no cost and its status cannot price the work (fal.ai): the estimate stands
+		st.CostMicros, st.CostSource = job.EstimatedCostMicros, "estimate"
 	}
 	switch st.State {
 	case provider.VideoCompleted:

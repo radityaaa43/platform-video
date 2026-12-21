@@ -2,7 +2,7 @@ import { expect, test, type Browser, type Page } from "@playwright/test";
 import { expectNoAxeViolations } from "./axe";
 import { join } from "node:path";
 
-import { serverEnv } from "../playwright.config";
+import { productionEnv as serverEnv } from "../playwright.config";
 
 // Runs after workflow-video-versions-tabs.spec.ts (files run alphabetically, one worker): Brand Katalog has its Account Manager,
 // Editor, QC Reviewer and Client Viewer, a locked and produced Storyboard, and the Agency Admin holds no assignment on it. This file adds a Brand

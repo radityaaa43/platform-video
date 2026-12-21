@@ -45,17 +45,22 @@ func (s *server) recordTakeReview(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) selectTake(w http.ResponseWriter, r *http.Request) {
 	var in struct {
-		TakeID int64 `json:"takeId"`
+		TakeID               int64   `json:"takeId"`
+		StoryboardVersionIDs []int64 `json:"storyboardVersionIds"`
 	}
 	if !decode(w, r, &in) {
 		return
 	}
+	if len(in.StoryboardVersionIDs) == 0 {
+		writeError(w, http.StatusBadRequest, "invalid_input")
+		return
+	}
 	shotID := pathID(r, "shotID")
-	if err := s.qc.Select(r.Context(), actor(r), brandID(r), shotID, in.TakeID); err != nil {
+	if err := s.qc.Select(r.Context(), actor(r), brandID(r), shotID, in.TakeID, in.StoryboardVersionIDs); err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"shotId": shotID, "takeId": in.TakeID})
+	writeJSON(w, http.StatusOK, map[string]any{"shotId": shotID, "takeId": in.TakeID, "storyboardVersionIds": in.StoryboardVersionIDs})
 }
 
 // serveTake streams a video Take or keyframe still for the QC pane and the Take tab. The policy runs on every call, no URL outlives a

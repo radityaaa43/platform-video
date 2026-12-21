@@ -230,6 +230,10 @@ func TestTheHandOverRevalidatesEvenBeforeTheSweepHasHeldThePackage(t *testing.T)
 	i := f.tiktokScheduled(f.vs[0])
 	f.startWorker()
 	f.waitFor(i.ID, "upload_ready")
+	// The worker's once-a-second sweep would hold the package first in a slow (parallel) run.
+	if err := f.worker.Stop(t.Context()); err != nil {
+		t.Fatal(err)
+	}
 	// A claim that lapsed (it ended before the API clock) was not revoked through the API, so no sweep has run yet.
 	if n := f.e.exec(`UPDATE approved_claims SET revoked_at = '2026-12-01T00:00:00Z', revoked_by = (SELECT min(id) FROM users) WHERE id = $1`, f.claimID); n != 1 {
 		t.Fatalf("%d claims revoked", n)

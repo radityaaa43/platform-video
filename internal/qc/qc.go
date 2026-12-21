@@ -240,6 +240,10 @@ func (s *Service) Record(ctx context.Context, actor access.Actor, brandID, takeI
 		if err != nil {
 			return err
 		}
+		// Lock the Shot before writing the review, the order Automated QC uses; the animation a PASS starts locks it too.
+		if _, err := q.LockShotForAttempt(ctx, db.LockShotForAttemptParams{ID: take.ShotID.Int64, BrandID: brandID}); err != nil {
+			return err
+		}
 		row, err := q.InsertTakeReview(ctx, db.InsertTakeReviewParams{TakeID: takeID, BrandID: brandID, Result: result,
 			ReviewerID: pgtype.Int8{Int64: actor.UserID, Valid: true}, MandateVersionID: mv.ID, Notes: notes})
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -271,12 +275,15 @@ func (s *Service) Record(ctx context.Context, actor access.Actor, brandID, takeI
 	return out, err
 }
 
-// Select makes takeID the Selected Take of a Shot. Only a video Take of that Shot with QC PASS qualifies; a FAIL or an
-// unreviewed Take is refused, and a keyframe still is no Take of the Shot to select. The choice belongs to the Shot, so every Variant that lists a shared Shot uses it.
-func (s *Service) Select(ctx context.Context, actor access.Actor, brandID, shotID, takeID int64) error {
+// Select makes takeID the Selected Take of a Shot in each of versionIDs, locked Storyboard Versions that list the Shot
+// (ADR-0016). Only a video Take of that Shot with QC PASS qualifies; a FAIL or an unreviewed Take is refused, and a
+// keyframe still is no Take of the Shot to select. Every other Storyboard Version keeps its own selection, and only the
+// versions whose selection changed are re-assembled.
+func (s *Service) Select(ctx context.Context, actor access.Actor, brandID, shotID, takeID int64, versionIDs []int64) error {
 	if err := authorize(ctx, db.New(s.Pool), actor, brandID, access.ManageStoryboards); err != nil {
 		return err
 	}
+	versionIDs = slices.Compact(slices.Sorted(slices.Values(versionIDs)))
 	return pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
 		q := db.New(tx)
 		take, err := q.GetTakeForReview(ctx, db.GetTakeForReviewParams{ID: takeID, BrandID: pgtype.Int8{Int64: brandID, Valid: true}})
@@ -285,6 +292,13 @@ func (s *Service) Select(ctx context.Context, actor access.Actor, brandID, shotI
 		} else if err != nil {
 			return err
 		}
+		listing, err := q.ListLockedVersionsListingShot(ctx, db.ListLockedVersionsListingShotParams{ShotID: shotID, VersionIds: versionIDs, BrandID: brandID})
+		if err != nil {
+			return err
+		}
+		if len(listing) != len(versionIDs) {
+			return access.ErrNotVisible
+		}
 		result, err := q.GetTakeReviewResult(ctx, db.GetTakeReviewResultParams{TakeID: takeID, BrandID: brandID})
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return err
@@ -292,35 +306,39 @@ func (s *Service) Select(ctx context.Context, actor access.Actor, brandID, shotI
 		if result != "PASS" { // unreviewed (no row) or FAIL
 			return ErrNotPass
 		}
-		prev, err := q.GetSelectedTakeID(ctx, db.GetSelectedTakeIDParams{ShotID: shotID, BrandID: brandID})
-		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-			return err
-		}
-		if prev == takeID {
-			return nil // already the Selected Take: nothing changes, nothing to audit
-		}
-		if _, err = q.SetSelectedTake(ctx, db.SetSelectedTakeParams{ShotID: shotID, BrandID: brandID, TakeID: takeID, SelectedBy: pgtype.Int8{Int64: actor.UserID, Valid: true}}); err != nil {
-			var pg *pgconn.PgError
-			if errors.As(err, &pg) && pg.Code == "23503" { // the foreign key to the PASS review is the last word
-				return ErrNotPass
+		var changed []int64
+		for _, v := range versionIDs {
+			prev, err := q.GetSelectedTakeID(ctx, db.GetSelectedTakeIDParams{VersionID: v, ShotID: shotID, BrandID: brandID})
+			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+				return err
 			}
-			return err
+			if prev == takeID {
+				continue // already the Selected Take there: nothing changes, nothing to audit
+			}
+			if _, err = q.SetSelectedTake(ctx, db.SetSelectedTakeParams{VersionID: v, ShotID: shotID, BrandID: brandID, TakeID: takeID, SelectedBy: pgtype.Int8{Int64: actor.UserID, Valid: true}}); err != nil {
+				var pg *pgconn.PgError
+				if errors.As(err, &pg) && pg.Code == "23503" { // the foreign key to the PASS review is the last word
+					return ErrNotPass
+				}
+				return err
+			}
+			if err := audit.Record(ctx, q, audit.Event{Actor: actor.UserID, Action: "take.selected", Brand: brandID, SubjectType: "take", SubjectID: takeID,
+				Metadata: map[string]string{"shot_id": fmt.Sprint(shotID), "storyboard_version_id": fmt.Sprint(v), "previous_take_id": fmt.Sprint(prev)}}); err != nil {
+				return err
+			}
+			changed = append(changed, v)
 		}
-		if err := audit.Record(ctx, q, audit.Event{Actor: actor.UserID, Action: "take.selected", Brand: brandID, SubjectType: "take", SubjectID: takeID,
-			Metadata: map[string]string{"shot_id": fmt.Sprint(shotID), "previous_take_id": fmt.Sprint(prev)}}); err != nil {
-			return err
-		}
-		return s.queueAssembly(ctx, tx, brandID, shotID)
+		return s.queueAssembly(ctx, tx, brandID, changed)
 	})
 }
 
-// queueAssembly starts assembly of every locked Storyboard Version that lists the Shot and now has a Selected Take for each
-// of its Shots: the last one set, or a changed one, which makes the next Video Version. No person has to ask.
-func (s *Service) queueAssembly(ctx context.Context, tx pgx.Tx, brandID, shotID int64) error {
-	if s.Assembly == nil {
+// queueAssembly starts assembly of those of versionIDs that now have a Selected Take for each of their Shots: the last one
+// set, or a changed one, which makes the next Video Version. No person has to ask.
+func (s *Service) queueAssembly(ctx context.Context, tx pgx.Tx, brandID int64, versionIDs []int64) error {
+	if s.Assembly == nil || len(versionIDs) == 0 {
 		return nil
 	}
-	versions, err := db.New(tx).ListCompleteVersionsForShot(ctx, db.ListCompleteVersionsForShotParams{ShotID: shotID, BrandID: brandID})
+	versions, err := db.New(tx).ListCompleteVersions(ctx, db.ListCompleteVersionsParams{VersionIds: versionIDs, BrandID: brandID})
 	if err != nil {
 		return err
 	}

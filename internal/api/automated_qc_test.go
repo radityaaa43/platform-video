@@ -121,11 +121,9 @@ func TestAutomatedQCPassesTakesSelectsTheFirstPassAndPackagesWithoutAnyPerson(t 
 	f.start(2)
 	f.waitFor("a PASS on both Video Versions", func() bool { return f.final("automated", "PASS") == 2 })
 
-	shots := map[int64]bool{}
+	listed := 0 // each Variant's version selects for every Shot it lists, shared or not (ADR-0016)
 	for _, v := range f.vs {
-		for _, s := range v.Shots {
-			shots[s.ID] = true
-		}
+		listed += len(v.Shots)
 	}
 	mandateVersion := f.e.count(`SELECT version FROM brand_mandate_versions WHERE brand_id = $1 ORDER BY version DESC LIMIT 1`, f.brandID)
 	takes := f.e.count(`SELECT count(*) FROM takes WHERE brand_id = $1 AND kind IN ('video', 'image')`, f.brandID)
@@ -136,9 +134,9 @@ func TestAutomatedQCPassesTakesSelectsTheFirstPassAndPackagesWithoutAnyPerson(t 
 	if n := f.e.count(`SELECT count(*) FROM take_reviews WHERE kind <> 'automated' OR reviewer_id IS NOT NULL`); n != 0 {
 		t.Errorf("%d human reviews, want none", n)
 	}
-	// The first PASS Take of every Shot is its Selected Take, chosen by nobody; Segregation of Duties (on) is not applied.
-	if n := f.e.count(`SELECT count(*) FROM selected_takes WHERE brand_id = $1 AND selected_by IS NULL AND review_result = 'PASS'`, f.brandID); n != len(shots) {
-		t.Errorf("%d automated selections for %d Shots", n, len(shots))
+	// The first PASS Take of every Shot is its Selected Take in each version, chosen by nobody; Segregation of Duties (on) is not applied.
+	if n := f.e.count(`SELECT count(*) FROM selected_takes WHERE brand_id = $1 AND selected_by IS NULL AND review_result = 'PASS'`, f.brandID); n != listed {
+		t.Errorf("%d automated selections for %d listed Shots", n, listed)
 	}
 	if n := f.e.count(`SELECT count(*) FROM selected_takes WHERE selected_by IS NOT NULL`); n != 0 {
 		t.Errorf("%d selections by a person, want none", n)
@@ -188,6 +186,56 @@ func TestWithTheWaiverOffNoAutomatedQCRuns(t *testing.T) {
 	}
 	if n := f.e.count(`SELECT count(*) FROM takes WHERE kind = 'video'`); n == 0 {
 		t.Error("no video Take was made")
+	}
+}
+
+// A person's PASS and Automated QC's decision on the same keyframe still must not deadlock: both lock the Shot before they
+// write the review. Automated QC holds the Shot while the person's request waits on it, then writes its review.
+func TestAPersonAndAutomatedQCJudgingOneStillAtOnceDoNotDeadlock(t *testing.T) {
+	f := newProductionFixture(t, nil)
+	f.holdKeyframes = true
+	v := f.shotsForProduction(f.ad(f.other, "Pesan", 1), nil)[0]
+	f.lock(v)
+	f.await(v.ID, 15)
+	cur, st := f.manager.mandate(f.brandID)
+	if st != http.StatusOK {
+		t.Fatalf("mandate: status %d", st)
+	}
+	body := defaultMandate(cur.Version.Version)
+	body.ApprovalAndQCRequired = false // Automated QC decides only under a waiver
+	if _, st := f.manager.putMandate(f.brandID, body); st != http.StatusOK {
+		t.Fatalf("waive: status %d, %s", st, f.manager.body)
+	}
+	var takeID, shotID int64
+	if err := f.e.pool.QueryRow(t.Context(), `SELECT id, shot_id FROM takes WHERE brand_id = $1 AND kind = 'image' ORDER BY id LIMIT 1`, f.brandID).Scan(&takeID, &shotID); err != nil {
+		t.Fatal(err)
+	}
+	reviewer := f.e.joined(f.admin, f.brandID, "race@mitra.test", "qc_reviewer")
+	svc := &qc.Service{Pool: f.e.pool, Storage: f.runner.Storage, Assembly: f.runner, Animation: f.runner}
+
+	ctx := t.Context()
+	tx, err := f.e.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(context.Background())
+	var pid int
+	if err := tx.QueryRow(ctx, `SELECT pg_backend_pid() FROM shots WHERE id = $1 FOR NO KEY UPDATE`, shotID).Scan(&pid); err != nil {
+		t.Fatal(err)
+	}
+	human := make(chan int, 1)
+	go func() { _, st := reviewer.reviewTake(f.brandID, takeID, passAll()); human <- st }()
+	(&autoFixture{productionFixture: f}).waitFor("the person's review to wait for the Shot", func() bool {
+		return f.e.count(`SELECT count(*) FROM pg_stat_activity WHERE $1::int = ANY(pg_blocking_pids(pid))`, pid) > 0
+	})
+	if _, err := svc.RecordAutomatedTake(ctx, tx, f.brandID, takeID, passAll()); err != nil {
+		t.Fatalf("automated decision: %v", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if st := <-human; st != http.StatusConflict {
+		t.Errorf("the person's review after Automated QC decided: status %d, %s", st, reviewer.body)
 	}
 }
 
