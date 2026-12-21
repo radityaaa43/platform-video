@@ -7,10 +7,14 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"math"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -146,6 +150,29 @@ func probeFile(t *testing.T, data []byte) assembly.Info {
 	return info
 }
 
+// ebur128 measures the integrated loudness (LUFS) and true peak (dBTP) of a file's audio with FFmpeg's EBU R128 meter, which
+// is not the loudnorm filter assembly normalizes with.
+func ebur128(t *testing.T, data []byte) (lufs, peak float64) {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "video.mp4")
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out, err := exec.Command("ffmpeg", "-nostdin", "-hide_banner", "-nostats", "-i", path, "-map", "0:a:0", "-af", "ebur128=peak=true", "-f", "null", "-").CombinedOutput()
+	if err != nil {
+		t.Fatalf("ebur128: %v: %s", err, out)
+	}
+	summary := string(out[bytes.LastIndex(out, []byte("Summary:"))+1:])
+	i := regexp.MustCompile(`I:\s+(\S+) LUFS`).FindStringSubmatch(summary)
+	p := regexp.MustCompile(`Peak:\s+(\S+) dBFS`).FindStringSubmatch(summary)
+	if i == nil || p == nil {
+		t.Fatalf("ebur128 summary: %s", summary)
+	}
+	lufs, _ = strconv.ParseFloat(i[1], 64)
+	peak, _ = strconv.ParseFloat(p[1], 64)
+	return lufs, peak
+}
+
 func TestAssemblyStartsByItselfWhenTheLastSelectedTakeIsSetAndTheVideoIsTheMasterFormat(t *testing.T) {
 	f := newQCFixture(t)
 	v := f.vs[0]
@@ -227,9 +254,50 @@ func TestAssemblyStartsByItselfWhenTheLastSelectedTakeIsSetAndTheVideoIsTheMaste
 		t.Errorf("file is %.0f ms, manifest says %d", info.Seconds()*1000, vv.DurationMs)
 	}
 
-	// The sidecar subtitles, a ranged stream for the player, and the audit trail.
-	if st, vtt := f.get(f.other, path+"/subtitles"); st != http.StatusOK || !strings.HasPrefix(string(vtt), "WEBVTT") || !strings.HasPrefix(f.other.header.Get("Content-Type"), "text/vtt") {
+	// The SOP export target: H.264 CRF 19 yuv420p, AAC 48 kHz stereo at 192 kbps. FFmpeg's AAC encoder takes the rate as an
+	// average to aim at and spends less on silence, so the probed rate may only be lower.
+	for _, s := range info.Streams {
+		if s.CodecType == "video" && s.PixFmt != "yuv420p" {
+			t.Errorf("pixel format %s, want yuv420p", s.PixFmt)
+		}
+		if br, _ := strconv.Atoi(s.BitRate); s.CodecType == "audio" && (s.SampleRate != "48000" || s.Channels != 2 || s.ChannelLayout != "stereo" || br <= 0 || br > 200_000) {
+			t.Errorf("audio %s Hz, %d channels (%s), %s bit/s, want 48000 Hz stereo at no more than 192 kbps", s.SampleRate, s.Channels, s.ChannelLayout, s.BitRate)
+		}
+	}
+	if !bytes.Contains(data, []byte("crf=19.0")) { // x264 writes its settings into the stream
+		t.Error("the H.264 stream was not encoded at CRF 19")
+	}
+	// Loudness: an EBU R128 measure of the file is -16 LUFS integrated within 1 LU, its true peak at most -1 dBTP, and the
+	// manifest records the target and the measured result.
+	lufs, peak := ebur128(t, data)
+	if math.Abs(lufs+16) > 1 || peak > -1 {
+		t.Errorf("loudness %.1f LUFS, true peak %.1f dBTP, want -16 LUFS within 1 LU and at most -1 dBTP", lufs, peak)
+	}
+	if l := m.Loudness; l == nil || l.TargetLUFS != -16 || l.TargetTruePeakDBTP != -1 || l.MeasuredLUFS == nil || math.Abs(*l.MeasuredLUFS-lufs) > 0.5 ||
+		l.MeasuredTruePeakDBTP == nil || *l.MeasuredTruePeakDBTP > -1 {
+		t.Errorf("manifest loudness %+v, measured %.1f LUFS", l, lufs)
+	}
+
+	// The sidecar subtitles, WebVTT and SRT with the same cues, a ranged stream for the player, and the audit trail.
+	st, vtt := f.get(f.other, path+"/subtitles")
+	if st != http.StatusOK || !strings.HasPrefix(string(vtt), "WEBVTT") || !strings.HasPrefix(f.other.header.Get("Content-Type"), "text/vtt") {
 		t.Errorf("subtitles: status %d, %q", st, vtt)
+	}
+	st, srt := f.get(f.other, path+"/subtitles.srt")
+	if st != http.StatusOK || f.other.header.Get("Content-Type") != "application/x-subrip" || !strings.HasPrefix(f.other.header.Get("Content-Disposition"), "attachment") ||
+		!strings.HasPrefix(string(srt), "1\n00:00:00,000 --> ") {
+		t.Errorf("SRT: status %d, %q, %q", st, f.other.header, srt)
+	}
+	timings := func(b []byte) (out []string) {
+		for line := range strings.SplitSeq(string(b), "\n") {
+			if strings.Contains(line, " --> ") {
+				out = append(out, strings.ReplaceAll(line, ".", ","))
+			}
+		}
+		return out
+	}
+	if v, s := timings(vtt), timings(srt); len(s) != m.Subtitles.Cues || !slices.Equal(v, s) {
+		t.Errorf("SRT cues %q, WebVTT cues %q, manifest %d", s, v, m.Subtitles.Cues)
 	}
 	req := f.other.send("GET", path+"/stream", "", nil, map[string]string{"Range": "bytes=0-99"}, nil)
 	if req != http.StatusPartialContent || len(f.other.body) != 100 {

@@ -570,6 +570,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/brands/{brandId}/video-versions/{videoVersionId}/subtitles.srt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                videoVersionId: number;
+            };
+            cookie?: never;
+        };
+        /**
+         * The sidecar SRT subtitles of the Video Version as an attachment, the same cues as the WebVTT, under the same rules as the
+         *     stream. 404 for a Video Version without dialogue, an External Finish and one assembled before SRT, which have none.
+         */
+        get: operations["downloadVideoVersionSRT"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/purge-ready": {
         parameters: {
             query?: never;
@@ -4470,6 +4493,20 @@ export interface components {
             };
             /** Format: int64 */
             durationMs: number;
+            /**
+             * @description The SOP export target's loudness and an FFmpeg measure of the assembled file. Absent from Video Versions assembled
+             *     before the target. A measure is null when the audio is silence throughout.
+             */
+            loudness?: {
+                /** @example -16 */
+                targetLufs: number;
+                /** @example -1 */
+                targetTruePeakDbtp: number;
+                /** @example -16.1 */
+                measuredLufs: number | null;
+                /** @example -1.6 */
+                measuredTruePeakDbtp: number | null;
+            };
         };
         /** @description Aspect to result. A review that passed has all seven; a failed one has at least the failing aspect. */
         FinalQCAspects: {
@@ -5660,6 +5697,33 @@ export interface operations {
                 };
                 content: {
                     "text/vtt": string;
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            410: components["responses"]["Error"];
+        };
+    };
+    downloadVideoVersionSRT: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                videoVersionId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The SRT file. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/x-subrip": string;
                 };
             };
             401: components["responses"]["Error"];

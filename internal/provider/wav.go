@@ -3,6 +3,7 @@ package provider
 import (
 	"encoding/binary"
 	"errors"
+	"math"
 )
 
 // WAVDurationMs reads the fmt and data chunks of a RIFF/WAVE file.
@@ -50,5 +51,15 @@ func SilentWAV(ms int64) []byte {
 	binary.LittleEndian.PutUint16(b[34:], 16)
 	copy(b[36:], "data")
 	binary.LittleEndian.PutUint32(b[40:], n)
+	return b
+}
+
+// toneWAV is SilentWAV carrying a 220 Hz tone at -20 dBFS: the fake voice's stand-in for speech, so assembly has sound to
+// normalize and measure.
+func toneWAV(ms int64) []byte {
+	b := SilentWAV(ms)
+	for i := 44; i+1 < len(b); i += 2 {
+		binary.LittleEndian.PutUint16(b[i:], uint16(int16(3277*math.Sin(2*math.Pi*220*float64((i-44)/2)/16000))))
+	}
 	return b
 }

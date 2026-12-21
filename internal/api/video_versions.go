@@ -46,23 +46,29 @@ func (s *server) retryAssembly(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusAccepted)
 }
 
-// serveVideo streams a Video Version, or its WebVTT subtitles. The policy runs on every call, so there is no URL that
-// keeps working after an assignment is revoked. http.ServeContent answers Range requests, so the player can seek.
-func (s *server) serveVideo(subtitles, download bool) http.HandlerFunc {
+// serveVideo streams a Video Version, or its sidecar subtitles ("vtt" or "srt"; the SRT as an attachment). The policy runs
+// on every call, so there is no URL that keeps working after an assignment is revoked. http.ServeContent answers Range
+// requests, so the player can seek.
+func (s *server) serveVideo(sidecar string, download bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		body, _, err := s.video.Open(r.Context(), actor(r), brandID(r), pathID(r, "videoVersionID"), subtitles, download)
+		body, _, err := s.video.Open(r.Context(), actor(r), brandID(r), pathID(r, "videoVersionID"), sidecar, download)
 		if err != nil {
 			s.fail(w, r, err)
 			return
 		}
 		defer body.Close()
-		if subtitles {
+		ext := ".mp4"
+		switch sidecar {
+		case "vtt":
 			w.Header().Set("Content-Type", "text/vtt; charset=utf-8")
-		} else {
+		case "srt":
+			w.Header().Set("Content-Type", "application/x-subrip")
+			ext = ".srt"
+		default:
 			w.Header().Set("Content-Type", "video/mp4")
 		}
 		if download {
-			w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": "video-version-" + strconv.FormatInt(pathID(r, "videoVersionID"), 10) + ".mp4"}))
+			w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": "video-version-" + strconv.FormatInt(pathID(r, "videoVersionID"), 10) + ext}))
 		}
 		http.ServeContent(w, r, "", time.Time{}, body)
 	}

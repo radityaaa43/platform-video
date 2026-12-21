@@ -216,9 +216,10 @@ func (s *Service) Retry(ctx context.Context, actor access.Actor, brandID, versio
 	})
 }
 
-// Open runs the policy and opens the MP4 (or its WebVTT subtitles) for streaming; the caller closes it. A download of the
-// video is audited before any byte is sent. The policy runs on every call, so a revoked assignment fails the next request.
-func (s *Service) Open(ctx context.Context, actor access.Actor, brandID, id int64, subtitles, download bool) (io.ReadSeekCloser, int64, error) {
+// Open runs the policy and opens the MP4, or the sidecar subtitles ("vtt" or "srt"), for streaming; the caller closes it. A
+// download of the video is audited before any byte is sent. The policy runs on every call, so a revoked assignment fails the
+// next request.
+func (s *Service) Open(ctx context.Context, actor access.Actor, brandID, id int64, sidecar string, download bool) (io.ReadSeekCloser, int64, error) {
 	q := db.New(s.Pool)
 	if _, err := authorize(ctx, q, actor, brandID); err != nil {
 		return nil, 0, err
@@ -232,11 +233,15 @@ func (s *Service) Open(ctx context.Context, actor access.Actor, brandID, id int6
 	if err := purge.EnsureAvailable(ctx, s.Pool, purge.VideoVersion, vv.ID); err != nil {
 		return nil, 0, err
 	}
-	if subtitles {
-		if vv.SubtitlesUri == "" { // an External Finish has no sidecar file: its subtitles, if any, are in the video
+	if sidecar != "" {
+		key := vv.SubtitlesUri
+		if sidecar == "srt" {
+			key = vv.SrtUri
+		}
+		if key == "" { // an External Finish has no sidecar file; a video without dialogue, or from before SRT, has no SRT
 			return nil, 0, access.ErrNotVisible
 		}
-		return s.reader(ctx, vv.SubtitlesUri)
+		return s.reader(ctx, key)
 	}
 	if download {
 		if err := audit.Record(ctx, q, audit.Event{Actor: actor.UserID, Action: "video_version.downloaded", Brand: brandID, SubjectType: "video_version", SubjectID: vv.ID,
