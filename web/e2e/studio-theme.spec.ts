@@ -4,9 +4,9 @@ import { expect, test, type Browser, type Page } from "@playwright/test";
 import { expectNoAxeViolations } from "./axe";
 import { seedKatalogEditor } from "./seed";
 
-import { serverEnv } from "../playwright.config";
+import { themeEnv as serverEnv } from "../playwright.config";
 
-// Runs after pilot-shape.spec.ts (files run alphabetically, one worker), which leaves the admin and two Clients.
+// The theme group: theme.setup.ts makes the admin and the Client Kopi Lereng Nusantara that pilot-shape.spec.ts leaves in the admin group.
 const email = "admin@agency.test";
 const password = "correct horse battery";
 const emptyClient = "Klien Tanpa Brand";

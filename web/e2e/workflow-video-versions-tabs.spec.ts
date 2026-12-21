@@ -2,9 +2,9 @@ import { expect, test, type Browser, type Page } from "@playwright/test";
 import { expectNoAxeViolations } from "./axe";
 import { join } from "node:path";
 
-import { productionEnv as serverEnv } from "../playwright.config";
+import { viewsEnv as serverEnv } from "../playwright.config";
 
-// Runs after workflow-video-version.spec.ts (files run alphabetically, one worker): Variant 1 of Brand Katalog's Ad is locked,
+// Runs first in the views group (views.setup.ts seeds what the production and video groups leave): Variant 1 of Brand Katalog's Ad is locked,
 // produced and has a Video Version, Variant 2 is locked and produced with none, Variant 3 is still a draft.
 const editorEmail = "editor@katalog.test";
 const password = "correct horse battery";

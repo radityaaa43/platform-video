@@ -2,9 +2,9 @@ import { expect, test, type Browser, type Page } from "@playwright/test";
 import { expectNoAxeViolations } from "./axe";
 import { join } from "node:path";
 
-import { productionEnv as serverEnv } from "../playwright.config";
+import { videoEnv as serverEnv } from "../playwright.config";
 
-// Runs after workflow-take-qc.spec.ts (files run alphabetically, one worker): Brand Katalog has Variants 1 and 2 locked and
+// Runs after video.setup.ts (files run alphabetically, one worker): Brand Katalog has Variants 1 and 2 locked and
 // produced. This file has the QC Reviewer pass every Take of Variant 1 (asking for a new one where a Shot has none that
 // passed), lets the Editor pick the Selected Takes, and watches the Video Version assemble by itself.
 const editorEmail = "editor@katalog.test";

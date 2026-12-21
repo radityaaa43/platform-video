@@ -2,7 +2,7 @@ import { join } from "node:path";
 
 import { expect, test, type Browser, type Locator, type Page } from "@playwright/test";
 
-import { productionEnv as serverEnv } from "../playwright.config";
+import { videoEnv as serverEnv } from "../playwright.config";
 import { expectNoAxeViolations } from "./axe";
 
 // Runs after workflow-video-versions-final-qc.spec.ts (files run alphabetically, one worker): that spec passed Variant 1's

@@ -5,10 +5,10 @@ import { join } from "node:path";
 
 import { expect, test, type Browser, type Page } from "@playwright/test";
 
-import { productionEnv as serverEnv } from "../playwright.config";
+import { publicationEnv as serverEnv } from "../playwright.config";
 import { expectNoAxeViolations } from "./axe";
 
-// Runs after workflow-z-approval-portal.spec.ts (files run alphabetically, one worker): Brand Katalog has an approved
+// Runs first in the publication group (publication.setup.ts seeds what workflow-z-approval-portal.spec.ts leaves): Brand Katalog has an approved
 // package on the manual @lumbung.oat account; @brand.instagram is not connected yet.
 // The setup connects @brand.instagram again, finishes a new Video Version outside the platform, passes it in Final Video QC and
 // approves its package, so one approved package sits on an account connected through the API. The Account Manager schedules it.

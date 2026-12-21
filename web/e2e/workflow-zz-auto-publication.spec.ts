@@ -5,7 +5,7 @@ import { join } from "node:path";
 
 import { expect, test, type Browser, type Page } from "@playwright/test";
 
-import { productionEnv as serverEnv } from "../playwright.config";
+import { publicationEnv as serverEnv } from "../playwright.config";
 import { expectNoAxeViolations } from "./axe";
 
 // Runs after workflow-z-tiktok-manual-upload.spec.ts (files run alphabetically, one worker). The Account Manager turns Auto Publication
