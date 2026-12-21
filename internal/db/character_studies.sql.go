@@ -23,9 +23,10 @@ func (q *Queries) CountCharacterStudies(ctx context.Context, characterVersionID 
 }
 
 const getCharacterStudy = `-- name: GetCharacterStudy :one
-SELECT st.id, st.object_key, st.content_type, st.size_bytes, st.sha256, st.width, st.height,
+SELECT st.id, st.object_key, st.content_type, st.size_bytes, st.sha256, st.width, st.height, st.description, st.generated_voice_id,
        COALESCE(j.input->>'study_source', '')::text AS source, COALESCE(j.input->>'template_id', '')::text AS template_id,
-       COALESCE(sv.scene_id, 0)::bigint AS scene_id
+       COALESCE(sv.scene_id, 0)::bigint AS scene_id,
+       COALESCE(j.input->>'language', '')::text AS language, COALESCE(j.input->>'prompt', '')::text AS prompt
 FROM character_studies st
 JOIN character_versions v ON v.id = st.character_version_id
 JOIN render_jobs j ON j.id = st.render_job_id
@@ -42,20 +43,25 @@ type GetCharacterStudyParams struct {
 }
 
 type GetCharacterStudyRow struct {
-	ID          int64
-	ObjectKey   pgtype.Text
-	ContentType pgtype.Text
-	SizeBytes   pgtype.Int8
-	Sha256      pgtype.Text
-	Width       pgtype.Int4
-	Height      pgtype.Int4
-	Source      string
-	TemplateID  string
-	SceneID     int64
+	ID               int64
+	ObjectKey        pgtype.Text
+	ContentType      pgtype.Text
+	SizeBytes        pgtype.Int8
+	Sha256           pgtype.Text
+	Width            pgtype.Int4
+	Height           pgtype.Int4
+	Description      pgtype.Text
+	GeneratedVoiceID pgtype.Text
+	Source           string
+	TemplateID       string
+	SceneID          int64
+	Language         string
+	Prompt           string
 }
 
-// One Study of the owner's Character Version, with its image; the image columns are NULL until the job succeeds. scene_id
-// is the Scene a placement Study was sent, else 0.
+// One Study of the owner's Character Version, with its file or written description; they are NULL until the job
+// succeeds. scene_id is the Scene a placement Study was sent, else 0; language is a voice preview's, and prompt the voice
+// description it was designed from.
 func (q *Queries) GetCharacterStudy(ctx context.Context, arg GetCharacterStudyParams) (GetCharacterStudyRow, error) {
 	row := q.db.QueryRow(ctx, getCharacterStudy,
 		arg.ID,
@@ -72,9 +78,13 @@ func (q *Queries) GetCharacterStudy(ctx context.Context, arg GetCharacterStudyPa
 		&i.Sha256,
 		&i.Width,
 		&i.Height,
+		&i.Description,
+		&i.GeneratedVoiceID,
 		&i.Source,
 		&i.TemplateID,
 		&i.SceneID,
+		&i.Language,
+		&i.Prompt,
 	)
 	return i, err
 }
@@ -164,12 +174,15 @@ func (q *Queries) InsertCharacterStudy(ctx context.Context, arg InsertCharacterS
 
 const listCharacterStudies = `-- name: ListCharacterStudies :many
 SELECT st.id, COALESCE(j.input->>'study_source', '')::text AS source, COALESCE(st.sha256, '')::text AS sha256,
+       COALESCE(st.content_type, '')::text AS content_type,
        COALESCE(st.description, '')::text AS description, j.status, COALESCE(j.failure_code, '')::text AS failure_code,
        COALESCE(j.input->>'template_id', '')::text AS template_id, COALESCE((j.input->>'template_version')::int, 0)::int AS template_version,
        COALESCE(j.input->>'model', '')::text AS model, COALESCE(j.input->>'settings', '')::text AS settings,
        COALESCE(j.input->>'prompt', '')::text AS prompt, j.estimated_cost_micros, j.actual_cost_micros,
-       COALESCE(st.sha256 IN (SELECT ci.sha256 FROM character_images ci WHERE ci.character_version_id = v.id
-                              UNION ALL SELECT cc.sha256 FROM character_checks cc WHERE cc.character_version_id = v.id), false)::boolean AS chosen,
+       (COALESCE(st.sha256 IN (SELECT ci.sha256 FROM character_images ci WHERE ci.character_version_id = v.id
+                               UNION ALL SELECT cc.sha256 FROM character_checks cc WHERE cc.character_version_id = v.id), false)
+        OR EXISTS (SELECT 1 FROM voice_versions vv WHERE vv.object_key = st.object_key AND vv.provider_voice_id IS NOT NULL
+                   AND vv.brand_id IS NOT DISTINCT FROM st.brand_id))::boolean AS chosen,
        u.email AS created_by, st.created_at
 FROM character_studies st
 JOIN character_versions v ON v.id = st.character_version_id
@@ -190,6 +203,7 @@ type ListCharacterStudiesRow struct {
 	ID                  int64
 	Source              string
 	Sha256              string
+	ContentType         string
 	Description         string
 	Status              string
 	FailureCode         string
@@ -207,7 +221,8 @@ type ListCharacterStudiesRow struct {
 
 // The Studies of a Character Version, newest first, with what their Render Job recorded: the Prompt Template, model,
 // settings and prompt, its status and cost. chosen is whether the draft holds its image now: as its master portrait or
-// an angle, or as gate evidence; description is what a trait extraction wrote.
+// an angle, or as gate evidence; or whether its voice preview is a saved Voice Version. description is what a trait
+// extraction or voice-description Study wrote.
 func (q *Queries) ListCharacterStudies(ctx context.Context, arg ListCharacterStudiesParams) ([]ListCharacterStudiesRow, error) {
 	rows, err := q.db.Query(ctx, listCharacterStudies, arg.CharacterID, arg.Version, arg.BrandID)
 	if err != nil {
@@ -221,6 +236,7 @@ func (q *Queries) ListCharacterStudies(ctx context.Context, arg ListCharacterStu
 			&i.ID,
 			&i.Source,
 			&i.Sha256,
+			&i.ContentType,
 			&i.Description,
 			&i.Status,
 			&i.FailureCode,
@@ -254,7 +270,7 @@ type SetCharacterStudyDescriptionParams struct {
 	RenderJobID int64
 }
 
-// Set once, when a trait extraction's Render Job succeeds.
+// Set once, when a trait extraction's or voice-description Study's Render Job succeeds.
 func (q *Queries) SetCharacterStudyDescription(ctx context.Context, arg SetCharacterStudyDescriptionParams) error {
 	_, err := q.db.Exec(ctx, setCharacterStudyDescription, arg.Description, arg.RenderJobID)
 	return err
@@ -262,21 +278,24 @@ func (q *Queries) SetCharacterStudyDescription(ctx context.Context, arg SetChara
 
 const setCharacterStudyImage = `-- name: SetCharacterStudyImage :exec
 UPDATE character_studies
-SET object_key = $1, content_type = $2, size_bytes = $3, sha256 = $4, width = $5, height = $6
-WHERE render_job_id = $7 AND object_key IS NULL
+SET object_key = $1, content_type = $2, size_bytes = $3, sha256 = $4, width = $5, height = $6,
+    generated_voice_id = $7::text
+WHERE render_job_id = $8 AND object_key IS NULL
 `
 
 type SetCharacterStudyImageParams struct {
-	ObjectKey   pgtype.Text
-	ContentType pgtype.Text
-	SizeBytes   pgtype.Int8
-	Sha256      pgtype.Text
-	Width       pgtype.Int4
-	Height      pgtype.Int4
-	RenderJobID int64
+	ObjectKey        pgtype.Text
+	ContentType      pgtype.Text
+	SizeBytes        pgtype.Int8
+	Sha256           pgtype.Text
+	Width            pgtype.Int4
+	Height           pgtype.Int4
+	GeneratedVoiceID pgtype.Text
+	RenderJobID      int64
 }
 
-// Set once, when the Study's Render Job succeeds.
+// Set once, when the Study's Render Job succeeds: an image with its size in pixels, or a voice preview with its
+// generated voice ID.
 func (q *Queries) SetCharacterStudyImage(ctx context.Context, arg SetCharacterStudyImageParams) error {
 	_, err := q.db.Exec(ctx, setCharacterStudyImage,
 		arg.ObjectKey,
@@ -285,6 +304,7 @@ func (q *Queries) SetCharacterStudyImage(ctx context.Context, arg SetCharacterSt
 		arg.Sha256,
 		arg.Width,
 		arg.Height,
+		arg.GeneratedVoiceID,
 		arg.RenderJobID,
 	)
 	return err

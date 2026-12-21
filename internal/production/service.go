@@ -299,15 +299,53 @@ func (s *Service) completeStudy(ctx context.Context, job db.RenderJob, data []by
 		return job, fmt.Errorf("the still of Character Study job %d is not a PNG or JPEG: %w", job.ID, err)
 	}
 	sum := checksum(data)
-	key := "agency/characters/" + sum
-	if job.BrandID.Valid {
-		key = fmt.Sprintf("brands/%d/characters/%s", job.BrandID.Int64, sum)
-	}
-	if _, err := s.Storage.Put(ctx, key, bytes.NewReader(data)); err != nil {
+	key, err := s.saveStudyFile(ctx, job, "characters", sum, data)
+	if err != nil {
 		return job, err
 	}
+	return s.finishStudy(ctx, job, costMicros, costSource, func(qt *db.Queries) error {
+		return qt.SetCharacterStudyImage(ctx, db.SetCharacterStudyImageParams{RenderJobID: job.ID, ObjectKey: pgtype.Text{String: key, Valid: true},
+			ContentType: pgtype.Text{String: "image/" + format, Valid: true}, SizeBytes: pgtype.Int8{Int64: int64(len(data)), Valid: true},
+			Sha256: pgtype.Text{String: sum, Valid: true}, Width: pgtype.Int4{Int32: int32(cfg.Width), Valid: true}, Height: pgtype.Int4{Int32: int32(cfg.Height), Valid: true}})
+	})
+}
+
+// CompleteVoicePreview is Complete for a voice-design Study: its preview audio is kept content-addressed in the owner's
+// voices area as an imported Voice Version sample is, so saving it as a Voice Version reuses the same object.
+func (s *Service) CompleteVoicePreview(ctx context.Context, job db.RenderJob, p provider.VoicePreview) (db.RenderJob, error) {
+	sum := checksum(p.Audio)
+	key, err := s.saveStudyFile(ctx, job, "voices", sum, p.Audio)
+	if err != nil {
+		return job, err
+	}
+	return s.finishStudy(ctx, job, p.CostMicros, p.CostSource, func(qt *db.Queries) error {
+		return qt.SetCharacterStudyImage(ctx, db.SetCharacterStudyImageParams{RenderJobID: job.ID, ObjectKey: pgtype.Text{String: key, Valid: true},
+			ContentType: pgtype.Text{String: p.MediaType, Valid: true}, SizeBytes: pgtype.Int8{Int64: int64(len(p.Audio)), Valid: true},
+			Sha256: pgtype.Text{String: sum, Valid: true}, GeneratedVoiceID: pgtype.Text{String: p.GeneratedVoiceID, Valid: true}})
+	})
+}
+
+// CompleteVoiceDescription is Complete for a voice-description Study: the description is the Study's result.
+func (s *Service) CompleteVoiceDescription(ctx context.Context, job db.RenderJob, d provider.VoiceDescription) (db.RenderJob, error) {
+	return s.finishStudy(ctx, job, d.CostMicros, "provider", func(qt *db.Queries) error {
+		return qt.SetCharacterStudyDescription(ctx, db.SetCharacterStudyDescriptionParams{RenderJobID: job.ID, Description: text(d.Text)})
+	})
+}
+
+// saveStudyFile keeps a Study's file under its checksum in the owner's area of Storage and returns its key.
+func (s *Service) saveStudyFile(ctx context.Context, job db.RenderJob, area, sum string, data []byte) (string, error) {
+	key := fmt.Sprintf("agency/%s/%s", area, sum)
+	if job.BrandID.Valid {
+		key = fmt.Sprintf("brands/%d/%s/%s", job.BrandID.Int64, area, sum)
+	}
+	_, err := s.Storage.Put(ctx, key, bytes.NewReader(data))
+	return key, err
+}
+
+// finishStudy ends a Study's Render Job once, with its actual cost on the job and the Cost Entry, and sets its result.
+func (s *Service) finishStudy(ctx context.Context, job db.RenderJob, costMicros int64, costSource string, set func(*db.Queries) error) (db.RenderJob, error) {
 	q := s.q()
-	err = pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
+	err := pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
 		qt := q.WithTx(tx)
 		n, err := qt.CompleteRenderJob(ctx, db.CompleteRenderJobParams{ID: job.ID,
 			ActualCostMicros: pgtype.Int8{Int64: costMicros, Valid: true}, CostSource: text(costSource)})
@@ -318,9 +356,7 @@ func (s *Service) completeStudy(ctx context.Context, job db.RenderJob, data []by
 			CostSource: text(costSource)}); err != nil {
 			return err
 		}
-		return qt.SetCharacterStudyImage(ctx, db.SetCharacterStudyImageParams{RenderJobID: job.ID, ObjectKey: pgtype.Text{String: key, Valid: true},
-			ContentType: pgtype.Text{String: "image/" + format, Valid: true}, SizeBytes: pgtype.Int8{Int64: int64(len(data)), Valid: true},
-			Sha256: pgtype.Text{String: sum, Valid: true}, Width: pgtype.Int4{Int32: int32(cfg.Width), Valid: true}, Height: pgtype.Int4{Int32: int32(cfg.Height), Valid: true}})
+		return set(qt)
 	})
 	if err != nil {
 		return job, err

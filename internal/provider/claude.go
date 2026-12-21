@@ -3,6 +3,7 @@ package provider
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -193,3 +194,34 @@ var scriptSchema = func() map[string]any {
 		"variants": map[string]any{"type": "array", "items": object(map[string]any{"hook": shot, "cta": shot})},
 	})
 }()
+
+// voicePromptSchema is the structured answer of Step 04: the voice description alone.
+var voicePromptSchema = map[string]any{"type": "object", "properties": map[string]any{"voice_prompt": map[string]any{"type": "string"}},
+	"required": []string{"voice_prompt"}, "additionalProperties": false}
+
+// EstimateVoicePromptMicros is a ceiling: one portrait, the short prompt, and the answer priced at max_tokens.
+func (c *Claude) EstimateVoicePromptMicros() int64 {
+	return int64(claudeTokensPerFrame+500)*claudeInputMicrosPerToken + claudeMaxTokens*claudeOutputMicrosPerToken
+}
+
+// WriteVoicePrompt sends the master portrait with the Step 04 Prompt Template and returns the ElevenLabs Voice Design
+// prompt Claude wrote. A paid answer that holds none comes back with its cost and no text, for the caller to refuse.
+func (c *Claude) WriteVoicePrompt(ctx context.Context, p VoicePrompt) (VoiceDescription, error) {
+	if est := c.EstimateVoicePromptMicros(); c.MaxCallMicros > 0 && est > c.MaxCallMicros {
+		return VoiceDescription{}, fmt.Errorf("%w: estimate US$%.4f is above PROVIDER_MAX_CALL_USD US$%.4f: nothing was sent to Anthropic",
+			ErrRejected, float64(est)/1e6, float64(c.MaxCallMicros)/1e6)
+	}
+	content := []map[string]any{
+		{"type": "image", "source": map[string]any{"type": "base64", "media_type": http.DetectContentType(p.Image), "data": base64.StdEncoding.EncodeToString(p.Image)}},
+		{"type": "text", "text": p.Prompt + "\n\nAnswer with the voice prompt alone, in English, in at most 1000 characters."},
+	}
+	answer, cost, err := c.Message(ctx, content, voicePromptSchema)
+	if err != nil {
+		return VoiceDescription{}, err
+	}
+	var a struct {
+		VoicePrompt string `json:"voice_prompt"`
+	}
+	_ = json.Unmarshal(answer, &a) // an answer without one leaves Text empty
+	return VoiceDescription{Text: strings.TrimSpace(a.VoicePrompt), CostMicros: cost}, nil
+}

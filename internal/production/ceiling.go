@@ -15,7 +15,22 @@ func CallCeiling(maxMicros int64, kf KeyframeProvider, act ActionProvider, voice
 	if s, ok := kf.(StillMaker); ok {
 		k = ceilingStills{s, maxMicros}
 	}
-	return k, ceilingActions{act, maxMicros}, ceilingVoice{voice, maxMicros}, ceilingTalking{talking, maxMicros}
+	var v VoiceProvider = ceilingVoice{voice, maxMicros}
+	if d, ok := voice.(VoiceDesigner); ok {
+		v = ceilingDesigner{d, maxMicros}
+	}
+	return k, ceilingActions{act, maxMicros}, v, ceilingTalking{talking, maxMicros}
+}
+
+// ceilingDesigner is ceilingVoice for a VoiceDesigner, which stays one; DesignVoice holds its own ceiling
+// (ElevenLabs.MaxCallMicros).
+type ceilingDesigner struct {
+	VoiceDesigner
+	max int64
+}
+
+func (c ceilingDesigner) Synthesize(ctx context.Context, s provider.Speech) (provider.Audio, error) {
+	return ceilingVoice{c.VoiceDesigner, c.max}.Synthesize(ctx, s)
 }
 
 // ceilingStills guards the call a StillMaker is made through; its queue methods are never called.

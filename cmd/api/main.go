@@ -185,6 +185,11 @@ func serve(ctx context.Context, cfg config, ids *identity.Service, store storage
 	if err != nil {
 		return err
 	}
+	// Voice-description Studies are priced and named by the voice prompter the worker calls: Claude when live.
+	inserter.Prompter = &provider.Fake{}
+	if cfg.Live.On {
+		inserter.Prompter = cfg.Live.Planner
+	}
 	apiCfg.Production = inserter
 	var fakeInstagram http.Handler
 	apiCfg.Instagram, apiCfg.TokenKey, fakeInstagram, err = instagramFor(cfg)

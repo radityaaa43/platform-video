@@ -195,3 +195,58 @@ func (*Fake) EstimateKeyframeMicros(Keyframe) int64 { return fakeKeyframeMicros 
 func (*Fake) EstimateActionMicros(a ActionVideo) int64 {
 	return int64(a.DurationSeconds) * fakeActionMicrosPerSec
 }
+
+// fakeVoicePromptMicros is the fake price of one Step 04 voice description: US$0.01.
+const fakeVoicePromptMicros = 10_000
+
+// fakeVoiceDescription is the voice description the fake vision model always writes.
+const fakeVoiceDescription = "A warm, friendly adult voice with a clear and natural tone, medium pitch and a relaxed conversational pace."
+
+func (*Fake) EstimateVoicePromptMicros() int64 { return fakeVoicePromptMicros }
+
+// WriteVoicePrompt writes a fixed voice description; like the vision model it refuses a request without the portrait.
+func (f *Fake) WriteVoicePrompt(ctx context.Context, p VoicePrompt) (VoiceDescription, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.Mode == FakeReject || len(p.Image) == 0 {
+		return VoiceDescription{}, fmt.Errorf("%w: fake rejection", ErrRejected)
+	}
+	f.calls++
+	f.generations++
+	if f.Mode == FakeAmbiguous {
+		return VoiceDescription{}, fmt.Errorf("%w: fake timeout after submit", ErrAmbiguous)
+	}
+	return VoiceDescription{Text: fakeVoiceDescription, CostMicros: fakeVoicePromptMicros}, nil
+}
+
+// EstimateVoiceDesignMicros prices a preview at the fake speech rate per preview character, as ElevenLabs charges.
+func (f *Fake) EstimateVoiceDesignMicros(d VoiceDesign) int64 {
+	return microsFor(int64(len([]rune(d.Text))), fakeVoiceMicrosPerKChar, 1000)
+}
+
+// DesignVoice answers with a tone WAV and a generated voice ID unique to the call.
+func (f *Fake) DesignVoice(ctx context.Context, d VoiceDesign) (VoicePreview, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.Mode == FakeReject {
+		return VoicePreview{}, fmt.Errorf("%w: fake rejection", ErrRejected)
+	}
+	f.calls++
+	f.generations++
+	if f.Mode == FakeAmbiguous {
+		return VoicePreview{}, fmt.Errorf("%w: fake timeout after submit", ErrAmbiguous)
+	}
+	return VoicePreview{Audio: toneWAV(int64(1000 + 100*f.generations)), MediaType: "audio/wave", GeneratedVoiceID: fmt.Sprintf("fakegen%d", f.generations),
+		CostMicros: f.EstimateVoiceDesignMicros(d), CostSource: "provider"}, nil
+}
+
+// CreateVoice names the fake vendor voice after the generated voice ID it was created from.
+func (f *Fake) CreateVoice(ctx context.Context, name, description, generatedVoiceID string) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.Mode == FakeReject {
+		return "", fmt.Errorf("%w: fake rejection", ErrRejected)
+	}
+	f.calls++
+	return "fakevoice-" + generatedVoiceID, nil
+}

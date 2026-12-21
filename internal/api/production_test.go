@@ -38,6 +38,10 @@ func (l *lazyStarter) QueueStudy(ctx context.Context, tx pgx.Tx, s catalog.Study
 	return l.r.QueueStudy(ctx, tx, s)
 }
 
+func (l *lazyStarter) CreateVoice(ctx context.Context, name, description, generatedVoiceID string) (string, error) {
+	return l.r.CreateVoice(ctx, name, description, generatedVoiceID)
+}
+
 func (l *lazyStarter) QueueTakeQC(ctx context.Context, tx pgx.Tx, brandID, takeID int64) error {
 	return l.r.QueueTakeQC(ctx, tx, brandID, takeID)
 }

@@ -243,6 +243,7 @@ func New(cfg Config, ids *identity.Service) http.Handler {
 			r.Post("/brands/{brandID}/characters/{characterID}/versions/{version}/studies/traits", s.extractCharacterTraits)
 			r.Get("/brands/{brandID}/characters/{characterID}/versions/{version}/studies/{studyID}/image", s.previewCharacterStudy())
 			r.Post("/brands/{brandID}/characters/{characterID}/versions/{version}/studies/{studyID}/choose", s.chooseCharacterStudy)
+			r.Post("/brands/{brandID}/characters/{characterID}/versions/{version}/studies/{studyID}/voice", s.saveCharacterStudyVoice)
 			r.Get("/brands/{brandID}/overview", s.brandOverview)
 			r.Get("/brands/{brandID}/campaigns", s.listCampaigns)
 			r.Post("/brands/{brandID}/campaigns", s.createCampaign)
@@ -269,6 +270,7 @@ func New(cfg Config, ids *identity.Service) http.Handler {
 			r.Post("/agency/characters/{characterID}/versions/{version}/studies/traits", s.extractCharacterTraits)
 			r.Get("/agency/characters/{characterID}/versions/{version}/studies/{studyID}/image", s.previewCharacterStudy())
 			r.Post("/agency/characters/{characterID}/versions/{version}/studies/{studyID}/choose", s.chooseCharacterStudy)
+			r.Post("/agency/characters/{characterID}/versions/{version}/studies/{studyID}/voice", s.saveCharacterStudyVoice)
 		})
 	})
 	if cfg.WebDir != "" {

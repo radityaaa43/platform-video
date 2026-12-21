@@ -31,6 +31,7 @@ type characterStudyJSON struct {
 	Description     string `json:"description"`
 	Chosen          bool   `json:"chosen"`
 	CreatedBy       string `json:"createdBy"`
+	ContentType     string `json:"contentType"`
 }
 
 type characterStudiesJSON struct {
@@ -39,7 +40,7 @@ type characterStudiesJSON struct {
 }
 
 // newStudyEnv is an env whose API queues Character Studies on an insert-only Runner and whose worker makes them on the
-// fake still Provider.
+// fake Providers.
 func newStudyEnv(t *testing.T) (*env, *provider.FakeKeyframes) {
 	t.Helper()
 	lazy := &lazyStarter{}
@@ -56,6 +57,7 @@ func newStudyEnv(t *testing.T) (*env, *provider.FakeKeyframes) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	in.Prompter, worker.Prompter = &provider.Fake{}, &provider.Fake{}
 	if err := worker.Start(context.Background()); err != nil {
 		t.Fatal(err)
 	}

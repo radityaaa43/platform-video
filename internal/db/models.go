@@ -259,6 +259,7 @@ type CharacterStudy struct {
 	Width              pgtype.Int4
 	Height             pgtype.Int4
 	Description        pgtype.Text
+	GeneratedVoiceID   pgtype.Text
 }
 
 type CharacterVersion struct {

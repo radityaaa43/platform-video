@@ -2172,6 +2172,8 @@ paths:
         Character. A count outside 1 to 4, an unknown source, one the draft cannot fill yet, or a sceneId or
         setting the source does not take answers 400 invalid_input; a Scene outside the Brand 404; a locked
         version 409 version_locked. Editor and Account Manager only. Needs X-CSRF-Token.
+        SOP Step 04 (ticket #197): source "voice_description" writes the ElevenLabs Voice Design prompt from the master
+        portrait with the Step 04 Prompt Template; "voice_design" makes one voice preview per Study from a voice description.
       requestBody:
         required: true
         content:
@@ -2180,10 +2182,13 @@ paths:
               type: object
               required: [source, count]
               properties:
-                source: { type: string, enum: [description, option3, option4, side_profile, genuine_smile, waist_up, cafe, beach, recreate, place, street] }
+                source: { type: string, enum: [description, option3, option4, side_profile, genuine_smile, waist_up, cafe, beach, recreate, place, street, voice_description, voice_design] }
                 count: { type: integer, minimum: 1, maximum: 4 }
                 sceneId: { type: integer, format: int64, description: The Brand Scene a placement is sent as image 2. }
                 setting: { type: string, maxLength: 100, description: 'The {space} of place, or the {place} of street.' }
+                studyId: { type: integer, format: int64, description: "voice_design: the succeeded voice_description Study it designs from." }
+                language: { type: string, description: 'voice_design: the BCP 47 language of the preview text, such as "id".' }
+                previewText: { type: string, description: "voice_design: what each preview says, 100 to 1000 characters." }
       responses:
         "201":
           description: Queued; the Studies of the version, the new ones pending.
@@ -2271,6 +2276,39 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/CharacterVersion" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /brands/{brandId}/characters/{characterId}/versions/{version}/studies/{studyId}/voice:
+    parameters:
+      - { name: brandId, in: path, required: true, schema: { type: integer, format: int64 } }
+      - { name: characterId, in: path, required: true, schema: { type: integer, format: int64 } }
+      - { name: version, in: path, required: true, schema: { type: integer, format: int32 } }
+      - { name: studyId, in: path, required: true, schema: { type: integer, format: int64 } }
+    post:
+      operationId: saveCharacterStudyVoice
+      summary: |
+        Save a voice-design Study's preview as a new Voice named name: the ElevenLabs voice is created from the preview, and
+        the preview becomes the Voice's first Voice Version with that voice ID, which the draft's Voice Version check then
+        cites. A Study without a preview answers 409 study_not_ready; a name in use 409; a refusal by ElevenLabs 400
+        voice_rejected; a locked version 409 version_locked. Editor and Account Manager only. Needs X-CSRF-Token.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string }
+      responses:
+        "200":
+          description: Saved; the draft Character Version.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CharacterVersion" }
+        "400": { $ref: "#/components/responses/Error" }
         "401": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
@@ -2475,6 +2513,8 @@ paths:
         Character. A count outside 1 to 4, an unknown source, one the draft cannot fill yet, or a sceneId or
         setting the source does not take answers 400 invalid_input; a Scene outside the Brand 404; a locked
         version 409 version_locked. Agency Admin only. Needs X-CSRF-Token.
+        SOP Step 04 (ticket #197): source "voice_description" writes the ElevenLabs Voice Design prompt from the master
+        portrait with the Step 04 Prompt Template; "voice_design" makes one voice preview per Study from a voice description.
       requestBody:
         required: true
         content:
@@ -2483,10 +2523,13 @@ paths:
               type: object
               required: [source, count]
               properties:
-                source: { type: string, enum: [description, option3, option4, side_profile, genuine_smile, waist_up, cafe, beach, recreate, place, street] }
+                source: { type: string, enum: [description, option3, option4, side_profile, genuine_smile, waist_up, cafe, beach, recreate, place, street, voice_description, voice_design] }
                 count: { type: integer, minimum: 1, maximum: 4 }
                 sceneId: { type: integer, format: int64, description: The Brand Scene a placement is sent as image 2. }
                 setting: { type: string, maxLength: 100, description: 'The {space} of place, or the {place} of street.' }
+                studyId: { type: integer, format: int64, description: "voice_design: the succeeded voice_description Study it designs from." }
+                language: { type: string, description: 'voice_design: the BCP 47 language of the preview text, such as "id".' }
+                previewText: { type: string, description: "voice_design: what each preview says, 100 to 1000 characters." }
       responses:
         "201":
           description: Queued; the Studies of the version, the new ones pending.
@@ -2571,6 +2614,38 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/CharacterVersion" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /agency/characters/{characterId}/versions/{version}/studies/{studyId}/voice:
+    parameters:
+      - { name: characterId, in: path, required: true, schema: { type: integer, format: int64 } }
+      - { name: version, in: path, required: true, schema: { type: integer, format: int32 } }
+      - { name: studyId, in: path, required: true, schema: { type: integer, format: int64 } }
+    post:
+      operationId: saveAgencyCharacterStudyVoice
+      summary: |
+        Save a voice-design Study's preview as a new Voice named name: the ElevenLabs voice is created from the preview, and
+        the preview becomes the Voice's first Voice Version with that voice ID, which the draft's Voice Version check then
+        cites. A Study without a preview answers 409 study_not_ready; a name in use 409; a refusal by ElevenLabs 400
+        voice_rejected; a locked version 409 version_locked. Agency Admin only. Needs X-CSRF-Token.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string }
+      responses:
+        "200":
+          description: Saved; the draft Character Version.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CharacterVersion" }
+        "400": { $ref: "#/components/responses/Error" }
         "401": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
@@ -4053,7 +4128,7 @@ components:
       required: [id, source, status, templateId, templateVersion, model, settings, prompt, estimatedMicros, chosen, createdBy, createdAt]
       properties:
         id: { type: integer, format: int64 }
-        source: { type: string, enum: [description, option3, option4, traits, side_profile, genuine_smile, waist_up, cafe, beach, recreate, place, street], description: What the Study was generated from; traits is a Step 02 trait extraction from a reference photo. }
+        source: { type: string, enum: [description, option3, option4, traits, side_profile, genuine_smile, waist_up, cafe, beach, recreate, place, street, voice_description, voice_design], description: What the Study was generated from; traits is a Step 02 trait extraction from a reference photo. }
         status: { type: string, enum: [pending, succeeded, failed] }
         failureReason: { type: string, description: "Why a failed Study has no image, in Indonesian." }
         templateId: { type: string, description: 'The Prompt Template, such as "step01.option4"; empty from the description, which is the whole prompt.' }
@@ -4063,9 +4138,10 @@ components:
         prompt: { type: string, description: The prompt it was sent. }
         estimatedMicros: { type: integer, format: int64, description: "The estimate in micro-USD, recorded when it was queued." }
         actualMicros: { type: integer, format: int64, description: "The actual cost in micro-USD, once the Render Job ended." }
-        sha256: { type: string, description: Of its image; absent without one. }
-        description: { type: string, description: "The physical description a trait extraction wrote; absent otherwise." }
-        chosen: { type: boolean, description: "The draft holds its image now: as its master portrait or an angle, or as gate evidence." }
+        sha256: { type: string, description: Of its file; absent without one. }
+        contentType: { type: string, description: "Of its file: an image, or a voice preview's audio; absent without one." }
+        description: { type: string, description: "What a trait extraction or voice_description Study wrote; absent otherwise." }
+        chosen: { type: boolean, description: "The draft holds its image now: as its master portrait or an angle, or as gate evidence; or its voice preview is a saved Voice Version." }
         createdBy: { type: string, description: Email of the person who generated it. }
         createdAt: { type: string, format: date-time }
     CharacterStudies:

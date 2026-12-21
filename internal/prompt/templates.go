@@ -150,6 +150,12 @@ func Portrait(description string) Prompt {
 	return Prompt{Step: "02", Model: stillModel, Settings: portrait, Text: description}
 }
 
+// VoiceDesign is the Step 04 ElevenLabs Voice Design request: the voice description Step 04's voice prompt wrote is the
+// whole prompt, so it has no template ID, and the preview text goes with it.
+func VoiceDesign(description string) Prompt {
+	return Prompt{Step: "04", Model: "ElevenLabs Voice Design (eleven_ttv_v3)", Settings: "Teks preview 100–1000 karakter dalam bahasa Campaign · 1 preview per Study", Text: description}
+}
+
 // Render fills the template id from in. A reference the keyframe does not have is left out and the images after it
 // are renumbered.
 func Render(id string, in Inputs) (Prompt, error) {
