@@ -32,6 +32,6 @@ Each agent gets values no other running agent uses:
 ## Coordinator flow per ticket
 
 1. Push the agent branch as `ticket-N-<slug>` and open a PR (body per the `pr` skill, `Closes #N`).
-2. `scripts/merge-when-green.sh <pr>`: waits for CI and merges only when every check passed.
+2. `scripts/merge-when-green.sh <pr>`: waits for CI and merges only when every check passed against the current main. A pull request behind main is updated and checked again first, so merges land one at a time and main stays green.
 3. Sync local `main` (`git pull --ff-only origin main`), then remove the agent's worktree and local branch.
 4. Recompute the frontier and launch the next agents.
