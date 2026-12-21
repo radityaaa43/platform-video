@@ -182,3 +182,24 @@ func TestALipSyncStudyWithoutAudioFailsAtNoCost(t *testing.T) {
 		t.Errorf("choosing a failed Study: status %d, want 409", st)
 	}
 }
+
+// When the test line's audio is uncertain (it may have been charged) the clip waits, never sent to HeyGen, and the Study
+// says in Indonesian that an operator reconciles it first.
+func TestALipSyncStudyWaitsForUncertainAudio(t *testing.T) {
+	e, _ := newStudyEnvWith(t, &provider.Fake{Mode: provider.FakeAmbiguous})
+	brandID, _, _, editor, _ := e.catalogWithEditor()
+	c, _ := editor.createCharacter(brandID, "Nadia", "", "nadia.png", pngFile(t, 512, 640, 1))
+	path := versionPath(brandID, c.ID, 1)
+	voice, _ := editor.createVoice(brandID, "Nadia")
+	vv, _ := editor.lockVoiceVersion(brandID, voice.ID, "en", "nadia.wav", wavFile(1))
+	if _, st := editor.generateLipSync(path, 1, vv.ID, 0); st != http.StatusCreated {
+		t.Fatalf("generate: status %d, %s", st, editor.body)
+	}
+	s := editor.awaitStudies(path, 1)[0]
+	if s.Status != "failed" || s.FailureReason != "Hasil dari Provider belum pasti. Operator mencocokkannya dulu agar tidak dibayar dua kali; jangan buat ulang sekarang." {
+		t.Fatalf("study %+v", s)
+	}
+	if n := e.count(`SELECT count(*) FROM render_jobs WHERE character_version_id = $1 AND step = 'talking_video' AND status = 'queued'`, c.Versions[0].ID); n != 1 {
+		t.Errorf("%d talking jobs still waiting, want 1", n)
+	}
+}
