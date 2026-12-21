@@ -407,7 +407,7 @@ func TestAStillAboveThePerCallCeilingIsRefusedBeforeItIsSentAndItsJobSaysWhy(t *
 	})
 	v := f.shotsForProduction(f.ad(f.other, "Pesan", 1), nil)[0]
 	f.lock(v)
-	p := f.await(v.ID, 12) // ten refused stills, and the two voice jobs; no still, so no action or talking job
+	p := f.await(v.ID, 15) // ten refused stills, and the five voice jobs; no still, so no action or talking job
 	for _, j := range p.Production.RenderJobs {
 		if j.Step == "keyframe" && (j.Status != "failed" || j.ActualMicros == nil || *j.ActualMicros != 0) {
 			t.Errorf("job %+v", j)
