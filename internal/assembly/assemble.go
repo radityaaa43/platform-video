@@ -319,7 +319,7 @@ func (a *Assembler) pull(ctx context.Context, key, path string) error {
 }
 
 // fetch copies each Shot's Takes to dir and measures them: the actual duration of a Shot is its locked audio when it
-// has some (natural speech timing, ADR 0009), else its clip.
+// has some (natural speech timing, ADR 0009), so speech is never cut, else its target duration.
 func (a *Assembler) fetch(ctx context.Context, dir string, rows []db.ListVersionAssemblyShotsRow) ([]segment, error) {
 	segs := make([]segment, len(rows))
 	var start int64
@@ -336,7 +336,7 @@ func (a *Assembler) fetch(ctx context.Context, dir string, rows []db.ListVersion
 			return nil, &Error{Code: "unreadable_take", TakeID: r.TakeID, Err: errors.New("no video stream")}
 		}
 		_, _, _, s.videoSound = vi.Stream("audio")
-		seconds := vi.Seconds()
+		seconds := float64(r.DurationSeconds)
 		if r.AudioTakeID != 0 {
 			s.audio = filepath.Join(dir, fmt.Sprintf("a%d", i))
 			if err := a.pull(ctx, r.AudioUri, s.audio); err != nil {

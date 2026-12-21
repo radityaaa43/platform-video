@@ -523,3 +523,79 @@ func TestAVideoVersionPosterIsServedUnderTheMediaPolicyAndAMissingOneIsAbsent(t 
 		t.Errorf("the Video Version without a poster does not play: status %d", st)
 	}
 }
+
+// A voice-over Shot gets its own speech when the version is locked, as a talking Shot does (SOP Step 10). Assembly lays
+// that audio under the Selected Take and lets the Shot last as long as the speech, so it is never cut; a Shot without
+// audio lasts its target duration.
+func TestVoiceOverSpeechIsLaidUnderTheSelectedTakeAndTheShotLastsAsLongAsItsAudio(t *testing.T) {
+	f := &qcFixture{productionFixture: newProductionFixture(t, nil), reviewer: "qc@mitra.test"}
+	ad := f.ad(f.other, "Pesan", 1)
+	v := f.versions(f.other, ad)[0]
+	asset := v.Options.SKUs[0].Assets[0].ID
+	voiceOver := v.Shots[1].ID
+	for _, s := range v.Shots {
+		body := shotBody(f.skuID, asset)
+		body["durationSeconds"], body["action"], body["dialogue"], body["audioMode"] = 6, "Aksi "+s.Role, "", "silent"
+		if s.ID == voiceOver { // the fake speaks 400 ms a word: 20 words last 8 s, past the 6 s target
+			body["dialogue"], body["audioMode"] = strings.TrimSpace(strings.Repeat("kata ", 20)), "voice_over"
+		}
+		if _, st := f.other.editShot(f.brandID, v.ID, s.ID, body); st != http.StatusOK {
+			t.Fatalf("edit %s: status %d, %s", s.Role, st, f.other.body)
+		}
+	}
+	v = f.versions(f.other, ad)[0]
+	locked, st := f.other.lockStoryboard(f.brandID, v.ID)
+	if st != http.StatusOK || locked.Plan.RenderJobs != 16 { // 5 Shots of 2 stills and an action video, and 1 voice
+		t.Fatalf("lock: status %d, plan %+v", st, locked.Plan)
+	}
+	if n := f.e.count(`SELECT count(*) FROM render_jobs j JOIN cost_entries c ON c.render_job_id = j.id WHERE j.shot_id = $1 AND j.step = 'voice'`, voiceOver); n != 1 {
+		t.Fatalf("the voice-over Shot has %d voice Render Jobs with a Cost Entry, want 1", n)
+	}
+	f.settled(v.ID)
+	var audioTake int64
+	for _, tk := range f.takes(f.other, v).Production.Takes {
+		if tk.ShotID == voiceOver && tk.Kind == "audio" {
+			audioTake = tk.ID
+		}
+	}
+	if audioTake == 0 || f.e.count(`SELECT duration_ms FROM takes WHERE id = $1`, audioTake) != 8000 {
+		t.Fatalf("the voice-over Shot has no 8 s audio Take: %d", audioTake)
+	}
+
+	f.qc = f.e.joined(f.admin, f.brandID, f.reviewer, "qc_reviewer")
+	for i, ids := range f.takesOf(v) {
+		f.pass(ids[0])
+		if st := f.other.selectTake(f.brandID, v.Shots[i].ID, ids[0]); st != http.StatusOK {
+			t.Fatalf("select: status %d, %s", st, f.other.body)
+		}
+	}
+	vv := f.waitForVideoVersions(v.ID, 1)[0]
+	for i, sh := range vv.Manifest.Shots {
+		want := int64(6000)
+		if sh.ShotID == voiceOver {
+			want = 8000
+			if sh.Audio.Source != "audio_take" || sh.Audio.TakeID == nil || *sh.Audio.TakeID != audioTake {
+				t.Errorf("the voice-over Shot's audio is %+v, want audio Take %d", sh.Audio, audioTake)
+			}
+		}
+		if sh.TargetDurationMs != 6000 || sh.ActualDurationMs != want {
+			t.Errorf("manifest Shot %d lasts %d ms (target %d), want %d", i, sh.ActualDurationMs, sh.TargetDurationMs, want)
+		}
+	}
+	if vv.DurationMs != 32_000 || vv.Manifest.DurationMs != 32_000 {
+		t.Errorf("the video lasts %d ms (manifest %d), want 8 s + 4 x 6 s", vv.DurationMs, vv.Manifest.DurationMs)
+	}
+
+	// FFprobe: the file holds the whole speech, with sound.
+	st, data := f.get(f.other, fmt.Sprintf("/api/v1/brands/%d/video-versions/%d/download", f.brandID, vv.ID))
+	if st != http.StatusOK {
+		t.Fatalf("download: status %d", st)
+	}
+	info := probeFile(t, data)
+	if _, _, _, ok := info.Stream("audio"); !ok {
+		t.Errorf("no audio stream: %+v", info.Streams)
+	}
+	if d := info.Seconds()*1000 - 32_000; d > 500 || d < -500 {
+		t.Errorf("the file lasts %.0f ms, want 32000", info.Seconds()*1000)
+	}
+}
