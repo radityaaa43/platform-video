@@ -341,8 +341,8 @@ paths:
         Records the QC decision of a video Take: PASS or FAIL for each critical aspect. A FAIL on any aspect makes the
         review FAIL and holds the Shot; a PASS needs every aspect that applies judged (else 400 invalid_input): all seven for a
         Take of a Talking Shot, and the six others for any other Take, whose lip-sync is not applicable, so it is not
-        accepted and not stored. The record stores the aspects, the reviewer, kind "human" and the Brand Mandate version
-        in force. A Take is reviewed once (409 already_reviewed); only a video Take is reviewed (409 take_not_reviewable).
+        accepted and not stored. A FAIL needs notes that say why (400 reason_required). The record stores the aspects, the
+        reviewer, kind "human" and the Brand Mandate version in force. A Take is reviewed once (409 already_reviewed); only a video Take is reviewed (409 take_not_reviewable).
         With Segregation of Duties on, the user who created the Take gets 403, and so does everyone when nothing records
         who created it (403 creator_unknown). QC Reviewer only. Records take.reviewed. Needs X-CSRF-Token.
       requestBody:
@@ -357,7 +357,7 @@ paths:
                   type: object
                   description: Aspect to result. Allowed aspects are identity, anatomy, contact, sku_colour_logo, claims, rights and lip_sync.
                   additionalProperties: { type: string, enum: [PASS, FAIL] }
-                notes: { type: string, maxLength: 1000 }
+                notes: { type: string, maxLength: 1000, description: Required when an aspect is FAIL. }
       responses:
         "201":
           description: The recorded review.
@@ -4800,6 +4800,8 @@ components:
         renderJobId: { type: integer, format: int64, description: The Render Job that generated it; absent for an imported clip. }
         createdAt: { type: string, format: date-time }
         qc: { type: string, enum: [PASS, FAIL], description: "The result of its Take QC; absent until it is reviewed." }
+        qcFailed: { type: array, items: { type: string }, description: "The aspects that failed its Take QC; absent unless qc is FAIL." }
+        qcNotes: { type: string, description: "The QC Reviewer's note on a FAIL, so the Editor knows what to regenerate; absent otherwise." }
         qcReasons: { type: object, additionalProperties: { type: string }, description: "Why each failed aspect failed, as Automated QC said, so the Editor knows what to regenerate; absent when nothing failed or the decision was a QC Reviewer's." }
         qcHeld: { type: array, items: { type: string }, description: "The aspects an unreviewed Take waits on a QC Reviewer for, because Automated QC could not verify them; absent otherwise." }
         selected: { type: boolean, description: "True for the Shot's Selected Take in this Storyboard Version (ADR-0016)." }
