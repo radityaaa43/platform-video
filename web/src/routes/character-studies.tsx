@@ -45,7 +45,7 @@ const chosenAs: Record<string, { badge: string; action: string }> = {
  * side by side and choose one into the draft or its gate. The API leaves Studies out for Client roles, so then nothing
  * shows.
  */
-export function StudyPanel({ studies, base, editable, ready, hidden, scenes }: { studies?: Studies; base: string; editable: boolean; ready: StudyReadiness; hidden: Record<string, string>; scenes: Option[] }) {
+export function StudyPanel({ studies, base, editable, ready, hidden, scenes, nextScene }: { studies?: Studies; base: string; editable: boolean; ready: StudyReadiness; hidden: Record<string, string>; scenes: Option[]; nextScene?: string }) {
   // The page follows the worker until every Study has ended.
   const { revalidate, state } = useRevalidator();
   const pending = Boolean(studies?.studies.some((s) => s.status === "pending"));
@@ -82,7 +82,7 @@ export function StudyPanel({ studies, base, editable, ready, hidden, scenes }: {
                 trigger="Tempatkan di Scene"
                 sources={placements}
                 extra={[
-                  { type: "select", name: "sceneId", label: "Scene (gambar 2)", options: scenes, defaultValue: scenes[0]!.value },
+                  { type: "select", name: "sceneId", label: "Scene (gambar 2)", options: scenes, defaultValue: nextScene ?? scenes[0]!.value },
                   { type: "text", name: "setting", label: "Latar", hint: "Wajib untuk Place (misalnya podcast) dan Street (misalnya new york street), dalam bahasa Inggris seperti Prompt Template; diabaikan untuk Recreate." },
                 ]}
               />

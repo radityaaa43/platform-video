@@ -9,6 +9,7 @@ import { DetailList } from "@/design-system/components/detail-list";
 import { DurationTimeline } from "@/design-system/components/duration-timeline";
 import { EmptyState } from "@/design-system/components/empty-state";
 import { FoldedGroup } from "@/design-system/components/folded-group";
+import { ConfirmDialog } from "@/design-system/components/confirm-dialog";
 import { CostLabel } from "@/design-system/components/cost-label";
 import { EntityCard, EntityGrid } from "@/design-system/components/entity-card";
 import { MediaGrid, MediaTile } from "@/design-system/components/media-tile";
@@ -95,6 +96,23 @@ function ShowcaseTypedConfirm() {
         <p className="text-meta text-muted-foreground">Yang terdampak: 1 contoh.</p>
       </TypedConfirmDialog>
     </>
+  );
+}
+
+function ShowcaseConfirm() {
+  const [open, setOpen] = useState(false);
+  return (
+    <div>
+      <ConfirmDialog
+        open={open}
+        onOpenChange={setOpen}
+        trigger={<Button>Kunci contoh</Button>}
+        title="Kunci Contoh 1?"
+        description="Setelah dikunci, contoh ini tidak bisa diubah lagi."
+        confirmLabel="Kunci contoh"
+        onConfirm={() => toast("Contoh terkunci.")}
+      />
+    </div>
   );
 }
 
@@ -700,6 +718,10 @@ function ThemePanel({ theme, label }: { theme: "light" | "dark"; label: string }
             <PurgedMedia />
           </AspectRatio>
         </div>
+      </Section>
+
+      <Section title="ConfirmDialog">
+        <ShowcaseConfirm />
       </Section>
 
       <Section title="TypedConfirmDialog">
