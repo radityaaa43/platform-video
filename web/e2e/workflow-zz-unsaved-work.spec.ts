@@ -167,6 +167,10 @@ test("a caption asks before another tab drops it, and not once it is saved", asy
 
   await toPackages();
   await caption.fill("Kulit lembap sepanjang hari.");
+  // An AI draft would replace what was typed.
+  await instagram(e).getByRole("button", { name: "Draf caption dengan AI" }).click();
+  await expect(question(e)).toBeVisible();
+  await question(e).getByRole("button", { name: "Batal" }).click();
   await expectAsks(e, caption, toVideo);
   await expect(videoOpen).toBeVisible();
 
@@ -181,7 +185,7 @@ test("a caption asks before another tab drops it, and not once it is saved", asy
 test.describe("an ended session", () => {
   const restored = (page: Page) => page.getByText("Isian Anda dipulihkan");
 
-  /** Ends the session, `send`s the form, signs in again and finds `field` as it was typed; reloading then lets go of it. */
+  /** Ends the session, `send`s the form, signs in again and finds `field` as it was typed, with the stored copy gone. */
   async function expectKept(page: Page, email: string, field: Locator, send: () => Promise<unknown>) {
     const typed = await field.inputValue();
     await page.context().clearCookies(); // what the server's idle limit does to a browser left open
@@ -191,6 +195,7 @@ test.describe("an ended session", () => {
     await expect(restored(page)).toBeVisible();
     await expect(field).toHaveValue(typed);
     expect(await page.evaluate(() => Object.keys(sessionStorage).filter((k) => k.startsWith("studio-unsaved:")))).toEqual([]);
+    await expectNoAxeViolations(page);
   }
 
   test("keeps the Campaign brief", async ({ browser }) => {

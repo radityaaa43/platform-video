@@ -165,7 +165,8 @@ function PackageForm({ brandId, pack, revising, onSaved }: { brandId: number; pa
   }, [done, onSaved]);
 
   // A saved or drafted package comes back with new values; the key makes the fields show them.
-  const formKey = `${pack.version}:${pack.caption}:${pack.coverMs}`;
+  const formKey = `${pack.version}:${pack.caption}:${pack.coverMs}:${pack.claims.map((c) => c.id).join()}`;
+  const action = `/brands/${brandId}/publication-packages/${pack.id}`;
   const [firstKey] = useState(formKey);
   const item = `package:${pack.id}`;
   const recalled = useKept(item);
@@ -178,7 +179,7 @@ function PackageForm({ brandId, pack, revising, onSaved }: { brandId: number; pa
   const offered = claims ?? [];
   const stale = pack.claims.filter((c) => claims && !offered.some((o) => o.id === c.id));
   return (
-    <fetcher.Form key={formKey} method="post" action={`/brands/${brandId}/publication-packages/${pack.id}`} noValidate className="flex flex-col gap-6">
+    <fetcher.Form key={formKey} method="post" action={action} noValidate className="flex flex-col gap-6">
       <UnsavedWork ref={unsaved} item={item} kept={kept} saved={done} />
       <input type="hidden" name="durationMs" value={pack.durationMs} />
       {error ? (
@@ -238,7 +239,8 @@ function PackageForm({ brandId, pack, revising, onSaved }: { brandId: number; pa
           </>
         ) : (
           <>
-            <Button type="submit" name="intent" value="draft" variant="outline" loading={sending === "draft"} disabled={sending !== null} className="max-md:h-11">
+            {/* The draft replaces what is in the form, so it asks first, like leaving. */}
+            <Button type="button" variant="outline" loading={sending === "draft"} disabled={sending !== null} className="max-md:h-11" onClick={() => unsaved.current?.leave(() => void fetcher.submit({ intent: "draft" }, { method: "post", action }))}>
               <SparklesIcon data-icon="inline-start" />
               Draf caption dengan AI
             </Button>
