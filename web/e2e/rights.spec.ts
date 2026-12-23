@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 import { libraryEnv as serverEnv } from "../playwright.config";
 import { expectNoAxeViolations } from "./axe";
+import { call, picture, signIn } from "./seed";
 
 // Runs after products-skus.spec.ts (files run alphabetically, one worker): Brand Katalog, its manager and viewer,
 // and the SKU "Rose Lipstick / Rose 02" exist by now.
@@ -128,6 +129,12 @@ test("an Account Manager records, versions and revokes Approved Claims that a Cl
 });
 
 test("an Agency Admin records Usage Grants and revokes the face and the Voice separately", async ({ browser }) => {
+  // No page makes an Agency-owned Character or Voice yet, so they come in over the API.
+  const api = await signIn(browser, serverEnv, adminEmail);
+  await call(api, "POST", "/agency/characters", { multipart: { name: "Maya", file: picture("maya.png", "testsrc=size=512x640") } });
+  await call(api, "POST", "/agency/voices", { data: { name: "Suara Agency" } });
+  await api.page.context().close();
+
   const admin = await signedIn(browser, adminEmail);
   const a = admin.page;
 
@@ -155,11 +162,18 @@ test("an Agency Admin records Usage Grants and revokes the face and the Voice se
     await expectNoAxeViolations(a);
   });
 
-  async function record(kind: "Character (wajah)" | "Voice (suara)", assetId: string) {
+  async function record(kind: "Character (wajah)" | "Voice (suara)", label: string, asset: string) {
     await a.getByRole("button", { name: "Catat Usage Grant" }).click();
     const dialog = a.getByRole("dialog");
     await dialog.getByRole("radio", { name: kind }).click();
-    await dialog.getByLabel("ID Character atau Voice").fill(assetId);
+    await dialog.getByLabel(label).click();
+    const option = a.getByRole("option");
+    await expect(option).toHaveText([asset]); // only the Agency's assets of the chosen kind
+    if (label === "Nama Character") await expect(option.locator("img")).toHaveJSProperty("naturalWidth", 512);
+    await expectNoAxeViolations(a);
+    await option.click();
+    await expect(a.getByRole("listbox")).toBeHidden();
+    await expect(dialog.getByLabel(label)).toHaveText(asset);
     await dialog.getByLabel("Lingkup izin").fill("Kampanye skincare di media sosial");
     await dialog.getByLabel("Berlaku mulai").fill("2020-01-01T00:00");
     await dialog.getByLabel("Berlaku sampai").fill("2099-01-01T00:00");
@@ -169,20 +183,26 @@ test("an Agency Admin records Usage Grants and revokes the face and the Voice se
 
   await test.step("an incomplete grant is refused, then a face grant and a Voice grant are recorded", async () => {
     await a.getByRole("button", { name: "Catat Usage Grant" }).click();
-    await a.getByRole("dialog").getByRole("button", { name: "Simpan Usage Grant" }).click();
-    await expect(a.getByRole("dialog").getByRole("alert")).toHaveText("Isi ID Character atau Voice berupa angka bulat positif.");
+    const dialog = a.getByRole("dialog");
+    await dialog.getByRole("button", { name: "Simpan Usage Grant" }).click();
+    await expect(dialog.getByRole("alert")).toHaveText(["Pilih satu Character.", "Isi lingkup izin.", "Isi tanggal mulai.", "Isi tanggal berakhir."]);
+    await expect(dialog.getByLabel("Nama Character")).toBeFocused();
+    await expect(dialog.getByLabel("Nama Character")).toHaveAccessibleDescription("Pilih satu Character.");
+    await expect(dialog.getByLabel("Berlaku sampai")).toHaveAccessibleDescription("Isi tanggal berakhir.");
     await expectNoAxeViolations(a);
+    await dialog.getByRole("radio", { name: "Voice (suara)" }).click();
+    await expect(dialog.getByRole("alert")).toHaveText(["Isi lingkup izin.", "Isi tanggal mulai.", "Isi tanggal berakhir."]); // the asset error named a Character
     await a.keyboard.press("Escape");
     await expect(a.getByRole("dialog")).toBeHidden();
-    await record("Character (wajah)", "7");
-    await record("Voice (suara)", "7");
+    await record("Character (wajah)", "Nama Character", "Maya");
+    await record("Voice (suara)", "Nama Voice", "Suara Agency");
     await expect(a.getByRole("listitem").filter({ hasText: "Character (wajah)" })).toBeVisible();
     await expect(a.getByRole("listitem").filter({ hasText: "Voice (suara)" })).toBeVisible();
     await expectNoAxeViolations(a);
   });
 
   await test.step("revoking the face leaves the Voice active", async () => {
-    await a.getByRole("button", { name: "Cabut izin Character (wajah), aset tidak ditemukan" }).click();
+    await a.getByRole("button", { name: "Cabut izin Character (wajah) Maya" }).click();
     await a.getByRole("dialog").getByRole("button", { name: "Cabut izin", exact: true }).click();
     await expect(a.getByRole("dialog")).toBeHidden();
     const face = a.getByRole("listitem").filter({ hasText: "Character (wajah)" });
@@ -220,6 +240,10 @@ test("the claim and Usage Grant pages and their forms fit a 390 px phone", async
   await expectNoHorizontalOverflow(page);
   await expectNoAxeViolations(page);
   await page.getByRole("button", { name: "Catat Usage Grant" }).click();
+  await expectNoHorizontalOverflow(page);
+  await expectNoAxeViolations(page);
+  await page.getByRole("dialog").getByLabel("Nama Character").click();
+  await expect(page.getByRole("option", { name: "Maya" })).toBeInViewport();
   await expectNoHorizontalOverflow(page);
   await expectNoAxeViolations(page);
   await context.close();

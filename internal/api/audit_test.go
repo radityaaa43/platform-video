@@ -343,7 +343,8 @@ func (e *env) driveEveryAuditedAction() (secrets []string) {
 	if _, st := manager.revokeClaim(brand.ID, claim.ID); st != http.StatusOK { // claim.revoked
 		t.Fatalf("claim revoke: status %d", st)
 	}
-	grant, st := admin.createGrant(brand.ID, grantBody("voice", 5)) // usage_grant.created
+	voice, _ := manager.createVoiceAt("/api/v1/agency/voices", "Suara Agency")
+	grant, st := admin.createGrant(brand.ID, grantBody("voice", voice.ID)) // usage_grant.created
 	if st != http.StatusCreated {
 		t.Fatalf("usage grant: status %d", st)
 	}

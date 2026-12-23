@@ -40,11 +40,13 @@ type Grant struct {
 	Status     string
 }
 
-// Grants is a Brand's Usage Grants, newest first, and whether the actor may change them.
+// Grants is a Brand's Usage Grants, newest first, and whether the actor may change them. Grantable is what a new
+// grant may cover, empty for an actor who may not record one.
 type Grants struct {
 	Brand     db.GetBrandAccessRow
 	CanManage bool
 	Grants    []Grant
+	Grantable []db.ListGrantableAssetsRow
 }
 
 func (s *Service) ListGrants(ctx context.Context, actor access.Actor, brandID int64) (Grants, error) {
@@ -60,6 +62,11 @@ func (s *Service) ListGrants(ctx context.Context, actor access.Actor, brandID in
 	out := Grants{Brand: brand, CanManage: access.AuthorizeRights(actor, brand.HeldRoles, access.ManageUsageGrants) == nil, Grants: make([]Grant, len(rows))}
 	for i, r := range rows {
 		out.Grants[i] = s.toGrant(r)
+	}
+	if out.CanManage {
+		if out.Grantable, err = q.ListGrantableAssets(ctx, db.ListGrantableAssetsParams{}); err != nil {
+			return Grants{}, err
+		}
 	}
 	return out, nil
 }
@@ -83,11 +90,17 @@ func (s *Service) CreateGrant(ctx context.Context, actor access.Actor, brandID i
 		if err != nil {
 			return err
 		}
-		if (in.AssetKind != "character" && in.AssetKind != "voice") || in.AssetID <= 0 {
-			return ErrInvalidInput
-		}
 		if err := period(in.ValidFrom, in.ValidUntil); err != nil {
 			return err
+		}
+		// An unknown kind, a missing asset and a Brand's asset (this one's or another's) are refused alike.
+		assets, err := q.ListGrantableAssets(ctx, db.ListGrantableAssetsParams{
+			AssetKind: pgtype.Text{String: in.AssetKind, Valid: true}, AssetID: pgtype.Int8{Int64: in.AssetID, Valid: true}})
+		if err != nil {
+			return err
+		}
+		if len(assets) == 0 {
+			return ErrInvalidInput
 		}
 		id, err := q.InsertUsageGrant(ctx, db.InsertUsageGrantParams{
 			BrandID: brandID, AssetKind: in.AssetKind, AssetID: in.AssetID, Scope: scope,

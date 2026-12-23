@@ -1,6 +1,7 @@
 package api_test
 
 import (
+	"bytes"
 	"fmt"
 	"net/http"
 	"strings"
@@ -353,10 +354,18 @@ type grantJSON struct {
 	Status     string     `json:"status"`
 }
 
+type grantableJSON struct {
+	AssetKind  string `json:"assetKind"`
+	AssetID    int64  `json:"assetId"`
+	Name       string `json:"name"`
+	PreviewURL string `json:"previewUrl"`
+}
+
 type grantsJSON struct {
-	Brand     brandJSON   `json:"brand"`
-	CanManage bool        `json:"canManage"`
-	Grants    []grantJSON `json:"grants"`
+	Brand     brandJSON       `json:"brand"`
+	CanManage bool            `json:"canManage"`
+	Grants    []grantJSON     `json:"grants"`
+	Grantable []grantableJSON `json:"grantable"`
 }
 
 func grantBody(kind string, assetID int64) map[string]any {
@@ -396,9 +405,11 @@ func TestAgencyAdminAndAccountManagerRecordUsageGrantsRevocableForFaceAndVoiceSe
 	brand := admin.createBrand(admin.createClient("Kopi Lereng").ID, "Kopi Pagi")
 	manager := e.joined(admin, brand.ID, "am@mitra.test", "account_manager")
 	editor := e.joined(admin, brand.ID, "editor@mitra.test", "editor")
+	character, _ := admin.createCharacterAt("/api/v1/agency/characters", "Maya", "", "maya.png", pngFile(t, 300, 300, 1))
+	agencyVoice, _ := manager.createVoiceAt("/api/v1/agency/voices", "Suara Maya")
 
 	// An Agency Admin needs a Brand Assignment first: without one the Brand is as missing as any other.
-	if _, st := admin.createGrant(brand.ID, grantBody("character", 7)); st != http.StatusNotFound {
+	if _, st := admin.createGrant(brand.ID, grantBody("character", character.ID)); st != http.StatusNotFound {
 		t.Fatalf("Agency Admin without an assignment records a grant: status %d, want 404", st)
 	}
 	if _, st := admin.grants(brand.ID); st != http.StatusNotFound {
@@ -406,11 +417,11 @@ func TestAgencyAdminAndAccountManagerRecordUsageGrantsRevocableForFaceAndVoiceSe
 	}
 	e.assign(admin, brand.ID, "editor")
 
-	face, st := admin.createGrant(brand.ID, grantBody("character", 7))
-	if st != http.StatusCreated || face.AssetKind != "character" || face.AssetID != 7 || face.Status != "active" || face.RevokedAt != nil || face.Scope != "Kampanye skincare, media sosial" {
+	face, st := admin.createGrant(brand.ID, grantBody("character", character.ID))
+	if st != http.StatusCreated || face.AssetKind != "character" || face.AssetID != character.ID || face.Status != "active" || face.RevokedAt != nil || face.Scope != "Kampanye skincare, media sosial" {
 		t.Fatalf("Agency Admin records a Character grant: status %d, %+v", st, face)
 	}
-	voice, st := manager.createGrant(brand.ID, grantBody("voice", 7))
+	voice, st := manager.createGrant(brand.ID, grantBody("voice", agencyVoice.ID))
 	if st != http.StatusCreated || voice.AssetKind != "voice" {
 		t.Fatalf("Account Manager records a Voice grant: status %d, %+v", st, voice)
 	}
@@ -431,14 +442,14 @@ func TestAgencyAdminAndAccountManagerRecordUsageGrantsRevocableForFaceAndVoiceSe
 	}
 
 	// An Editor reads but cannot record or revoke.
-	if _, st := editor.createGrant(brand.ID, grantBody("voice", 8)); st != http.StatusForbidden {
+	if _, st := editor.createGrant(brand.ID, grantBody("voice", agencyVoice.ID)); st != http.StatusForbidden {
 		t.Fatalf("Editor records a grant: status %d, want 403", st)
 	}
 	if _, st := editor.revokeGrant(brand.ID, voice.ID); st != http.StatusForbidden {
 		t.Fatalf("Editor revokes a grant: status %d, want 403", st)
 	}
 
-	good := grantBody("voice", 9)
+	good := grantBody("voice", agencyVoice.ID)
 	with := func(k string, v any) map[string]any {
 		m := map[string]any{}
 		for key, val := range good {
@@ -482,11 +493,12 @@ func TestUsageGrantsNameTheirAssetOnlyWhenTheBrandMayKnowIt(t *testing.T) {
 	other := admin.createBrand(admin.createClient("Kopi Dua").ID, "Kopi Siang")
 	secret, _ := e.joined(admin, other.ID, "am2@mitra.test", "account_manager").createVoice(other.ID, "Rahasia Brand Lain")
 
-	for _, g := range []map[string]any{grantBody("character", face.ID), grantBody("voice", voice.ID), grantBody("voice", own.ID), grantBody("voice", secret.ID), grantBody("character", 999999)} {
-		if _, st := manager.createGrant(brandID, g); st != http.StatusCreated {
-			t.Fatalf("record grant %v: status %d", g, st)
-		}
-	}
+	// Straight into the database: grants recorded before the server checked the asset may cite any id.
+	e.seedGrantOf(brandID, "character", face.ID)
+	e.seedGrantOf(brandID, "voice", voice.ID)
+	e.seedGrantOf(brandID, "voice", own.ID)
+	e.seedGrantOf(brandID, "voice", secret.ID)
+	e.seedGrantOf(brandID, "character", 999999)
 	list, st := viewer.grants(brandID)
 	if st != http.StatusOK || len(list.Grants) != 5 {
 		t.Fatalf("Client Viewer reads the grants: status %d, %+v", st, list)
@@ -505,10 +517,82 @@ func TestUsageGrantsNameTheirAssetOnlyWhenTheBrandMayKnowIt(t *testing.T) {
 	}
 }
 
+func TestOnlyTheAgencysOwnCharactersAndVoicesAreOfferedAndAcceptedForAUsageGrant(t *testing.T) {
+	e := newEnv(t)
+	brandID, _, admin, editor, viewer := e.catalogWithEditor()
+	manager := e.joined(admin, brandID, "manager@mitra.test", "account_manager")
+	png, audio := pngFile(t, 300, 300, 1), wavFile(1)
+
+	face, _ := admin.createCharacterAt("/api/v1/agency/characters", "Maya", "", "maya.png", png)
+	silent, _ := manager.createVoiceAt("/api/v1/agency/voices", "Suara Tanpa Contoh")
+	// No route uploads audio to an Agency Voice, so a Brand's Voice with audio changes owner in the database.
+	voice, _ := editor.createVoice(brandID, "Suara Maya")
+	if _, st := editor.lockVoiceVersion(brandID, voice.ID, "id-ID", "maya.wav", audio); st != http.StatusCreated {
+		t.Fatalf("Voice Version: status %d", st)
+	}
+	e.exec(`UPDATE voice_versions SET brand_id = NULL WHERE voice_id = $1`, voice.ID)
+	e.exec(`UPDATE voices SET brand_id = NULL WHERE id = $1`, voice.ID)
+
+	own, _ := editor.createVoice(brandID, "Suara Brand Katalog")
+	ownFace, _ := editor.createCharacter(brandID, "Wajah Brand Katalog", "", "own.png", png)
+	other := admin.createBrand(admin.createClient("Kopi Dua").ID, "Kopi Siang")
+	secret, _ := e.joined(admin, other.ID, "am2@mitra.test", "account_manager").createVoice(other.ID, "Rahasia Brand Lain")
+
+	list, st := manager.grants(brandID)
+	if st != http.StatusOK || len(list.Grantable) != 3 {
+		t.Fatalf("Account Manager lists what may be granted: status %d, %+v", st, list.Grantable)
+	}
+	// Characters first, then Voices, each by name.
+	for i, want := range []grantableJSON{{AssetKind: "character", AssetID: face.ID, Name: "Maya"}, {AssetKind: "voice", AssetID: voice.ID, Name: "Suara Maya"}, {AssetKind: "voice", AssetID: silent.ID, Name: "Suara Tanpa Contoh"}} {
+		got := list.Grantable[i]
+		got.PreviewURL = ""
+		if got != want {
+			t.Errorf("asset %d: %+v, want %+v", i, got, want)
+		}
+	}
+	if list.Grantable[2].PreviewURL != "" {
+		t.Errorf("a Voice without audio has the preview %q", list.Grantable[2].PreviewURL)
+	}
+	for i, want := range [][]byte{png, audio} {
+		url := list.Grantable[i].PreviewURL
+		if st := manager.send("GET", url, "", nil, nil, nil); st != http.StatusOK || !bytes.Equal(manager.raw, want) {
+			t.Errorf("preview %q: status %d, %d bytes", url, st, len(manager.raw))
+		}
+		if st := editor.send("GET", url, "", nil, nil, nil); st != http.StatusForbidden {
+			t.Errorf("Editor opens the preview %q: status %d, want 403", url, st)
+		}
+	}
+	for who, b := range map[string]*browser{"Editor": editor, "Client Viewer": viewer} {
+		if list, st := b.grants(brandID); st != http.StatusOK || list.Grantable == nil || len(list.Grantable) != 0 {
+			t.Errorf("%s may record no grant but is offered assets: status %d, %+v", who, st, list.Grantable)
+		}
+	}
+
+	for name, body := range map[string]map[string]any{
+		"the Brand's own Voice":     grantBody("voice", own.ID),
+		"the Brand's own Character": grantBody("character", ownFace.ID),
+		"another Brand's Voice":     grantBody("voice", secret.ID),
+		"a missing Character":       grantBody("character", 999999),
+	} {
+		if _, st := manager.createGrant(brandID, body); st != http.StatusBadRequest {
+			t.Errorf("record a grant for %s: status %d, want 400", name, st)
+		}
+	}
+	if got := e.count(`SELECT count(*) FROM usage_grants`); got != 0 {
+		t.Errorf("%d Usage Grants after refused requests, want 0", got)
+	}
+	for _, a := range list.Grantable {
+		if _, st := manager.createGrant(brandID, grantBody(a.AssetKind, a.AssetID)); st != http.StatusCreated {
+			t.Errorf("record a grant for the offered %s: status %d, want 201", a.Name, st)
+		}
+	}
+}
+
 func TestRightsRoleByBrandMatrix(t *testing.T) {
 	e := newEnv(t)
 	admin := e.bootstrapAdmin()
 	admin.signIn(adminEmail, adminPassword)
+	agencyVoice, _ := admin.createVoiceAt("/api/v1/agency/voices", "Suara Agency")
 	clientA, clientB := admin.createClient("Kopi Lereng"), admin.createClient("Glow Lab")
 	brandIDs := map[string]int64{
 		"A1": admin.createBrand(clientA.ID, "Kopi Pagi").ID,
@@ -587,7 +671,7 @@ func TestRightsRoleByBrandMatrix(t *testing.T) {
 			_, st = who.grants(id)
 			check("list Usage Grants", st, readWant)
 			check("read Usage Grant", who.readGrant(id, grantIDs[brand]), readWant)
-			_, st = who.createGrant(id, grantBody("voice", 5))
+			_, st = who.createGrant(id, grantBody("voice", agencyVoice.ID))
 			check("record Usage Grant", st, writeWant)
 
 			// Another Brand's resource, asked for through this Brand, is as missing as an unknown ID.
@@ -640,8 +724,13 @@ func (e *env) seedClaim(brandID int64) (claimID int64) {
 
 func (e *env) seedGrant(brandID int64) (grantID int64) {
 	e.t.Helper()
+	return e.seedGrantOf(brandID, "character", 1)
+}
+
+func (e *env) seedGrantOf(brandID int64, kind string, assetID int64) (grantID int64) {
+	e.t.Helper()
 	if err := e.pool.QueryRow(e.t.Context(), `INSERT INTO usage_grants (brand_id, asset_kind, asset_id, scope, valid_from, valid_until, created_by)
-		VALUES ($1, 'character', 1, 'Seed', $2, $3, (SELECT id FROM users WHERE email = $4)) RETURNING id`, brandID, periodStart, periodEnd, adminEmail).Scan(&grantID); err != nil {
+		VALUES ($1, $2, $3, 'Seed', $4, $5, (SELECT id FROM users WHERE email = $6)) RETURNING id`, brandID, kind, assetID, periodStart, periodEnd, adminEmail).Scan(&grantID); err != nil {
 		e.t.Fatal(err)
 	}
 	return grantID
@@ -695,7 +784,8 @@ func TestClaimAndGrantChangesAreAuditedWithTheirBrand(t *testing.T) {
 	c, _ := manager.createClaim(brand.ID, claimBody("Halal", wholeBrand))
 	manager.versionClaim(brand.ID, c.ID, claimBody("Halal MUI", wholeBrand))
 	manager.revokeClaim(brand.ID, c.ID)
-	g, _ := admin.createGrant(brand.ID, grantBody("character", 3))
+	voice, _ := manager.createVoiceAt("/api/v1/agency/voices", "Suara Agency")
+	g, _ := admin.createGrant(brand.ID, grantBody("voice", voice.ID))
 	admin.revokeGrant(brand.ID, g.ID)
 	manager.createClaim(brand.ID, claimBody("", wholeBrand)) // refused: leaves no event
 

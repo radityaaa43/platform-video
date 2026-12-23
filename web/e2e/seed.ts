@@ -65,7 +65,7 @@ function ffmpeg(name: string, mimeType: string, ...args: string[]): File {
   execFileSync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", ...args, out]);
   return { name, mimeType, buffer: readFileSync(out) };
 }
-const picture = (name: string, source: string) => ffmpeg(name, "image/png", "-i", source, "-frames:v", "1");
+export const picture = (name: string, source: string) => ffmpeg(name, "image/png", "-i", source, "-frames:v", "1");
 const clip = (name: string) =>
   ffmpeg(name, "video/mp4", "-i", "testsrc=size=320x256:rate=10:duration=2", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-movflags", "+faststart");
 

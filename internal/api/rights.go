@@ -1,10 +1,12 @@
 package api
 
 import (
+	"fmt"
 	"net/http"
 	"strconv"
 	"time"
 
+	"github.com/radityaaa43/platform-video/internal/db"
 	"github.com/radityaaa43/platform-video/internal/rights"
 )
 
@@ -171,6 +173,25 @@ func toGrantJSON(g rights.Grant) grantJSON {
 	return grantJSON{ID: g.ID, AssetKind: g.AssetKind, AssetID: g.AssetID, AssetName: name, Scope: g.Scope, ValidFrom: g.ValidFrom, ValidUntil: g.ValidUntil, CreatedAt: g.CreatedAt, RevokedAt: g.RevokedAt, Status: g.Status}
 }
 
+type grantableJSON struct {
+	AssetKind  string `json:"assetKind"`
+	AssetID    int64  `json:"assetId"`
+	Name       string `json:"name"`
+	PreviewURL string `json:"previewUrl,omitempty"`
+}
+
+func toGrantableJSON(a db.ListGrantableAssetsRow) grantableJSON {
+	out := grantableJSON{AssetKind: a.AssetKind, AssetID: a.ID, Name: a.Name}
+	switch {
+	case a.Version == 0: // no portrait or audio yet
+	case a.AssetKind == "character":
+		out.PreviewURL = fmt.Sprintf("/api/v1/agency/characters/%d/versions/%d/images/%d/preview", a.ID, a.Version, a.ImageID)
+	default:
+		out.PreviewURL = fmt.Sprintf("/api/v1/agency/voices/%d/versions/%d/audio", a.ID, a.Version)
+	}
+	return out
+}
+
 func (s *server) listGrants(w http.ResponseWriter, r *http.Request) {
 	g, err := s.rights.ListGrants(r.Context(), actor(r), brandID(r))
 	if err != nil {
@@ -181,7 +202,11 @@ func (s *server) listGrants(w http.ResponseWriter, r *http.Request) {
 	for i, x := range g.Grants {
 		grants[i] = toGrantJSON(x)
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"brand": brandJSON{ID: g.Brand.ID, ClientID: g.Brand.ClientID, Name: g.Brand.Name}, "canManage": g.CanManage, "grants": grants})
+	grantable := make([]grantableJSON, len(g.Grantable))
+	for i, a := range g.Grantable {
+		grantable[i] = toGrantableJSON(a)
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"brand": brandJSON{ID: g.Brand.ID, ClientID: g.Brand.ClientID, Name: g.Brand.Name}, "canManage": g.CanManage, "grants": grants, "grantable": grantable})
 }
 
 func (s *server) getGrant(w http.ResponseWriter, r *http.Request) {
