@@ -27,6 +27,7 @@ import {
   channelLabel,
   intentStatusNote,
   localWhen,
+  packageLink,
   readiness,
   readProof,
   readSchedule,
@@ -111,9 +112,6 @@ export async function publicationAction({ params, request }: ActionFunctionArgs)
   return { error: errorMessage(undefined) };
 }
 
-/** The Variant page's package tab for a package. */
-const packageLink = (brandId: number, p: PublicationPackage) => `/brands/${brandId}/campaigns/${p.variant.campaignId}/storyboards/${p.variant.adId}?variant=${p.variant.id}&tab=paket`;
-
 /** A Brand's accounts at a glance and the Publication Packages made for them; the accounts themselves are managed in the Brand settings. */
 export function PublicationPage() {
   const { brand, canSchedule, autoPublication, accounts, packages, intents, mandate } = useLoaderData<typeof publicationLoader>();
@@ -187,14 +185,14 @@ export function PublicationPage() {
       {skipped.length > 0 ? (
         <Section title="Dilewati Auto Publication">
           <DataList>
-            {skipped.map(({ pack, account, todo }) => (
+            {skipped.map(({ pack, todo }) => (
               <DataListRow
                 key={pack.id}
                 title={pack.variant.coreMessage}
                 meta={
                   <>
                     <span className="block">
-                      {accountName(account)}, versi {pack.version}
+                      {accountName(pack)}, versi {pack.version}
                     </span>
                     <span className="block">{todo}</span>
                   </>
@@ -249,7 +247,7 @@ function IntentRow({ brandId, intent, canSchedule }: { brandId: number; intent: 
       meta={
         <>
           <span className="block">
-            {accountName(intent.account)}, versi {intent.version}, {localWhen(intent)}
+            {accountName(intent)}, versi {intent.version}, {localWhen(intent)}
           </span>
           {intent.automatic ? <span className="block">Dijadwalkan otomatis oleh Auto Publication, tanpa Publisher.</span> : null}
           {note ? <span className="block">{note}</span> : null}
@@ -317,7 +315,7 @@ function ChangeSchedule({ intent }: { intent: PublicationIntent }) {
     setOpen(false);
     toast(message);
   }, []);
-  const what = `${accountName(intent.account)}, ${intent.variant.coreMessage}`;
+  const what = `${accountName(intent)}, ${intent.variant.coreMessage}`;
   const scheduled = intent.status === "scheduled";
   return (
     <>
@@ -511,7 +509,7 @@ function ScheduleForm({ packages = [], initial = packages[0], intent, onDone }: 
   useEffect(() => {
     if (done) onDone(done.message);
   }, [done, onDone]);
-  const options = packages.map((p) => ({ value: String(p.id), label: `${accountName(p.account)}, ${p.variant.coreMessage}, versi ${p.version}` }));
+  const options = packages.map((p) => ({ value: String(p.id), label: `${accountName(p)}, ${p.variant.coreMessage}, versi ${p.version}` }));
   const chosen = timeZones.some((z) => z.value === intent?.timeZone) ? intent : undefined; // Auto Publication's time is in UTC, which the form does not offer
   const invalid = error ? { "aria-invalid": true, "aria-describedby": "schedule-error" } : {};
   return (
@@ -607,7 +605,7 @@ function PackageRow({ brandId, pack: p, withChannel, onSchedule }: { brandId: nu
       }
       trailing={
         onSchedule ? (
-          <Button variant="outline" size="sm" onClick={onSchedule} aria-label={`Jadwalkan ${accountName(p.account)}, ${p.variant.coreMessage}`} className="max-md:h-11">
+          <Button variant="outline" size="sm" onClick={onSchedule} aria-label={`Jadwalkan ${accountName(p)}, ${p.variant.coreMessage}`} className="max-md:h-11">
             <CalendarClockIcon data-icon="inline-start" />
             Jadwalkan
           </Button>

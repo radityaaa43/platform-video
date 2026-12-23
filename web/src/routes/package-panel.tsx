@@ -1,6 +1,6 @@
 import { SparklesIcon } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { redirect, useFetcher, type ActionFunctionArgs } from "react-router";
+import { redirect, useFetcher, useNavigate, type ActionFunctionArgs } from "react-router";
 
 import { api } from "@/api/client";
 import type { components } from "@/api/schema";
@@ -19,7 +19,7 @@ import { Textarea } from "@/design-system/ui/textarea";
 import { UnsavedWork, useKept, type UnsavedWorkRef } from "@/lib/unsaved-work";
 import { errorMessage } from "@/messages";
 import { decisionLabel } from "@/routes/approval-form";
-import { captionSourceLabel, channelLabel, coverSeconds, readPackage, splitSuperseded, type PackageResult, type PublicationPackage } from "@/routes/publication-form";
+import { accountName, accountNames, byAccount, captionSourceLabel, coverSeconds, packageEdited, readPackage, reviewLink, splitSuperseded, type PackageResult, type PublicationPackage } from "@/routes/publication-form";
 
 type Claim = components["schemas"]["ApprovedClaim"];
 
@@ -76,14 +76,46 @@ export function PackagesSection({ brandId, packages, canManage, autoPublication,
     return <EmptyState title="Belum ada Publication Package" description="Package dibuat otomatis untuk setiap akun Brand setelah Video Version lolos Final Video QC." />;
   }
   const { current, previous } = splitSuperseded(packages);
+  const drafts = canManage ? current.filter((p) => p.status === "draft" && p.caption !== "") : [];
   const blocks = (list: PublicationPackage[]) =>
-    [...list].sort((a, b) => b.videoVersionNumber - a.videoVersionNumber || a.account.channel.localeCompare(b.account.channel) || a.account.handle.localeCompare(b.account.handle)).map((p) => <PackageBlock key={p.id} brandId={brandId} pack={p} canManage={canManage} />);
+    [...list].sort((a, b) => b.videoVersionNumber - a.videoVersionNumber || byAccount(a, b)).map((p) => <PackageBlock key={p.id} brandId={brandId} pack={p} canManage={canManage} />);
   return (
     <div className="flex flex-col gap-10">
       {autoPublication ? <AutoPublicationNote /> : null}
       {autoSubmit ? <AutoSubmitNote /> : null}
+      {drafts.length > 1 ? <SubmitAll brandId={brandId} drafts={drafts} packages={packages} /> : null}
       {blocks(current)}
       {previous.length > 0 ? <FoldedGroup title={`Versi sebelumnya (${previous.length})`}>{blocks(previous)}</FoldedGroup> : null}
+    </div>
+  );
+}
+
+/** Leads to the page that shows the video once with all its accounts, where one action submits them. What is typed but not saved would be lost there, so it is saved first. */
+function SubmitAll({ brandId, drafts, packages }: { brandId: number; drafts: PublicationPackage[]; packages: PublicationPackage[] }) {
+  const navigate = useNavigate();
+  const [unsaved, setUnsaved] = useState<PublicationPackage[]>([]);
+  const open = () => {
+    // Every form on the page, not only the drafts': a new version of a submitted package may be half written.
+    const edited = packages.filter((p) => {
+      const form = document.getElementById(`package-${p.id}-form`) as HTMLFormElement | null;
+      return form !== null && packageEdited(new FormData(form), p);
+    });
+    setUnsaved(edited);
+    if (edited.length === 0) void navigate(reviewLink(brandId, drafts[0]!));
+  };
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <p className="text-muted-foreground">{`${drafts.length} paket posting untuk video ini masih draf.`}</p>
+        <Button type="button" variant="outline" onClick={open} className="max-md:h-11 max-md:w-full">
+          Tinjau dan ajukan sekaligus
+        </Button>
+      </div>
+      {unsaved.length > 0 ? (
+        <Alert variant="destructive">
+          <AlertDescription>{`Simpan dulu perubahan di ${accountNames(unsaved)}, lalu tekan Tinjau dan ajukan sekaligus lagi.`}</AlertDescription>
+        </Alert>
+      ) : null}
     </div>
   );
 }
@@ -95,7 +127,7 @@ function PackageBlock({ brandId, pack, canManage }: { brandId: number; pack: Pub
   const stopRevising = useCallback(() => setRevising(false), []);
   return (
     <Section
-      title={`${channelLabel[pack.account.channel]} @${pack.account.handle}`}
+      title={accountName(pack)}
       action={<PublicationStatusBadge status={pack.publicationStatus} version={pack.version} />}
     >
       {editing ? (
@@ -179,7 +211,7 @@ function PackageForm({ brandId, pack, revising, onSaved }: { brandId: number; pa
   const offered = claims ?? [];
   const stale = pack.claims.filter((c) => claims && !offered.some((o) => o.id === c.id));
   return (
-    <fetcher.Form key={formKey} method="post" action={action} noValidate className="flex flex-col gap-6">
+    <fetcher.Form key={formKey} method="post" action={action} noValidate id={`${id}-form`} className="flex flex-col gap-6">
       <UnsavedWork ref={unsaved} item={item} kept={kept} saved={done} />
       <input type="hidden" name="durationMs" value={pack.durationMs} />
       {error ? (

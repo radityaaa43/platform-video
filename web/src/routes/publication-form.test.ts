@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { accountHandle, accountName, accountStatus, autoSkipped, coverMsFrom, coverSeconds, invalidSchedule, invalidTime, localWhen, readPackage, readProof, readiness, publicationSummary, readSchedule, readTime, schedulable, showAttempts, splitSuperseded, type BrandAccount, type PublicationIntent, type PublicationPackage } from "@/routes/publication-form";
+import { accountHandle, accountName, accountStatus, autoSkipped, coverMsFrom, coverSeconds, invalidSchedule, invalidTime, localWhen, packageEdited, readPackage, readProof, readiness, publicationSummary, readSchedule, readTime, schedulable, showAttempts, splitSuperseded, type BrandAccount, type PublicationIntent, type PublicationPackage } from "@/routes/publication-form";
 
 describe("accountHandle", () => {
   it("treats @name and name as one account", () => {
@@ -39,6 +39,23 @@ describe("readPackage", () => {
   it("names the problem for a cover outside the video or a caption that is too long", () => {
     expect(readPackage(form([["caption", "x"], ["coverSeconds", "9"]]), 5000)).toHaveProperty("error");
     expect(readPackage(form([["caption", "x".repeat(2201)], ["coverSeconds", "1"]]), 5000)).toHaveProperty("error");
+  });
+});
+
+describe("packageEdited", () => {
+  const saved = { caption: "Halo", claims: [{ id: 4, version: 1, text: "Lembap 24 jam" }], coverMs: 1000, durationMs: 5000 } as PublicationPackage;
+  const typed = (caption: string, claimIds: number[], cover: string) => {
+    const f = new FormData();
+    f.set("caption", caption);
+    f.set("coverSeconds", cover);
+    claimIds.forEach((id) => f.append("claimId", String(id)));
+    return f;
+  };
+  it("is false for the saved values, however they are typed", () => {
+    expect(packageEdited(typed("Halo ", [4], "1,0"), saved)).toBe(false);
+  });
+  it("is true for another caption, claim or cover, or one that cannot be saved", () => {
+    for (const f of [typed("Hai", [4], "1"), typed("Halo", [], "1"), typed("Halo", [7], "1"), typed("Halo", [4], "2"), typed("Halo", [4], "9")]) expect(packageEdited(f, saved)).toBe(true);
   });
 });
 
@@ -95,7 +112,7 @@ describe("readTime", () => {
 
 describe("accountName", () => {
   it("tells two accounts with the same handle apart by their channel", () => {
-    expect(accountName({ channel: "tiktok", handle: "lumbung.oat" })).toBe("TikTok @lumbung.oat");
+    expect(accountName({ account: { channel: "tiktok", handle: "lumbung.oat" } })).toBe("TikTok @lumbung.oat");
   });
 });
 

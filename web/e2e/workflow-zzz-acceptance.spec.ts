@@ -362,11 +362,11 @@ test("flow 1: the QC Reviewer passes Final Video QC and the Editor submits the p
 });
 
 const waiting = (page: Page) => page.getByRole("region", { name: "Menunggu keputusan Anda" });
-const decision = (page: Page) => page.getByRole("region", { name: "Keputusan" });
+const accountRegion = (page: Page, name: string) => page.getByRole("region", { name });
 
-/** On a phone the decision history is folded under "Riwayat". */
-async function openHistory(page: Page) {
-  const history = page.getByRole("button", { name: "Riwayat" });
+/** On a phone the decision history of an account is folded under "Riwayat". */
+async function openHistory(page: Page, name: string) {
+  const history = accountRegion(page, name).getByRole("button", { name: "Riwayat" });
   if ((await history.getAttribute("aria-expanded")) === "false") await history.click();
 }
 
@@ -375,7 +375,7 @@ async function openApprovals(page: Page) {
   await expect(page.getByRole("heading", { name: "Persetujuan", level: 1 })).toBeVisible();
 }
 
-/** Opens one package of this flow from the approver's queue. */
+/** Opens the video of this flow, with all its accounts, from the approver's queue. */
 async function openPackage(page: Page, account: string, message: string) {
   await openApprovals(page);
   await waiting(page).getByRole("listitem").filter({ hasText: message }).getByRole("link", { name: new RegExp(account.replace(".", "\\.")) }).click();
@@ -386,17 +386,17 @@ test("flow 1: on a phone the Brand Approver is refused a revision without a comm
   test.setTimeout(120_000);
   const p = await newPerson(browser, approverEmail, screens[1]);
   await openApprovals(p);
-  await expect(waiting(p).getByRole("listitem").filter({ hasText: flow1.message })).toHaveCount(2);
+  await expect(waiting(p).getByRole("listitem").filter({ hasText: flow1.message })).toHaveCount(1); // one video for two submitted accounts
   await inspect(p, "f1-approvals");
 
   await openPackage(p, "TikTok @lumbung.oat", flow1.message);
   await expect(p.getByLabel(`Video ${flow1.message}`)).toBeVisible();
-  await expect(p.getByRole("region", { name: "Caption" })).toBeVisible();
-  await expect(p.getByRole("region", { name: "Package", exact: true })).toContainText("TikTok @lumbung.oat");
+  await expect(accountRegion(p, "TikTok @lumbung.oat")).toContainText(flow1.message); // its caption
   await expect(p.locator("body")).not.toContainText(/Biaya|Cost|US\$/); // an approver never sees cost
   await inspect(p, "f1-approval");
 
-  // Keyboard only: focus the button and press Enter; the empty comment is refused with its reason.
+  // Keyboard only: leave Instagram out, focus the button and press Enter; the empty comment is refused with its reason.
+  await p.getByRole("checkbox", { name: "Ikutkan Instagram @brand.instagram" }).press("Space");
   await p.getByRole("button", { name: "Minta revisi" }).focus();
   await p.keyboard.press("Enter");
   const comment = p.getByLabel("Komentar");
@@ -409,9 +409,9 @@ test("flow 1: on a phone the Brand Approver is refused a revision without a comm
   await p.keyboard.press("Tab"); // from the comment to the button that sends it
   await expect(p.getByRole("button", { name: "Minta revisi" })).toBeFocused();
   await p.keyboard.press("Enter");
-  await expect(p.getByText("Permintaan revisi tercatat.")).toBeVisible();
-  await openHistory(p);
-  await expect(decision(p)).toContainText("Meminta revisi");
+  await expect(p.getByText("Permintaan revisi untuk TikTok @lumbung.oat tercatat.")).toBeVisible();
+  await openHistory(p, "TikTok @lumbung.oat");
+  await expect(accountRegion(p, "TikTok @lumbung.oat")).toContainText("Meminta revisi");
   await inspect(p, "f1-approval-revision");
 
   // A Revision Request blocks the package: the Editor reads the comment, makes version 2 and submits it again.
@@ -448,19 +448,19 @@ async function openPublication(page: Page) {
 const schedule = (page: Page) => page.getByRole("region", { name: "Jadwal publikasi" });
 const intentRow = (page: Page, account: string, message: string) => schedule(page).getByRole("listitem").filter({ hasText: account }).filter({ hasText: message });
 
-test("flow 1: the Brand Approver approves both packages on a phone; the Publisher schedules Instagram and TikTok is upload-ready", async ({ browser }) => {
+test("flow 1: the Brand Approver approves both packages in one action on a phone; the Publisher schedules Instagram and TikTok is upload-ready", async ({ browser }) => {
   test.setTimeout(300_000);
   const p = await newPerson(browser, approverEmail, screens[1]);
   await openApprovals(p);
-  await expect(waiting(p).getByRole("listitem").filter({ hasText: flow1.message })).toHaveCount(2); // the Instagram package and TikTok version 2
-  for (const account of ["Instagram @brand.instagram", "TikTok @lumbung.oat"]) {
-    await openPackage(p, account, flow1.message);
-    await p.getByRole("button", { name: "Setujui" }).focus();
-    await p.keyboard.press("Enter");
-    await p.getByRole("dialog").getByRole("button", { name: "Setujui paket posting" }).press("Enter");
-    await expect(p.getByText("Persetujuan Anda tercatat.")).toBeVisible();
-    await openHistory(p);
-    await expect(decision(p)).toContainText("Menyetujui");
+  await expect(waiting(p).getByRole("listitem").filter({ hasText: flow1.message })).toHaveCount(1);
+  await openPackage(p, "Instagram @brand.instagram", flow1.message);
+  await p.getByRole("button", { name: "Setujui 2 akun" }).focus(); // the Instagram package and TikTok version 2
+  await p.keyboard.press("Enter");
+  await p.getByRole("dialog").getByRole("button", { name: "Setujui paket posting" }).press("Enter");
+  await expect(p.getByText("Persetujuan Anda untuk Instagram @brand.instagram dan TikTok @lumbung.oat tercatat.")).toBeVisible();
+  for (const name of ["Instagram @brand.instagram", "TikTok @lumbung.oat"]) {
+    await openHistory(p, name);
+    await expect(accountRegion(p, name)).toContainText("Menyetujui");
   }
   await inspect(p, "f1-approved");
 

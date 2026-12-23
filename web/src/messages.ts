@@ -62,6 +62,7 @@ const messages: Record<string, string> = {
   comment_required: "Isi komentar agar Editor tahu apa yang perlu diperbaiki.",
   already_decided: "Anda sudah memutuskan Package ini. Keputusan tidak bisa diubah; muat ulang halaman untuk melihatnya.",
   package_revision_requested: "Brand Approver lain sudah meminta revisi untuk Package ini, jadi Package tidak bisa disetujui. Muat ulang halaman, lalu tunggu versi baru.",
+  package_changed: "Paket posting ini berubah setelah Anda membukanya, jadi tidak ikut dicatat. Periksa isinya yang terbaru, lalu ulangi.",
   package_not_approved: "Package ini belum disetujui, jadi belum bisa dijadwalkan. Selesaikan Approval terlebih dahulu.",
   video_version_purged: "Media Video Version ini sudah di-Purge, jadi Package-nya tidak bisa dijadwalkan.",
   already_scheduled: "Versi Package ini sudah dijadwalkan atau sudah tayang. Muat ulang halaman untuk melihat jadwalnya.",

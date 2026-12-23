@@ -7,7 +7,8 @@ import { PageHeader } from "@/design-system/components/page-header";
 import { PublicationStatusBadge } from "@/design-system/components/publication-status-badge";
 import { Section } from "@/design-system/components/section";
 import { UnselectedNotice, useUnselected } from "@/routes/mandate-selection";
-import { channelLabel, type PublicationPackage } from "@/routes/publication-form";
+import { byVideo } from "@/routes/approval-form";
+import { accountName, byAccount, reviewLink, type PublicationPackage } from "@/routes/publication-form";
 
 export async function approvalsLoader({ params }: LoaderFunctionArgs) {
   const path = { brandId: Number(params.brandId) };
@@ -17,35 +18,45 @@ export async function approvalsLoader({ params }: LoaderFunctionArgs) {
   return { brand: data.brand, packages: data.packages.filter((p) => p.approval), mandate: mandate.data };
 }
 
-const row = (brandId: number, p: PublicationPackage) => {
+const waitsForMe = (p: PublicationPackage) => p.approval!.canDecide && p.approval!.state === "pending";
+
+/** One video, with where it stands per account. */
+const row = (brandId: number, video: PublicationPackage[]) => {
+  const first = video[0]!;
   return (
     <DataListRow
-      key={p.id}
-      to={`/brands/${brandId}/approvals/${p.id}`}
-      title={p.variant.coreMessage}
+      key={first.videoVersionId}
+      to={reviewLink(brandId, first)}
+      title={first.variant.coreMessage}
       meta={
         <span className="flex flex-col items-start gap-1.5">
-          {`${p.variant.campaignName}, Variant ${p.variant.position}, ${channelLabel[p.account.channel]} @${p.account.handle}, versi ${p.version}`}
-          <PublicationStatusBadge status={p.publicationStatus} />
+          {`${first.variant.campaignName}, Variant ${first.variant.position}`}
+          {[...video].sort(byAccount).map((p) => (
+            <span key={p.id} className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              {`${accountName(p)}, versi ${p.version}`}
+              <PublicationStatusBadge status={p.publicationStatus} />
+            </span>
+          ))}
         </span>
       }
     />
   );
 };
 
-/** The Brand Approver's portal: the packages waiting for their decision first, then every other submitted package. Phone first. */
+/** The Brand Approver's portal: the videos with a package waiting for their decision first, then every other video with a submitted package. Phone first. */
 export function ApprovalsPage() {
   const { brand, packages, mandate } = useLoaderData<typeof approvalsLoader>();
   const unselected = useUnselected(brand.id, "brand_approver", mandate);
   const decisionsNeeded = mandate?.version.approvalAndQcRequired || packages.some((p) => p.approval!.state === "pending");
-  const mine = packages.filter((p) => p.approval!.canDecide && p.approval!.state === "pending");
-  const rest = packages.filter((p) => !mine.includes(p));
+  const videos = byVideo(packages);
+  const mine = videos.filter((v) => v.some(waitsForMe));
+  const rest = videos.filter((v) => !mine.includes(v));
   return (
     <div className="flex w-full flex-col gap-8">
       <PageHeader
         back={{ to: `/brands/${brand.id}`, label: brand.name }}
         title="Persetujuan"
-        description="Periksa video, script, Approved Claim, dan caption setiap Publication Package, lalu setujui atau minta revisi."
+        description="Periksa setiap video dengan caption dan cover semua akunnya, lalu setujui atau minta revisi sekaligus."
       />
       <Section title="Menunggu keputusan Anda">
         {unselected && mandate && decisionsNeeded ? (
@@ -53,12 +64,12 @@ export function ApprovalsPage() {
         ) : mine.length === 0 ? (
           <EmptyState title="Tidak ada package yang menunggu Anda" description="Package yang diajukan Editor dan perlu keputusan Anda muncul di sini." />
         ) : (
-          <DataList>{mine.map((p) => row(brand.id, p))}</DataList>
+          <DataList>{mine.map((v) => row(brand.id, v))}</DataList>
         )}
       </Section>
       {rest.length > 0 ? (
         <Section title="Package lainnya">
-          <DataList>{rest.map((p) => row(brand.id, p))}</DataList>
+          <DataList>{rest.map((v) => row(brand.id, v))}</DataList>
         </Section>
       ) : null}
     </div>

@@ -845,6 +845,39 @@ func (q *Queries) LockPackage(ctx context.Context, arg LockPackageParams) (LockP
 	return i, err
 }
 
+const lockVideoPackages = `-- name: LockVideoPackages :many
+SELECT id FROM publication_packages
+WHERE brand_id = $1 AND video_version_id = $2 AND id = ANY($3::bigint[])
+ORDER BY id FOR UPDATE
+`
+
+type LockVideoPackagesParams struct {
+	BrandID        int64
+	VideoVersionID int64
+	Ids            []int64
+}
+
+// Locks the named packages of one Video Version in id order. Fewer rows than ids: one is not a package of this video.
+func (q *Queries) LockVideoPackages(ctx context.Context, arg LockVideoPackagesParams) ([]int64, error) {
+	rows, err := q.db.Query(ctx, lockVideoPackages, arg.BrandID, arg.VideoVersionID, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const submitPackageVersion = `-- name: SubmitPackageVersion :execrows
 UPDATE publication_package_versions SET status = 'submitted', submitted_by = $1, submitted_at = now(), mandate_id = $2
 WHERE id = $3 AND brand_id = $4 AND status = 'draft'
