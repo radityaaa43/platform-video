@@ -25,14 +25,6 @@ describe("voicesAction", () => {
 });
 
 describe("the owner of the Voices", () => {
-  it("is never the Agency when the address names a Brand that cannot exist", async () => {
-    const post = vi.spyOn(api, "POST").mockResolvedValue(answer as never);
-    await submit({ brandId: "abc" }, { intent: "create", name: "Suara Maya" });
-    await submit({ brandId: "abc" }, version);
-    expect(post).toHaveBeenNthCalledWith(1, "/brands/{brandId}/voices", expect.anything());
-    expect(post).toHaveBeenNthCalledWith(2, "/brands/{brandId}/voices/{voiceId}/versions", expect.anything());
-  });
-
   afterEach(() => vi.restoreAllMocks());
 
   const answer = { data: { voices: [] }, response: new Response() };
@@ -42,6 +34,14 @@ describe("the owner of the Voices", () => {
     return voicesAction({ params, request: new Request("http://studio.test/voices", { method: "POST", body: form }) } as unknown as Parameters<typeof voicesAction>[0]);
   };
   const version = { intent: "version", voiceId: "7", language: "id-ID", providerVoiceId: "21m00Tcm4TlvDq8ikWAM", file: new File(["RIFF"], "maya.wav", { type: "audio/wav" }) };
+
+  it("is never the Agency when the address names a Brand that cannot exist", async () => {
+    const post = vi.spyOn(api, "POST").mockResolvedValue(answer as never);
+    await submit({ brandId: "abc" }, { intent: "create", name: "Suara Maya" });
+    await submit({ brandId: "abc" }, version);
+    expect(post).toHaveBeenNthCalledWith(1, "/brands/{brandId}/voices", expect.anything());
+    expect(post).toHaveBeenNthCalledWith(2, "/brands/{brandId}/voices/{voiceId}/versions", expect.anything());
+  });
 
   it.each([
     ["the Agency on its own page", {}, "/agency/voices", "/agency/voices/{voiceId}/versions", { voiceId: 7 }],

@@ -117,7 +117,7 @@ export function VoicesPage() {
           title="Belum ada Voice"
           description={
             !brand
-              ? "Jika Anda sudah punya suara di ElevenLabs, tambahkan Voice lalu simpan Voice Version dengan ID-nya."
+              ? "Voice yang Anda tambahkan akan tampil di sini, lengkap dengan versi dan audio pratinjaunya."
               : canManage
                 ? "Desain suara dari potret master di halaman Character. Jika Anda sudah punya suara di ElevenLabs, tambahkan Voice lalu simpan Voice Version dengan ID-nya."
                 : "Voice yang ditambahkan Editor akan tampil di sini."
