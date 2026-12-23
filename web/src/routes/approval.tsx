@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { ChevronRightIcon } from "lucide-react";
 import { Link, redirect, useFetcher, useLoaderData, useParams, type ActionFunctionArgs, type FetcherWithComponents, type LoaderFunctionArgs } from "react-router";
 
@@ -12,6 +12,7 @@ import { VideoPlayer } from "@/design-system/components/video-player";
 import { Alert, AlertDescription } from "@/design-system/ui/alert";
 import { Button } from "@/design-system/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/design-system/ui/collapsible";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/design-system/ui/dialog";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/design-system/ui/field";
 import { toast } from "@/design-system/ui/sonner";
 import { Textarea } from "@/design-system/ui/textarea";
@@ -56,6 +57,16 @@ export function ApprovalPage() {
     if (done) toast(done.message);
   }, [done]);
   const sending = fetcher.state !== "idle" ? String(fetcher.formData?.get("decision")) : null;
+  // The package whose video was started here, by id: the page stays mounted when history moves between two packages.
+  const [playedId, setPlayedId] = useState<number>();
+  const [confirming, setConfirming] = useState(false);
+  const askApproval = () => setConfirming(true);
+  const approve = () => {
+    const form = new FormData(document.getElementById("decision-form") as HTMLFormElement);
+    form.set("decision", "approved");
+    void fetcher.submit(form, { method: "post" });
+    setConfirming(false);
+  };
   return (
     <div className="flex w-full flex-col gap-8">
       <PageHeader
@@ -65,7 +76,7 @@ export function ApprovalPage() {
         actions={approval ? <StatusBadge tone={approvalTone[approval.state]}>{approvalLabel[approval.state]}</StatusBadge> : undefined}
       />
       <div className="grid gap-8 lg:grid-cols-[minmax(0,18rem)_minmax(0,1fr)]">
-        <VideoPlayer src={`${base}/video`} captions={`${base}/subtitles`} label={`Video ${p.variant.coreMessage}`} className="mx-auto max-w-72 lg:mx-0" />
+        <VideoPlayer src={`${base}/video`} captions={`${base}/subtitles`} label={`Video ${p.variant.coreMessage}`} onPlay={() => setPlayedId(p.id)} className="mx-auto max-w-72 lg:mx-0" />
         <div className="flex min-w-0 flex-col gap-8">
           <Section title="Package">
             <DetailList
@@ -106,20 +117,48 @@ export function ApprovalPage() {
               </ol>
             )}
           </Section>
-          {approval ? <Decision brandId={brandId} approval={approval} fetcher={fetcher} sending={sending} /> : null}
+          {approval ? <Decision brandId={brandId} approval={approval} fetcher={fetcher} sending={sending} onApprove={askApproval} /> : null}
         </div>
       </div>
       {/* On a phone the decision stays at the bottom of the screen, so it never waits below the Script. It lives here, not in the form, so it can stick for the whole page. */}
       {approval?.canDecide ? (
         <div className="sticky bottom-0 z-10 -mx-4 flex gap-2 border-t bg-background px-4 py-3 md:hidden">
-          <DecisionButtons sending={sending} />
+          <DecisionButtons sending={sending} onApprove={askApproval} />
         </div>
       ) : null}
+      <Dialog open={confirming} onOpenChange={setConfirming}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Setujui paket posting ini?</DialogTitle>
+            <DialogDescription>{`Anda menyetujui versi ${p.version} untuk ${channelLabel[p.account.channel]} @${p.account.handle}. Keputusan ini tidak bisa dibatalkan.`}</DialogDescription>
+          </DialogHeader>
+          {playedId === p.id ? null : (
+            <Alert>
+              <AlertDescription>Anda belum memutar video ini. Sebaiknya tonton dulu sebelum menyetujui.</AlertDescription>
+            </Alert>
+          )}
+          <DialogFooter>
+            <Button type="button" variant="outline" className="max-md:h-11" onClick={() => setConfirming(false)}>
+              Batal
+            </Button>
+            {/* Off as soon as the dialog closes: a second tap during its fade-out must not send the approval again. */}
+            <Button type="button" disabled={!confirming} className="max-md:h-11" onClick={approve}>
+              Setujui paket posting
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
 
-function Decision({ brandId, approval, fetcher, sending }: { brandId: number; approval: PackageApproval; fetcher: FetcherWithComponents<DecisionResult>; sending: string | null }) {
+type DecisionProps = {
+  sending: string | null;
+  /** Opens the confirmation; the approval itself is sent from there. */
+  onApprove: () => void;
+};
+
+function Decision({ brandId, approval, fetcher, ...buttons }: DecisionProps & { brandId: number; approval: PackageApproval; fetcher: FetcherWithComponents<DecisionResult> }) {
   const isApprover = useBrandRoles(brandId).includes("brand_approver");
   const mobile = useIsMobile();
   return (
@@ -153,7 +192,7 @@ function Decision({ brandId, approval, fetcher, sending }: { brandId: number; ap
         </Collapsible>
       ) : null}
       {approval.canDecide ? (
-        <DecisionForm fetcher={fetcher} sending={sending} />
+        <DecisionForm fetcher={fetcher} {...buttons} />
       ) : (
         <>
           {isApprover && approval.state === "pending" ? (
@@ -172,21 +211,21 @@ function Decision({ brandId, approval, fetcher, sending }: { brandId: number; ap
   );
 }
 
-/** "Minta revisi" and "Setujui", wired to the form by id so the phone's sticky bar can hold them outside it. */
-function DecisionButtons({ sending, className }: { sending: string | null; className?: string }) {
+/** "Minta revisi", wired to the form by id so the phone's sticky bar can hold it outside, and "Setujui". No wrapper: the caller's flex row lays them out. */
+function DecisionButtons({ sending, onApprove }: DecisionProps) {
   return (
-    <div className={className}>
+    <>
       <Button type="submit" form="decision-form" name="decision" value="revision_requested" variant="outline" loading={sending === "revision_requested"} disabled={sending !== null} className="max-md:h-11 max-md:flex-1">
         Minta revisi
       </Button>
-      <Button type="submit" form="decision-form" name="decision" value="approved" loading={sending === "approved"} disabled={sending !== null} className="max-md:h-11 max-md:flex-1">
+      <Button type="button" onClick={onApprove} loading={sending === "approved"} disabled={sending !== null} className="max-md:h-11 max-md:flex-1">
         Setujui
       </Button>
-    </div>
+    </>
   );
 }
 
-function DecisionForm({ fetcher, sending }: { fetcher: FetcherWithComponents<DecisionResult>; sending: string | null }) {
+function DecisionForm({ fetcher, ...buttons }: DecisionProps & { fetcher: FetcherWithComponents<DecisionResult> }) {
   const result = fetcher.state === "idle" ? fetcher.data : undefined;
   const error = result && "error" in result ? result.error : undefined;
   // The refusal shows at the comment field, which may be off screen when the decision came from the sticky bar.
@@ -201,7 +240,9 @@ function DecisionForm({ fetcher, sending }: { fetcher: FetcherWithComponents<Dec
         <FieldDescription id="decision-comment-hint">Wajib saat Anda meminta revisi. Editor membacanya sebelum membuat versi baru.</FieldDescription>
         {error ? <FieldError id="decision-comment-error">{error}</FieldError> : null}
       </Field>
-      <DecisionButtons sending={sending} className="flex justify-end gap-2 max-md:hidden" />
+      <div className="flex justify-end gap-2 max-md:hidden">
+        <DecisionButtons {...buttons} />
+      </div>
     </fetcher.Form>
   );
 }

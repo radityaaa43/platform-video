@@ -103,8 +103,22 @@ test("an Agency Admin invites an Editor and a Client Viewer, and both accept", a
 
   await test.step("a revoked Invitation shows as Dibatalkan and its link stops working", async () => {
     const revokedLink = await invite(page, "salah@mitra.test", "Publisher");
-    await page.getByRole("button", { name: "Cabut undangan untuk salah@mitra.test" }).click();
-    await expect(page.getByRole("listitem").filter({ hasText: "salah@mitra.test" })).toContainText("Dibatalkan");
+    const revoke = page.getByRole("button", { name: "Cabut undangan untuk salah@mitra.test" });
+    const row = page.getByRole("listitem").filter({ hasText: "salah@mitra.test" });
+    await revoke.click();
+    const confirm = page.getByRole("dialog", { name: "Cabut undangan" });
+    await expect(confirm).toContainText("salah@mitra.test");
+    await expectNoAxeViolations(page);
+    await confirm.getByRole("button", { name: "Batal" }).click();
+    await expect(confirm).toBeHidden();
+    await page.reload();
+    await expect(revoke).toBeVisible(); // cancelling changed nothing
+    await expect(row).not.toContainText("Dibatalkan");
+
+    await revoke.click();
+    await confirm.getByRole("button", { name: "Cabut undangan" }).click();
+    await expect(row).toContainText("Dibatalkan");
+    await expect(confirm).toBeHidden();
 
     const { context, page: stranger } = await newPerson(browser);
     await stranger.goto(revokedLink);

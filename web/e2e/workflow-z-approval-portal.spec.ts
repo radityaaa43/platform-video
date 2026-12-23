@@ -141,6 +141,11 @@ test("on a phone the Brand Approver reads the package, is refused a revision wit
   await expect(p.getByLabel(`Video ${message}`)).toBeVisible();
   await expect(p.getByRole("button", { name: "Setujui" })).toBeInViewport(); // the sticky decision bar, before any scrolling
   await expect(p.getByRole("button", { name: "Minta revisi" })).toBeInViewport();
+  const revise = (await p.getByRole("button", { name: "Minta revisi" }).boundingBox())!;
+  const approve = (await p.getByRole("button", { name: "Setujui" }).boundingBox())!;
+  expect(approve.x - (revise.x + revise.width)).toBeGreaterThanOrEqual(8);
+  expect(Math.abs(approve.width - revise.width)).toBeLessThanOrEqual(1);
+  for (const box of [revise, approve]) expect(box.height).toBeCloseTo(44, 0);
   await expect(p.getByRole("region", { name: "Caption" })).toBeVisible();
   await expect(p.getByRole("region", { name: "Approved Claim yang dikutip" })).toBeVisible();
   await expect(p.getByRole("region", { name: "Script" }).getByRole("listitem").first()).toContainText("Shot 1");
@@ -178,7 +183,33 @@ test("the Brand Approver approves the Instagram package on a phone", async ({ br
   await expect(waiting(p).getByRole("listitem")).toHaveCount(1);
   await waiting(p).getByRole("link", { name: /Instagram @lumbung\.oat/ }).click();
   await expect(p.getByRole("heading", { name: message, level: 1 })).toBeVisible();
-  await p.getByRole("button", { name: "Setujui" }).click();
+
+  const dialog = p.getByRole("dialog", { name: "Setujui paket posting ini?" });
+  const notPlayed = dialog.getByText("Anda belum memutar video ini.");
+  await test.step("approving asks first, names the account and version, and says the video was not played; cancelling records nothing", async () => {
+    await p.getByRole("button", { name: "Setujui" }).click();
+    await expect(dialog).toContainText("versi 2 untuk Instagram @lumbung.oat");
+    await expect(notPlayed).toBeVisible();
+    await expectNoHorizontalOverflow(p);
+    for (const theme of themes) {
+      await p.emulateMedia({ colorScheme: theme });
+      await expectNoAxeViolations(p);
+      await shot(p, `approval-confirm-390-${theme}`);
+    }
+    await p.emulateMedia({ colorScheme: "light" });
+    await dialog.getByRole("button", { name: "Batal" }).click();
+    await expect(dialog).toBeHidden();
+    await p.reload();
+    await expect(p.getByRole("button", { name: "Setujui" })).toBeVisible(); // still undecided
+  });
+
+  await test.step("after playing the video the warning is gone, and confirming records the approval", async () => {
+    await p.getByLabel(`Video ${message}`).evaluate((v: HTMLVideoElement) => void v.play().catch(() => undefined)); // not awaited: play() never settles when the browser cannot load the file
+    await p.getByRole("button", { name: "Setujui" }).click();
+    await expect(dialog).toBeVisible();
+    await expect(notPlayed).toHaveCount(0);
+    await dialog.getByRole("button", { name: "Setujui paket posting" }).click();
+  });
   await expect(p.getByText("Persetujuan Anda tercatat.")).toBeVisible();
   await p.getByRole("button", { name: "Riwayat" }).click();
   await expect(p.getByRole("region", { name: "Keputusan" })).toContainText("Menyetujui");
