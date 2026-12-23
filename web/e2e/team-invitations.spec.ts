@@ -62,7 +62,7 @@ test("an Agency Admin invites an Editor and a Client Viewer, and both accept", a
   let viewerLink = "";
 
   await test.step("create a Client and a Brand, then open the Brand", async () => {
-    await page.goto("/login");
+    await page.goto("/clients");
     await signIn(page, adminEmail);
     await page.getByRole("button", { name: "Tambah Client" }).click();
     await page.getByRole("dialog").getByLabel("Nama Client").fill("Mitra Undangan");
@@ -164,7 +164,7 @@ test("an Agency Admin invites an Editor and a Client Viewer, and both accept", a
 
 test("the Brand members page fits a 390 px phone", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/login");
+  await page.goto("/clients");
   await signIn(page, adminEmail);
   await page.getByRole("link", { name: /^Mitra Undangan/ }).click();
   await page.getByRole("link", { name: /Brand Undangan/ }).click();

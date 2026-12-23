@@ -1,12 +1,13 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { createBrowserRouter, redirect } from "react-router";
+import { createBrowserRouter, redirect, type DataRouter } from "react-router";
 import { RouterProvider } from "react-router/dom";
 
 import type { CrumbHandle } from "@/lib/crumbs";
 import { AppLayout, agencyStaffLoader, appLoader, signOutAction } from "@/routes/app-layout";
 import { AppShellSkeleton } from "@/design-system/components/app-shell-skeleton";
 import { PageError, RouteError } from "@/routes/route-error";
+import { askToSignIn } from "@/lib/sign-in";
 import { followSystemTheme } from "@/lib/theme";
 import "./index.css";
 
@@ -16,7 +17,7 @@ const brandParent: NonNullable<CrumbHandle["parents"]> = (params, data) => {
   return brand ? [{ to: `/brands/${params.brandId}`, label: brand.name }] : [];
 };
 
-const router = createBrowserRouter([
+const router: DataRouter = createBrowserRouter([
   { path: "/login", lazy: () => import("@/routes/login").then((m) => ({ Component: m.LoginPage, action: m.loginAction })), ErrorBoundary: RouteError },
   { path: "/invitation", lazy: () => import("@/routes/invitation").then((m) => ({ Component: m.InvitationPage, loader: m.invitationLoader, action: m.invitationAction })), ErrorBoundary: RouteError },
   { path: "/logout", action: signOutAction, ErrorBoundary: RouteError },
@@ -24,11 +25,12 @@ const router = createBrowserRouter([
     id: "app",
     path: "/",
     Component: AppLayout,
+    middleware: [askToSignIn(() => router)],
     loader: appLoader,
     ErrorBoundary: RouteError,
     HydrateFallback: AppShellSkeleton,
     children: [
-      { index: true, loader: () => redirect("/clients") },
+      { index: true, loader: () => redirect("/dashboard") },
       { path: "dashboard", lazy: () => import("@/routes/dashboard").then((m) => ({ Component: m.DashboardPage, loader: m.dashboardLoader })), handle: { crumb: () => "Dashboard" } satisfies CrumbHandle, ErrorBoundary: PageError },
       {
         path: "dashboard/deliverables",

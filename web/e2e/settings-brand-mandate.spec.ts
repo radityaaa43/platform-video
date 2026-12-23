@@ -67,7 +67,7 @@ test("an Account Manager versions the Brand Mandate that other roles only read",
   let approverLink = "";
 
   await test.step("the Agency Admin sets up a Brand and invites a manager, an editor and an approver", async () => {
-    await page.goto("/login");
+    await page.goto("/clients");
     await signIn(page, adminEmail);
     await page.getByRole("button", { name: "Tambah Client" }).click();
     await page.getByRole("dialog").getByLabel("Nama Client").fill("Mitra Mandat");
@@ -183,7 +183,7 @@ test("the Brand Mandate page fits a 390 px phone", async ({ browser }) => {
   const page = await context.newPage();
   await page.goto("/login");
   await signIn(page, managerEmail);
-  await expect(page).toHaveURL(/\/clients$/);
+  await expect(page).toHaveURL(/\/dashboard$/);
   await page.goto("/brands");
   await openSettings(page, false);
   await expect(page.getByText("Versi 4", { exact: true })).toBeVisible();
