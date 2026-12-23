@@ -247,7 +247,7 @@ var auditedActions = []string{
 	"invitation.accepted", "invitation.created", "invitation.issued", "invitation.revoked",
 	"character.check_recorded", "character.created", "character.image_added", "character.studies_requested", "character.version_locked", "character.version_updated",
 	"claim.created", "claim.revoked", "claim.versioned",
-	"product.created", "reference.downloaded", "reference.imported", "scene.created", "scene.version_created", "shot.duplicated", "shot.forked", "shot.limit_extended", "shot.updated", "sku.created",
+	"product.created", "reference.downloaded", "reference.imported", "scene.created", "scene.version_created", "shot.duplicated", "shot.forked", "shot.limit_extended", "shot.removed", "shot.updated", "sku.created",
 	"storyboard.created", "storyboard.draft_failed", "storyboard.locked", "storyboard.reordered", "take.imported", "take.reviewed", "take.selected",
 	"usage_grant.created", "usage_grant.revoked", "user.agency_role_granted", "user.disabled",
 	"voice.created", "voice.version_locked",
@@ -392,6 +392,9 @@ func (e *env) driveEveryAuditedAction() (secrets []string) {
 	}
 	if _, st := manager.duplicateShot(brand.ID, version.ID, version.Shots[0].ID); st != http.StatusCreated { // shot.duplicated
 		t.Fatalf("shot duplicate: status %d", st)
+	}
+	if st := manager.removeShot(brand.ID, version.ID, version.Shots[0].ID); st != http.StatusNoContent { // shot.removed
+		t.Fatalf("shot removal: status %d", st)
 	}
 	second, _ := manager.storyboard(brand.ID, ad.Ad.Variants[1].StoryboardVersionID)
 	readyShots(t, manager, brand.ID, sku.ID, second, "Varian 2")

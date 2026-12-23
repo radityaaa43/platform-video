@@ -381,6 +381,9 @@ func TestOnlyEditorAndAccountManagerWriteStoryboardsAndNoCostReachesTheClientVie
 	if _, st := f.viewer.duplicateShot(f.brandID, version, shot); st != http.StatusForbidden {
 		t.Errorf("Client Viewer duplicates: status %d, want 403", st)
 	}
+	if st := f.viewer.removeShot(f.brandID, version, shot); st != http.StatusForbidden {
+		t.Errorf("Client Viewer removes: status %d, want 403", st)
+	}
 	if _, st := f.viewer.spread(f.brandID, version); st != http.StatusForbidden {
 		t.Errorf("Client Viewer spreads the duration: status %d", st)
 	}
@@ -600,6 +603,7 @@ func TestStoryboardResourcesStayInTheirBrand(t *testing.T) {
 		"read this Brand's version":            statusOf(intruder.storyboard(f.brandID, v.ID)),
 		"edit a Shot through their Brand":      statusOf(intruder.editShot(other.ID, v.ID, v.Shots[0].ID, shotBody(f.skuID, 0))),
 		"duplicate a Shot through their Brand": statusOf(intruder.duplicateShot(other.ID, v.ID, v.Shots[0].ID)),
+		"remove a Shot through their Brand":    intruder.removeShot(other.ID, v.ID, v.Shots[0].ID),
 		"reorder through their Brand":          statusOf(intruder.reorder(other.ID, v.ID, v.shotIDs())),
 		"spread the duration through theirs":   statusOf(intruder.spread(other.ID, v.ID)),
 		"edit this Brand's Shot":               statusOf(intruder.editShot(f.brandID, v.ID, v.Shots[0].ID, shotBody(f.skuID, 0))),

@@ -1,8 +1,9 @@
-import { CopyIcon, PencilIcon } from "lucide-react";
-import { useEffect } from "react";
+import { CopyIcon, PencilIcon, Trash2Icon } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { data, Link, redirect, useFetcher, useLoaderData, useLocation, useNavigate, useRevalidator, useSearchParams, type ActionFunctionArgs, type LoaderFunctionArgs } from "react-router";
 
 import { api } from "@/api/client";
+import { ConfirmDialog } from "@/design-system/components/confirm-dialog";
 import { DataList } from "@/design-system/components/data-list";
 import { PageHeader } from "@/design-system/components/page-header";
 import { ReorderRow } from "@/design-system/components/reorder-row";
@@ -14,7 +15,7 @@ import { Button, buttonVariants } from "@/design-system/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/design-system/ui/tabs";
 import { useIsReadOnly } from "@/lib/brand-roles";
 import { cn } from "@/lib/utils";
-import { termHint } from "@/messages";
+import { errorMessage, termHint } from "@/messages";
 import { PackagesSection } from "@/routes/package-panel";
 import { ProductionSection } from "@/routes/production-jobs";
 import { expressivenessOf, extendLimit, regenerateShot } from "@/routes/generation-limit-form";
@@ -25,7 +26,7 @@ import { StoryboardTimeline } from "@/routes/storyboard-timeline";
 import { TakeSelection } from "@/routes/take-selection";
 import { VideoVersionSection } from "@/routes/video-version";
 import { lockConditions, variantStage, type StageKey } from "@/routes/variant-stage";
-import { audioLabels, draftCostText, duplicateShot, lockStoryboard, reorderShots, roleLabels, routeLabels, saveShot, spreadDuration, variantStage as cardStage, type MoveResult, type Shot, type ShotBase } from "@/routes/storyboard-form";
+import { audioLabels, draftCostText, duplicateShot, lockStoryboard, removeShot, reorderShots, roleLabels, routeLabels, saveShot, spreadDuration, variantStage as cardStage, type MoveResult, type Shot, type ShotBase } from "@/routes/storyboard-form";
 
 const POLL_MS = 2000;
 
@@ -46,7 +47,7 @@ export async function storyboardLoader({ params, request }: LoaderFunctionArgs) 
   return { ...ad.data, variant, version: version.data, packages: packages.data?.packages ?? [], canManagePackages: packages.data?.canManage ?? false, autoPublication: packages.data?.autoPublication ?? false, autoSubmit: packages.data?.autoSubmit ?? false };
 }
 
-/** The form's `intent` says which request this is: save a Shot, duplicate one, set a new order, spread the duration, or lock the version. */
+/** The form's `intent` says which request this is: save a Shot, duplicate one, remove one, set a new order, spread the duration, or lock the version. */
 export async function storyboardAction({ params, request }: ActionFunctionArgs) {
   const form = await request.formData();
   const brandId = Number(params.brandId);
@@ -59,6 +60,8 @@ export async function storyboardAction({ params, request }: ActionFunctionArgs) 
     }
     case "duplicate":
       return duplicateShot(brandId, versionId, Number(form.get("shotId")));
+    case "remove":
+      return removeShot(brandId, versionId, Number(form.get("shotId")));
     case "spread":
       return spreadDuration(brandId, versionId, JSON.parse(String(form.get("shots"))) as ShotBase[]);
     case "lock":
@@ -78,6 +81,31 @@ const tabLabels = { shot: "Shot", produksi: "Produksi", take: "Take", video: "Vi
 type Tab = keyof typeof tabLabels;
 
 const snippet = (s: string) => (s.length > 90 ? `${s.slice(0, 90)}...` : s);
+
+/** Takes a Shot off the draft after a confirmation. `disabledBy` is the id of the text that says why it cannot be. */
+function RemoveShot({ shot, label, disabled, disabledBy, onConfirm }: { shot: Shot; label: string; disabled: boolean; disabledBy?: string; onConfirm: () => void }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <ConfirmDialog
+      open={open}
+      onOpenChange={setOpen}
+      trigger={
+        <Button variant="destructive" size="sm" className="max-md:h-11" disabled={disabled || disabledBy !== undefined} aria-label={`Hapus ${label}`} aria-describedby={disabledBy}>
+          <Trash2Icon data-icon="inline-start" />
+          Hapus
+        </Button>
+      }
+      title={`Hapus ${label}?`}
+      description={
+        shot.usedBy > 1
+          ? `Shot ini hanya dihapus dari Variant ini. ${shot.usedBy - 1} Variant lain tetap memakainya, dan biaya yang sudah tercatat tidak berubah.`
+          : "Shot ini dihapus dari draf dan tidak bisa dikembalikan."
+      }
+      confirmLabel="Hapus Shot"
+      onConfirm={onConfirm}
+    />
+  );
+}
 
 /** One Ad: a switch between its Variants, the timeline of the chosen Variant's draft and its Shots in order. */
 export function StoryboardPage() {
@@ -106,6 +134,19 @@ export function StoryboardPage() {
     const ids = shots.map((s) => s.id);
     [ids[index], ids[index + direction]] = [ids[index + direction]!, ids[index]!];
     void fetcher.submit({ intent: "reorder", versionId: String(version.id), baseVersion: String(version.orderVersion), shotIds: ids.join(",") }, { method: "post" });
+  };
+  // A removed row takes the keyboard focus with it. It goes to the row that took its place, or the last one; a person who has
+  // moved on keeps theirs.
+  const removedAt = useRef<number>(null);
+  useEffect(() => {
+    if (busy || removedAt.current === null) return;
+    const next = shots[Math.min(removedAt.current, shots.length - 1)];
+    removedAt.current = null;
+    if (next && document.activeElement === document.body) document.getElementById(`shot-${next.id}`)?.focus();
+  }, [busy, shots]);
+  const remove = (index: number) => {
+    removedAt.current = index;
+    void fetcher.submit({ intent: "remove", versionId: String(version.id), shotId: String(shots[index]!.id) }, { method: "post" });
   };
   const label = (s: Shot) => `Shot ${s.position}, ${roleLabels[s.role]}`;
 
@@ -277,12 +318,18 @@ export function StoryboardPage() {
                           <CopyIcon data-icon="inline-start" />
                           Duplikat
                         </Button>
+                        <RemoveShot shot={s} label={label(s)} disabled={busy} disabledBy={shots.length === 1 ? "last-shot" : undefined} onConfirm={() => remove(i)} />
                       </>
                     ) : undefined
                   }
                 />
               ))}
             </DataList>
+            {canManage && options && shots.length === 1 ? (
+              <p id="last-shot" className="text-meta text-muted-foreground">
+                {errorMessage("last_shot")}
+              </p>
+            ) : null}
           </Section>
 
           {!locked ? <LockPanel key={version.id} versionId={version.id} version={version.version} locked={false} editable={canManage} plan={version.plan} shots={shots} lockGaps={version.lockGaps} /> : null}

@@ -746,6 +746,41 @@ func (s *Service) DuplicateShot(ctx context.Context, actor access.Actor, brandID
 	return out, err
 }
 
+// RemoveShot takes a Shot off a draft Storyboard Version and closes the gap. The Shot itself stays, with its Render Jobs, Takes and
+// costs, so every other version that lists it is untouched. The last Shot is refused with ErrLastShot.
+func (s *Service) RemoveShot(ctx context.Context, actor access.Actor, brandID, versionID, shotID int64) error {
+	return pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
+		q := db.New(tx)
+		if _, err := authorize(ctx, q, actor, brandID, access.ManageStoryboards); err != nil {
+			return err
+		}
+		if _, err := draftVersion(ctx, q, brandID, versionID); err != nil {
+			return err
+		}
+		ids, err := q.ListStoryboardShotIDs(ctx, db.ListStoryboardShotIDsParams{VersionID: versionID, BrandID: brandID})
+		if err != nil {
+			return err
+		}
+		i := slices.Index(ids, shotID)
+		if i < 0 {
+			return access.ErrNotVisible
+		}
+		if len(ids) == 1 {
+			return ErrLastShot
+		}
+		if err := q.RemoveStoryboardShot(ctx, db.RemoveStoryboardShotParams{VersionID: versionID, BrandID: brandID, ShotID: shotID}); err != nil {
+			return err
+		}
+		if err := q.ReorderStoryboardShots(ctx, db.ReorderStoryboardShotsParams{VersionID: versionID, BrandID: brandID, ShotIds: slices.Delete(ids, i, i+1)}); err != nil {
+			return err
+		}
+		if err := q.BumpStoryboardOrder(ctx, db.BumpStoryboardOrderParams{ID: versionID, BrandID: brandID}); err != nil {
+			return err
+		}
+		return audit.Record(ctx, q, audit.Event{Actor: actor.UserID, Action: "shot.removed", Brand: brandID, SubjectType: "shot", SubjectID: shotID, Metadata: map[string]string{"storyboard_version_id": strconv.FormatInt(versionID, 10)}})
+	})
+}
+
 // Reorder sets the order of the Shots of a draft Storyboard Version. shotIDs must list exactly the Shots it holds.
 // The order belongs to this Variant's version alone; shared Shots keep their place in every other Variant. It fails with
 // ErrChanged when baseVersion is no longer the draft's OrderVersion.

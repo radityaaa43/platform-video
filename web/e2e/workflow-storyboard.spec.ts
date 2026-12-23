@@ -219,6 +219,69 @@ test("a save or a move based on an old draft is refused: the text stays, and the
   await save(second, original, 200);
 });
 
+test("an Editor removes Shots from one Variant's draft until one is left", async ({ browser }) => {
+  const e = await newPerson(browser, editorEmail);
+  await openCampaign(e);
+  await e.getByRole("link", { name: new RegExp(message) }).click();
+  await openVariant(e, 3);
+  await expect.poll(() => order(e)).toEqual(["Product reveal", "Hook", "Demonstration", "Result detail", "CTA"]);
+  const row = (label: string) => e.getByRole("listitem").filter({ has: e.getByRole("button", { name: `Hapus ${label}` }) });
+
+  // The question names the Shot and says who keeps it; Batal changes nothing.
+  const trigger = e.getByRole("button", { name: "Hapus Shot 3, Demonstration" });
+  await trigger.focus();
+  await e.keyboard.press("Enter");
+  const dialog = e.getByRole("dialog", { name: "Hapus Shot 3, Demonstration?" });
+  await expect(dialog.getByText("2 Variant lain tetap memakainya")).toBeVisible();
+  for (const theme of themes) {
+    await e.emulateMedia({ colorScheme: theme });
+    for (const screen of screens) {
+      await e.setViewportSize(screen);
+      await expectNoHorizontalOverflow(e);
+      await expectNoAxeViolations(e);
+      await shot(e, `remove-${theme}-${screen.width}`);
+    }
+  }
+  await dialog.getByRole("button", { name: "Batal" }).click();
+  await expect(trigger).toBeFocused();
+
+  // The next Shot takes the place and the keyboard focus; after the last Shot of the list, the one before it does.
+  await e.keyboard.press("Enter");
+  await dialog.getByRole("button", { name: "Hapus Shot" }).focus();
+  await e.keyboard.press("Enter");
+  await expect.poll(() => order(e)).toEqual(["Product reveal", "Hook", "Result detail", "CTA"]);
+  await expect(row("Shot 3, Result detail")).toBeFocused();
+  const remove = async (label: string) => {
+    await e.getByRole("button", { name: `Hapus ${label}` }).click();
+    await e.getByRole("dialog").getByRole("button", { name: "Hapus Shot" }).click();
+  };
+  await remove("Shot 4, CTA");
+  await expect(row("Shot 3, Result detail")).toBeFocused();
+  await expect.poll(() => order(e)).toEqual(["Product reveal", "Hook", "Result detail"]);
+
+  // The only Shot left stays, and the page says why.
+  await remove("Shot 1, Product reveal");
+  await expect(row("Shot 1, Hook")).toBeFocused();
+  await remove("Shot 2, Result detail");
+  await expect(row("Shot 1, Hook")).toBeFocused();
+  const last = e.getByRole("button", { name: "Hapus Shot 1, Hook" });
+  await expect(last).toBeDisabled();
+  await expect(last).toHaveAccessibleDescription("Storyboard harus berisi minimal satu Shot, jadi Shot terakhir tidak bisa dihapus.");
+  for (const theme of themes) {
+    await e.emulateMedia({ colorScheme: theme });
+    for (const screen of screens) {
+      await e.setViewportSize(screen);
+      await expectNoHorizontalOverflow(e);
+      await expectNoAxeViolations(e);
+      await shot(e, `last-shot-${theme}-${screen.width}`);
+    }
+  }
+
+  // The other Variants keep every Shot.
+  await openVariant(e, 2);
+  await expect.poll(() => order(e)).toEqual(["Hook", "Product reveal", "Demonstration", "Result detail", "CTA"]);
+});
+
 test("a Client Viewer reads the storyboard with no change control and no cost", async ({ browser }) => {
   const v = await newPerson(browser, viewerEmail);
   await openCampaign(v);
@@ -227,7 +290,7 @@ test("a Client Viewer reads the storyboard with no change control and no cost", 
   await expect(v.getByRole("heading", { name: message, level: 1 })).toBeVisible();
   await expect(v.getByRole("region", { name: "Shot" })).toBeVisible();
   await expect(v.getByText(/Dibagikan ke \d+ Variant|Milik Variant ini|Full-AI|Hybrid|Real Footage|, saran/)).toHaveCount(0); // no production jargon for a Client Viewer
-  await expect(v.getByRole("button", { name: /^(Ubah|Duplikat|Naikkan|Turunkan)/ })).toHaveCount(0);
+  await expect(v.getByRole("button", { name: /^(Ubah|Duplikat|Hapus|Naikkan|Turunkan)/ })).toHaveCount(0);
   await expect(v.getByText(/biaya|cost|US\$|\bRp\b/i)).toHaveCount(0);
   await expectNoAxeViolations(v);
 });

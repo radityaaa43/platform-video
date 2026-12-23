@@ -1,4 +1,4 @@
-// Shared by the Campaign page (Buat storyboard) and the Storyboard page (Shot form, reorder, duplicate): reading and
+// Shared by the Campaign page (Buat storyboard) and the Storyboard page (Shot form, reorder, duplicate, remove): reading and
 // checking forms, saving them, and the labels of Shot fields. Domain terms stay in English; the rest is Indonesian.
 import { redirect, type ActionFunctionArgs } from "react-router";
 
@@ -162,11 +162,17 @@ export async function saveShot(brandId: number, versionId: number, form: FormDat
   return { errors: { form: errorMessage(error.error) } };
 }
 
-/** What a reorder, a duplicate or a spread answers with: nothing on success, a message when it was refused. */
+/** What a reorder, a duplicate, a removal or a spread answers with: nothing on success, a message when it was refused. */
 export type MoveResult = { error?: string };
 
 export async function duplicateShot(brandId: number, versionId: number, shotId: number): Promise<MoveResult> {
   const { error, response } = await api.POST("/brands/{brandId}/storyboard-versions/{versionId}/shots/{shotId}/duplicate", { params: { path: { brandId, versionId, shotId } } });
+  if (response.status === 401) throw redirect("/login");
+  return error ? { error: errorMessage(error.error) } : {};
+}
+
+export async function removeShot(brandId: number, versionId: number, shotId: number): Promise<MoveResult> {
+  const { error, response } = await api.DELETE("/brands/{brandId}/storyboard-versions/{versionId}/shots/{shotId}", { params: { path: { brandId, versionId, shotId } } });
   if (response.status === 401) throw redirect("/login");
   return error ? { error: errorMessage(error.error) } : {};
 }
