@@ -7,6 +7,7 @@ import { DataList, DataListRow } from "@/design-system/components/data-list";
 import { EmptyState } from "@/design-system/components/empty-state";
 import { FoldedGroup } from "@/design-system/components/folded-group";
 import { PageHeader } from "@/design-system/components/page-header";
+import { PublicationStatusBadge } from "@/design-system/components/publication-status-badge";
 import { Section } from "@/design-system/components/section";
 import { StatusBadge } from "@/design-system/components/status-badge";
 import { Alert, AlertDescription } from "@/design-system/ui/alert";
@@ -16,14 +17,14 @@ import { Field, FieldError, FieldGroup, FieldLabel } from "@/design-system/ui/fi
 import { Input } from "@/design-system/ui/input";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/design-system/ui/select";
 import { toast } from "@/design-system/ui/sonner";
+import { useIsReadOnly } from "@/lib/brand-roles";
 import { errorMessage, refusal, holdReason } from "@/messages";
 import { AutoPublicationNote } from "@/routes/package-panel";
+import { UnselectedNotice, useUnselected } from "@/routes/mandate-selection";
 import {
   autoSkipped,
   channelLabel,
-  intentStatusLabel,
   intentStatusNote,
-  intentStatusTone,
   localWhen,
   readiness,
   readProof,
@@ -31,7 +32,6 @@ import {
   schedulable,
   showAttempts,
   splitSuperseded,
-  statusLabel,
   timeZones,
   type PackageResult,
   type PublicationIntent,
@@ -40,10 +40,11 @@ import {
 
 export async function publicationLoader({ params }: LoaderFunctionArgs) {
   const path = { brandId: Number(params.brandId) };
-  const [accounts, packages, intents] = await Promise.all([
+  const [accounts, packages, intents, mandate] = await Promise.all([
     api.GET("/brands/{brandId}/accounts", { params: { path } }),
     api.GET("/brands/{brandId}/publication-packages", { params: { path } }),
     api.GET("/brands/{brandId}/publication-intents", { params: { path } }),
+    api.GET("/brands/{brandId}/mandate", { params: { path } }),
   ]);
   if (accounts.response.status === 401) throw redirect("/login");
   if (!accounts.data || !packages.data || !intents.data) throw new Response(null, { status: [accounts, packages, intents].find((r) => !r.data)!.response.status });
@@ -54,6 +55,7 @@ export async function publicationLoader({ params }: LoaderFunctionArgs) {
     accounts: accounts.data.accounts,
     packages: packages.data.packages,
     intents: intents.data.intents,
+    mandate: mandate.data,
   };
 }
 
@@ -99,8 +101,10 @@ const packageLink = (brandId: number, p: PublicationPackage) => `/brands/${brand
 
 /** A Brand's accounts at a glance and the Publication Packages made for them; the accounts themselves are managed in the Brand settings. */
 export function PublicationPage() {
-  const { brand, canSchedule, autoPublication, accounts, packages, intents } = useLoaderData<typeof publicationLoader>();
-  const skipped = autoPublication ? autoSkipped(packages, intents, accounts) : [];
+  const { brand, canSchedule, autoPublication, accounts, packages, intents, mandate } = useLoaderData<typeof publicationLoader>();
+  const unselected = useUnselected(brand.id, "publisher", mandate) && !canSchedule; // an Account Manager who is also a Publisher may schedule
+  const readOnly = useIsReadOnly(brand.id);
+  const skipped = autoPublication && !readOnly ? autoSkipped(packages, intents, accounts) : [];
   const { current, previous } = splitSuperseded(packages);
   // The router does not scroll to the #intent-<id> of a Dashboard link.
   const { hash } = useLocation();
@@ -137,6 +141,7 @@ export function PublicationPage() {
       </Section>
 
       <Section title="Jadwal publikasi" action={canSchedule ? <ScheduleDialog packages={schedulable(packages, intents)} /> : undefined}>
+        {unselected && mandate ? <UnselectedNotice role="publisher" accountManagers={mandate.accountManagers} /> : null}
         {intents.length === 0 ? (
           <EmptyState
             title="Belum ada jadwal"
@@ -212,7 +217,7 @@ function IntentRow({ brandId, intent, canSchedule }: { brandId: number; intent: 
   useEffect(() => {
     if (done) toast(done);
   }, [done]);
-  const note = intentStatusNote[intent.status];
+  const note = useIsReadOnly(brandId) ? undefined : intentStatusNote[intent.status]; // what staff do next
   return (
     <DataListRow
       id={`intent-${intent.id}`}
@@ -245,7 +250,7 @@ function IntentRow({ brandId, intent, canSchedule }: { brandId: number; intent: 
       }
       trailing={
         <>
-          <StatusBadge tone={intentStatusTone[intent.status]}>{intentStatusLabel[intent.status]}</StatusBadge>
+          <PublicationStatusBadge status={intent.publicationStatus} />
           {intent.status === "published" ? (
             <Link to={`/brands/${brandId}/posts/${intent.id}`} className={buttonVariants({ variant: "outline", size: "sm", className: "max-md:h-11" })}>
               Lihat postingan
@@ -508,8 +513,13 @@ function PackageRow({ brandId, pack: p, withChannel }: { brandId: number; pack: 
     <DataListRow
       to={packageLink(brandId, p)}
       title={p.variant.coreMessage}
-      meta={`${p.variant.campaignName}, Variant ${p.variant.position}, Video Version ${p.videoVersionNumber}, ${withChannel ? `${channelLabel[p.account.channel]} ` : ""}@${p.account.handle}`}
-      trailing={<StatusBadge tone={p.status === "submitted" ? "pass" : "waiting"}>{`${statusLabel[p.status]}, versi ${p.version}`}</StatusBadge>}
+      meta={
+        // Under the text, as on the approvals page: beside it, the longer statuses cut the title off on a phone.
+        <span className="flex flex-col items-start gap-1.5">
+          {`${p.variant.campaignName}, Variant ${p.variant.position}, Video Version ${p.videoVersionNumber}, ${withChannel ? `${channelLabel[p.account.channel]} ` : ""}@${p.account.handle}`}
+          <PublicationStatusBadge status={p.publicationStatus} version={p.version} />
+        </span>
+      }
     />
   );
 }

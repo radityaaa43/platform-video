@@ -341,8 +341,8 @@ paths:
         Records the QC decision of a video Take: PASS or FAIL for each critical aspect. A FAIL on any aspect makes the
         review FAIL and holds the Shot; a PASS needs every aspect that applies judged (else 400 invalid_input): all seven for a
         Take of a Talking Shot, and the six others for any other Take, whose lip-sync is not applicable, so it is not
-        accepted and not stored. The record stores the aspects, the reviewer, kind "human" and the Brand Mandate version
-        in force. A Take is reviewed once (409 already_reviewed); only a video Take is reviewed (409 take_not_reviewable).
+        accepted and not stored. A FAIL needs notes that say why (400 reason_required). The record stores the aspects, the
+        reviewer, kind "human" and the Brand Mandate version in force. A Take is reviewed once (409 already_reviewed); only a video Take is reviewed (409 take_not_reviewable).
         With Segregation of Duties on, the user who created the Take gets 403, and so does everyone when nothing records
         who created it (403 creator_unknown). QC Reviewer only. Records take.reviewed. Needs X-CSRF-Token.
       requestBody:
@@ -357,7 +357,7 @@ paths:
                   type: object
                   description: Aspect to result. Allowed aspects are identity, anatomy, contact, sku_colour_logo, claims, rights and lip_sync.
                   additionalProperties: { type: string, enum: [PASS, FAIL] }
-                notes: { type: string, maxLength: 1000 }
+                notes: { type: string, maxLength: 1000, description: Required when an aspect is FAIL. }
       responses:
         "201":
           description: The recorded review.
@@ -462,7 +462,8 @@ paths:
       summary: |
         Records Final Video QC of a Video Version, assembled or External Finish: PASS or FAIL for each aspect (continuity,
         audio, subtitles, cta, ai_disclosure, claims, export_spec). A FAIL on any aspect makes the review FAIL and the Video
-        Version not packageable; a PASS needs all seven judged (else 400 invalid_input). The record stores the aspects, the
+        Version not packageable and needs notes that tell the Editor why (else 400 reason_required); a PASS needs all
+        seven judged (else 400 invalid_input). The record stores the aspects, the
         reviewer, kind "human" and the Brand Mandate version in force. A Video Version is reviewed once (409
         already_reviewed); a changed mind is a new Video Version. An assembled version that a newer one replaced is not
         reviewed any more (409 video_version_superseded). A review of an External Finish judges the uploaded file,
@@ -481,7 +482,7 @@ paths:
                   type: object
                   description: Aspect to result. Allowed aspects are continuity, audio, subtitles, cta, ai_disclosure, claims and export_spec.
                   additionalProperties: { type: string, enum: [PASS, FAIL] }
-                notes: { type: string, maxLength: 1000 }
+                notes: { type: string, maxLength: 1000, description: Required when an aspect is FAIL. }
       responses:
         "201":
           description: The recorded review.
@@ -1201,7 +1202,7 @@ paths:
                 required: [brand, canSchedule, autoPublication, intents]
                 properties:
                   brand: { $ref: "#/components/schemas/Brand" }
-                  canSchedule: { type: boolean, description: "The user may schedule, retry and close Takedown Tasks in this Brand." }
+                  canSchedule: { type: boolean, description: "The user may schedule, retry and close Takedown Tasks in this Brand: an Account Manager, or a Publisher the Brand Mandate in force selects." }
                   autoPublication: { type: boolean, description: "The mandate in force has Auto Publication on." }
                   intents:
                     type: array
@@ -1877,7 +1878,7 @@ paths:
       summary: |
         Record that the Brand may use an Agency-owned Character (its face) or Voice for a scope and period.
         Account Manager assigned on the Brand, or Agency Admin assigned on it (any role); the other roles get 403.
-        Needs X-CSRF-Token.
+        An asset that listUsageGrants does not offer as grantable answers 400 invalid_input. Needs X-CSRF-Token.
       requestBody:
         required: true
         content:
@@ -2073,11 +2074,12 @@ paths:
       - { name: checkId, in: path, required: true, schema: { type: integer, format: int64 } }
     get:
       operationId: previewCharacterEvidence
-      summary: The evidence file of a recorded check, streamed with the policy checked on every request.
+      summary: The evidence file of a recorded check, streamed with the policy checked on every request. Agency staff only.
       responses:
         "200": { $ref: "#/components/responses/ReferenceContent" }
         "206": { $ref: "#/components/responses/ReferenceContent" }
         "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
         "416": { $ref: "#/components/responses/RangeNotSatisfiable" }
   /brands/{brandId}/characters/{characterId}/versions/{version}/lock:
@@ -2490,6 +2492,22 @@ paths:
         "401": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
+  /agency/characters/{characterId}/versions/{version}/images/{imageId}/preview:
+    parameters:
+      - { name: characterId, in: path, required: true, schema: { type: integer, format: int64 } }
+      - { name: version, in: path, required: true, schema: { type: integer, format: int32 } }
+      - { name: imageId, in: path, required: true, schema: { type: integer, format: int64 } }
+    get:
+      operationId: previewAgencyCharacterImage
+      summary: Like previewCharacterImage, for a Character the Agency owns. Agency Admin and Account Manager only.
+      responses:
+        "200": { $ref: "#/components/responses/ReferenceContent" }
+        "206": { $ref: "#/components/responses/ReferenceContent" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "410": { $ref: "#/components/responses/Error" }
+        "416": { $ref: "#/components/responses/RangeNotSatisfiable" }
   /agency/characters/{characterId}/versions/{version}/studies:
     parameters:
       - { name: characterId, in: path, required: true, schema: { type: integer, format: int64 } }
@@ -2700,6 +2718,21 @@ paths:
         "401": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
+  /agency/voices/{voiceId}/versions/{version}/audio:
+    parameters:
+      - { name: voiceId, in: path, required: true, schema: { type: integer, format: int64 } }
+      - { name: version, in: path, required: true, schema: { type: integer, format: int32 } }
+    get:
+      operationId: previewAgencyVoiceVersion
+      summary: Like previewVoiceVersion, for a Voice the Agency owns. Agency Admin and Account Manager only.
+      responses:
+        "200": { $ref: "#/components/responses/ReferenceContent" }
+        "206": { $ref: "#/components/responses/ReferenceContent" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "410": { $ref: "#/components/responses/Error" }
+        "416": { $ref: "#/components/responses/RangeNotSatisfiable" }
   /brands/{brandId}/mandate:
     parameters:
       - { name: brandId, in: path, required: true, schema: { type: integer, format: int64 } }
@@ -2990,6 +3023,44 @@ paths:
       responses:
         "200":
           description: The Storyboard Version in its new order.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/StoryboardVersion" }
+        "400": { $ref: "#/components/responses/InvalidCampaign" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /brands/{brandId}/storyboard-versions/{versionId}/spread:
+    parameters:
+      - { name: brandId, in: path, required: true, schema: { type: integer, format: int64 } }
+      - { name: versionId, in: path, required: true, schema: { type: integer, format: int64 } }
+    post:
+      operationId: spreadDuration
+      summary: |
+        Spreads the difference between this draft's total and the Campaign target over its Shots, all or nothing, one second
+        per Shot in turn and each within 1 to 60 seconds. The Shots only this version lists take it first, so the other
+        Variants keep their totals; the Shots other versions list give only what is left, by the rules of updateShot: a used
+        one forks, an unused shared one changes in every draft that lists it. A draft on target is left as it is.
+        `shots` is the whole draft the caller saw, in order; 409 storyboard_changed answers, and nothing changes, when any
+        Shot was saved, replaced, added or moved since. Also 409 duration_unreachable when these Shots cannot total the
+        target, version_locked once locked. Editor and Account Manager only. Records shot.updated or shot.forked per
+        changed Shot. Needs X-CSRF-Token.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [shots]
+              properties:
+                shots:
+                  type: array
+                  minItems: 1
+                  items: { $ref: "#/components/schemas/ShotBase" }
+      responses:
+        "200":
+          description: The Storyboard Version, on target.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/StoryboardVersion" }
@@ -3415,7 +3486,7 @@ components:
                   source: { type: string, enum: [manual, api] }
                   measuredAt: { type: string, format: date-time }
                   recordedAt: { type: string, format: date-time }
-                  enteredBy: { type: string, description: "The email of the person who entered a manual reading." }
+                  enteredBy: { type: string, description: "The email of the person who entered a manual reading. Absent for a Client role." }
                   adapter: { type: string, description: "The adapter that read an api reading." }
     PerformanceReport:
       type: object
@@ -3496,7 +3567,7 @@ components:
         to upload it and record proof; shown as "Siap diunggah manual"), sent (the channel accepted it), published (live;
         externalPostId is set; for a manual channel only after manualProof is recorded), failed (the channel refused it or could not
         process it) or uncertain (the outcome of a send is unknown and is reconciled before any retry).
-      required: [id, packageId, packageVersionId, version, account, variant, localTime, timeZone, scheduledAt, status, operationId, createdAt, automatic, holds, takedownTasks, attempts]
+      required: [id, packageId, packageVersionId, version, account, variant, localTime, timeZone, scheduledAt, status, publicationStatus, operationId, createdAt, automatic, holds, takedownTasks, attempts]
       properties:
         id: { type: integer, format: int64 }
         automatic: { type: boolean, description: "Made by Auto Publication when the package passed QC and Approval, with no Publisher; it is sent at once (timeZone UTC)." }
@@ -3524,6 +3595,7 @@ components:
         timeZone: { type: string, example: Asia/Jakarta }
         scheduledAt: { type: string, format: date-time, description: "The same moment in UTC." }
         status: { type: string, enum: [scheduled, held, upload_ready, sent, published, failed, uncertain] }
+        publicationStatus: { $ref: "#/components/schemas/PublicationStatus" }
         operationId: { type: string, description: "The key every send of this intent carries, so the channel can be asked whether a send reached it." }
         externalPostId: { type: string, description: "The channel's ID of the post, stored before the intent counts as published." }
         createdAt: { type: string, format: date-time }
@@ -3572,12 +3644,20 @@ components:
               outcome: { type: string, enum: [accepted, refused, unknown] }
               startedAt: { type: string, format: date-time }
               finishedAt: { type: string, format: date-time }
+    PublicationStatus:
+      type: string
+      enum: [draft, waiting_for_approval, revision_requested, approved, scheduled, upload_ready, sending, uncertain, failed, on_hold, live]
+      description: |
+        Where a Publication Package stands, from draft through approval and schedule to its Post; the one status to show for it.
+        approved also covers a package submitted under a mandate that waives Approval. upload_ready waits for a Publisher to
+        upload it by hand; uncertain means the channel may have accepted the send; on_hold means its Post was held back. A
+        Revision Request outranks the schedule.
     PublicationPackage:
       type: object
       description: |
         The newest version of a Publication Package: a Video Version with a caption, cover, AI Disclosure, account and channel
         (ADR 0004). A submitted version never changes; a change is the next version.
-      required: [id, videoVersionId, videoVersionNumber, storyboardVersionId, durationMs, account, variant, version, status, caption, captionSource, claims, coverMs, aiDisclosure, createdAt]
+      required: [id, videoVersionId, videoVersionNumber, storyboardVersionId, durationMs, account, variant, version, status, publicationStatus, caption, captionSource, claims, coverMs, aiDisclosure, createdAt]
       properties:
         id: { type: integer, format: int64 }
         videoVersionId: { type: integer, format: int64 }
@@ -3604,6 +3684,7 @@ components:
             campaignName: { type: string }
         version: { type: integer }
         status: { type: string, enum: [draft, submitted] }
+        publicationStatus: { $ref: "#/components/schemas/PublicationStatus" }
         caption: { type: string }
         captionSource: { type: string, enum: [none, ai, editor] }
         claims:
@@ -3686,7 +3767,7 @@ components:
       properties:
         version: { type: integer, minimum: 1 }
         createdAt: { type: string, format: date-time }
-        createdBy: { type: [string, "null"], description: "Email of the Account Manager who wrote it; null for version 1." }
+        createdBy: { type: [string, "null"], description: "Email of the Account Manager who wrote it; null for version 1 and for a Client role." }
         approvalAndQcRequired: { type: boolean, description: "One switch for Brand Approval and human QC (ADR 0011). Off: Automated QC decides and packages need no Brand Approver." }
         approvalPolicy: { type: string, enum: [any, all], description: Whether one or every authorized Brand Approver must approve. Kept but unused while approvalAndQcRequired is off. }
         segregationOfDuties: { type: boolean, description: A QC Reviewer may not pass a Take they created. Applies to human QC only. }
@@ -3697,14 +3778,19 @@ components:
           items: { $ref: "#/components/schemas/MandatePerson" }
         publishers:
           type: array
+          description: Always empty for a Client role.
           items: { $ref: "#/components/schemas/MandatePerson" }
     BrandMandate:
       type: object
-      required: [brand, canManage, version, candidates]
+      required: [brand, canManage, version, accountManagers, candidates]
       properties:
         brand: { $ref: "#/components/schemas/Brand" }
         canManage: { type: boolean, description: True for an Account Manager assigned to the Brand. }
         version: { $ref: "#/components/schemas/MandateVersion" }
+        accountManagers:
+          type: array
+          description: Emails of the Brand's active Account Managers, whom to ask for a change. Shown to Agency staff and to a Brand Approver the version does not select; empty for other Client roles.
+          items: { type: string }
         candidates:
           type: object
           description: Active people holding the role on the Brand. Empty unless canManage.
@@ -3770,6 +3856,11 @@ components:
       properties:
         email: { type: string, maxLength: 254 }
         role: { $ref: "#/components/schemas/BrandRole" }
+        selectInMandate:
+          type: boolean
+          description: |
+            Also select the person in the Brand Mandate (default false), as a new version by the inviter once the Invitation is accepted. Skipped when the inviter may no longer manage the mandate by then.
+            Only for brand_approver and publisher (else 400), and only from someone who may manage the mandate (else 403).
     InvitationStatus:
       type: string
       enum: [pending, accepted, expired, revoked]
@@ -3817,6 +3908,11 @@ components:
       properties:
         email: { type: string, maxLength: 254 }
         role: { $ref: "#/components/schemas/BrandRole" }
+        selectInMandate:
+          type: boolean
+          description: |
+            Also select the person in the Brand Mandate (default false), as a new version recorded with the grant.
+            Only for brand_approver and publisher (else 400), and only from someone who may manage the mandate (else 403).
     AgencyUser:
       type: object
       required: [id, email, agencyRole, disabled, brandRoles]
@@ -3992,7 +4088,7 @@ components:
         name: { type: string }
     ReferenceFile:
       type: object
-      required: [version, kind, filename, contentType, size, sha256, width, height, importedBy, importedAt, purgeState]
+      required: [version, kind, filename, contentType, size, sha256, width, height, importedAt, purgeState]
       properties:
         version: { type: integer, format: int32, description: Starts at 1 for each SKU; never reused or changed. }
         kind: { type: string, enum: [image, video] }
@@ -4003,7 +4099,7 @@ components:
         width: { type: integer, format: int32 }
         height: { type: integer, format: int32 }
         durationMs: { type: integer, format: int32, description: Videos only. }
-        importedBy: { type: string, description: Email of the person who imported it. }
+        importedBy: { type: string, description: "Email of the person who imported it. Absent for a Client role." }
         importedAt: { type: string, format: date-time }
         purgeState: { $ref: "#/components/schemas/PurgeState" }
     ReferenceList:
@@ -4017,7 +4113,7 @@ components:
           items: { $ref: "#/components/schemas/ReferenceFile" }
     SceneVersion:
       type: object
-      required: [version, filename, contentType, size, sha256, width, height, usageCount, createdBy, createdAt, purgeState]
+      required: [version, filename, contentType, size, sha256, width, height, usageCount, createdAt, purgeState]
       properties:
         version: { type: integer, format: int32, description: Starts at 1 for each Scene; never reused or changed. }
         filename: { type: string, description: The name the image was uploaded with. }
@@ -4027,7 +4123,7 @@ components:
         width: { type: integer, format: int32 }
         height: { type: integer, format: int32 }
         usageCount: { type: integer, format: int32, description: How many Shots use this version; 0 until Shots exist. }
-        createdBy: { type: string, description: Email of the person who uploaded it. }
+        createdBy: { type: string, description: "Email of the person who uploaded it. Absent for a Client role." }
         createdAt: { type: string, format: date-time }
         purgeState: { $ref: "#/components/schemas/PurgeState" }
     Scene:
@@ -4075,7 +4171,7 @@ components:
           items: { $ref: "#/components/schemas/GateGap" }
     CharacterImage:
       type: object
-      required: [id, kind, filename, contentType, size, sha256, width, height, createdBy, createdAt, purgeState]
+      required: [id, kind, filename, contentType, size, sha256, width, height, createdAt, purgeState]
       properties:
         id: { type: integer, format: int64 }
         kind: { type: string, enum: [master, angle] }
@@ -4085,7 +4181,7 @@ components:
         sha256: { type: string }
         width: { type: integer, format: int32 }
         height: { type: integer, format: int32 }
-        createdBy: { type: string, description: Email of the person who uploaded it. }
+        createdBy: { type: string, description: "Email of the person who uploaded it. Absent for a Client role." }
         createdAt: { type: string, format: date-time }
         purgeState: { $ref: "#/components/schemas/PurgeState" }
     CharacterCheck:
@@ -4107,14 +4203,14 @@ components:
         purgeState: { $ref: "#/components/schemas/PurgeState" }
     CharacterVersion:
       type: object
-      required: [id, version, locked, createdBy, createdAt, angles, checks, missing, subject, pronouns]
+      required: [id, version, locked, createdAt, angles, checks, missing, subject, pronouns]
       properties:
         id: { type: integer, format: int64 }
         version: { type: integer, format: int32 }
         locked: { type: boolean, description: A locked version never changes again. }
         lockedAt: { type: string, format: date-time }
-        lockedBy: { type: string }
-        createdBy: { type: string }
+        lockedBy: { type: string, description: "Email of the person who locked it. Absent for a Client role." }
+        createdBy: { type: string, description: "Absent for a Client role." }
         createdAt: { type: string, format: date-time }
         master: { $ref: "#/components/schemas/CharacterImage" }
         angles:
@@ -4122,11 +4218,11 @@ components:
           items: { $ref: "#/components/schemas/CharacterImage" }
         checks:
           type: array
-          description: Every recorded check, oldest first.
+          description: Every recorded check, oldest first. Always empty for a Client role.
           items: { $ref: "#/components/schemas/CharacterCheck" }
         missing:
           type: array
-          description: The gate checks not yet satisfied; empty once the version can be locked, and always empty when it is locked.
+          description: The gate checks not yet satisfied; empty once the version can be locked, and always empty when it is locked or for a Client role.
           items: { $ref: "#/components/schemas/GateGap" }
         subject: { type: string, description: 'The noun the Prompt Templates name, such as "woman"; empty until set. Locked versions from before it existed read "person".' }
         pronouns: { type: string, enum: ["", she_her, he_him, they_them], description: Empty until chosen. }
@@ -4177,12 +4273,12 @@ components:
           items: { $ref: "#/components/schemas/CharacterStudy" }
     Character:
       type: object
-      required: [id, name, persona, createdBy, createdAt, versions]
+      required: [id, name, persona, createdAt, versions]
       properties:
         id: { type: integer, format: int64 }
         name: { type: string }
         persona: { type: string, description: The description of the presenter. }
-        createdBy: { type: string }
+        createdBy: { type: string, description: "Absent for a Client role." }
         createdAt: { type: string, format: date-time }
         versions:
           type: array
@@ -4208,7 +4304,7 @@ components:
           items: { $ref: "#/components/schemas/Character" }
     VoiceVersion:
       type: object
-      required: [id, version, language, filename, contentType, size, sha256, createdBy, createdAt, purgeState, provider, providerVoiceId]
+      required: [id, version, language, filename, contentType, size, sha256, createdAt, purgeState, provider, providerVoiceId]
       properties:
         id: { type: integer, format: int64 }
         version: { type: integer, format: int32, description: Starts at 1 for each Voice; never reused or changed. }
@@ -4219,7 +4315,7 @@ components:
         contentType: { type: string, enum: [audio/wave, audio/mpeg] }
         size: { type: integer, format: int64 }
         sha256: { type: string }
-        createdBy: { type: string }
+        createdBy: { type: string, description: "Absent for a Client role." }
         createdAt: { type: string, format: date-time }
         purgeState: { $ref: "#/components/schemas/PurgeState" }
     Voice:
@@ -4245,7 +4341,7 @@ components:
           items: { $ref: "#/components/schemas/Voice" }
     MusicTrack:
       type: object
-      required: [id, filename, contentType, size, sha256, license, validFrom, validUntil, createdBy, createdAt]
+      required: [id, filename, contentType, size, sha256, license, validFrom, validUntil, createdAt]
       properties:
         id: { type: integer, format: int64 }
         filename: { type: string }
@@ -4255,7 +4351,7 @@ components:
         license: { type: string, description: The licence note. }
         validFrom: { type: string, format: date-time }
         validUntil: { type: string, format: date-time, description: Exclusive. }
-        createdBy: { type: string }
+        createdBy: { type: string, description: "Absent for a Client role." }
         createdAt: { type: string, format: date-time }
     MusicLibrary:
       type: object
@@ -4435,13 +4531,25 @@ components:
         status: { type: string, enum: [active, scheduled, expired, revoked] }
     BrandUsageGrants:
       type: object
-      required: [brand, canManage, grants]
+      required: [brand, canManage, grants, grantable]
       properties:
         brand: { $ref: "#/components/schemas/Brand" }
         canManage: { type: boolean, description: The user may record and revoke Usage Grants in this Brand. }
         grants:
           type: array
           items: { $ref: "#/components/schemas/UsageGrant" }
+        grantable:
+          type: array
+          description: What a new Usage Grant may cover, the Agency's own Characters and then Voices, by name. Empty without canManage.
+          items: { $ref: "#/components/schemas/GrantableAsset" }
+    GrantableAsset:
+      type: object
+      required: [assetKind, assetId, name]
+      properties:
+        assetKind: { type: string, enum: [character, voice] }
+        assetId: { type: integer, format: int64 }
+        name: { type: string }
+        previewUrl: { type: string, description: "The Character's master portrait or the Voice's preview audio, under the policy of the Agency library. Absent when it has none." }
     CampaignInput:
       type: object
       required: [name, goal, audience, channels, targetDurationSeconds, language, tone, cta, deadline, deliverableTarget, defaultCharacterVersionId, skuIds]
@@ -4504,7 +4612,7 @@ components:
         referenceVersion: { type: integer, format: int32, description: "The newest image Reference Version, shown as the thumbnail; 0 when the SKU has no image Reference." }
     BrandOverview:
       type: object
-      required: [brand, canManageCatalog, canManageCampaigns, campaigns, skus, hasLockedCharacter, variantsInProduction, takesWaitingForQc, variants, skuList]
+      required: [brand, canManageCatalog, canManageCampaigns, campaigns, skus, hasLockedCharacter, hasVoice, hasTestScenes, hasSkuPhoto, hasClaim, hasAccount, approvalReady, variantsInProduction, takesWaitingForQc, variants, skuList]
       properties:
         brand: { $ref: "#/components/schemas/Brand" }
         canManageCatalog: { type: boolean, description: "The user may create Products, SKUs and Characters in this Brand." }
@@ -4512,6 +4620,12 @@ components:
         campaigns: { type: integer }
         skus: { type: integer }
         hasLockedCharacter: { type: boolean, description: "A locked Character Version a Campaign may pin: the Brand's own, or an Agency one under a valid Usage Grant." }
+        hasVoice: { type: boolean, description: "The Brand has a Voice Version with a vendor voice ID." }
+        hasTestScenes: { type: boolean, description: "The Brand has the two Scenes the Character acceptance gate tests." }
+        hasSkuPhoto: { type: boolean, description: "At least one SKU has an image Reference." }
+        hasClaim: { type: boolean, description: "The Brand has an Approved Claim valid today." }
+        hasAccount: { type: boolean, description: "At least one Brand account is recorded." }
+        approvalReady: { type: boolean, description: "The mandate in force waives Approval, or authorizes a Brand Approver who still holds the role." }
         variantsInProduction: { type: integer, description: "Variants whose latest Storyboard Version is locked and has no Video Version yet." }
         takesWaitingForQc: { type: integer, description: Video Takes of the Brand with no review. }
         variants:
@@ -4590,6 +4704,12 @@ components:
           description: The cost of the Shots this Variant owns, never the shared ones. Only for an Agency Admin; omitted for everyone else.
           allOf: [{ $ref: "#/components/schemas/CostTotals" }]
         video: { $ref: "#/components/schemas/VariantVideo" }
+        publicationStatus:
+          description: |
+            The status of the Variant's furthest package; absent until one is submitted. The Variant counts as a delivered
+            Deliverable exactly when this is neither waiting_for_approval nor revision_requested. A role that may not see packages reads on_hold and failed as
+            approved, and upload_ready, sending and uncertain as scheduled.
+          allOf: [{ $ref: "#/components/schemas/PublicationStatus" }]
     VariantVideo:
       type: object
       required: [id, version]
@@ -4715,6 +4835,12 @@ components:
           description: The Approved Claims the script cites.
           items: { $ref: "#/components/schemas/ShotClaim" }
         productState: { type: [string, "null"], enum: [closed, open, in_use, null], description: The condition of the SKU in the Shot; part of its creative specification. }
+    ShotBase:
+      type: object
+      required: [shotId, baseVersion]
+      properties:
+        shotId: { type: integer, format: int64 }
+        baseVersion: { type: integer, minimum: 1, description: The version of the Shot the caller saw. }
     ShotInput:
       type: object
       required: [baseVersion, durationSeconds, framing, action, dialogue, audioMode, productionRoute, skuId, skuAssetId, sceneVersionId, sourceAssetIds]
@@ -4808,6 +4934,8 @@ components:
         renderJobId: { type: integer, format: int64, description: The Render Job that generated it; absent for an imported clip. }
         createdAt: { type: string, format: date-time }
         qc: { type: string, enum: [PASS, FAIL], description: "The result of its Take QC; absent until it is reviewed." }
+        qcFailed: { type: array, items: { type: string }, description: "The aspects that failed its Take QC; absent unless qc is FAIL." }
+        qcNotes: { type: string, description: "The QC Reviewer's note on a FAIL, so the Editor knows what to regenerate; absent otherwise." }
         qcReasons: { type: object, additionalProperties: { type: string }, description: "Why each failed aspect failed, as Automated QC said, so the Editor knows what to regenerate; absent when nothing failed or the decision was a QC Reviewer's." }
         qcHeld: { type: array, items: { type: string }, description: "The aspects an unreviewed Take waits on a QC Reviewer for, because Automated QC could not verify them; absent otherwise." }
         selected: { type: boolean, description: "True for the Shot's Selected Take in this Storyboard Version (ADR-0016)." }
@@ -5386,11 +5514,11 @@ components:
           items: { $ref: "#/components/schemas/StoryboardGateGap" }
     StoryboardVersion:
       type: object
-      required: [brand, canManage, id, version, orderVersion, variantId, variantPosition, adId, coreMessage, campaignId, campaignName, targetSeconds, totalSeconds, lockedAt, lockedBy, plan, shots, draftedByAi]
+      required: [brand, canManage, id, version, orderVersion, variantId, variantPosition, adId, coreMessage, campaignId, campaignName, targetSeconds, totalSeconds, lockedAt, lockedBy, plan, shots]
       properties:
         orderVersion: { type: integer, description: "Goes up when the Shots the draft lists, or their order, change. A reorder sends it back as baseVersion." }
         lockedAt: { type: [string, "null"], format: date-time, description: null while the version is a draft. }
-        lockedBy: { type: [string, "null"], description: The email of the person who locked it. }
+        lockedBy: { type: [string, "null"], description: The email of the person who locked it; null for a draft and for a Client role. }
         plan: { $ref: "#/components/schemas/StoryboardPlan" }
         lockGaps:
           type: array
@@ -5414,7 +5542,7 @@ components:
           type: array
           items: { $ref: "#/components/schemas/Shot" }
         options: { $ref: "#/components/schemas/StoryboardOptions" }
-        draftedByAi: { type: boolean, description: "The script planner drafted this version. An Editor must review and lock it before production." }
+        draftedByAi: { type: boolean, description: "The script planner drafted this version. An Editor must review and lock it before production. Absent for a Client role." }
         draft:
           type: object
           description: What the AI draft cost, information only (ADR 0013). Present only for Agency staff roles, never for a Brand Approver or Client Viewer.

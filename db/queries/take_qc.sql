@@ -104,10 +104,12 @@ RETURNING selected_at;
 SELECT result FROM take_reviews WHERE take_id = @take_id AND brand_id = @brand_id;
 
 -- name: ListVersionTakeQC :many
--- The QC result ('' when not reviewed), why each failed aspect failed (Automated QC's reasons), the aspects an unreviewed
--- Take waits on a QC Reviewer for (Automated QC could not verify them) and Selected Take flag, in this version, of every
--- Take of the Shots it lists.
+-- The QC result ('' when not reviewed), the aspects that failed, the QC Reviewer's notes on a FAIL, why each failed aspect
+-- failed (Automated QC's reasons), the aspects an unreviewed Take waits on a QC Reviewer for (Automated QC could not verify
+-- them) and Selected Take flag, in this version, of every Take of the Shots it lists.
 SELECT t.id, COALESCE(r.result, '')::text AS qc, (st.take_id IS NOT NULL)::boolean AS selected,
+       COALESCE((SELECT array_agg(a.aspect ORDER BY a.aspect) FROM take_review_aspects a WHERE a.review_id = r.id AND a.result = 'FAIL'), '{}')::text[] AS failed,
+       (CASE WHEN r.result = 'FAIL' THEN r.notes ELSE '' END)::text AS notes,
        COALESCE((SELECT jsonb_object_agg(a.aspect, a.reason) FROM take_review_aspects a WHERE a.review_id = r.id AND a.result = 'FAIL' AND a.reason <> ''), '{}')::jsonb AS reasons,
        COALESCE((SELECT h.aspects FROM automated_qc_holds h WHERE h.take_id = t.id AND r.id IS NULL), '{}')::text[] AS held
 FROM takes t

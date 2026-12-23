@@ -49,7 +49,7 @@ async function openCampaign(page: Page) {
   await expect(page.getByRole("heading", { name: "Peluncuran Serum Rose", level: 1 })).toBeVisible();
 }
 
-test("an Editor drafts a storyboard with AI, retries after a Provider failure, and a Client Viewer sees the draft without cost", async ({ browser }) => {
+test("an Editor drafts a storyboard with AI, retries after a Provider failure, and a Client Viewer sees the draft without the AI notice or cost", async ({ browser }) => {
   const e = await newPerson(browser, editorEmail);
   await openCampaign(e);
   await e.getByRole("button", { name: "Buat Storyboard" }).first().click();
@@ -80,14 +80,44 @@ test("an Editor drafts a storyboard with AI, retries after a Provider failure, a
   await expect(e.getByRole("navigation", { name: "Variant" }).getByRole("link")).toHaveCount(2);
   await expect(e.getByText("Dibagikan ke 2 Variant")).toHaveCount(3);
   await expect(e.getByText(/^.Hook 1: /)).toBeVisible();
+  // The Fake planner answers with 20 seconds; the draft is fitted to the Campaign's 30 for every Variant.
+  await expect(e.getByText("Total 30 dari target 30 detik")).toBeVisible();
+  await expect(e.getByRole("button", { name: "Sebar selisih ke Shot" })).toHaveCount(0);
   await e.getByRole("navigation", { name: "Variant" }).getByRole("link", { name: /Variant 2/ }).click();
   await expect(e.getByText(/^.Hook 2: /)).toBeVisible();
+  await expect(e.getByText("Total 30 dari target 30 detik")).toBeVisible();
   await expectNoAxeViolations(e);
+
+  // A duration is edited on the timeline, without the Shot dialog: out of range it is refused, Enter saves it.
+  const hook = e.getByRole("spinbutton", { name: "Shot 1, Hook, durasi dalam detik" });
+  await hook.fill("61");
+  await hook.press("Enter");
+  await expect(e.getByText("Isi 1 sampai 60 detik.")).toBeVisible();
+  await expectNoAxeViolations(e);
+  await hook.fill("12");
+  await hook.press("Enter");
+  await expect(e.getByText("Total 37 dari target 30 detik")).toBeVisible();
+  await expect(e.getByText("Lebih 7 detik")).toBeVisible();
+  await expect(hook).toBeFocused();
+  await expect(e.getByRole("dialog")).toHaveCount(0);
+  await expectNoAxeViolations(e);
+  await shot(e, "timeline-off-target");
+
+  // One action spreads the difference. This Variant's own Shots take it, so Variant 1 stays on target.
+  await e.getByRole("button", { name: "Sebar selisih ke Shot" }).click();
+  await expect(e.getByText("Durasi Shot disesuaikan dengan target.")).toBeVisible();
+  await expect(e.getByText("Total 30 dari target 30 detik")).toBeVisible();
+  await e.getByRole("navigation", { name: "Variant" }).getByRole("link", { name: /Variant 1/ }).click();
+  await expect(e.getByText(/^.Hook 1: /)).toBeVisible();
+  await expect(e.getByText("Total 30 dari target 30 detik")).toBeVisible();
 
   const v = await newPerson(browser, viewerEmail);
   await openCampaign(v);
   await v.getByRole("link", { name: new RegExp(message) }).click();
-  await expect(v.getByText("Draf dari AI", { exact: true })).toBeVisible();
+  await expect(v.getByRole("heading", { name: message, level: 1 })).toBeVisible();
+  await expect(v.getByText("Draf dari AI", { exact: true })).toHaveCount(0);
+  await expect(v.getByRole("region", { name: "Langkah berikutnya" })).toHaveCount(0);
+  await expect(v.getByRole("spinbutton")).toHaveCount(0);
   await expect(v.getByText(/biaya|cost|US\$|\bRp\b/i)).toHaveCount(0);
   await expectNoAxeViolations(v);
 });
@@ -108,6 +138,19 @@ for (const theme of themes) {
       await expectNoHorizontalOverflow(page);
       await expectNoAxeViolations(page);
       await shot(page, `storyboard-${theme}-${screen.width}`);
+
+      // Off target, with a refused duration beside it, then spread back so the next screen starts on target.
+      await page.getByRole("spinbutton", { name: "Shot 1, Hook, durasi dalam detik" }).fill("20");
+      await page.keyboard.press("Enter");
+      await expect(page.getByText(/^Lebih \d+ detik$/)).toBeVisible();
+      await page.getByRole("spinbutton", { name: "Shot 5, CTA, durasi dalam detik" }).fill("0");
+      await page.keyboard.press("Enter");
+      await expect(page.getByText("Isi 1 sampai 60 detik.")).toBeVisible();
+      await expectNoHorizontalOverflow(page);
+      await expectNoAxeViolations(page);
+      await shot(page, `timeline-off-target-${theme}-${screen.width}`);
+      await page.getByRole("button", { name: "Sebar selisih ke Shot" }).click();
+      await expect(page.getByText("Total 30 dari target 30 detik")).toBeVisible();
     });
   }
 }

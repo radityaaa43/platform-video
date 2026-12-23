@@ -15,7 +15,7 @@ import { Input } from "@/design-system/ui/input";
 import { RadioGroup, RadioGroupItem } from "@/design-system/ui/radio-group";
 import { toast } from "@/design-system/ui/sonner";
 import { Switch } from "@/design-system/ui/switch";
-import { useIsReadOnly } from "@/lib/brand-roles";
+import { useBrandRoles, useIsReadOnly } from "@/lib/brand-roles";
 import { errorMessage, refusal } from "@/messages";
 import type { appLoader } from "@/routes/app-layout";
 import { AccountsSection } from "@/routes/brand-accounts";
@@ -23,6 +23,7 @@ import { MusicSection } from "@/routes/brand-music";
 import { musicFailure, readMusic } from "@/routes/brand-music-form";
 import type { FormResult } from "@/routes/library-dialog";
 import { uploadBody } from "@/routes/library-upload";
+import { missingSelections, MissingSelectionWarning } from "@/routes/mandate-selection";
 import { PurgeBrand } from "@/routes/purge";
 import { accountHandle, invalidHandle, maxHandle, publicationSummary, type PackageResult } from "@/routes/publication-form";
 
@@ -141,6 +142,7 @@ export function BrandSettingsPage() {
   const result = useActionData<SettingsResult>();
   const { brand, canManage, version, accounts, music } = mandate;
   const reduced = useIsReadOnly(brand.id);
+  const isApprover = useBrandRoles(brand.id).includes("brand_approver");
   const saved = result && "saved" in result ? result.saved : undefined;
   useEffect(() => {
     if (saved) toast(`Versi ${saved} tersimpan dan berlaku sekarang.`);
@@ -162,7 +164,7 @@ export function BrandSettingsPage() {
       />
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-meta text-muted-foreground">
         <Badge variant="secondary">Versi {version.version}</Badge>
-        <span>{version.createdBy ? `Diubah oleh ${version.createdBy} pada ${dateTime.format(new Date(version.createdAt))}` : "Pengaturan awal Brand"}</span>
+        <span>{version.version === 1 ? "Pengaturan awal Brand" : `Diubah ${version.createdBy ? `oleh ${version.createdBy} ` : ""}pada ${dateTime.format(new Date(version.createdAt))}`}</span>
       </div>
       {canManage ? null : (
         <Alert role="status">
@@ -174,6 +176,11 @@ export function BrandSettingsPage() {
           </AlertDescription>
         </Alert>
       )}
+      {missingSelections(mandate)
+        .filter((role) => !reduced || (role === "brand_approver" && isApprover))
+        .map((role) => (
+          <MissingSelectionWarning key={role} role={role} mandate={mandate} />
+        ))}
       {reduced ? null : (
         <Alert role="note">
           <InfoIcon />
@@ -233,7 +240,8 @@ function MandateForm({ mandate, error }: { mandate: Mandate; error: string | und
   ] as const;
   const people = [
     { key: "brandApproverIds", legend: "Brand Approver yang berwenang", list: candidates.brandApprovers, current: version.brandApprovers },
-    { key: "publisherIds", legend: "Publisher yang berwenang", list: candidates.publishers, current: version.publishers },
+    // Publishers are staff, so a Client role gets no list of them.
+    ...(reduced ? [] : [{ key: "publisherIds", legend: "Publisher yang berwenang", list: candidates.publishers, current: version.publishers } as const]),
   ] as const;
   return (
     <Form method="post" className="flex flex-col gap-8" noValidate>

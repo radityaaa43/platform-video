@@ -199,6 +199,24 @@ test("a save or a move based on an old draft is refused: the text stays, and the
   await first.getByRole("button", { name: "Naikkan Shot 5, CTA" }).click();
   await expect(first.getByText(/Storyboard ini sudah diubah orang lain/)).toBeVisible();
   await expect.poll(() => order(first)).toEqual(["Product reveal", "Hook", "Demonstration", "Result detail", "CTA"]);
+
+  // A duration typed on the timeline follows the same rule.
+  const seconds = (page: Page) => page.getByRole("spinbutton", { name: "Shot 1, Product reveal, durasi dalam detik" });
+  const original = await seconds(first).inputValue();
+  const save = async (page: Page, value: string, status: number) => {
+    const answer = page.waitForResponse((r) => r.request().method() === "PUT");
+    await seconds(page).fill(value);
+    await seconds(page).press("Enter");
+    expect((await answer).status()).toBe(status);
+  };
+  await save(first, "9", 200);
+  await save(second, "7", 409);
+  await expect(second.getByText("Belum tersimpan: Shot ini sudah diubah orang lain.")).toBeVisible();
+  await expect(seconds(second)).toHaveValue("7");
+  await second.getByRole("button", { name: "Muat versi terbaru" }).click();
+  await expect(seconds(second)).toHaveValue("9");
+  await expect(seconds(second)).toBeFocused();
+  await save(second, original, 200);
 });
 
 test("a Client Viewer reads the storyboard with no change control and no cost", async ({ browser }) => {

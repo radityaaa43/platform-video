@@ -234,7 +234,11 @@ func TestEditorImportsAnImageAndAssignedUsersPreviewAndDownloadIt(t *testing.T) 
 
 	for who, b := range map[string]*browser{"Editor": editor, "Client Viewer": viewer} {
 		list, st := b.references(brandID, skuID)
-		if st != http.StatusOK || list.CanManage != (b == editor) || len(list.References) != 1 || list.References[0] != ref {
+		want := ref
+		if b == viewer {
+			want.ImportedBy = "" // Client roles do not see staff emails
+		}
+		if st != http.StatusOK || list.CanManage != (b == editor) || len(list.References) != 1 || list.References[0] != want {
 			t.Fatalf("%s lists: status %d, %+v", who, st, list)
 		}
 		if st := b.content(brandID, skuID, 1, "preview", ""); st != http.StatusOK || !bytes.Equal(b.raw, data) ||

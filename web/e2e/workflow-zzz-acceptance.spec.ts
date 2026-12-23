@@ -214,24 +214,26 @@ test("flow 1: the lock gate names what is missing in Indonesian, then the Editor
   const e = await newPerson(browser, editorEmail);
   await openStoryboard(e, flow1.campaign, flow1.message);
 
-  // The Fake planner drafts 20 seconds against a 30 second target: the list says so, and a try at the lock turns it red.
-  await expect(lockGaps(e).getByText("Total durasi 20 detik belum sama dengan target 30 detik.")).toBeVisible();
+  // The AI draft already meets the 30 second target, so nothing is missing until a Shot is changed.
+  await expect(lockGaps(e)).toContainText("7 dari 7 selesai");
+  await editShotByKeyboard(e, "Shot 3, Demonstration", { seconds: 18 });
+  await expect(lockGaps(e).getByText("Total durasi 40 detik belum sama dengan target 30 detik.")).toBeVisible();
   await expect(lockGaps(e)).toContainText("6 dari 7 selesai");
   await expect(lockButton(e)).toHaveAccessibleDescription(/Selesaikan 1 syarat penguncian di atas/);
   await expectNoAxeViolations(e);
 
-  // Variant 2 may not reuse Variant 1's Hook. The shared Demonstration Shot, lengthened once, fixes both Variants' total.
-  await editShotByKeyboard(e, "Shot 3, Demonstration", { seconds: 16 });
+  // Variant 2 may not reuse Variant 1's Hook. The shared Demonstration Shot, shortened once, fixes both Variants' total.
+  await editShotByKeyboard(e, "Shot 3, Demonstration", { seconds: 8 });
   await expect(e.getByText("Total 30 dari target 30 detik")).toBeVisible();
   await expect(lockGaps(e)).toContainText("7 dari 7 selesai");
   await openVariant(e, 2);
-  await editShotByKeyboard(e, "Shot 1, Hook", { seconds: 3, dialogue: `Hook 1: ${flow1.message}` });
+  await editShotByKeyboard(e, "Shot 1, Hook", { seconds: 5, dialogue: `Hook 1: ${flow1.message}` });
   await expect(lockGaps(e).getByText("Hook sama dengan Hook Variant 1. Tulis Hook yang berbeda.")).toBeVisible();
   await lockButton(e).click();
   await expect(e.getByRole("alert", { name: "Syarat penguncian" })).toBeVisible();
   await expectNoAxeViolations(e);
   await shot(e, "f1-lock-gate-1440");
-  await editShotByKeyboard(e, "Shot 1, Hook", { seconds: 3, dialogue: `Hook 2: ${flow1.message}` });
+  await editShotByKeyboard(e, "Shot 1, Hook", { seconds: 5, dialogue: `Hook 2: ${flow1.message}` });
   await expect(lockGaps(e)).toContainText("7 dari 7 selesai");
 
   await lock(e);
@@ -354,7 +356,7 @@ test("flow 1: the QC Reviewer passes Final Video QC and the Editor submits the p
   for (const pack of [ig, tt]) {
     await pack.getByRole("button", { name: "Ajukan" }).focus();
     await e.keyboard.press("Enter");
-    await expect(pack.getByText("Diajukan, versi 1")).toBeVisible();
+    await expect(pack.getByText("Menunggu persetujuan, versi 1")).toBeVisible();
   }
   await inspect(e, "f1-packages");
 });
@@ -418,14 +420,14 @@ test("flow 1: on a phone the Brand Approver is refused a revision without a comm
   await openVariant(e, 1);
   await openTab(e, "Paket");
   const tt = e.getByRole("region", { name: "TikTok @lumbung.oat" });
-  await expect(tt.getByText("Revisi diminta")).toBeVisible();
+  await expect(tt.getByText("Perlu revisi")).toBeVisible();
   await expect(tt.getByText(/Perjelas ajakan beli/)).toBeVisible();
   await tt.getByRole("button", { name: "Buat versi baru" }).click();
   await tt.getByLabel("Caption", { exact: true }).fill(`${flow1.message}. Beli sekarang di toko resmi.`);
   await tt.getByRole("button", { name: "Simpan versi baru" }).click();
   await expect(tt.getByText("Draf, versi 2")).toBeVisible();
   await tt.getByRole("button", { name: "Ajukan" }).click();
-  await expect(tt.getByText("Diajukan, versi 2")).toBeVisible();
+  await expect(tt.getByText("Menunggu persetujuan, versi 2")).toBeVisible();
 });
 
 /** "YYYY-MM-DDTHH:MM" of a moment on the wall clock of a zone. */
@@ -518,12 +520,10 @@ test("flow 2: on a waived Brand with Auto Publication nobody reviews, approves o
   await setMandate(manager, { waived: true, autoPublication: true });
   await createCampaign(manager, flow2.campaign);
 
-  // The Editor drafts one Variant with AI, lengthens the shared Demonstration Shot to meet the 30 second target, and locks. That is the last
+  // The Editor drafts one Variant with AI, which already meets the 30 second target, and locks. That is the last
   // time a person touches production: Automated QC passes the Takes, selects them and passes the Video Version.
   const e = await newPerson(browser, editorEmail);
   await draftWithAI(e, flow2.campaign, flow2.message, 1);
-  await expect(lockGaps(e).getByText("Total durasi 20 detik belum sama dengan target 30 detik.")).toBeVisible();
-  await editShotByKeyboard(e, "Shot 3, Demonstration", { seconds: 16 });
   await expect(lockGaps(e)).toContainText("7 dari 7 selesai");
   await lock(e);
   await inspect(e, "f2-locked");
@@ -543,7 +543,7 @@ test("flow 2: on a waived Brand with Auto Publication nobody reviews, approves o
   await expect(async () => {
     await e.reload();
     await openTab(e, "Paket");
-    for (const pack of [ig, tt]) await expect(pack.getByText("Diajukan, versi 1")).toBeVisible({ timeout: 3000 });
+    for (const pack of [ig, tt]) await expect(pack.getByText(/^(Disetujui|Terjadwal|Siap diunggah manual|Sedang dikirim|Tayang), versi 1$/)).toBeVisible({ timeout: 3000 }); // no Approval to wait for: it moves on by itself
   }).toPass({ timeout: 60_000, intervals: [2000] });
   await expect(e.getByRole("button", { name: "Ajukan" })).toHaveCount(0);
   await inspect(e, "f2-packages");
@@ -610,7 +610,7 @@ test("failure state: revoking the Approved Claim holds the upload-ready packages
   for (const message of [flow1.message, flow2.message]) {
     const row = intentRow(m, "TikTok @lumbung.oat", message);
     await expect(row).toContainText("Publication Hold: Approved Claim dicabut atau kedaluwarsa.");
-    await expect(row.getByText("Ditahan", { exact: true })).toBeVisible();
+    await expect(row.getByText("Posting ditahan", { exact: true })).toBeVisible();
     await expect(row.getByRole("link", { name: /Unduh paket/ })).toHaveCount(0); // a held package is not offered for upload
   }
   // Instagram was already sent for the waived Brand: nothing is deleted, a person takes the post down.

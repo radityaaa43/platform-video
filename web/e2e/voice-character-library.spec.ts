@@ -282,26 +282,24 @@ test("an Account Manager builds a Voice and a Character, passes the five checks 
   });
 
   await test.step("a Usage Grant names its Voice, not its id", async () => {
-    await m.getByRole("navigation", { name: "Library" }).getByRole("link", { name: "Voice", exact: true }).click();
-    await expect(m.getByRole("heading", { name: "Voice", level: 1 })).toBeVisible();
-    const src = await m.getByLabel("Pratinjau Nadia Indonesia, versi 1").getAttribute("src");
-    const voiceId = src?.match(/\/voices\/(\d+)\//)?.[1] ?? "";
-    expect(voiceId).not.toBe("");
     await m.getByRole("navigation", { name: "Klaim & izin" }).getByRole("link", { name: "Usage Grant" }).click();
     await m.getByRole("button", { name: "Catat Usage Grant" }).click();
     const dialog = m.getByRole("dialog");
     await dialog.getByRole("radio", { name: "Voice (suara)" }).click();
-    await dialog.getByLabel("ID Character atau Voice").fill(voiceId);
+    await dialog.getByLabel("Nama Voice").click();
+    await expect(m.getByRole("option", { name: "Nadia Indonesia" })).toHaveCount(0); // the Brand's own Voice needs no grant
+    await m.getByRole("option", { name: "Suara Agency" }).click(); // made by rights.spec.ts
+    await expect(m.getByRole("listbox")).toBeHidden();
     await dialog.getByLabel("Lingkup izin").fill("Iklan skincare");
     await dialog.getByLabel("Berlaku mulai").fill("2020-01-01T00:00");
     await dialog.getByLabel("Berlaku sampai").fill("2099-01-01T00:00");
     await dialog.getByRole("button", { name: "Simpan Usage Grant" }).click();
     await expect(dialog).toBeHidden();
-    const grant = m.getByRole("listitem").filter({ hasText: "Nadia Indonesia" }).first();
+    const grant = m.getByRole("listitem").filter({ hasText: "Suara Agency" }).first();
     await expect(grant).toContainText("Voice (suara)");
     await expect(grant).toContainText("Berlaku 1 Jan 2020 sampai 1 Jan 2099");
     await expect(grant).not.toContainText(/#\d|\d{2}\.\d{2}/); // no id, no clock time
-    await expect(grant.getByRole("button", { name: "Cabut izin Voice (suara) Nadia Indonesia" })).toBeVisible();
+    await expect(grant.getByRole("button", { name: "Cabut izin Voice (suara) Suara Agency" })).toBeVisible();
     await expectNoAxeViolations(m);
     await shot(m, "grants-light");
   });
@@ -319,6 +317,9 @@ test("an Account Manager builds a Voice and a Character, passes the five checks 
     await expect(v.getByText("woman", { exact: true })).toBeVisible();
     await expect(v.getByText("Deskripsi fisik")).toHaveCount(0);
     await expect(v.getByText(/warm olive skin/)).toHaveCount(0);
+    // Nor the gate evidence, nor who recorded and locked it.
+    await expect(v.getByRole("region", { name: "Pemeriksaan sebelum dikunci" })).toHaveCount(0);
+    await expect(v.getByRole("main")).not.toContainText(managerEmail);
     await expectNoAxeViolations(v);
     await v.getByRole("navigation", { name: "Library" }).getByRole("link", { name: "Voice", exact: true }).click();
     await expect(v.getByText("Anda hanya bisa melihat Voice milik Brand Katalog.")).toBeVisible();

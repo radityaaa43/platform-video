@@ -4,6 +4,7 @@ import { redirect, useFetcher, type ActionFunctionArgs } from "react-router";
 
 import { api } from "@/api/client";
 import type { components } from "@/api/schema";
+import { EmptyState } from "@/design-system/components/empty-state";
 import { MediaGrid, MediaTile } from "@/design-system/components/media-tile";
 import { Section } from "@/design-system/components/section";
 import { StatusBadge, type Tone } from "@/design-system/components/status-badge";
@@ -14,8 +15,10 @@ import { Checkbox } from "@/design-system/ui/checkbox";
 import { Dialog, DialogClose, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/design-system/ui/dialog";
 import { Field, FieldLabel, FieldSet } from "@/design-system/ui/field";
 import { Toggle } from "@/design-system/ui/toggle";
+import { ShotLimit } from "@/routes/generation-limit";
 import { failReasons, heldLine } from "@/routes/qc-form";
 import { roleLabels, type Shot } from "@/routes/storyboard-form";
+import { inFlight, shotQC } from "@/routes/variant-stage";
 
 type Take = components["schemas"]["ProductionTake"];
 type Production = components["schemas"]["StoryboardProduction"];
@@ -158,7 +161,7 @@ function TakeTile({
       meta={
         <>
           {`${sourceLabels[take.source]}, ${time.format(new Date(take.createdAt))}`}
-          {[...failReasons(take.qcReasons), heldLine(take.qcHeld)].filter(Boolean).map((r) => (
+          {[...failReasons(take), heldLine(take.qcHeld)].filter(Boolean).map((r) => (
             <span key={r} className="block">
               {r}
             </span>
@@ -216,7 +219,7 @@ function TakeTile({
 function ShotTakes({
   brandId,
   versionId,
-  others,
+  production,
   shot,
   takes,
   canManage,
@@ -225,7 +228,7 @@ function ShotTakes({
 }: {
   brandId: number;
   versionId: number;
-  others: OtherVariant[];
+  production: Production;
   shot: Shot;
   takes: Take[];
   canManage: boolean;
@@ -236,9 +239,21 @@ function ShotTakes({
   const panel = useRef<HTMLDivElement>(null);
   const number = (t: Take) => takes.indexOf(t) + 1;
   const pair = compare.length === 2 ? compare.map((id) => takes.find((t) => t.id === id)!) : [];
+  const label = `Shot ${shot.position}, ${roleLabels[shot.role]}`;
+  const limit = shotQC(takes, shot.id) === "failed" ? production.shots.find((s) => s.shotId === shot.id) : undefined;
   return (
     <div className="flex flex-col gap-3">
-      <h3 className="font-semibold">{`Shot ${shot.position}, ${roleLabels[shot.role]}`}</h3>
+      <h3 className="font-semibold">{label}</h3>
+      {limit ? (
+        <ShotLimit
+          label={label}
+          shot={limit}
+          versionId={versionId}
+          canRegenerate={canManage}
+          canExtend={production.canExtendLimit}
+          inFlight={inFlight(production.renderJobs, shot.id)}
+        />
+      ) : null}
       {pair.length === 2 ? (
         <div ref={panel} role="group" aria-label={`Perbandingan Shot ${shot.position}`} className="grid grid-cols-2 gap-3 rounded-container border bg-card p-3 sm:max-w-md">
           {pair.map((t) => (
@@ -264,7 +279,7 @@ function ShotTakes({
             key={t.id}
             brandId={brandId}
             versionId={versionId}
-            others={others}
+            others={production.otherVariants}
             take={t}
             number={number(t)}
             canManage={canManage}
@@ -289,7 +304,7 @@ export function TakeSelection({ brandId, versionId, production, shots, canManage
   const groups = shots
     .map((shot) => ({ shot, takes: production.takes.filter((t) => t.shotId === shot.id && t.kind === "video") }))
     .filter((g) => g.takes.length > 0);
-  if (groups.length === 0) return null;
+  if (groups.length === 0) return <EmptyState title="Belum ada Take" description="Take muncul di sini setelah gambar awal Shot lulus QC dan videonya selesai dibuat." />;
   return (
     <Section title="Selected Take">
       <p className="text-meta text-muted-foreground">
@@ -297,7 +312,7 @@ export function TakeSelection({ brandId, versionId, production, shots, canManage
       </p>
       <div className="flex flex-col gap-6">
         {groups.map(({ shot, takes }) => (
-          <ShotTakes key={shot.id} brandId={brandId} versionId={versionId} others={production.otherVariants} shot={shot} takes={takes} canManage={canManage} playing={playing} setPlaying={setPlaying} />
+          <ShotTakes key={shot.id} brandId={brandId} versionId={versionId} production={production} shot={shot} takes={takes} canManage={canManage} playing={playing} setPlaying={setPlaying} />
         ))}
       </div>
     </Section>

@@ -22,7 +22,7 @@ type characterImageJSON struct {
 	SHA256      string    `json:"sha256"`
 	Width       int32     `json:"width"`
 	Height      int32     `json:"height"`
-	CreatedBy   string    `json:"createdBy"`
+	CreatedBy   string    `json:"createdBy,omitempty"`
 	CreatedAt   time.Time `json:"createdAt"`
 	PurgeState  string    `json:"purgeState"`
 }
@@ -54,7 +54,7 @@ type characterVersionJSON struct {
 	Locked    bool                 `json:"locked"`
 	LockedAt  *time.Time           `json:"lockedAt,omitempty"`
 	LockedBy  string               `json:"lockedBy,omitempty"`
-	CreatedBy string               `json:"createdBy"`
+	CreatedBy string               `json:"createdBy,omitempty"`
 	CreatedAt time.Time            `json:"createdAt"`
 	Master    *characterImageJSON  `json:"master,omitempty"`
 	Angles    []characterImageJSON `json:"angles"`
@@ -81,7 +81,7 @@ type characterJSON struct {
 	ID        int64                  `json:"id"`
 	Name      string                 `json:"name"`
 	Persona   string                 `json:"persona"`
-	CreatedBy string                 `json:"createdBy"`
+	CreatedBy string                 `json:"createdBy,omitempty"`
 	CreatedAt time.Time              `json:"createdAt"`
 	Versions  []characterVersionJSON `json:"versions"`
 }

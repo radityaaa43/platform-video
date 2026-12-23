@@ -143,6 +143,20 @@ func (in ScheduleInput) at() (time.Time, time.Time, error) {
 	return time.Date(local.Year(), local.Month(), local.Day(), local.Hour(), local.Minute(), local.Second(), 0, loc).UTC(), local, nil
 }
 
+// authorizeScheduling checks that the actor may schedule, retry, hand over a manual upload and close Takedown Tasks on the Brand.
+// It reads the roles and the mandate in force through q, so a caller that acts passes its own transaction.
+func authorizeScheduling(ctx context.Context, q *db.Queries, actor access.Actor, brandID int64) error {
+	brand, err := brandAccess(ctx, q, actor, brandID)
+	if err != nil {
+		return err
+	}
+	in, err := mandate.InForce(ctx, q, brandID)
+	if err != nil {
+		return err
+	}
+	return access.AuthorizeScheduling(brand.HeldRoles, in.SelectsPublisher(actor.UserID))
+}
+
 func timestamptz(t time.Time) pgtype.Timestamptz { return pgtype.Timestamptz{Time: t, Valid: true} }
 
 // Schedule plans the newest version of a package for its account at the given local time. The version must be submitted and
@@ -163,7 +177,7 @@ func (s *Service) Schedule(ctx context.Context, actor access.Actor, brandID, pac
 	var id int64
 	err = pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
 		q := db.New(tx)
-		if err := authorize(ctx, q, actor, brandID, access.SchedulePublication); err != nil {
+		if err := authorizeScheduling(ctx, q, actor, brandID); err != nil {
 			return err
 		}
 		if _, err := q.LockPackage(ctx, db.LockPackageParams{ID: packageID, BrandID: brandID}); errors.Is(err, pgx.ErrNoRows) {
@@ -349,7 +363,7 @@ func (s *Service) ListIntents(ctx context.Context, actor access.Actor, brandID i
 		return Intents{}, err
 	}
 	in, err := mandate.InForce(ctx, q, brandID)
-	return Intents{Brand: brand, CanSchedule: access.AuthorizeBrand(brand.HeldRoles, access.SchedulePublication) == nil, AutoPublication: in.AutoPublication, Intents: list}, err
+	return Intents{Brand: brand, CanSchedule: access.AuthorizeScheduling(brand.HeldRoles, in.SelectsPublisher(actor.UserID)) == nil, AutoPublication: in.AutoPublication, Intents: list}, err
 }
 
 // Retry asks the publish worker to settle an uncertain or failed intent: it first asks the channel whether the post exists and
@@ -361,7 +375,7 @@ func (s *Service) Retry(ctx context.Context, actor access.Actor, brandID, intent
 	}
 	err = pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
 		q := db.New(tx)
-		if err := authorize(ctx, q, actor, brandID, access.SchedulePublication); err != nil {
+		if err := authorizeScheduling(ctx, q, actor, brandID); err != nil {
 			return err
 		}
 		in, err := q.LockIntent(ctx, db.LockIntentParams{ID: intentID, BrandID: brandID})
@@ -390,7 +404,7 @@ func (s *Service) CompleteTakedown(ctx context.Context, actor access.Actor, bran
 	var intentID int64
 	err := pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
 		q := db.New(tx)
-		if err := authorize(ctx, q, actor, brandID, access.SchedulePublication); err != nil {
+		if err := authorizeScheduling(ctx, q, actor, brandID); err != nil {
 			return err
 		}
 		if _, err := q.GetTakedownTask(ctx, db.GetTakedownTaskParams{ID: taskID, BrandID: brandID}); errors.Is(err, pgx.ErrNoRows) {

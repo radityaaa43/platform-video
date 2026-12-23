@@ -290,8 +290,8 @@ export interface paths {
          * Records the QC decision of a video Take: PASS or FAIL for each critical aspect. A FAIL on any aspect makes the
          *     review FAIL and holds the Shot; a PASS needs every aspect that applies judged (else 400 invalid_input): all seven for a
          *     Take of a Talking Shot, and the six others for any other Take, whose lip-sync is not applicable, so it is not
-         *     accepted and not stored. The record stores the aspects, the reviewer, kind "human" and the Brand Mandate version
-         *     in force. A Take is reviewed once (409 already_reviewed); only a video Take is reviewed (409 take_not_reviewable).
+         *     accepted and not stored. A FAIL needs notes that say why (400 reason_required). The record stores the aspects, the
+         *     reviewer, kind "human" and the Brand Mandate version in force. A Take is reviewed once (409 already_reviewed); only a video Take is reviewed (409 take_not_reviewable).
          *     With Segregation of Duties on, the user who created the Take gets 403, and so does everyone when nothing records
          *     who created it (403 creator_unknown). QC Reviewer only. Records take.reviewed. Needs X-CSRF-Token.
          */
@@ -391,7 +391,8 @@ export interface paths {
         /**
          * Records Final Video QC of a Video Version, assembled or External Finish: PASS or FAIL for each aspect (continuity,
          *     audio, subtitles, cta, ai_disclosure, claims, export_spec). A FAIL on any aspect makes the review FAIL and the Video
-         *     Version not packageable; a PASS needs all seven judged (else 400 invalid_input). The record stores the aspects, the
+         *     Version not packageable and needs notes that tell the Editor why (else 400 reason_required); a PASS needs all
+         *     seven judged (else 400 invalid_input). The record stores the aspects, the
          *     reviewer, kind "human" and the Brand Mandate version in force. A Video Version is reviewed once (409
          *     already_reviewed); a changed mind is a new Video Version. An assembled version that a newer one replaced is not
          *     reviewed any more (409 video_version_superseded). A review of an External Finish judges the uploaded file,
@@ -1771,7 +1772,7 @@ export interface paths {
         /**
          * Record that the Brand may use an Agency-owned Character (its face) or Voice for a scope and period.
          *     Account Manager assigned on the Brand, or Agency Admin assigned on it (any role); the other roles get 403.
-         *     Needs X-CSRF-Token.
+         *     An asset that listUsageGrants does not offer as grantable answers 400 invalid_input. Needs X-CSRF-Token.
          */
         post: operations["createUsageGrant"];
         delete?: never;
@@ -1941,7 +1942,7 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** The evidence file of a recorded check, streamed with the policy checked on every request. */
+        /** The evidence file of a recorded check, streamed with the policy checked on every request. Agency staff only. */
         get: operations["previewCharacterEvidence"];
         put?: never;
         post?: never;
@@ -2275,6 +2276,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/agency/characters/{characterId}/versions/{version}/images/{imageId}/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                characterId: number;
+                version: number;
+                imageId: number;
+            };
+            cookie?: never;
+        };
+        /** Like previewCharacterImage, for a Character the Agency owns. Agency Admin and Account Manager only. */
+        get: operations["previewAgencyCharacterImage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/agency/characters/{characterId}/versions/{version}/studies": {
         parameters: {
             query?: never;
@@ -2436,6 +2458,26 @@ export interface paths {
         put?: never;
         /** Like createVoice, for a Voice the Agency owns. Agency Admin and Account Manager only. */
         post: operations["createAgencyVoice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agency/voices/{voiceId}/versions/{version}/audio": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                voiceId: number;
+                version: number;
+            };
+            cookie?: never;
+        };
+        /** Like previewVoiceVersion, for a Voice the Agency owns. Agency Admin and Account Manager only. */
+        get: operations["previewAgencyVoiceVersion"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2693,6 +2735,35 @@ export interface paths {
          */
         put: operations["reorderShots"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/brands/{brandId}/storyboard-versions/{versionId}/spread": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                versionId: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Spreads the difference between this draft's total and the Campaign target over its Shots, all or nothing, one second
+         *     per Shot in turn and each within 1 to 60 seconds. The Shots only this version lists take it first, so the other
+         *     Variants keep their totals; the Shots other versions list give only what is left, by the rules of updateShot: a used
+         *     one forks, an unused shared one changes in every draft that lists it. A draft on target is left as it is.
+         *     `shots` is the whole draft the caller saw, in order; 409 storyboard_changed answers, and nothing changes, when any
+         *     Shot was saved, replaced, added or moved since. Also 409 duration_unreachable when these Shots cannot total the
+         *     target, version_locked once locked. Editor and Account Manager only. Records shot.updated or shot.forked per
+         *     changed Shot. Needs X-CSRF-Token.
+         */
+        post: operations["spreadDuration"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3061,7 +3132,7 @@ export interface components {
                     measuredAt: string;
                     /** Format: date-time */
                     recordedAt: string;
-                    /** @description The email of the person who entered a manual reading. */
+                    /** @description The email of the person who entered a manual reading. Absent for a Client role. */
                     enteredBy?: string;
                     /** @description The adapter that read an api reading. */
                     adapter?: string;
@@ -3185,6 +3256,7 @@ export interface components {
             scheduledAt: string;
             /** @enum {string} */
             status: "scheduled" | "held" | "upload_ready" | "sent" | "published" | "failed" | "uncertain";
+            publicationStatus: components["schemas"]["PublicationStatus"];
             /** @description The key every send of this intent carries, so the channel can be asked whether a send reached it. */
             operationId: string;
             /** @description The channel's ID of the post, stored before the intent counts as published. */
@@ -3237,6 +3309,14 @@ export interface components {
             }[];
         };
         /**
+         * @description Where a Publication Package stands, from draft through approval and schedule to its Post; the one status to show for it.
+         *     approved also covers a package submitted under a mandate that waives Approval. upload_ready waits for a Publisher to
+         *     upload it by hand; uncertain means the channel may have accepted the send; on_hold means its Post was held back. A
+         *     Revision Request outranks the schedule.
+         * @enum {string}
+         */
+        PublicationStatus: "draft" | "waiting_for_approval" | "revision_requested" | "approved" | "scheduled" | "upload_ready" | "sending" | "uncertain" | "failed" | "on_hold" | "live";
+        /**
          * @description The newest version of a Publication Package: a Video Version with a caption, cover, AI Disclosure, account and channel
          *     (ADR 0004). A submitted version never changes; a change is the next version.
          */
@@ -3276,6 +3356,7 @@ export interface components {
             version: number;
             /** @enum {string} */
             status: "draft" | "submitted";
+            publicationStatus: components["schemas"]["PublicationStatus"];
             caption: string;
             /** @enum {string} */
             captionSource: "none" | "ai" | "editor";
@@ -3353,7 +3434,7 @@ export interface components {
             version: number;
             /** Format: date-time */
             createdAt: string;
-            /** @description Email of the Account Manager who wrote it; null for version 1. */
+            /** @description Email of the Account Manager who wrote it; null for version 1 and for a Client role. */
             createdBy: string | null;
             /** @description One switch for Brand Approval and human QC (ADR 0011). Off: Automated QC decides and packages need no Brand Approver. */
             approvalAndQcRequired: boolean;
@@ -3368,6 +3449,7 @@ export interface components {
             autoPublication: boolean;
             generationLimit: components["schemas"]["GenerationLimit"];
             brandApprovers: components["schemas"]["MandatePerson"][];
+            /** @description Always empty for a Client role. */
             publishers: components["schemas"]["MandatePerson"][];
         };
         BrandMandate: {
@@ -3375,6 +3457,8 @@ export interface components {
             /** @description True for an Account Manager assigned to the Brand. */
             canManage: boolean;
             version: components["schemas"]["MandateVersion"];
+            /** @description Emails of the Brand's active Account Managers, whom to ask for a change. Shown to Agency staff and to a Brand Approver the version does not select; empty for other Client roles. */
+            accountManagers: string[];
             /** @description Active people holding the role on the Brand. Empty unless canManage. */
             candidates: {
                 brandApprovers: components["schemas"]["MandatePerson"][];
@@ -3423,6 +3507,11 @@ export interface components {
         CreateInvitation: {
             email: string;
             role: components["schemas"]["BrandRole"];
+            /**
+             * @description Also select the person in the Brand Mandate (default false), as a new version by the inviter once the Invitation is accepted. Skipped when the inviter may no longer manage the mandate by then.
+             *     Only for brand_approver and publisher (else 400), and only from someone who may manage the mandate (else 403).
+             */
+            selectInMandate?: boolean;
         };
         /** @enum {string} */
         InvitationStatus: "pending" | "accepted" | "expired" | "revoked";
@@ -3456,6 +3545,11 @@ export interface components {
         GrantBrandAssignment: {
             email: string;
             role: components["schemas"]["BrandRole"];
+            /**
+             * @description Also select the person in the Brand Mandate (default false), as a new version recorded with the grant.
+             *     Only for brand_approver and publisher (else 400), and only from someone who may manage the mandate (else 403).
+             */
+            selectInMandate?: boolean;
         };
         AgencyUser: {
             /** Format: int64 */
@@ -3657,8 +3751,8 @@ export interface components {
              * @description Videos only.
              */
             durationMs?: number;
-            /** @description Email of the person who imported it. */
-            importedBy: string;
+            /** @description Email of the person who imported it. Absent for a Client role. */
+            importedBy?: string;
             /** Format: date-time */
             importedAt: string;
             purgeState: components["schemas"]["PurgeState"];
@@ -3695,8 +3789,8 @@ export interface components {
              * @description How many Shots use this version; 0 until Shots exist.
              */
             usageCount: number;
-            /** @description Email of the person who uploaded it. */
-            createdBy: string;
+            /** @description Email of the person who uploaded it. Absent for a Client role. */
+            createdBy?: string;
             /** Format: date-time */
             createdAt: string;
             purgeState: components["schemas"]["PurgeState"];
@@ -3752,8 +3846,8 @@ export interface components {
             width: number;
             /** Format: int32 */
             height: number;
-            /** @description Email of the person who uploaded it. */
-            createdBy: string;
+            /** @description Email of the person who uploaded it. Absent for a Client role. */
+            createdBy?: string;
             /** Format: date-time */
             createdAt: string;
             purgeState: components["schemas"]["PurgeState"];
@@ -3797,15 +3891,17 @@ export interface components {
             locked: boolean;
             /** Format: date-time */
             lockedAt?: string;
+            /** @description Email of the person who locked it. Absent for a Client role. */
             lockedBy?: string;
-            createdBy: string;
+            /** @description Absent for a Client role. */
+            createdBy?: string;
             /** Format: date-time */
             createdAt: string;
             master?: components["schemas"]["CharacterImage"];
             angles: components["schemas"]["CharacterImage"][];
-            /** @description Every recorded check, oldest first. */
+            /** @description Every recorded check, oldest first. Always empty for a Client role. */
             checks: components["schemas"]["CharacterCheck"][];
-            /** @description The gate checks not yet satisfied; empty once the version can be locked, and always empty when it is locked. */
+            /** @description The gate checks not yet satisfied; empty once the version can be locked, and always empty when it is locked or for a Client role. */
             missing: components["schemas"]["GateGap"][];
             /** @description The noun the Prompt Templates name, such as "woman"; empty until set. Locked versions from before it existed read "person". */
             subject: string;
@@ -3895,7 +3991,8 @@ export interface components {
             name: string;
             /** @description The description of the presenter. */
             persona: string;
-            createdBy: string;
+            /** @description Absent for a Client role. */
+            createdBy?: string;
             /** Format: date-time */
             createdAt: string;
             /** @description Newest version first. */
@@ -3935,7 +4032,8 @@ export interface components {
             /** Format: int64 */
             size: number;
             sha256: string;
-            createdBy: string;
+            /** @description Absent for a Client role. */
+            createdBy?: string;
             /** Format: date-time */
             createdAt: string;
             purgeState: components["schemas"]["PurgeState"];
@@ -3974,7 +4072,8 @@ export interface components {
              * @description Exclusive.
              */
             validUntil: string;
-            createdBy: string;
+            /** @description Absent for a Client role. */
+            createdBy?: string;
             /** Format: date-time */
             createdAt: string;
         };
@@ -4151,6 +4250,17 @@ export interface components {
             /** @description The user may record and revoke Usage Grants in this Brand. */
             canManage: boolean;
             grants: components["schemas"]["UsageGrant"][];
+            /** @description What a new Usage Grant may cover, the Agency's own Characters and then Voices, by name. Empty without canManage. */
+            grantable: components["schemas"]["GrantableAsset"][];
+        };
+        GrantableAsset: {
+            /** @enum {string} */
+            assetKind: "character" | "voice";
+            /** Format: int64 */
+            assetId: number;
+            name: string;
+            /** @description The Character's master portrait or the Voice's preview audio, under the policy of the Agency library. Absent when it has none. */
+            previewUrl?: string;
         };
         CampaignInput: {
             /** @description Unique in the Brand ignoring case; 409 name_taken otherwise. */
@@ -4227,6 +4337,18 @@ export interface components {
             skus: number;
             /** @description A locked Character Version a Campaign may pin: the Brand's own, or an Agency one under a valid Usage Grant. */
             hasLockedCharacter: boolean;
+            /** @description The Brand has a Voice Version with a vendor voice ID. */
+            hasVoice: boolean;
+            /** @description The Brand has the two Scenes the Character acceptance gate tests. */
+            hasTestScenes: boolean;
+            /** @description At least one SKU has an image Reference. */
+            hasSkuPhoto: boolean;
+            /** @description The Brand has an Approved Claim valid today. */
+            hasClaim: boolean;
+            /** @description At least one Brand account is recorded. */
+            hasAccount: boolean;
+            /** @description The mandate in force waives Approval, or authorizes a Brand Approver who still holds the role. */
+            approvalReady: boolean;
             /** @description Variants whose latest Storyboard Version is locked and has no Video Version yet. */
             variantsInProduction: number;
             /** @description Video Takes of the Brand with no review. */
@@ -4306,6 +4428,12 @@ export interface components {
             /** @description The cost of the Shots this Variant owns, never the shared ones. Only for an Agency Admin; omitted for everyone else. */
             cost?: components["schemas"]["CostTotals"];
             video?: components["schemas"]["VariantVideo"];
+            /**
+             * @description The status of the Variant's furthest package; absent until one is submitted. The Variant counts as a delivered
+             *     Deliverable exactly when this is neither waiting_for_approval nor revision_requested. A role that may not see packages reads on_hold and failed as
+             *     approved, and upload_ready, sending and uncertain as scheduled.
+             */
+            publicationStatus?: components["schemas"]["PublicationStatus"];
         };
         /**
          * @description Where the newest Video Version of a Variant's latest Storyboard Version stands, for the Campaign production board.
@@ -4455,6 +4583,12 @@ export interface components {
              */
             productState: "closed" | "open" | "in_use" | null;
         };
+        ShotBase: {
+            /** Format: int64 */
+            shotId: number;
+            /** @description The version of the Shot the caller saw. */
+            baseVersion: number;
+        };
         ShotInput: {
             /** @description The version of the Shot the edit was made from. */
             baseVersion: number;
@@ -4551,6 +4685,10 @@ export interface components {
              * @enum {string}
              */
             qc?: "PASS" | "FAIL";
+            /** @description The aspects that failed its Take QC; absent unless qc is FAIL. */
+            qcFailed?: string[];
+            /** @description The QC Reviewer's note on a FAIL, so the Editor knows what to regenerate; absent otherwise. */
+            qcNotes?: string;
             /** @description Why each failed aspect failed, as Automated QC said, so the Editor knows what to regenerate; absent when nothing failed or the decision was a QC Reviewer's. */
             qcReasons?: {
                 [key: string]: string;
@@ -5321,7 +5459,7 @@ export interface components {
              * @description null while the version is a draft.
              */
             lockedAt: string | null;
-            /** @description The email of the person who locked it. */
+            /** @description The email of the person who locked it; null for a draft and for a Client role. */
             lockedBy: string | null;
             plan: components["schemas"]["StoryboardPlan"];
             /** @description The Step 06 conditions a draft does not meet yet, the same list a refused lock returns (gate_failed). Empty when the draft can be locked. Absent for a locked version and for roles that may not lock. The lock still checks again. */
@@ -5348,8 +5486,8 @@ export interface components {
             totalSeconds: number;
             shots: components["schemas"]["Shot"][];
             options?: components["schemas"]["StoryboardOptions"];
-            /** @description The script planner drafted this version. An Editor must review and lock it before production. */
-            draftedByAi: boolean;
+            /** @description The script planner drafted this version. An Editor must review and lock it before production. Absent for a Client role. */
+            draftedByAi?: boolean;
             /** @description What the AI draft cost, information only (ADR 0013). Present only for Agency staff roles, never for a Brand Approver or Client Viewer. */
             draft?: {
                 provider: string;
@@ -5938,6 +6076,7 @@ export interface operations {
                     aspects: {
                         [key: string]: "PASS" | "FAIL";
                     };
+                    /** @description Required when an aspect is FAIL. */
                     notes?: string;
                 };
             };
@@ -6068,6 +6207,7 @@ export interface operations {
                     aspects: {
                         [key: string]: "PASS" | "FAIL";
                     };
+                    /** @description Required when an aspect is FAIL. */
                     notes?: string;
                 };
             };
@@ -6949,7 +7089,7 @@ export interface operations {
                 content: {
                     "application/json": {
                         brand: components["schemas"]["Brand"];
-                        /** @description The user may schedule, retry and close Takedown Tasks in this Brand. */
+                        /** @description The user may schedule, retry and close Takedown Tasks in this Brand: an Account Manager, or a Publisher the Brand Mandate in force selects. */
                         canSchedule: boolean;
                         /** @description The mandate in force has Auto Publication on. */
                         autoPublication: boolean;
@@ -8128,6 +8268,7 @@ export interface operations {
             200: components["responses"]["ReferenceContent"];
             206: components["responses"]["ReferenceContent"];
             401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
             404: components["responses"]["Error"];
             416: components["responses"]["RangeNotSatisfiable"];
         };
@@ -8660,6 +8801,28 @@ export interface operations {
             409: components["responses"]["Error"];
         };
     };
+    previewAgencyCharacterImage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                characterId: number;
+                version: number;
+                imageId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["ReferenceContent"];
+            206: components["responses"]["ReferenceContent"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            410: components["responses"]["Error"];
+            416: components["responses"]["RangeNotSatisfiable"];
+        };
+    };
     listAgencyCharacterStudies: {
         parameters: {
             query?: never;
@@ -8920,6 +9083,27 @@ export interface operations {
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             409: components["responses"]["Error"];
+        };
+    };
+    previewAgencyVoiceVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                voiceId: number;
+                version: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["ReferenceContent"];
+            206: components["responses"]["ReferenceContent"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            410: components["responses"]["Error"];
+            416: components["responses"]["RangeNotSatisfiable"];
         };
     };
     getMandate: {
@@ -9300,6 +9484,40 @@ export interface operations {
         };
         responses: {
             /** @description The Storyboard Version in its new order. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoryboardVersion"];
+                };
+            };
+            400: components["responses"]["InvalidCampaign"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    spreadDuration: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                versionId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    shots: components["schemas"]["ShotBase"][];
+                };
+            };
+        };
+        responses: {
+            /** @description The Storyboard Version, on target. */
             200: {
                 headers: {
                     [name: string]: unknown;

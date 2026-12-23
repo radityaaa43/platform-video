@@ -28,7 +28,7 @@ type voiceVersionJSON struct {
 	ContentType string    `json:"contentType"`
 	Size        int64     `json:"size"`
 	SHA256      string    `json:"sha256"`
-	CreatedBy   string    `json:"createdBy"`
+	CreatedBy   string    `json:"createdBy,omitempty"`
 	CreatedAt   time.Time `json:"createdAt"`
 	PurgeState  string    `json:"purgeState"`
 	// null on a version saved before voice IDs were asked for

@@ -83,7 +83,7 @@ type Options struct {
 }
 
 // VersionView is one Storyboard Version with its Shots in order. Options is nil for roles that may not edit and for a
-// locked version. LockedAt and LockedBy (an email) are empty for a draft. Plan is what the lock implies for production.
+// locked version. LockedAt and LockedBy (an email) are empty for a draft, and LockedBy for a Client role. Plan is what the lock implies for production.
 type VersionView struct {
 	LockedAt                        *time.Time
 	LockedBy                        string
@@ -100,8 +100,9 @@ type VersionView struct {
 	// Production is the Render Jobs and Takes of a locked version's Shots. It is nil for a draft and for roles without
 	// access.ReadProduction: vendor, Provider and the price of a job stay with Agency staff.
 	Production *Production
-	// DraftedByAI marks a version the script planner drafted: an Editor must review and lock it before production.
-	DraftedByAI bool
+	// DraftedByAI marks a version the script planner drafted: an Editor must review and lock it before production. nil for a
+	// Client role, which is not told.
+	DraftedByAI *bool
 	Draft       *Draft // what the draft cost; nil for roles without access.ReadProduction
 	// LockGaps are the Step 06 conditions the draft does not meet yet, the same list a refused lock returns. It is nil for a
 	// locked version and for roles that may not lock; empty when the draft can be locked.
@@ -122,6 +123,8 @@ type Take struct {
 	Kind, Source            string
 	CreatedAt               time.Time
 	QC                      string            // "PASS", "FAIL", or "" until its Take QC is recorded
+	QCFailed                []string          // the aspects that failed; nil unless QC is "FAIL"
+	QCNotes                 string            // the QC Reviewer's note on a FAIL; "" otherwise
 	QCReasons               map[string]string // why each failed aspect failed, as Automated QC said; nil otherwise
 	QCHeld                  []string          // the aspects an unreviewed Take waits on a QC Reviewer for: Automated QC could not verify them
 	Selected                bool              // the Shot's Selected Take in this Storyboard Version (ADR-0016)
@@ -215,6 +218,9 @@ func loadProduction(ctx context.Context, q *db.Queries, brandID, versionID int64
 	}
 	for i, t := range takes {
 		out.Takes[i] = Take{ID: t.ID, ShotID: t.ShotID.Int64, RenderJobID: t.RenderJobID, Kind: t.Kind, Source: t.Source, CreatedAt: t.CreatedAt.Time, QC: qcOf[t.ID].Qc, Selected: qcOf[t.ID].Selected, HasPoster: t.PosterUri != "", PurgeState: t.PurgeState}
+		if f := qcOf[t.ID].Failed; len(f) > 0 {
+			out.Takes[i].QCFailed, out.Takes[i].QCNotes = f, qcOf[t.ID].Notes
+		}
 		if h := qcOf[t.ID].Held; len(h) > 0 {
 			out.Takes[i].QCHeld = h
 		}
@@ -281,7 +287,11 @@ func versionView(ctx context.Context, q *db.Queries, brand db.GetBrandAccessRow,
 	out := VersionView{
 		Brand: brand, CanManage: canDo(brand, access.ManageStoryboards), ID: v.ID, VariantID: v.VariantID, AdID: v.AdID, CampaignID: v.CampaignID,
 		Version: v.Version, OrderVersion: v.OrderVersion, VariantPosition: v.VariantPosition, CoreMessage: v.CoreMessage, CampaignName: v.CampaignName,
-		TargetSeconds: v.TargetDurationSeconds, Shots: shots, DraftedByAI: v.DraftedByAi,
+		TargetSeconds: v.TargetDurationSeconds, Shots: shots,
+	}
+	staff := canDo(brand, access.ReadProductionNotes)
+	if staff {
+		out.DraftedByAI = &v.DraftedByAi
 	}
 	if v.DraftedByAi && canDo(brand, access.ReadProduction) {
 		d, err := q.GetAdDraft(ctx, db.GetAdDraftParams{AdID: pgtype.Int8{Int64: v.AdID, Valid: true}, BrandID: brand.ID})
@@ -291,7 +301,10 @@ func versionView(ctx context.Context, q *db.Queries, brand db.GetBrandAccessRow,
 		out.Draft = &Draft{Provider: d.Provider, Model: d.Model, EstimatedMicros: d.EstimatedCostMicros, ActualMicros: d.ActualCostMicros.Int64}
 	}
 	if v.LockedAt.Valid {
-		out.LockedAt, out.LockedBy = &v.LockedAt.Time, v.LockedBy.String
+		out.LockedAt = &v.LockedAt.Time
+		if staff {
+			out.LockedBy = v.LockedBy.String
+		}
 	}
 	for _, sh := range shots {
 		out.TotalSeconds += sh.DurationSeconds
@@ -471,110 +484,113 @@ func (s *Service) UpdateShot(ctx context.Context, actor access.Actor, brandID, v
 	var out Shot
 	err := pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
 		q := db.New(tx)
-		brand, err := authorize(ctx, q, actor, brandID, access.ManageStoryboards)
-		if err != nil {
+		if _, err := authorize(ctx, q, actor, brandID, access.ManageStoryboards); err != nil {
 			return err
 		}
 		v, err := draftVersion(ctx, q, brandID, versionID)
 		if err != nil {
 			return err
 		}
-		_, err = q.GetStoryboardShotPosition(ctx, db.GetStoryboardShotPositionParams{VersionID: versionID, ShotID: shotID, BrandID: brandID})
-		if errors.Is(err, pgx.ErrNoRows) {
-			shots, err := loadShots(ctx, q, brandID, versionID)
-			if err != nil {
-				return err
-			}
-			if slices.ContainsFunc(shots, func(sh Shot) bool { return sh.ParentShotID != nil && *sh.ParentShotID == shotID }) {
-				return ErrChanged // a fork took its place
-			}
-		}
-		if err != nil {
-			return notFound(err)
-		}
-		if in.BaseVersion < 1 {
-			return &InvalidError{Fields: []string{"baseVersion"}}
-		}
-		// Serialises with a lock of any version listing the Shot, so "used" cannot turn true after this reads it.
-		version, err := q.LockShot(ctx, db.LockShotParams{ID: shotID, BrandID: brandID})
-		if err != nil {
-			return err
-		}
-		if version != in.BaseVersion {
-			return ErrChanged
-		}
-		in.Action, in.Dialogue = strings.TrimSpace(in.Action), strings.TrimSpace(in.Dialogue)
-		in.SourceAssetIDs = slices.Compact(slices.Sorted(slices.Values(in.SourceAssetIDs)))
-		in.ClaimIDs = slices.Compact(slices.Sorted(slices.Values(in.ClaimIDs)))
-		bad, err := s.check(ctx, q, brandID, v.AdID, in)
-		if err != nil {
-			return err
-		}
-		if len(bad) > 0 {
-			return &InvalidError{Fields: bad}
-		}
-		route, chosen := in.ProductionRoute, in.ProductionRoute != ""
-		if !chosen {
-			route = SuggestRoute(in.Action)
-		}
-		target, action := shotID, "shot.updated"
-		used, err := q.CountLockedStoryboardUses(ctx, db.CountLockedStoryboardUsesParams{ShotID: shotID, BrandID: brandID})
-		if err != nil {
-			return err
-		}
-		var meta map[string]string
-		if used > 0 {
-			current, err := pick(ctx, q, brandID, versionID, shotID)
-			if err != nil {
-				return err
-			}
-			if current.sameSpec(in, route) {
-				out = current
-				return nil
-			}
-			if target, err = q.ForkShot(ctx, db.ForkShotParams{VariantID: v.VariantID, ID: shotID, BrandID: brandID}); err != nil {
-				return err
-			}
-			if err := q.ReplaceStoryboardShot(ctx, db.ReplaceStoryboardShotParams{NewShotID: target, VersionID: versionID, BrandID: brandID, ShotID: shotID}); err != nil {
-				return err
-			}
-			if err := q.BumpStoryboardOrder(ctx, db.BumpStoryboardOrderParams{ID: versionID, BrandID: brandID}); err != nil {
-				return err
-			}
-			action, meta = "shot.forked", map[string]string{"from": strconv.FormatInt(shotID, 10)}
-		}
-		if err := q.UpdateShot(ctx, db.UpdateShotParams{
-			ID: target, BrandID: brandID, DurationSeconds: int32(in.DurationSeconds), Framing: in.Framing, Action: in.Action, Dialogue: in.Dialogue,
-			AudioMode: in.AudioMode, ProductionRoute: route, RouteChosen: chosen, SkuID: ptrInt8(in.SKUID), SkuAssetID: ptrInt8(in.SKUAssetID),
-			SceneVersionID: ptrInt8(in.SceneVersionID), ProductState: ptrText(in.ProductState), UpdatedAt: pgtype.Timestamptz{Time: s.now(), Valid: true},
-		}); err != nil {
-			return err
-		}
-		if err := q.DeleteShotSourceAssets(ctx, db.DeleteShotSourceAssetsParams{ShotID: target, BrandID: brandID}); err != nil {
-			return err
-		}
-		if err := q.InsertShotSourceAssets(ctx, db.InsertShotSourceAssetsParams{ShotID: target, BrandID: brandID, ReferenceFileIds: in.SourceAssetIDs}); err != nil {
-			return err
-		}
-		if err := q.DeleteShotClaims(ctx, db.DeleteShotClaimsParams{ShotID: target, BrandID: brandID}); err != nil {
-			return err
-		}
-		if err := q.InsertShotClaims(ctx, db.InsertShotClaimsParams{ShotID: target, BrandID: brandID, ClaimIds: in.ClaimIDs}); err != nil {
-			return err
-		}
-		if err := audit.Record(ctx, q, audit.Event{Actor: actor.UserID, Action: action, Brand: brandID, SubjectType: "shot", SubjectID: target, Metadata: meta}); err != nil {
-			return err
-		}
-		out, err = pick(ctx, q, brand.ID, versionID, target)
+		out, err = s.updateShot(ctx, q, actor, brandID, v, shotID, in)
 		return err
 	})
 	return out, err
 }
 
+// updateShot is UpdateShot inside the caller's transaction, which holds the row lock of the draft v.
+func (s *Service) updateShot(ctx context.Context, q *db.Queries, actor access.Actor, brandID int64, v db.GetStoryboardVersionRow, shotID int64, in ShotInput) (Shot, error) {
+	_, err := q.GetStoryboardShotPosition(ctx, db.GetStoryboardShotPositionParams{VersionID: v.ID, ShotID: shotID, BrandID: brandID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		shots, err := loadShots(ctx, q, brandID, v.ID)
+		if err != nil {
+			return Shot{}, err
+		}
+		if slices.ContainsFunc(shots, func(sh Shot) bool { return sh.ParentShotID != nil && *sh.ParentShotID == shotID }) {
+			return Shot{}, ErrChanged // a fork took its place
+		}
+	}
+	if err != nil {
+		return Shot{}, notFound(err)
+	}
+	if in.BaseVersion < 1 {
+		return Shot{}, &InvalidError{Fields: []string{"baseVersion"}}
+	}
+	// Serialises with a lock of any version listing the Shot, so "used" cannot turn true after this reads it.
+	version, err := q.LockShot(ctx, db.LockShotParams{ID: shotID, BrandID: brandID})
+	if err != nil {
+		return Shot{}, err
+	}
+	if version != in.BaseVersion {
+		return Shot{}, ErrChanged
+	}
+	in.Action, in.Dialogue = strings.TrimSpace(in.Action), strings.TrimSpace(in.Dialogue)
+	in.SourceAssetIDs = slices.Compact(slices.Sorted(slices.Values(in.SourceAssetIDs)))
+	in.ClaimIDs = slices.Compact(slices.Sorted(slices.Values(in.ClaimIDs)))
+	bad, err := s.check(ctx, q, brandID, v.AdID, in)
+	if err != nil {
+		return Shot{}, err
+	}
+	if len(bad) > 0 {
+		return Shot{}, &InvalidError{Fields: bad}
+	}
+	route, chosen := in.ProductionRoute, in.ProductionRoute != ""
+	if !chosen {
+		route = SuggestRoute(in.Action)
+	}
+	target, action := shotID, "shot.updated"
+	used, err := q.CountLockedStoryboardUses(ctx, db.CountLockedStoryboardUsesParams{ShotID: shotID, BrandID: brandID})
+	if err != nil {
+		return Shot{}, err
+	}
+	var meta map[string]string
+	if used > 0 {
+		current, err := pick(ctx, q, brandID, v.ID, shotID)
+		if err != nil {
+			return Shot{}, err
+		}
+		if current.sameSpec(in, route) {
+			return current, nil
+		}
+		if target, err = q.ForkShot(ctx, db.ForkShotParams{VariantID: v.VariantID, ID: shotID, BrandID: brandID}); err != nil {
+			return Shot{}, err
+		}
+		if err := q.ReplaceStoryboardShot(ctx, db.ReplaceStoryboardShotParams{NewShotID: target, VersionID: v.ID, BrandID: brandID, ShotID: shotID}); err != nil {
+			return Shot{}, err
+		}
+		if err := q.BumpStoryboardOrder(ctx, db.BumpStoryboardOrderParams{ID: v.ID, BrandID: brandID}); err != nil {
+			return Shot{}, err
+		}
+		action, meta = "shot.forked", map[string]string{"from": strconv.FormatInt(shotID, 10)}
+	}
+	if err := q.UpdateShot(ctx, db.UpdateShotParams{
+		ID: target, BrandID: brandID, DurationSeconds: int32(in.DurationSeconds), Framing: in.Framing, Action: in.Action, Dialogue: in.Dialogue,
+		AudioMode: in.AudioMode, ProductionRoute: route, RouteChosen: chosen, SkuID: ptrInt8(in.SKUID), SkuAssetID: ptrInt8(in.SKUAssetID),
+		SceneVersionID: ptrInt8(in.SceneVersionID), ProductState: ptrText(in.ProductState), UpdatedAt: pgtype.Timestamptz{Time: s.now(), Valid: true},
+	}); err != nil {
+		return Shot{}, err
+	}
+	if err := q.DeleteShotSourceAssets(ctx, db.DeleteShotSourceAssetsParams{ShotID: target, BrandID: brandID}); err != nil {
+		return Shot{}, err
+	}
+	if err := q.InsertShotSourceAssets(ctx, db.InsertShotSourceAssetsParams{ShotID: target, BrandID: brandID, ReferenceFileIds: in.SourceAssetIDs}); err != nil {
+		return Shot{}, err
+	}
+	if err := q.DeleteShotClaims(ctx, db.DeleteShotClaimsParams{ShotID: target, BrandID: brandID}); err != nil {
+		return Shot{}, err
+	}
+	if err := q.InsertShotClaims(ctx, db.InsertShotClaimsParams{ShotID: target, BrandID: brandID, ClaimIds: in.ClaimIDs}); err != nil {
+		return Shot{}, err
+	}
+	if err := audit.Record(ctx, q, audit.Event{Actor: actor.UserID, Action: action, Brand: brandID, SubjectType: "shot", SubjectID: target, Metadata: meta}); err != nil {
+		return Shot{}, err
+	}
+	return pick(ctx, q, brandID, v.ID, target)
+}
+
 // check names the fields of in that are out of range or point at something the Ad or Brand does not have.
 func (s *Service) check(ctx context.Context, q *db.Queries, brandID, adID int64, in ShotInput) ([]string, error) {
 	var bad []string
-	if in.DurationSeconds < 1 || in.DurationSeconds > 60 {
+	if in.DurationSeconds < minShotSeconds || in.DurationSeconds > maxShotSeconds {
 		bad = append(bad, "durationSeconds")
 	}
 	if !slices.Contains(framings, in.Framing) {

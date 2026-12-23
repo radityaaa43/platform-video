@@ -568,6 +568,8 @@ func (q *Queries) ListVersionSiblingSelections(ctx context.Context, arg ListVers
 
 const listVersionTakeQC = `-- name: ListVersionTakeQC :many
 SELECT t.id, COALESCE(r.result, '')::text AS qc, (st.take_id IS NOT NULL)::boolean AS selected,
+       COALESCE((SELECT array_agg(a.aspect ORDER BY a.aspect) FROM take_review_aspects a WHERE a.review_id = r.id AND a.result = 'FAIL'), '{}')::text[] AS failed,
+       (CASE WHEN r.result = 'FAIL' THEN r.notes ELSE '' END)::text AS notes,
        COALESCE((SELECT jsonb_object_agg(a.aspect, a.reason) FROM take_review_aspects a WHERE a.review_id = r.id AND a.result = 'FAIL' AND a.reason <> ''), '{}')::jsonb AS reasons,
        COALESCE((SELECT h.aspects FROM automated_qc_holds h WHERE h.take_id = t.id AND r.id IS NULL), '{}')::text[] AS held
 FROM takes t
@@ -586,13 +588,15 @@ type ListVersionTakeQCRow struct {
 	ID       int64
 	Qc       string
 	Selected bool
+	Failed   []string
+	Notes    string
 	Reasons  []byte
 	Held     []string
 }
 
-// The QC result (” when not reviewed), why each failed aspect failed (Automated QC's reasons), the aspects an unreviewed
-// Take waits on a QC Reviewer for (Automated QC could not verify them) and Selected Take flag, in this version, of every
-// Take of the Shots it lists.
+// The QC result (” when not reviewed), the aspects that failed, the QC Reviewer's notes on a FAIL, why each failed aspect
+// failed (Automated QC's reasons), the aspects an unreviewed Take waits on a QC Reviewer for (Automated QC could not verify
+// them) and Selected Take flag, in this version, of every Take of the Shots it lists.
 func (q *Queries) ListVersionTakeQC(ctx context.Context, arg ListVersionTakeQCParams) ([]ListVersionTakeQCRow, error) {
 	rows, err := q.db.Query(ctx, listVersionTakeQC, arg.VersionID, arg.BrandID)
 	if err != nil {
@@ -606,6 +610,8 @@ func (q *Queries) ListVersionTakeQC(ctx context.Context, arg ListVersionTakeQCPa
 			&i.ID,
 			&i.Qc,
 			&i.Selected,
+			&i.Failed,
+			&i.Notes,
 			&i.Reasons,
 			&i.Held,
 		); err != nil {

@@ -267,7 +267,7 @@ test("locking starts production by itself and the Variant page shows each Render
   await expect(hook).toHaveCount(5);
   await expect(hook.filter({ hasText: /^Voice/ })).toContainText("Selesai");
   await expect(hook.filter({ hasText: "Talking video" })).toHaveCount(2);
-  await expect(hook.filter({ hasText: "Talking video 2" })).toContainText("Selesai");
+  await expect(hook.filter({ hasText: "Talking video 2" })).toContainText("Menunggu QC"); // the job is done, its Take is not reviewed yet
   await expect(group("Shot 3, Demonstration").getByRole("listitem").filter({ hasText: "Image-to-video" })).toContainText("US$0,30 / US$0,30");
   // A voice-over Shot makes its own speech too, laid under its video when the Variant is assembled.
   await expect(group("Shot 3, Demonstration").getByRole("listitem").filter({ hasText: /^Voice/ })).toContainText("Selesai");
@@ -284,7 +284,8 @@ test("a Client Viewer reads a locked Storyboard Version with no control and no c
   await openStoryboard(v);
   const shotTab = v.getByRole("tab", { name: "Shot", exact: true });
   if (await shotTab.count()) await shotTab.click(); // a Viewer sees the tab list only once a second view exists
-  await expect(v.getByText(/Versi 1 dikunci pada/).first()).toBeVisible();
+  await expect(v.getByRole("region", { name: "Shot" })).toBeVisible();
+  await expect(v.getByText(/dikunci pada/)).toHaveCount(0); // who locked it and when is for staff
   await expect(v.getByRole("button", { name: /^(Ubah|Duplikat|Naikkan|Turunkan|Kunci)/ })).toHaveCount(0);
   await expect(v.getByText(/biaya|cost|US\$|\bRp\b|Render Job/i)).toHaveCount(0);
   await expectNoAxeViolations(v);

@@ -12,7 +12,7 @@ import (
 // the HTTP API and the publish worker.
 
 // autoMandate records the next mandate version: Approval required or waived, ANY or ALL over the first two Brand Approvers, and
-// Auto Publication on or off.
+// Auto Publication on or off. It selects no Publisher: Auto Publication needs none.
 func (f *publishFixture) autoMandate(required bool, policy string, auto bool) {
 	f.e.t.Helper()
 	cur, st := f.manager.mandate(f.brandID)
@@ -113,6 +113,7 @@ func TestAutoPublicationSchedulesAnApprovedPackageWithoutAPublisherAndTheWorkerS
 func TestAutoPublicationOffSchedulesNothingWithoutAPublisher(t *testing.T) {
 	f := newPublishFixture(t)
 	f.autoMandate(true, "any", false)
+	f.selectPublishers("publisher@mitra.test")
 	p := f.approved(f.vs[0])
 	if got := f.allIntents(); len(got) != 0 {
 		t.Fatalf("intents with Auto Publication off: %+v", got)
@@ -281,6 +282,7 @@ func TestAutoPublicationSkipsAnAccountItCannotSendToAndAuditsWhy(t *testing.T) {
 		t.Errorf("the skip is audited once: %v", got)
 	}
 	// A Publisher cannot schedule it either, until the account is connected.
+	f.selectPublishers("publisher@mitra.test")
 	if _, st := f.publisher.schedule(f.brandID, manual.ID, "2026-12-15T10:00", "Asia/Jakarta"); st != http.StatusConflict {
 		t.Errorf("Publisher schedules a manual Instagram account: status %d, want 409", st)
 	}

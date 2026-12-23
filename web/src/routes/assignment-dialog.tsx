@@ -10,6 +10,7 @@ import { Field, FieldContent, FieldDescription, FieldError, FieldGroup, FieldLab
 import { Input } from "@/design-system/ui/input";
 import { RadioGroup, RadioGroupItem } from "@/design-system/ui/radio-group";
 import { brandRoleHint, brandRoleLabel } from "@/messages";
+import { SelectInMandate } from "@/routes/mandate-selection";
 import { RevokeDialog } from "@/routes/revoke-dialog";
 
 /** What the Brand route's action answers a grant, self-assignment or revoke with. */
@@ -20,6 +21,8 @@ type Props = {
   brandName: string;
   /** The Brand route's path when the dialog sits outside that route (the sidebar); otherwise the form posts to the page it is on. */
   action?: string;
+  /** Whether the giver may change the Brand Mandate, and so also select the person there. */
+  canManageMandate?: boolean;
   /** Set by a caller that opens the dialog itself (from a menu item): no trigger button is drawn. */
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
@@ -29,7 +32,7 @@ type Props = {
  * A button that opens a form giving a role on the Brand to an existing account, or, with `self`, to the signed-in
  * Agency Admin. The request is the Brand route's action; the server applies the same authority rules as an Invitation.
  */
-export function AssignmentDialog({ roles, brandName, action, self, open: controlledOpen, onOpenChange }: Props) {
+export function AssignmentDialog({ roles, brandName, action, canManageMandate = false, self, open: controlledOpen, onOpenChange }: Props) {
   const [ownOpen, setOwnOpen] = useState(false);
   const open = controlledOpen ?? ownOpen;
   const setOpen = onOpenChange ?? setOwnOpen;
@@ -55,14 +58,15 @@ export function AssignmentDialog({ roles, brandName, action, self, open: control
           </DialogDescription>
         </DialogHeader>
         {/* Mounted only while open: every opening starts with an empty form. */}
-        <AssignmentForm roles={roles} self={self} action={action} onDone={() => setOpen(false)} />
+        <AssignmentForm roles={roles} self={self} action={action} canManageMandate={canManageMandate} onDone={() => setOpen(false)} />
       </DialogContent>
     </Dialog>
   );
 }
 
-function AssignmentForm({ roles, self, action, onDone }: { roles: string[]; self?: { email: string }; action?: string; onDone: () => void }) {
+function AssignmentForm({ roles, self, action, canManageMandate, onDone }: { roles: string[]; self?: { email: string }; action?: string; canManageMandate: boolean; onDone: () => void }) {
   const fetcher = useFetcher<AssignResult>();
+  const [selectedRole, setSelectedRole] = useState(roles.includes("editor") ? "editor" : (roles[0] ?? ""));
   const submitting = fetcher.state !== "idle";
   const result = fetcher.data && "error" in fetcher.data ? fetcher.data : undefined;
   const done = fetcher.state === "idle" && fetcher.data && "ok" in fetcher.data;
@@ -98,7 +102,7 @@ function AssignmentForm({ roles, self, action, onDone }: { roles: string[]; self
           )}
           <FieldSet data-invalid={result?.field === "role" || undefined}>
             <FieldLegend variant="label">Peran</FieldLegend>
-            <RadioGroup name="role" defaultValue={roles.includes("editor") ? "editor" : roles[0]} aria-label="Peran">
+            <RadioGroup name="role" value={selectedRole} onValueChange={(v) => setSelectedRole(String(v))} aria-label="Peran">
               {roles.map((role) => (
                 <Field key={role} orientation="horizontal">
                   <RadioGroupItem id={`assign-role-${role}`} value={role} aria-describedby={`assign-role-${role}-hint`} />
@@ -111,6 +115,7 @@ function AssignmentForm({ roles, self, action, onDone }: { roles: string[]; self
             </RadioGroup>
             {result?.field === "role" ? <FieldError>{result.error}</FieldError> : null}
           </FieldSet>
+          <SelectInMandate id="assign-select" role={selectedRole} canManage={canManageMandate} />
         </FieldGroup>
         <Button type="submit" loading={submitting} className="max-md:h-11">
           {self ? "Tetapkan diri saya" : "Beri akses"}

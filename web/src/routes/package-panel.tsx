@@ -7,8 +7,8 @@ import type { components } from "@/api/schema";
 import { DetailList } from "@/design-system/components/detail-list";
 import { EmptyState } from "@/design-system/components/empty-state";
 import { FoldedGroup } from "@/design-system/components/folded-group";
+import { PublicationStatusBadge } from "@/design-system/components/publication-status-badge";
 import { Section } from "@/design-system/components/section";
-import { StatusBadge } from "@/design-system/components/status-badge";
 import { Alert, AlertDescription } from "@/design-system/ui/alert";
 import { Button } from "@/design-system/ui/button";
 import { Checkbox } from "@/design-system/ui/checkbox";
@@ -17,8 +17,8 @@ import { Input } from "@/design-system/ui/input";
 import { toast } from "@/design-system/ui/sonner";
 import { Textarea } from "@/design-system/ui/textarea";
 import { errorMessage } from "@/messages";
-import { approvalLabel, approvalTone, decisionLabel } from "@/routes/approval-form";
-import { captionSourceLabel, channelLabel, coverSeconds, readPackage, splitSuperseded, statusLabel, type PackageResult, type PublicationPackage } from "@/routes/publication-form";
+import { decisionLabel } from "@/routes/approval-form";
+import { captionSourceLabel, channelLabel, coverSeconds, readPackage, splitSuperseded, type PackageResult, type PublicationPackage } from "@/routes/publication-form";
 
 type Claim = components["schemas"]["ApprovedClaim"];
 
@@ -95,12 +95,7 @@ function PackageBlock({ brandId, pack, canManage }: { brandId: number; pack: Pub
   return (
     <Section
       title={`${channelLabel[pack.account.channel]} @${pack.account.handle}`}
-      action={
-        <div className="flex flex-wrap justify-end gap-2">
-          <StatusBadge tone={submitted ? "pass" : "waiting"}>{`${statusLabel[pack.status]}, versi ${pack.version}`}</StatusBadge>
-          {pack.approval ? <StatusBadge tone={approvalTone[pack.approval.state]}>{approvalLabel[pack.approval.state]}</StatusBadge> : null}
-        </div>
-      }
+      action={<PublicationStatusBadge status={pack.publicationStatus} version={pack.version} />}
     >
       {editing ? (
         <PackageForm brandId={brandId} pack={pack} revising={submitted} onSaved={stopRevising} />

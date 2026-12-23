@@ -227,7 +227,7 @@ test("a Take and a Video Version that Automated QC failed tell the Editor why", 
     const res = await route.fetch();
     const body = await res.json();
     const take = body.production.takes.find((t: Take) => t.kind === "video" && !t.selected) ?? body.production.takes.find((t: Take) => t.kind === "video");
-    Object.assign(take, { qc: "FAIL", qcReasons: { contact: "Jari menembus botol saat diangkat." } });
+    Object.assign(take, { qc: "FAIL", qcFailed: ["contact"], qcReasons: { contact: "Jari menembus botol saat diangkat." } });
     body.video.versions[0].packageable = false;
     body.video.versions[0].qc = {
       id: 1,
@@ -251,6 +251,51 @@ test("a Take and a Video Version that Automated QC failed tell the Editor why", 
   await expectNoAxeViolations(e);
   await expectNoHorizontalOverflow(e);
   await shot(e, "automated-qc-reasons");
+});
+
+test("the next step tells keyframes that wait for QC from one that failed it, and an empty Take tab says what comes", async ({ browser }) => {
+  // The API's answer before any keyframe passed: no video Take exists yet. `failed` turns Shot 1's keyframes into FAILs.
+  let failed = false;
+  const e = await newPerson(browser, editorEmail);
+  await e.route(/\/api\/v1\/brands\/\d+\/storyboard-versions\/\d+$/, async (route) => {
+    const res = await route.fetch();
+    const body = await res.json();
+    const first = body.shots[0].id;
+    body.production.pending = false;
+    body.production.takes = body.production.takes.filter((t: Take) => t.kind === "image");
+    for (const t of body.production.takes) {
+      delete t.qc;
+      if (failed && t.shotId === first) Object.assign(t, { qc: "FAIL", qcFailed: ["anatomy"], qcNotes: "Enam jari di tangan kiri." });
+    }
+    for (const s of body.production.shots) Object.assign(s, { step: "keyframe", attempts: 2, limit: 4, awaitingExtension: false });
+    delete body.video;
+    await route.fulfill({ response: res, json: body });
+  });
+  await openStoryboard(e);
+  const step = e.getByRole("region", { name: "Langkah berikutnya" });
+  const produksi = e.getByRole("region", { name: "Produksi" });
+  await openTab(e, "Produksi");
+  await expect(step).toContainText(/\d+ gambar awal Shot menunggu QC/);
+  await expect(step).toContainText("QC Reviewer");
+  await expect(produksi.getByRole("button", { name: /^Buat ulang/ })).toHaveCount(0);
+  await expect(e.getByText("Draf dari AI", { exact: true })).toHaveCount(0); // the version is locked
+  await expectNoAxeViolations(e);
+  await shot(e, "keyframes-waiting");
+  await openTab(e, "Take");
+  await expect(e.getByText("Belum ada Take", { exact: true })).toBeVisible();
+  await expectNoAxeViolations(e);
+
+  failed = true;
+  await e.reload();
+  await openTab(e, "Produksi");
+  await expect(step).toContainText("Gambar awal Shot 1 gagal QC");
+  await expect(step).toContainText("Aspek gagal: Anatomi. Catatan QC Reviewer: Enam jari di tangan kiri.");
+  // The failed Shot is open: its keyframe says why, with the regeneration beside it, and only there.
+  await expect(produksi.getByRole("listitem").filter({ hasText: "QC gagal" }).first()).toContainText("Enam jari di tangan kiri.");
+  await expect(produksi.getByRole("button", { name: /^Buat ulang/ })).toHaveCount(1);
+  await expectNoAxeViolations(e);
+  await expectNoHorizontalOverflow(e);
+  await shot(e, "keyframe-failed");
 });
 
 test("a Take and a Video Version that Automated QC could not verify say which aspects wait for a QC Reviewer", async ({ browser }) => {

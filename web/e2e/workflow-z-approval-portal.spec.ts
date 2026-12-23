@@ -222,7 +222,7 @@ test("the Brand Approver approves the Instagram package on a phone", async ({ br
   await openApprovals(p);
   await expect(p.getByText("Tidak ada package yang menunggu Anda")).toBeVisible();
   await expect(p.getByRole("region", { name: "Package lainnya" }).getByRole("listitem")).toHaveCount(2);
-  await expect(p.getByRole("region", { name: "Package lainnya" })).toContainText("Revisi diminta");
+  await expect(p.getByRole("region", { name: "Package lainnya" })).toContainText("Perlu revisi");
   await expect(p.getByRole("region", { name: "Package lainnya" })).toContainText("Disetujui");
 });
 
@@ -236,10 +236,46 @@ test("the Variant counts as one Deliverable, and the Editor reads the Brand Appr
   await editor.getByRole("link", { name: new RegExp(message) }).first().click();
   await expect(editor.getByRole("heading", { name: message, level: 1 })).toBeVisible();
   const tiktok = editor.getByRole("region", { name: "TikTok @lumbung.oat" });
-  await expect(tiktok.getByText("Revisi diminta")).toBeVisible();
+  await expect(tiktok.getByText("Perlu revisi")).toBeVisible();
   await expect(tiktok.getByText(/Ganti klaim di caption/)).toBeVisible();
   await expect(editor.getByRole("region", { name: "Instagram @lumbung.oat" }).getByText("Disetujui")).toBeVisible();
 });
+
+for (const [role, email, theme] of [
+  ["Client Viewer", viewerEmail, "light"],
+  ["Brand Approver", approverEmail, "dark"],
+] as const) {
+  test(`a ${role} reads a Variant status that agrees with the Deliverable count, and nothing of the staff's work`, async ({ browser }) => {
+    const p = await newPerson(browser, email, screens[0], theme);
+    await p.goto(`/brands/${await katalogId(p)}/campaigns`);
+    await expect(p.getByText("1 dari 8 Deliverable")).toBeVisible();
+    await p.getByRole("link", { name: /Peluncuran Serum Rose/ }).click();
+    const board = p.getByRole("region", { name: "Storyboard", exact: true });
+    await expect(board.getByText(/^1 terkirim/)).toBeVisible();
+    const delivered = board.getByRole("link", { name: /^Variant \d/ }).filter({ hasText: "Disetujui" });
+    await expect(delivered).toHaveCount(1);
+    await expect(board.getByText(/menunggu Editor/)).toHaveCount(0);
+    for (const screen of screens) {
+      await p.setViewportSize(screen);
+      await expectNoHorizontalOverflow(p);
+      await expectNoAxeViolations(p);
+      await shot(p, `client-campaign-${theme}-${screen.width}`);
+    }
+
+    await delivered.click();
+    await expect(p.getByRole("heading", { name: message, level: 1 })).toBeVisible();
+    const main = p.getByRole("main");
+    await expect(main.getByText("Disetujui", { exact: true })).toBeVisible();
+    await expect(p.getByRole("region", { name: "Langkah berikutnya" })).toHaveCount(0);
+    await expect(main).not.toContainText(/(?<!approver)@katalog\.test/); // the Client's own Brand Approver may show, staff may not
+    for (const screen of screens) {
+      await p.setViewportSize(screen);
+      await expectNoHorizontalOverflow(p);
+      await expectNoAxeViolations(p);
+      await shot(p, `client-variant-${theme}-${screen.width}`);
+    }
+  });
+}
 
 test("a Client Viewer sees the Deliverable count and no approval or publication pages in the menu", async ({ browser }) => {
   const v = await newPerson(browser, viewerEmail);

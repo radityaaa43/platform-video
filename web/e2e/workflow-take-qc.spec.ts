@@ -248,15 +248,21 @@ test("a QC Reviewer works the queue with the keyboard: j and k, arrows, Enter, p
   await expect(options).toHaveCount(queued - 1);
   await expect(p.locator('[role="option"][tabindex="0"]')).toBeFocused(); // the list has the focus again, the next Take is one key away
 
-  // One FAIL is enough, and it holds the Shot.
+  // One FAIL is enough, and it holds the Shot; it needs a reason, because the Editor regenerates on it.
   await p.keyboard.press("Home");
   for (let i = 0; i < second - 1; i++) await p.keyboard.press("j");
   await expect(options.nth(second - 1)).toContainText(failedRole);
   await p.keyboard.press("Enter");
   await p.getByRole("button", { name: "Klaim: gagal" }).click();
   await expect(p.getByText("Hasil: Gagal.")).toBeVisible();
+  await p.getByRole("button", { name: "Simpan keputusan" }).click();
+  const reason = p.getByLabel("Alasan gagal");
+  await expect(reason).toBeFocused();
+  await expect(reason).toHaveAccessibleDescription("Isi alasan agar Editor tahu apa yang perlu diperbaiki.");
+  await expect(options).toHaveCount(queued - 1); // nothing was saved
   await shot(p, "review-fail");
   await expectNoAxeViolations(p);
+  await reason.fill("Klaim di layar tidak ada di daftar.");
   await p.getByRole("button", { name: "Simpan keputusan" }).click();
   await expect(options).toHaveCount(queued - 2);
 
@@ -292,6 +298,8 @@ test("an Editor picks a Selected Take among PASS Takes only, and uses it in anot
   const passed = shotRows(e, passedRole).first();
   await expect(passed).toContainText("QC lulus");
   await expect(shotRows(e, failedRole).first()).toContainText("QC gagal");
+  await expect(shotRows(e, failedRole).first()).toContainText("Aspek gagal: Klaim");
+  await expect(shotRows(e, failedRole).first()).toContainText("Catatan QC Reviewer: Klaim di layar tidak ada di daftar.");
   await expect(shotRows(e, failedRole).first().getByRole("button", { name: /Pilih/ })).toHaveCount(0);
   // A Take nobody has reviewed cannot be picked either.
   const unreviewed = takeSection(e).getByRole("listitem").filter({ hasText: "Belum ditinjau" });

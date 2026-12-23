@@ -6,6 +6,7 @@ import (
 
 	"github.com/radityaaa43/platform-video/internal/access"
 	"github.com/radityaaa43/platform-video/internal/db"
+	"github.com/radityaaa43/platform-video/internal/rights"
 )
 
 // RunningVariant is a Variant in production: its latest Storyboard Version is locked and has no Video Version yet.
@@ -31,6 +32,9 @@ type Overview struct {
 	CanManageCatalog, CanManageCampaigns    bool
 	Campaigns, SKUs                         int32
 	HasLockedCharacter                      bool // one a Campaign may pin: the Brand's own, or an Agency one under a valid Usage Grant
+	HasVoice, HasTestScenes, HasSKUPhoto    bool
+	HasClaim, HasAccount                    bool
+	ApprovalReady                           bool // the mandate in force waives Approval, or names someone who can give it
 	VariantsInProduction, TakesWaitingForQC int32
 	Variants                                []RunningVariant // in production, newest first, at most 20
 	SKUList                                 []OverviewSKU    // by name, at most 6
@@ -51,6 +55,18 @@ func (s *Service) Overview(ctx context.Context, actor access.Actor, brandID int6
 	if err != nil {
 		return Overview{}, err
 	}
+	claims, err := (&rights.Service{Pool: s.Pool, Now: s.Now}).ListClaims(ctx, actor, brandID)
+	if err != nil {
+		return Overview{}, err
+	}
+	mandate, err := q.GetMandateInForce(ctx, brandID)
+	if err != nil {
+		return Overview{}, err
+	}
+	approvers, err := q.ListDecidingApprovers(ctx, brandID)
+	if err != nil {
+		return Overview{}, err
+	}
 	running, err := q.ListBrandRunningVariants(ctx, brandID)
 	if err != nil {
 		return Overview{}, err
@@ -65,8 +81,11 @@ func (s *Service) Overview(ctx context.Context, actor access.Actor, brandID int6
 		CanManageCampaigns: access.AuthorizeBrand(brand.HeldRoles, access.ManageCampaigns) == nil,
 		Campaigns:          counts.Campaigns, SKUs: counts.Skus, TakesWaitingForQC: counts.TakesWaitingForQc,
 		HasLockedCharacter: slices.ContainsFunc(versions, func(v db.ListUsableCharacterVersionsRow) bool { return v.Locked }),
-		Variants:           make([]RunningVariant, len(running)),
-		SKUList:            make([]OverviewSKU, len(skus)),
+		HasVoice:           counts.HasVoice, HasTestScenes: counts.HasTestScenes, HasSKUPhoto: counts.HasSkuPhoto,
+		HasClaim: slices.ContainsFunc(claims.Claims, func(c rights.Claim) bool { return c.Status == "active" }), HasAccount: counts.HasAccount,
+		ApprovalReady: !mandate.ApprovalAndQcRequired || len(approvers) > 0,
+		Variants:      make([]RunningVariant, len(running)),
+		SKUList:       make([]OverviewSKU, len(skus)),
 	}
 	for i, r := range running {
 		o.VariantsInProduction = r.VariantsInProduction

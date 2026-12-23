@@ -32,7 +32,7 @@ type UploadPackage struct {
 // each time, so material that lost them is not handed over.
 func (s *Service) UploadPackage(ctx context.Context, actor access.Actor, brandID, intentID int64) (UploadPackage, error) {
 	q := db.New(s.Pool)
-	if err := authorize(ctx, q, actor, brandID, access.SchedulePublication); err != nil {
+	if err := authorizeScheduling(ctx, q, actor, brandID); err != nil {
 		return UploadPackage{}, err
 	}
 	in, err := q.GetIntent(ctx, intentID)
@@ -79,7 +79,7 @@ func parseProof(link, postedAt string, now time.Time) (string, time.Time, error)
 func (s *Service) RecordUploadProof(ctx context.Context, actor access.Actor, brandID, intentID int64, postLink, postedAt string) (Intent, error) {
 	err := pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
 		q := db.New(tx)
-		if err := authorize(ctx, q, actor, brandID, access.SchedulePublication); err != nil {
+		if err := authorizeScheduling(ctx, q, actor, brandID); err != nil {
 			return err
 		}
 		link, at, err := parseProof(postLink, postedAt, s.now())

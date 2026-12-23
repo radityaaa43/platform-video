@@ -19,6 +19,7 @@ type variantJSON struct {
 	Cost                *cost.Totals `json:"cost,omitempty"`
 	State               string       `json:"state"`
 	Video               *videoJSON   `json:"video,omitempty"`
+	PublicationStatus   string       `json:"publicationStatus,omitempty"`
 }
 
 // videoJSON is where a Variant's newest Video Version stands; QC, Approval and Publication are left out until they exist.
@@ -42,7 +43,7 @@ type adJSON struct {
 func toAdJSON(brandID int64, a storyboard.AdSummary) adJSON {
 	out := adJSON{ID: a.ID, CoreMessage: a.CoreMessage, CreatedAt: a.CreatedAt, Variants: make([]variantJSON, len(a.Variants)), Cost: a.Cost}
 	for i, v := range a.Variants {
-		out.Variants[i] = variantJSON{ID: v.ID, Position: v.Position, StoryboardVersionID: v.StoryboardVersionID, Version: v.Version, TotalSeconds: v.TotalSeconds, Shots: v.Shots, Cost: v.Cost, State: v.State}
+		out.Variants[i] = variantJSON{ID: v.ID, Position: v.Position, StoryboardVersionID: v.StoryboardVersionID, Version: v.Version, TotalSeconds: v.TotalSeconds, Shots: v.Shots, Cost: v.Cost, State: v.State, PublicationStatus: v.PublicationStatus}
 		if sv := v.Video; sv != nil {
 			out.Variants[i].Video = &videoJSON{ID: sv.ID, Version: sv.Version, QC: sv.QC, Approval: sv.Approval, Publication: sv.Publication}
 			if sv.HasPoster {
@@ -231,10 +232,13 @@ func versionJSON(v storyboard.VersionView) map[string]any {
 		"brand": brandJSON{ID: v.Brand.ID, ClientID: v.Brand.ClientID, Name: v.Brand.Name}, "canManage": v.CanManage,
 		"id": v.ID, "version": v.Version, "orderVersion": v.OrderVersion, "variantId": v.VariantID, "variantPosition": v.VariantPosition, "adId": v.AdID,
 		"coreMessage": v.CoreMessage, "campaignId": v.CampaignID, "campaignName": v.CampaignName,
-		"targetSeconds": v.TargetSeconds, "totalSeconds": v.TotalSeconds, "shots": shots, "draftedByAi": v.DraftedByAI, "lockedAt": v.LockedAt, "lockedBy": nil, "plan": planJSON(v.Plan),
+		"targetSeconds": v.TargetSeconds, "totalSeconds": v.TotalSeconds, "shots": shots, "lockedAt": v.LockedAt, "lockedBy": nil, "plan": planJSON(v.Plan),
 	}
-	if v.LockedAt != nil {
+	if v.LockedBy != "" {
 		out["lockedBy"] = v.LockedBy
+	}
+	if v.DraftedByAI != nil {
+		out["draftedByAi"] = *v.DraftedByAI
 	}
 	if v.LockGaps != nil {
 		out["lockGaps"] = lockGapsJSON(v.LockGaps)
@@ -288,6 +292,12 @@ func productionJSON(brandID int64, p *storyboard.Production) map[string]any {
 		takes[i] = map[string]any{"id": t.ID, "shotId": t.ShotID, "kind": t.Kind, "source": t.Source, "createdAt": t.CreatedAt, "selected": t.Selected, "purgeState": t.PurgeState}
 		if t.QC != "" {
 			takes[i]["qc"] = t.QC
+		}
+		if len(t.QCFailed) > 0 {
+			takes[i]["qcFailed"] = t.QCFailed
+		}
+		if t.QCNotes != "" {
+			takes[i]["qcNotes"] = t.QCNotes
 		}
 		if len(t.QCReasons) > 0 {
 			takes[i]["qcReasons"] = t.QCReasons
@@ -363,6 +373,21 @@ func (s *server) updateShot(w http.ResponseWriter, r *http.Request) {
 		status = http.StatusCreated // a fork of a used Shot
 	}
 	writeJSON(w, status, toShotJSON(sh))
+}
+
+func (s *server) spreadDuration(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Shots []storyboard.ShotBase `json:"shots"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	v, err := s.sb.Spread(r.Context(), actor(r), brandID(r), pathID(r, "versionID"), in.Shots)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, versionJSON(v))
 }
 
 func (s *server) lockStoryboardVersion(w http.ResponseWriter, r *http.Request) {

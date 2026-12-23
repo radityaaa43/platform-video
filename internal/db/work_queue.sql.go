@@ -76,14 +76,19 @@ WITH mine AS (
     SELECT ba.brand_id,
            bool_or(ba.role = ANY($1::text[])) AS storyboards,
            bool_or(ba.role = ANY($2::text[])) AS packages,
-           bool_or(ba.role = ANY($3::text[])) AS publishes, -- who may publish is decided here and nowhere below
-           bool_or(ba.role = ANY($4::text[])) AND EXISTS (
+           -- Who may publish is decided here and nowhere below, as access.AuthorizeScheduling does: a Publisher only when the mandate selects them.
+           bool_or(ba.role = ANY($3::text[]) AND (ba.role <> 'publisher' OR EXISTS (
                SELECT 1 FROM brand_mandate_authorized au
-               WHERE au.user_id = $5::bigint AND au.role = 'brand_approver'
+               WHERE au.user_id = $4::bigint AND au.role = 'publisher'
+                 AND au.mandate_id = (SELECT m.id FROM brand_mandate_versions m WHERE m.brand_id = ba.brand_id ORDER BY m.version DESC LIMIT 1)
+           ))) AS publishes,
+           bool_or(ba.role = ANY($5::text[])) AND EXISTS (
+               SELECT 1 FROM brand_mandate_authorized au
+               WHERE au.user_id = $4::bigint AND au.role = 'brand_approver'
                  AND au.mandate_id = (SELECT m.id FROM brand_mandate_versions m WHERE m.brand_id = ba.brand_id ORDER BY m.version DESC LIMIT 1)
            ) AS decides
     FROM brand_assignments ba
-    WHERE ba.user_id = $5::bigint
+    WHERE ba.user_id = $4::bigint
     GROUP BY ba.brand_id
 ), packages AS (
     SELECT p.id, p.brand_id, sv.variant_id, pv.id AS version_id, pv.status, mine.packages AS edits, mine.publishes, mine.decides,
@@ -119,7 +124,7 @@ WITH mine AS (
     SELECT 2, 'package_to_decide', k.brand_id, NULL, k.variant_id, k.id, NULL, 1
     FROM packages k
     WHERE k.decides AND k.status = 'submitted' AND k.approval_required AND NOT k.revised AND NOT k.approved
-      AND NOT EXISTS (SELECT 1 FROM package_approvals d WHERE d.package_version_id = k.version_id AND d.approver_id = $5::bigint)
+      AND NOT EXISTS (SELECT 1 FROM package_approvals d WHERE d.package_version_id = k.version_id AND d.approver_id = $4::bigint)
     UNION ALL
     -- A Publication Hold nobody has scheduled again.
     SELECT 3, 'publication_hold', k.brand_id, NULL, k.variant_id, k.id, k.intent_id, 1
@@ -183,8 +188,8 @@ type ListHandoffsParams struct {
 	StoryboardRoles []string
 	PackageRoles    []string
 	PublishRoles    []string
-	DecideRoles     []string
 	UserID          int64
+	DecideRoles     []string
 }
 
 type ListHandoffsRow struct {
@@ -217,8 +222,8 @@ func (q *Queries) ListHandoffs(ctx context.Context, arg ListHandoffsParams) ([]L
 		arg.StoryboardRoles,
 		arg.PackageRoles,
 		arg.PublishRoles,
-		arg.DecideRoles,
 		arg.UserID,
+		arg.DecideRoles,
 	)
 	if err != nil {
 		return nil, err

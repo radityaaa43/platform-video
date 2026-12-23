@@ -13,6 +13,7 @@ import { StatusBadge } from "@/design-system/components/status-badge";
 import { AspectRatio } from "@/design-system/ui/aspect-ratio";
 import { Alert, AlertDescription, AlertTitle } from "@/design-system/ui/alert";
 import { Button, buttonVariants } from "@/design-system/ui/button";
+import { useIsReadOnly } from "@/lib/brand-roles";
 import { cn } from "@/lib/utils";
 import { errorMessage, refusal } from "@/messages";
 import { pronounOptions, saveIdentity } from "@/routes/character-identity-form";
@@ -138,6 +139,7 @@ export function CharacterPage() {
   const { brand, canManage, character, scenes, voices, studies } = useLoaderData<typeof characterLoader>();
   const v = character.versions[0]!;
   const editable = canManage && !v.locked;
+  const readOnly = useIsReadOnly(brand.id);
   const base = `/api/v1/brands/${brand.id}/characters/${character.id}/versions/${v.version}`;
   const image = (id: number) => `${base}/images/${id}/preview`;
   const images = [...(v.master ? [v.master] : []), ...v.angles];
@@ -243,13 +245,15 @@ export function CharacterPage() {
 
       <PromptPanel prompts={v.prompts} />
 
-      <Section title="Pemeriksaan sebelum dikunci">
-        <DataList>
-          {gate.map((g) => (
-            <GateRow key={g.key} g={g} v={v} brandId={brand.id} base={base} editable={editable} hidden={hidden} scenes={scenes} voices={voices} />
-          ))}
-        </DataList>
-      </Section>
+      {readOnly ? null : (
+        <Section title="Pemeriksaan sebelum dikunci">
+          <DataList>
+            {gate.map((g) => (
+              <GateRow key={g.key} g={g} v={v} brandId={brand.id} base={base} editable={editable} hidden={hidden} scenes={scenes} voices={voices} />
+            ))}
+          </DataList>
+        </Section>
+      )}
 
       <LockPanel v={v} editable={editable} />
       {!canManage ? <p className="text-meta text-muted-foreground">Anda hanya bisa melihat Character milik {brand.name}.</p> : null}
@@ -406,7 +410,7 @@ function LockPanel({ v, editable }: { v: Version; editable: boolean }) {
         <LockIcon aria-hidden="true" />
         <AlertTitle>Versi {v.version} terkunci</AlertTitle>
         <AlertDescription>
-          Dikunci oleh <span className="break-all">{v.lockedBy}</span> pada {dateTime.format(new Date(v.lockedAt!))}. Versi yang terkunci tidak bisa diubah lagi.
+          Dikunci {v.lockedBy ? <>oleh <span className="break-all">{v.lockedBy}</span> </> : null}pada {dateTime.format(new Date(v.lockedAt!))}. Versi yang terkunci tidak bisa diubah lagi.
         </AlertDescription>
       </Alert>
     );

@@ -71,6 +71,9 @@ var ErrNotVisible = errors.New("not found")
 // BrandRoles are the roles of a Brand Assignment. A user may hold several on one Brand.
 var BrandRoles = []string{"account_manager", "editor", "qc_reviewer", "publisher", "brand_approver", "client_viewer"}
 
+// MandateRoles are the Brand roles that act only when the Brand Mandate also selects the person.
+var MandateRoles = []string{"brand_approver", "publisher"}
+
 // InvitableRoles returns the Brand roles actor may invite, and revoke Invitations for, on a Brand where they
 // hold the roles in held. An Agency Admin administers every Brand and is the only one who may grant
 // account_manager, which also grants the Agency-level Account Manager role.
@@ -138,9 +141,9 @@ const (
 	ManagePackages                           // edit, submit and AI-draft the caption of a Publication Package: Editor and Account Manager
 	DecidePackages                           // approve a submitted package or request its revision: Brand Approver (the mandate must authorize the person too)
 	ConnectAccounts                          // connect, renew and revoke a Brand's Instagram account through OAuth: Account Manager and Publisher
-	SchedulePublication                      // schedule a package, retry an uncertain publish and close a Takedown Task: Account Manager and Publisher
+	SchedulePublication                      // schedule a package, retry an uncertain publish and close a Takedown Task: Account Manager and Publisher (the mandate must select the Publisher too: AuthorizeScheduling)
 	EnterMetrics                             // enter Metric Snapshots by hand on a Post: Account Manager and Publisher
-	ReadProductionNotes                      // see internal production notes, such as a Character's physical description: Agency staff roles only
+	ReadProductionNotes                      // see internal production notes, such as a Character's physical description and gate evidence, and who on the staff did what: Agency staff roles only
 	ManageBrandKit                           // add licensed music to the Brand Kit: Account Manager only
 )
 
@@ -194,6 +197,18 @@ func AuthorizeBrand(held []string, action BrandAction) error {
 		}
 	}
 	return ErrForbidden
+}
+
+// AuthorizeScheduling checks SchedulePublication for a person: an Account Manager passes by role, a Publisher only when the
+// Brand Mandate in force selects them as Publisher (selected).
+func AuthorizeScheduling(held []string, selected bool) error {
+	if err := AuthorizeBrand(held, SchedulePublication); err != nil {
+		return err
+	}
+	if !selected && !slices.Contains(held, "account_manager") {
+		return ErrForbidden
+	}
+	return nil
 }
 
 // AuthorizeReport checks reading the Performance Report of a Brand where the actor holds the roles in held. A report holds only

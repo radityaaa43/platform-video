@@ -42,8 +42,10 @@ func aspectsOf(talking bool) []string {
 
 var (
 	// ErrCreatorUnknown: Segregation of Duties is on and nothing records who caused the Take, so nobody can show they are not its creator.
-	ErrCreatorUnknown  = errors.New("take creator unknown")
-	ErrInvalidInput    = errors.New("invalid input")
+	ErrCreatorUnknown = errors.New("take creator unknown")
+	ErrInvalidInput   = errors.New("invalid input")
+	// ErrReasonRequired: a FAIL without a note leaves the Editor guessing what to fix.
+	ErrReasonRequired  = errors.New("a failing review needs a reason")
 	ErrAlreadyReviewed = errors.New("take already reviewed")
 	ErrNotReviewable   = errors.New("only a video Take or a keyframe still is reviewed")
 	ErrNotPass         = errors.New("only a Take with QC PASS may be selected")
@@ -205,7 +207,8 @@ func judge(aspects map[string]string, applicable []string) (string, error) {
 }
 
 // Record stores the actor's QC decision for a Take: the aspects, the reviewer, kind 'human' and the Brand Mandate version
-// in force. With Segregation of Duties on, the creator of the Take may not review it. A Take is reviewed once.
+// in force. A FAIL needs notes that say why. With Segregation of Duties on, the creator of the Take may not review it. A
+// Take is reviewed once.
 func (s *Service) Record(ctx context.Context, actor access.Actor, brandID, takeID int64, aspects map[string]string, notes string) (Review, error) {
 	if err := authorize(ctx, db.New(s.Pool), actor, brandID, access.ReviewTakes); err != nil {
 		return Review{}, err
@@ -239,6 +242,9 @@ func (s *Service) Record(ctx context.Context, actor access.Actor, brandID, takeI
 		result, err := validAspects(aspects, take.Talking)
 		if err != nil {
 			return err
+		}
+		if result == "FAIL" && notes == "" {
+			return ErrReasonRequired
 		}
 		// Lock the Shot before writing the review, the order Automated QC uses; the animation a PASS starts locks it too.
 		if _, err := q.LockShotForAttempt(ctx, db.LockShotForAttemptParams{ID: take.ShotID.Int64, BrandID: brandID}); err != nil {

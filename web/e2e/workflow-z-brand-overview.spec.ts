@@ -3,6 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { expectNoAxeViolations } from "./axe";
 
 import { campaignEnv as serverEnv } from "../playwright.config";
+import * as seed from "./seed";
 
 // Runs last of the workflow specs (files run alphabetically, one worker): Brand Katalog has its SKU, its locked Character
 // "Nadia" and a Campaign by now; the Agency Admin and the Account Manager of Brand Katalog exist.
@@ -81,6 +82,31 @@ test("a Brand link lands on the overview, which guides a new Brand to its first 
   const campaigns = await call<{ campaigns: { id: number }[] }>(setup, "GET", `/brands/${katalogId}/campaigns`);
   await call(setup, "POST", `/brands/${katalogId}/campaigns/${campaigns.campaigns[0]!.id}/ads`, { coreMessage: "Ringkasan Variant", mode: "manual", variants: 1 });
 
+  // What Brand Katalog still lacks to be set up: a claim, and a Brand Approver whom its mandate names.
+  await call(setup, "POST", `/brands/${katalogId}/claims`, {
+    text: "Teruji secara dermatologis",
+    sources: ["Laporan uji contoh"],
+    scope: { kind: "brand", productIds: [], skuIds: [] },
+    validFrom: "2026-01-01T00:00:00Z",
+    validUntil: "2099-01-01T00:00:00Z",
+  });
+  await seed.invite(browser, await seed.signIn(browser, serverEnv, adminEmail), katalogId, "approver@katalog.test", "brand_approver");
+  type Mandate = {
+    version: { version: number; approvalAndQcRequired: boolean; approvalPolicy: string; segregationOfDuties: boolean; autoPublication: boolean; generationLimit: unknown; publishers: { id: number }[] };
+    candidates: { brandApprovers: { id: number }[] };
+  };
+  const { version: rules, candidates } = await call<Mandate>(setup, "GET", `/brands/${katalogId}/mandate`);
+  await call(setup, "PUT", `/brands/${katalogId}/mandate`, {
+    baseVersion: rules.version,
+    approvalAndQcRequired: rules.approvalAndQcRequired,
+    approvalPolicy: rules.approvalPolicy,
+    segregationOfDuties: rules.segregationOfDuties,
+    autoPublication: rules.autoPublication,
+    generationLimit: rules.generationLimit,
+    brandApproverIds: candidates.brandApprovers.map((p) => p.id),
+    publisherIds: rules.publishers.map((p) => p.id),
+  });
+
   for (const colorScheme of themes) {
     for (const viewport of screens) {
       const phone = viewport.width < 768;
@@ -96,7 +122,8 @@ test("a Brand link lands on the overview, which guides a new Brand to its first 
         await expect(m.getByRole("heading", { name: "Brand Baru", level: 1 })).toBeVisible();
         await expect(m.getByRole("heading", { name: "Siapkan Brand ini", level: 2 })).toBeVisible();
         const checklist = m.getByRole("region", { name: "Siapkan Brand ini" });
-        for (const action of ["Buat Character", "Tambah Product", "Buat Campaign"]) await expect(checklist.getByRole("link", { name: action })).toBeVisible();
+        await expect(checklist.getByRole("link")).toHaveText(["Tambah Voice", "Tambah Scene", "Buat Character", "Tambah Product", "Catat klaim", "Tambah akun", "Atur persetujuan", "Buat Campaign"]);
+        await expect(m.getByText("Semua beres")).toHaveCount(0);
         await expect(pageHeader(m).getByRole("link", { name: "Buat Campaign" })).toHaveCount(0); // the checklist leads until the Brand is set up
         for (const label of ["Campaign", "Character", "SKU", "Variant dalam produksi", "Take menunggu QC"]) await expect(m.locator("dt", { hasText: new RegExp(`^${label}$`) })).toBeVisible();
         await expectPanelsMatchTiles(m);
@@ -109,6 +136,20 @@ test("a Brand link lands on the overview, which guides a new Brand to its first 
         await expectNoHorizontalOverflow(m);
         await expectNoAxeViolations(m);
         await shot(m, `new-brand-${name}`);
+      });
+
+      await test.step(`${name}: the Campaign wizard names what the Brand lacks before its first field`, async () => {
+        await m.goto(`/brands/${fresh.id}/campaigns`);
+        await m.getByRole("button", { name: "Buat Campaign" }).click();
+        const dialog = m.getByRole("dialog", { name: "Buat Campaign" });
+        await expect(dialog.getByText("Brand ini belum siap untuk Campaign.")).toBeVisible();
+        await expect(dialog.getByRole("textbox")).toHaveCount(0);
+        await expect(dialog.getByRole("link", { name: "Buka Product" })).toHaveAttribute("href", `/brands/${fresh.id}/products`);
+        await expectNoHorizontalOverflow(m);
+        await expectNoAxeViolations(m);
+        await shot(m, `wizard-missing-${name}`);
+        await dialog.getByRole("link", { name: "Buka Character" }).click();
+        await expect(m).toHaveURL(new RegExp(`/brands/${fresh.id}/characters$`));
       });
 
       await test.step(`${name}: once set up, the checklist is gone and the running Variants are listed`, async () => {

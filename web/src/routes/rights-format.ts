@@ -20,7 +20,7 @@ export function toLocalInput(iso: string): string {
 }
 
 /** The ISO time a datetime-local value stands for in the browser's time zone, or null when it is empty or invalid. */
-function fromLocalInput(value: FormDataEntryValue | null): string | null {
+export function fromLocalInput(value: FormDataEntryValue | null): string | null {
   const d = new Date(String(value ?? ""));
   return String(value ?? "") && !Number.isNaN(d.getTime()) ? d.toISOString() : null;
 }
@@ -39,5 +39,11 @@ export const rightsStatusTone = { active: "pass", scheduled: "waiting", expired:
 
 export const assetKindLabel: Record<string, string> = { character: "Character (wajah)", voice: "Voice (suara)" };
 
+export const assetKindName: Record<string, string> = { character: "Character", voice: "Voice" };
+
 /** What a Brand route's action answers a rights dialog with. */
 export type RightsResult = { ok: true } | { error: string };
+
+/** What the Usage Grant form is answered with: `errors` holds the message of each field that needs attention. */
+export type GrantErrors = Partial<Record<"assetId" | "scope" | "validFrom" | "validUntil", string>>;
+export type GrantResult = RightsResult | { errors: GrantErrors };

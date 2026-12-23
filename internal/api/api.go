@@ -228,6 +228,7 @@ func New(cfg Config, ids *identity.Service) http.Handler {
 			r.Get("/brands/{brandID}/voices/{voiceID}/versions/{version}/audio", s.previewVoiceVersion)
 			r.Get("/agency/voices", s.listVoices)
 			r.Post("/agency/voices", s.createVoice)
+			r.Get("/agency/voices/{voiceID}/versions/{version}/audio", s.previewVoiceVersion)
 			r.Get("/brands/{brandID}/music", s.listMusic)
 			r.Post("/brands/{brandID}/music", s.addMusic)
 			r.Get("/brands/{brandID}/characters", s.listCharacters)
@@ -255,6 +256,7 @@ func New(cfg Config, ids *identity.Service) http.Handler {
 			r.Get("/brands/{brandID}/campaigns/{campaignID}/ads/{adID}", s.getAd)
 			r.Get("/brands/{brandID}/storyboard-versions/{versionID}", s.getStoryboardVersion)
 			r.Put("/brands/{brandID}/storyboard-versions/{versionID}/order", s.reorderShots)
+			r.Post("/brands/{brandID}/storyboard-versions/{versionID}/spread", s.spreadDuration)
 			r.Post("/brands/{brandID}/storyboard-versions/{versionID}/lock", s.lockStoryboardVersion)
 			r.Put("/brands/{brandID}/storyboard-versions/{versionID}/shots/{shotID}", s.updateShot)
 			r.Post("/brands/{brandID}/storyboard-versions/{versionID}/shots/{shotID}/duplicate", s.duplicateShot)
@@ -265,6 +267,7 @@ func New(cfg Config, ids *identity.Service) http.Handler {
 			r.Post("/notifications/{notificationID}/read", s.readNotification)
 			r.Get("/agency/characters", s.listCharacters)
 			r.Post("/agency/characters", s.createCharacter)
+			r.Get("/agency/characters/{characterID}/versions/{version}/images/{imageID}/preview", s.previewCharacterImage())
 			r.Get("/agency/characters/{characterID}/versions/{version}/studies", s.listCharacterStudies)
 			r.Post("/agency/characters/{characterID}/versions/{version}/studies", s.generateCharacterStudies)
 			r.Post("/agency/characters/{characterID}/versions/{version}/studies/traits", s.extractCharacterTraits)
@@ -720,6 +723,8 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 		writeError(w, http.StatusConflict, "take_not_reviewable")
 	case errors.Is(err, qc.ErrNotPass):
 		writeError(w, http.StatusConflict, "take_not_pass")
+	case errors.Is(err, qc.ErrReasonRequired):
+		writeError(w, http.StatusBadRequest, "reason_required")
 	case errors.Is(err, qc.ErrInvalidInput):
 		writeError(w, http.StatusBadRequest, "invalid_input")
 	case errors.Is(err, storyboard.ErrVersionLocked):
@@ -728,6 +733,8 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 		writeError(w, http.StatusConflict, "storyboard_changed")
 	case errors.Is(err, storyboard.ErrTooManyShots):
 		writeError(w, http.StatusConflict, "shot_limit")
+	case errors.Is(err, storyboard.ErrDurationUnreachable):
+		writeError(w, http.StatusConflict, "duration_unreachable")
 	case errors.Is(err, campaign.ErrVersionNotLocked):
 		writeError(w, http.StatusConflict, "character_version_not_locked")
 	case errors.Is(err, mandate.ErrChanged):
@@ -830,13 +837,14 @@ func toInvitationJSON(i identity.BrandInvitation) invitationJSON {
 
 func (s *server) createInvitation(w http.ResponseWriter, r *http.Request) {
 	var in struct {
-		Email string `json:"email"`
-		Role  string `json:"role"`
+		Email           string `json:"email"`
+		Role            string `json:"role"`
+		SelectInMandate bool   `json:"selectInMandate"`
 	}
 	if !decode(w, r, &in) {
 		return
 	}
-	inv, err := s.ids.CreateInvitation(r.Context(), actor(r), brandID(r), in.Email, in.Role)
+	inv, err := s.ids.CreateInvitation(r.Context(), actor(r), brandID(r), in.Email, in.Role, in.SelectInMandate)
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -892,13 +900,14 @@ func (s *server) listBrandMembers(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) grantAssignment(w http.ResponseWriter, r *http.Request) {
 	var in struct {
-		Email string `json:"email"`
-		Role  string `json:"role"`
+		Email           string `json:"email"`
+		Role            string `json:"role"`
+		SelectInMandate bool   `json:"selectInMandate"`
 	}
 	if !decode(w, r, &in) {
 		return
 	}
-	if err := s.ids.GrantAssignment(r.Context(), actor(r), brandID(r), in.Email, in.Role); err != nil {
+	if err := s.ids.GrantAssignment(r.Context(), actor(r), brandID(r), in.Email, in.Role, in.SelectInMandate); err != nil {
 		s.fail(w, r, err)
 		return
 	}

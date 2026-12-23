@@ -6,6 +6,7 @@ import { BrandNav } from "@/design-system/components/brand-nav";
 import { Breadcrumbs } from "@/design-system/components/breadcrumbs";
 import { DataList, DataListRow } from "@/design-system/components/data-list";
 import { DetailList } from "@/design-system/components/detail-list";
+import { DurationField } from "@/design-system/components/duration-field";
 import { DurationTimeline } from "@/design-system/components/duration-timeline";
 import { EmptyState } from "@/design-system/components/empty-state";
 import { FoldedGroup } from "@/design-system/components/folded-group";
@@ -30,6 +31,7 @@ import { StageStrip } from "@/design-system/components/stage-strip";
 import { StatGrid, StatTile } from "@/design-system/components/stat-tile";
 import { NavigationProgress } from "@/design-system/components/navigation-progress";
 import { AppShellSkeleton } from "@/design-system/components/app-shell-skeleton";
+import { PublicationStatusBadge } from "@/design-system/components/publication-status-badge";
 import { StatusBadge } from "@/design-system/components/status-badge";
 import { Thumbnail } from "@/design-system/components/thumbnail";
 import { StudioMark } from "@/design-system/components/studio-mark";
@@ -66,6 +68,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/design-sy
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/design-system/ui/tabs";
 import { ToggleGroup, ToggleGroupItem } from "@/design-system/ui/toggle-group";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/design-system/ui/tooltip";
+import { publicationStatus, type PublicationStatus } from "@/lib/publication-status";
 
 // A 9:16 grey frame stands in for a poster, and an empty source for a video: the showcase needs no media file.
 const SAMPLE_POSTER = "data:image/svg+xml;utf8," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="90" height="160"><rect width="90" height="160" fill="#8b8b8b"/></svg>');
@@ -75,6 +78,7 @@ const buttonVariants = ["default", "outline", "secondary", "ghost", "destructive
 const buttonSizes = ["xs", "sm", "default", "lg"] as const;
 const badgeVariants = ["default", "secondary", "success", "warning", "destructive", "outline"] as const;
 const tones = ["info", "waiting", "pass", "fail", "neutral"] as const;
+const publicationStatuses = Object.keys(publicationStatus) as PublicationStatus[];
 const roles = [
   { value: "brand_editor", label: "Brand Editor" },
   { value: "qc_reviewer", label: "QC Reviewer" },
@@ -165,6 +169,15 @@ function ThemePanel({ theme, label }: { theme: "light" | "dark"; label: string }
               {tone}
             </StatusBadge>
           ))}
+        </div>
+      </Section>
+
+      <Section title="PublicationStatusBadge">
+        <div className="flex flex-wrap gap-2">
+          {publicationStatuses.map((status) => (
+            <PublicationStatusBadge key={status} status={status} />
+          ))}
+          <PublicationStatusBadge status="approved" version={2} />
         </div>
       </Section>
 
@@ -546,8 +559,8 @@ function ThemePanel({ theme, label }: { theme: "light" | "dark"; label: string }
       <Section title="FoldedGroup">
         <FoldedGroup title="Versi sebelumnya (2)">
           <DataList>
-            <DataListRow title="Serum Rose lembap 14 hari" meta="Video Version 2, Instagram @lumbung.oat" trailing={<StatusBadge tone="pass">Diajukan, versi 1</StatusBadge>} />
-            <DataListRow title="Serum Rose lembap 14 hari" meta="Video Version 1, TikTok @lumbung.oat" trailing={<StatusBadge tone="waiting">Draf, versi 1</StatusBadge>} />
+            <DataListRow title="Serum Rose lembap 14 hari" meta="Video Version 2, Instagram @lumbung.oat" trailing={<PublicationStatusBadge status="waiting_for_approval" version={1} />} />
+            <DataListRow title="Serum Rose lembap 14 hari" meta="Video Version 1, TikTok @lumbung.oat" trailing={<PublicationStatusBadge status="draft" version={1} />} />
           </DataList>
         </FoldedGroup>
       </Section>
@@ -597,6 +610,15 @@ function ThemePanel({ theme, label }: { theme: "light" | "dark"; label: string }
             ]}
             targetSeconds={30}
           />
+        </div>
+      </Section>
+
+      <Section title="DurationField">
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(10rem,1fr))] items-start gap-3">
+          <DurationField label="Shot 1, Hook" seconds={3} min={1} max={60} onSave={() => {}} />
+          <DurationField label="Shot 2, Demonstration" seconds={6} min={1} max={60} onSave={() => {}} saving />
+          <DurationField label="Shot 3, CTA" seconds={3} min={1} max={60} onSave={() => {}} error="Isi 1 sampai 60 detik." />
+          <DurationField label="Shot 4, CTA" seconds={5} min={1} max={60} onSave={() => {}} error="Belum tersimpan: Shot ini sudah diubah orang lain." onReload={() => {}} />
         </div>
       </Section>
 

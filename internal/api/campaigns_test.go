@@ -266,10 +266,8 @@ func TestCampaignPinsOnlyALockedCharacterVersionTheBrandMayUse(t *testing.T) {
 			t.Errorf("%s grant: status %d, offered %v", name, st, offered())
 		}
 	}
-	// A Voice grant does not cover the face.
-	if _, st := f.manager.createGrant(f.brandID, grantBody("voice", agency.ID)); st != http.StatusCreated {
-		t.Fatalf("voice grant: status %d", st)
-	}
+	// A Voice grant does not cover the face, even for a Voice with the Character's id.
+	f.e.seedGrantOf(f.brandID, "voice", agency.ID)
 	if st := pin("Izin suara"); st != http.StatusBadRequest {
 		t.Errorf("voice grant: status %d", st)
 	}

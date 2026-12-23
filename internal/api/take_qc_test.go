@@ -49,12 +49,14 @@ type reviewJSON struct {
 type versionTakesJSON struct {
 	Production struct {
 		Takes []struct {
-			ID        int64  `json:"id"`
-			ShotID    int64  `json:"shotId"`
-			Kind      string `json:"kind"`
-			QC        string `json:"qc"`
-			Selected  bool   `json:"selected"`
-			PosterURL string `json:"posterUrl"`
+			ID        int64    `json:"id"`
+			ShotID    int64    `json:"shotId"`
+			Kind      string   `json:"kind"`
+			QC        string   `json:"qc"`
+			QCFailed  []string `json:"qcFailed"`
+			QCNotes   string   `json:"qcNotes"`
+			Selected  bool     `json:"selected"`
+			PosterURL string   `json:"posterUrl"`
 		} `json:"takes"`
 		OtherVariants []otherVariantJSON `json:"otherVariants"`
 	} `json:"production"`
@@ -353,6 +355,49 @@ func TestAReviewStoresTheAspectsTheReviewerKindAndTheMandateVersionAndOneFailFai
 	// Notes may not be an essay.
 	if st := f.qc.do("POST", fmt.Sprintf("/api/v1/brands/%d/takes/%d/review", f.brandID, f.plain[1].ID), map[string]any{"aspects": passAll(), "notes": strings.Repeat("x", 1001)}, nil); st == http.StatusCreated {
 		t.Errorf("1001-character notes accepted")
+	}
+}
+
+// Ticket #250: the Editor regenerates on the reviewer's word, so a FAIL says why and the version page shows it.
+func TestAFailingReviewNeedsAReasonAndTheEditorReadsIt(t *testing.T) {
+	f := newQCFixture(t)
+	failed, passed := f.plain[0], f.plain[1]
+	review := func(take int64, aspects map[string]string, notes string) int {
+		return f.qc.do("POST", fmt.Sprintf("/api/v1/brands/%d/takes/%d/review", f.brandID, take), map[string]any{"aspects": aspects, "notes": notes}, nil)
+	}
+	bad := passAll()
+	bad["claims"], bad["anatomy"] = "FAIL", "FAIL"
+	for _, notes := range []string{"", " \n "} {
+		if st := review(failed.ID, bad, notes); st != http.StatusBadRequest || !strings.Contains(f.qc.body, "reason_required") {
+			t.Errorf("FAIL with notes %q: status %d, %s, want 400 reason_required", notes, st, f.qc.body)
+		}
+	}
+	if n := f.e.count(videoReviews); n != 0 {
+		t.Fatalf("%d reviews stored without a reason", n)
+	}
+	if st := review(failed.ID, bad, " Enam jari di tangan kiri. "); st != http.StatusCreated {
+		t.Fatalf("FAIL with a reason: status %d, %s", st, f.qc.body)
+	}
+	if st := review(passed.ID, passAll(), ""); st != http.StatusCreated {
+		t.Fatalf("PASS without a note: status %d, %s", st, f.qc.body)
+	}
+	seen := 0
+	for _, tk := range f.takes(f.other, f.vs[0]).Production.Takes {
+		switch tk.ID {
+		case failed.ID:
+			seen++
+			if tk.QC != "FAIL" || !slices.Equal(tk.QCFailed, []string{"anatomy", "claims"}) || tk.QCNotes != "Enam jari di tangan kiri." {
+				t.Errorf("failed Take as the Editor reads it: %+v", tk)
+			}
+		case passed.ID:
+			seen++
+			if tk.QC != "PASS" || tk.QCFailed != nil || tk.QCNotes != "" {
+				t.Errorf("passed Take as the Editor reads it: %+v", tk)
+			}
+		}
+	}
+	if seen != 2 {
+		t.Errorf("the version lists %d of the 2 reviewed Takes", seen)
 	}
 }
 
