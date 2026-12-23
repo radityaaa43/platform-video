@@ -77,12 +77,24 @@ test("an Agency Admin self-assigns, grants a role to an existing account and rev
     await expectNoAxeViolations(page);
 
     await revoke.click();
+    const confirm = page.getByRole("dialog", { name: "Cabut peran Publisher" });
+    await expect(confirm).toContainText(viewerEmail);
+    await expectNoAxeViolations(page);
+    await confirm.getByRole("button", { name: "Batal" }).click();
+    await expect(confirm).toBeHidden();
+    await page.reload();
+    await expect(revoke).toBeVisible(); // cancelling changed nothing
+
+    await revoke.click();
+    await confirm.getByRole("button", { name: "Cabut peran" }).click();
     await expect(revoke).toHaveCount(0);
+    await expect(confirm).toBeHidden();
     await expect(page.getByRole("button", { name: `Cabut peran Client Viewer dari ${viewerEmail}` })).toBeVisible(); // the other roles stay
   });
 
   await test.step("the admin takes their own assignment away again", async () => {
     await page.getByRole("button", { name: `Cabut peran Editor dari ${adminEmail}` }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Cabut peran" }).click();
     await expect(page.getByRole("button", { name: `Cabut peran Editor dari ${adminEmail}` })).toHaveCount(0);
   });
 });

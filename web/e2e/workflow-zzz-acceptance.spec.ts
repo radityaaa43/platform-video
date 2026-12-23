@@ -454,6 +454,8 @@ test("flow 1: the Brand Approver approves both packages on a phone; the Publishe
     await openPackage(p, account, flow1.message);
     await p.getByRole("button", { name: "Setujui" }).focus();
     await p.keyboard.press("Enter");
+    await p.getByRole("dialog").getByRole("button", { name: "Setujui paket posting" }).focus();
+    await p.keyboard.press("Enter");
     await expect(p.getByText("Persetujuan Anda tercatat.")).toBeVisible();
     await openHistory(p);
     await expect(decision(p)).toContainText("Menyetujui");

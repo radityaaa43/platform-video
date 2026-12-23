@@ -279,6 +279,7 @@ test("bootstrap to revocation: the Client Viewer sees one Brand, other Brands do
   await test.step("revoke: the Agency Admin takes the role away and the viewer's next request is refused", async () => {
     await a.goto(pilot.a1Page);
     await a.getByRole("button", { name: `Cabut peran Client Viewer dari ${viewerEmail}` }).click();
+    await a.getByRole("dialog").getByRole("button", { name: "Cabut peran" }).click();
     await expect(a.getByRole("button", { name: `Cabut peran Client Viewer dari ${viewerEmail}` })).toHaveCount(0);
     await expectNoAxeViolations(a);
 
