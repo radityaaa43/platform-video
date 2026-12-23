@@ -297,3 +297,25 @@ _Avoid_: biaya per video, biaya per output
 **AI Disclosure**:
 A marker that a video was made with AI, applied according to the distribution channel's rules and the **Brand**'s needs.
 _Avoid_: watermark, label AI
+
+## UI labels
+
+The words the product UI shows for these terms, decided by the owner on 2026-12-23. Every other term keeps the wording the UI already uses: English for trade terms and roles (Client, Brand, Campaign, SKU, Shot, Take, Character, Voice, Scene, Editor), Indonesian where a label already exists (**Approval** is "Persetujuan"). Code, API names and docs always use the domain term, and _Avoid_ lists apply to them, not to these labels.
+
+| Domain term | UI label | English gloss |
+|---|---|---|
+| **Brand Mandate** | Aturan persetujuan Brand | Brand approval rules |
+| **Publication Package** | Paket posting | posting package |
+| **Render Job** | Proses pembuatan | production process |
+| Keyframe, still (a kind of **Take**) | Gambar awal Shot | the Shot's starting image |
+| **Approved Claim** | Klaim yang disetujui | approved claim |
+| **Usage Grant** | Izin pakai | permission to use |
+| **Segregation of Duties** | Pemeriksa tidak boleh menilai hasilnya sendiri | reviewers may not judge their own work |
+| **Production Route** | Cara produksi | way of producing |
+| **Character Study** | Gambar uji Character | Character test image |
+| **Publication Hold** | Posting ditahan | post on hold |
+| **Takedown Task** | Posting harus diturunkan | post must be taken down |
+| **Purge** | Hapus permanen | delete permanently |
+| **Auto Publication** | Terbitkan otomatis | publish automatically |
+| Published, live (a **Post**) | Tayang | live |
+| PASS, FAIL (**Take QC**, **Final Video QC**) | Lulus, Gagal | passed, failed |
