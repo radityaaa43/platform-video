@@ -2,12 +2,12 @@ import type { components } from "@/api/schema";
 
 export type WorkItem = components["schemas"]["WorkItem"];
 
-/** What one row of "Perlu tindakan" stands for: every item of one Campaign (only then campaignId is set), the items of one QC or publishing kind of one Brand, or one package to decide. */
+/** What one row of "Perlu tindakan" stands for: every item of one Campaign (only then campaignId is set), the items of one QC or publishing kind of one Brand, one package to decide, or one post with an unknown result. */
 export type WorkGroup = { key: string; brandId: number; brandName: string; campaignId?: number; campaignName?: string; first: WorkItem; items: WorkItem[]; total: number };
 
 // Most urgent first. A Post to take down, then a package that waits for this Brand Approver, come before anything else. A QC Reviewer clears the
 // queue next; everyone else first does what a Purge Deadline or a schedule waits for, then their drafts and Shots.
-const publishing: WorkItem["kind"][] = ["publication_hold", "manual_upload", "package_to_schedule"];
+const publishing: WorkItem["kind"][] = ["publication_uncertain", "publication_hold", "manual_upload", "package_to_schedule"];
 const making: WorkItem["kind"][] = ["revision_requested", "package_to_submit", "take_to_select"];
 const reviewerOrder: WorkItem["kind"][] = ["takedown_task", "package_to_decide", "take_qc", "final_video_qc", ...publishing, ...making, "shot_without_pass", "storyboard_draft", "campaign_without_storyboard", "notification", "purge_overdue"];
 const makerOrder: WorkItem["kind"][] = ["takedown_task", "package_to_decide", "purge_overdue", ...publishing, ...making, "storyboard_draft", "shot_without_pass", "campaign_without_storyboard", "notification", "take_qc", "final_video_qc"];
@@ -17,13 +17,13 @@ const onPublication = (i: WorkItem) => i.kind === "takedown_task" || publishing.
 
 const byCampaign = (i: WorkItem) => i.campaignId !== undefined && i.kind !== "package_to_decide" && !onPublication(i);
 
-/** Groups the work queue by Campaign (the QC and publishing kinds by Brand), most urgent for this role first, bigger groups before smaller ones. */
+/** Groups the work queue by Campaign (the QC and publishing kinds by Brand, a post with an unknown result alone, as its row names it), most urgent for this role first, bigger groups before smaller ones. */
 export function groupWork(items: WorkItem[], qcReviewer: boolean): WorkGroup[] {
   const order = qcReviewer ? reviewerOrder : makerOrder;
   const groups = new Map<string, WorkGroup>();
   for (const i of items) {
     const campaign = byCampaign(i) ? { campaignId: i.campaignId, campaignName: i.campaignName } : {};
-    const key = campaign.campaignId ? `campaign-${i.campaignId}` : i.kind === "package_to_decide" ? `package-${i.packageId}` : `${i.kind}-${i.brandId}`;
+    const key = campaign.campaignId ? `campaign-${i.campaignId}` : i.kind === "package_to_decide" ? `package-${i.packageId}` : i.kind === "publication_uncertain" ? `intent-${i.intentId}` : `${i.kind}-${i.brandId}`;
     const g = groups.get(key) ?? { key, brandId: i.brandId, brandName: i.brandName, ...campaign, first: i, items: [], total: 0 };
     g.items.push(i);
     g.total += i.count;
@@ -59,6 +59,7 @@ export function itemLink(i: Pick<WorkItem, "kind" | "brandId" | "campaignId" | "
       return `/brands/${i.brandId}/approvals/${i.packageId}`;
     case "package_to_schedule":
       return `/brands/${i.brandId}/publication?jadwalkan=${i.packageId}`;
+    case "publication_uncertain":
     case "publication_hold":
     case "manual_upload":
     case "takedown_task":

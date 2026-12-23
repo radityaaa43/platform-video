@@ -567,6 +567,9 @@ func TestAnUncertainSendIsReconciledWithTheChannelBeforeAnyRetryAndNeverPostsTwi
 		if a := f.e.auditActions(f.brandID, "publication_intent.reconciled"); len(a) != 1 {
 			t.Errorf("the reconciliation is audited: %v", a)
 		}
+		if items := f.publisher.handoffs()["publication_uncertain"]; len(items) != 0 {
+			t.Errorf("an adopted post stays in the work queue: %+v", items)
+		}
 	})
 
 	t.Run("the send never reached the channel: a person decides, then it is sent once", func(t *testing.T) {
@@ -580,6 +583,9 @@ func TestAnUncertainSendIsReconciledWithTheChannelBeforeAnyRetryAndNeverPostsTwi
 		if f.reels.Total() != 0 || len(got.Attempts) != 1 || got.Attempts[0].Outcome != "unknown" {
 			t.Fatalf("%d posts, attempts %+v", f.reels.Total(), got.Attempts)
 		}
+		if items := f.publisher.handoffs()["publication_uncertain"]; len(items) != 1 || items[0].IntentID != i.ID {
+			t.Errorf("work queue while the result is unknown: %+v, want intent %d", items, i.ID)
+		}
 		if _, st := f.other.retryIntent(f.brandID, i.ID); st != http.StatusForbidden {
 			t.Errorf("Editor retries: status %d, want 403", st)
 		}
@@ -589,6 +595,9 @@ func TestAnUncertainSendIsReconciledWithTheChannelBeforeAnyRetryAndNeverPostsTwi
 		got = f.waitFor(i.ID, "published")
 		if f.reels.Total() != 1 || f.reels.Posts(got.OperationID) != 1 || !slices.Equal(got.outcomes(), []string{"unknown", "accepted"}) {
 			t.Errorf("%d posts, attempts %v", f.reels.Total(), got.outcomes())
+		}
+		if items := f.publisher.handoffs()["publication_uncertain"]; len(items) != 0 {
+			t.Errorf("a post that was sent again stays in the work queue: %+v", items)
 		}
 		if _, st := f.publisher.retryIntent(f.brandID, i.ID); st != http.StatusConflict || !strings.Contains(f.publisher.body, "not_retryable") {
 			t.Errorf("retry of a published intent: status %d, %s", st, f.publisher.body)
@@ -742,5 +751,14 @@ func TestAnUncertainIntentMayBeLiveSoLosingRightsOpensItsTakedownTask(t *testing
 	}
 	if f.reels.Total() != 0 {
 		t.Errorf("%d posts: nothing is sent or deleted by the sweep", f.reels.Total())
+	}
+	if work := f.publisher.handoffs(); len(work["takedown_task"]) != 1 || len(work["publication_uncertain"]) != 0 {
+		t.Errorf("work queue: %+v, want the post once, as its Takedown Task", work)
+	}
+	if _, st := f.publisher.completeTakedown(f.brandID, got.Takedowns[0].ID); st != http.StatusOK {
+		t.Fatalf("complete the Takedown Task: status %d", st)
+	}
+	if work := f.publisher.handoffs(); len(work["takedown_task"]) != 0 || len(work["publication_uncertain"]) != 0 {
+		t.Errorf("work queue: %+v, want nothing that invites a retry of a post a person took down", work)
 	}
 }

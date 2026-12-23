@@ -1,4 +1,4 @@
-import { BellIcon, CalendarClockIcon, CirclePauseIcon, ClapperboardIcon, ClipboardCheckIcon, FilmIcon, ListChecksIcon, LockIcon, PencilIcon, PlusIcon, SendIcon, Trash2Icon, TriangleAlertIcon, UploadIcon } from "lucide-react";
+import { BellIcon, CalendarClockIcon, CirclePauseIcon, CircleQuestionMarkIcon, ClapperboardIcon, ClipboardCheckIcon, FilmIcon, ListChecksIcon, LockIcon, PencilIcon, PlusIcon, SendIcon, Trash2Icon, TriangleAlertIcon, UploadIcon } from "lucide-react";
 import { useState } from "react";
 import { Link, redirect, useLoaderData, useRouteLoaderData, useSearchParams, type LoaderFunctionArgs } from "react-router";
 
@@ -20,7 +20,7 @@ import { dashboardQuery, dashboardSearch } from "@/lib/dashboard-filter";
 import { calendarDate, money } from "@/lib/format";
 import { groupWork, workLink, type WorkGroup, type WorkItem } from "@/lib/work-groups";
 import type { appLoader } from "@/routes/app-layout";
-import { channelLabel } from "@/routes/publication-form";
+import { channelLabel, retryIsSafe } from "@/routes/publication-form";
 
 /** Rows shown before "Lihat semua". */
 const GROUP_LIMIT = 5;
@@ -53,6 +53,8 @@ const phrase = (i: WorkItem, n: number) => {
       return `${n} paket posting perlu direvisi`;
     case "package_to_schedule":
       return `${n} paket posting siap dijadwalkan`;
+    case "publication_uncertain":
+      return "Hasil kiriman belum diketahui";
     case "publication_hold":
       return `${n} posting ditahan`;
     case "manual_upload":
@@ -75,12 +77,13 @@ const icons: Record<WorkItem["kind"], typeof LockIcon> = {
   package_to_decide: ClipboardCheckIcon,
   revision_requested: PencilIcon,
   package_to_schedule: CalendarClockIcon,
+  publication_uncertain: CircleQuestionMarkIcon,
   publication_hold: CirclePauseIcon,
   manual_upload: UploadIcon,
   takedown_task: TriangleAlertIcon,
 };
 
-/** One row: a Campaign with what waits in it, the QC or publishing job of a Brand, or a package to decide. */
+/** One row: a Campaign with what waits in it, the QC or publishing job of a Brand, a package to decide, or a post with an unknown result. */
 function describe(g: WorkGroup) {
   const { first } = g;
   const sums = new Map<WorkItem["kind"], { item: WorkItem; count: number }>();
@@ -90,6 +93,7 @@ function describe(g: WorkGroup) {
   // Which package: only a row that stands for one can say.
   const pack = first.channel && g.items.length === 1 ? `${first.campaignName}, ${channelLabel[first.channel]} @${first.accountHandle}` : undefined;
   if (first.kind === "package_to_decide") return { ...row, title: first.coreMessage, meta: `${g.brandName}, ${pack}, ${text}` };
+  if (first.kind === "publication_uncertain") return { ...row, title: text, meta: `${g.brandName}, ${pack}, Variant ${first.variantPosition}. ${retryIsSafe}` };
   if (g.campaignId) return { ...row, title: g.campaignName, meta: `${g.brandName}, ${text}` };
   return { ...row, title: text, meta: pack ? `${g.brandName}, ${pack}` : g.brandName };
 }
