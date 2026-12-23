@@ -335,6 +335,7 @@ test("flow 1: the QC Reviewer passes Final Video QC and the Editor submits the p
   const review = r.getByRole("region", { name: "Tinjauan Final Video QC" });
   await expect(review.locator("video")).toBeVisible();
   await expectNoAxeViolations(r);
+  await review.locator("video").evaluate((v: HTMLVideoElement) => v.play().catch(() => undefined)); // "Semua lulus" waits for the video to be played
   await review.getByRole("button", { name: "Semua lulus" }).click();
   await expect(review.getByText("Hasil: Lulus.")).toBeVisible();
   await review.getByRole("button", { name: "Simpan keputusan" }).click();

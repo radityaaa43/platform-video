@@ -22,6 +22,7 @@ import { ChoiceCardGroup } from "@/design-system/components/choice-card-group";
 import { Stepper } from "@/design-system/components/stepper";
 import { ReorderRow } from "@/design-system/components/reorder-row";
 import { AspectList } from "@/design-system/components/aspect-list";
+import { ReviewActions, ReviewPane } from "@/design-system/components/review-pane";
 import { SelectableList } from "@/design-system/components/selectable-list";
 import { Section } from "@/design-system/components/section";
 import { StageStrip } from "@/design-system/components/stage-strip";
@@ -619,6 +620,25 @@ function ThemePanel({ theme, label }: { theme: "light" | "dark"; label: string }
           onChange={() => undefined}
           allPassBlocked="Putar Take ini dulu sebelum menandai semua aspek lulus."
         />
+      </Section>
+
+      <Section title="ReviewPane">
+        <ReviewPane
+          media={<VideoPlayer label="Contoh video yang ditinjau" src={SAMPLE_VIDEO} poster={SAMPLE_POSTER} />}
+          references={[
+            { name: "Nadia", meta: "Character versi 2", media: "image", src: SAMPLE_POSTER },
+            { name: "Serum 30 ml", meta: "Referensi SKU versi 1", media: "image" },
+          ]}
+        >
+          <ReviewActions verdict="Hasil: Lulus.">
+            <Button className="max-md:h-11">Simpan keputusan</Button>
+          </ReviewActions>
+          <ReviewActions verdict="3 aspek belum dinilai." error="Keputusan belum tersimpan. Coba lagi.">
+            <Button disabled className="max-md:h-11">
+              Simpan keputusan
+            </Button>
+          </ReviewActions>
+        </ReviewPane>
       </Section>
 
       <Section title="ToggleGroup">

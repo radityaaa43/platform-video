@@ -236,10 +236,11 @@ export function AppShell({ user, brand, lastBrand, qcCount = 0, qcMore = false, 
           <Breadcrumbs crumbs={crumbs} />
           {notifications ? <div className="ml-auto">{notifications}</div> : null}
         </header>
+        {/* A focused field stops above the sticky save bar (ReviewActions) instead of under it. */}
         <main
           id="main"
           tabIndex={-1}
-          className="flex-1 overflow-auto border bg-background focus-visible:outline-none max-md:rounded-t-xl max-md:border-b-0 md:mr-2 md:mb-2 md:rounded-xl"
+          className="flex-1 overflow-auto border bg-background has-data-[slot=review-actions]:scroll-pb-36 focus-visible:outline-none max-md:rounded-t-xl max-md:border-b-0 md:mr-2 md:mb-2 md:rounded-xl"
         >
           <div className="mx-auto flex w-full max-w-[85rem] flex-col gap-6 px-4 py-6 md:px-8 md:py-8">{children}</div>
         </main>
