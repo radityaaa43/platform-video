@@ -15,6 +15,7 @@ import { Alert, AlertAction, AlertDescription } from "@/design-system/ui/alert";
 import { Button, buttonVariants } from "@/design-system/ui/button";
 import { ToggleGroup, ToggleGroupItem } from "@/design-system/ui/toggle-group";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/design-system/ui/tooltip";
+import { oneDecimal, seconds, shortDateTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { FinalQCPanel } from "@/routes/final-video-qc";
 import { PurgeVideoVersion } from "@/routes/purge";
@@ -25,8 +26,6 @@ type Video = components["schemas"]["StoryboardVideo"];
 type Production = components["schemas"]["StoryboardProduction"];
 
 const audioLabels = { audio_take: "Audio terkunci", take: "Suara dari Take", silence: "Tanpa suara" } as const;
-const seconds = new Intl.NumberFormat("id-ID", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-const when = new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 const clock = (ms: number) => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, "0")}`;
 
 const refusals: Record<number, string> = {
@@ -149,13 +148,13 @@ export function VideoVersionSection({ brandId, versionId, video, production, sho
               {gone ? (
                 <div className="flex flex-wrap items-center gap-2">
                   <StatusBadge tone={current.purgeState === "purged" ? "neutral" : "waiting"}>{current.purgeState === "purged" ? "Media sudah di-Purge" : "Purge belum selesai"}</StatusBadge>
-                  {current.purgedAt ? <span className="text-meta text-muted-foreground">{`${when.format(new Date(current.purgedAt))}, oleh ${current.purgedBy}`}</span> : null}
+                  {current.purgedAt ? <span className="text-meta text-muted-foreground">{`${shortDateTime(current.purgedAt)}, oleh ${current.purgedBy}`}</span> : null}
                 </div>
               ) : null}
               <DetailList
                 items={[
-                  { label: "Durasi", value: `${clock(current.durationMs)} (${seconds.format(current.durationMs / 1000)} detik)` },
-                  { label: "Dibuat", value: when.format(new Date(current.createdAt)) },
+                  { label: "Durasi", value: `${clock(current.durationMs)} (${oneDecimal(current.durationMs / 1000)} detik)` },
+                  { label: "Dibuat", value: shortDateTime(current.createdAt) },
                 ]}
               />
               <FinalQCPanel brandId={brandId} versionId={versionId} current={current} canFinish={video.canFinish} />
@@ -164,7 +163,7 @@ export function VideoVersionSection({ brandId, versionId, video, production, sho
                   items={[
                     ...(current.manifest ? [{ label: "Format", value: `${current.manifest.format.width}×${current.manifest.format.height}, ${current.manifest.format.fps} fps, MP4 H.264` }] : []),
                     ...(current.manifest ? [{ label: "Subtitel", value: `${current.manifest.subtitles.cues} baris, WebVTT, tertanam dan terpisah` }, { label: "AI Disclosure", value: "Penanda tertanam di metadata video" }] : []),
-                    { label: "Ukuran", value: `${(current.sizeBytes / 1_000_000).toFixed(1)} MB` },
+                    { label: "Ukuran", value: `${oneDecimal(current.sizeBytes / 1_000_000)} MB` },
                     { label: "Checksum SHA-256", value: <span className="font-mono text-meta" title={current.checksum}>{current.checksum.slice(0, 16)}…</span> },
                   ]}
                 />
@@ -177,7 +176,7 @@ export function VideoVersionSection({ brandId, versionId, video, production, sho
                       key={s.shotId}
                       title={`Shot ${s.position}, ${roleLabels[s.role] ?? s.role}`}
                       meta={`${n > 0 ? `Take ${n}` : `Take #${s.selectedTakeId}`}, ${audioLabels[s.audio.source]}`}
-                      trailing={<span className="tabular-nums">{`${seconds.format(s.actualDurationMs / 1000)} detik (target ${s.targetDurationMs / 1000})`}</span>}
+                      trailing={<span className="tabular-nums">{`${oneDecimal(s.actualDurationMs / 1000)} detik (target ${seconds(s.targetDurationMs)})`}</span>}
                     />
                   );
                 })}

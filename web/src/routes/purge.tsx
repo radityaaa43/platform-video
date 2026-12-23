@@ -11,6 +11,7 @@ import { Button } from "@/design-system/ui/button";
 import { Spinner } from "@/design-system/ui/spinner";
 import { channelLabel } from "./publication-form";
 
+import { dateTime } from "@/lib/format";
 type Preview = components["schemas"]["VideoVersionPurgePreview"];
 
 const objectLabels: Record<components["schemas"]["PurgeCount"]["kind"], string> = {
@@ -37,7 +38,6 @@ const takedownRefusals: Record<number, string> = {
   404: "Post ini tidak ditemukan.",
   409: "Post ini sudah punya Takedown Task atau sudah tidak tayang.",
 };
-const liveDate = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short" });
 /** What a Purge of the Video Version would delete, for the confirmation dialog. */
 export async function purgePreviewLoader({ params }: LoaderFunctionArgs): Promise<{ preview?: Preview; error?: string }> {
   const { data, response } = await api.GET("/brands/{brandId}/video-versions/{videoVersionId}/purge-preview", {
@@ -171,7 +171,7 @@ function PurgeControl({ url, label, ariaLabel, fallbackTitle, description, kept 
                     <DataListRow
                       key={post.intentId}
                       title={`${channelLabel[post.channel] ?? post.channel} @${post.handle}`}
-                      meta={`Tayang ${liveDate.format(new Date(post.publishedAt))}`}
+                      meta={`Tayang ${dateTime(post.publishedAt)}`}
                       trailing={
                         post.takedownTask ? (
                           <StatusBadge tone={post.takedownTask.status === "done" ? "pass" : "waiting"}>

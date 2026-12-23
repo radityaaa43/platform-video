@@ -9,7 +9,7 @@ import { StatusBadge, type Tone } from "@/design-system/components/status-badge"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/design-system/ui/collapsible";
 import { Progress } from "@/design-system/ui/progress";
 import { ShotLimit } from "@/routes/generation-limit";
-import { money } from "@/lib/money";
+import { money } from "@/lib/format";
 import { failReasons } from "@/routes/qc-form";
 import { roleLabels, routeLabels, type Shot } from "@/routes/storyboard-form";
 import { inFlight, shotQC } from "@/routes/variant-stage";

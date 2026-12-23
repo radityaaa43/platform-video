@@ -1,4 +1,5 @@
 import type { components } from "@/api/schema";
+import { list, shortDate, wallClock, wibDateTime } from "@/lib/format";
 
 export type PublicationPackage = components["schemas"]["PublicationPackage"];
 export type BrandAccount = components["schemas"]["BrandAccount"];
@@ -12,9 +13,8 @@ export const captionSourceLabel: Record<PublicationPackage["captionSource"], str
 /** The account of a package or a schedule: "Instagram @lumbung.oat". Two accounts of a Brand often share their handle. */
 export const accountName = (p: { account: { channel: string; handle: string } }) => `${channelLabel[p.account.channel]} @${p.account.handle}`;
 
-export const listFormat = new Intl.ListFormat("id-ID");
 /** "Instagram @a, TikTok @a, dan TikTok @b". */
-export const accountNames = (packages: Pick<PublicationPackage, "account">[]) => listFormat.format(packages.map(accountName));
+export const accountNames = (packages: Pick<PublicationPackage, "account">[]) => list(packages.map(accountName));
 
 /** By channel, then by handle: the order in which the accounts of a video are shown. */
 export const byAccount = (a: PublicationPackage, b: PublicationPackage) => a.account.channel.localeCompare(b.account.channel) || a.account.handle.localeCompare(b.account.handle);
@@ -42,9 +42,6 @@ export function coverMsFrom(seconds: string, durationMs: number): number | null 
   return ms <= durationMs ? ms : null;
 }
 
-/** The cover frame as seconds for a form field: "1.5", never "1.500". */
-export const coverSeconds = (ms: number) => String(ms / 1000);
-
 /** The edit request for a package form, or an Indonesian message saying what to fix. */
 export function readPackage(form: FormData, durationMs: number): { caption: string; claimIds: number[]; coverMs: number } | { error: string } {
   const caption = String(form.get("caption") ?? "").trim();
@@ -60,14 +57,12 @@ export function packageEdited(form: FormData, p: PublicationPackage): boolean {
   return "error" in now || now.caption !== p.caption.trim() || now.coverMs !== p.coverMs || now.claimIds.length !== p.claims.length || p.claims.some((c) => !now.claimIds.includes(c.id));
 }
 
-const expiryFormat = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium" });
-
 /** How an account is shown: its status in words, a tone for the badge, and what to tell the person next. */
 export function accountStatus(a: BrandAccount, now: Date = new Date()): { label: string; tone: "pass" | "fail" | "neutral"; note?: string } {
   if (a.mode === "api") {
     const expires = a.tokenExpiresAt ? new Date(a.tokenExpiresAt) : null;
     if (expires && expires <= now) return { label: "Tersambung, lewat API", tone: "fail", note: "Token sudah kedaluwarsa. Hubungkan ulang akun ini." };
-    return { label: "Tersambung, lewat API", tone: "pass", note: expires ? `Token berlaku sampai ${expiryFormat.format(expires)}.` : undefined };
+    return { label: "Tersambung, lewat API", tone: "pass", note: a.tokenExpiresAt ? `Token berlaku sampai ${shortDate(a.tokenExpiresAt)}.` : undefined };
   }
   return { label: a.channel === "tiktok" ? "Manual sampai audit TikTok lolos" : "Manual", tone: "neutral" };
 }
@@ -189,17 +184,14 @@ export function readSchedule(form: FormData, now: Date = new Date()): { packageI
 // Indonesia has no daylight saving, so a fixed offset is exact.
 const zoneOffset: Record<string, string> = { "Asia/Jakarta": "+07:00", "Asia/Makassar": "+08:00", "Asia/Jayapura": "+09:00" };
 
-const whenFormat = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" });
-const wibFormat = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" });
-
 /**
  * When an intent goes out, e.g. "15 Des 2026 10.00 WIB": the wall-clock time a Publisher chose, in the zone they chose. An automatic
  * intent is stored in UTC, which no Publisher chose, so it shows the same instant in WIB, the zone the schedule form starts with.
  */
 export function localWhen(i: Pick<PublicationIntent, "localTime" | "timeZone" | "scheduledAt">): string {
   const zone = timeZones.find((z) => z.value === i.timeZone);
-  if (!zone) return `${wibFormat.format(new Date(i.scheduledAt))} WIB`;
-  return `${whenFormat.format(new Date(`${i.localTime}:00Z`))} ${zone.label.split(" ")[0]}`;
+  if (!zone) return wibDateTime(i.scheduledAt);
+  return `${wallClock(i.localTime)} ${zone.label.split(" ")[0]}`;
 }
 
 /** Whether a row says how many times it was sent: only when that is news, i.e. a retry or an API send that did not simply succeed. A manual TikTok upload is never "sent". */

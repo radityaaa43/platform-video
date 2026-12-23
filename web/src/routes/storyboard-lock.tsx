@@ -7,11 +7,10 @@ import { GateChecklist } from "@/design-system/components/gate-checklist";
 import { Section } from "@/design-system/components/section";
 import { Alert, AlertDescription, AlertTitle } from "@/design-system/ui/alert";
 import { Button } from "@/design-system/ui/button";
-import { money } from "@/lib/money";
+import { dateTime, money } from "@/lib/format";
 import { lockConditions } from "@/routes/variant-stage";
 import { roleLabels, type GateGap, type LockResult, type Shot, type StoryboardPlan } from "@/routes/storyboard-form";
 
-const dateTime = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short" });
 
 /** The Render Jobs a lock implies, Shot by Shot, and the cost estimate for the roles that may lock. Production starts at the lock, so this only announces what will run. */
 export function PlanSummary({ plan, shots }: { plan: StoryboardPlan; shots: Shot[] }) {
@@ -60,7 +59,7 @@ export function LockPanel({ versionId, version, locked, lockedAt, lockedBy, edit
     return (
       <Alert>
         <LockIcon aria-hidden="true" />
-        <AlertTitle>Versi {version} dikunci pada {dateTime.format(new Date(lockedAt!))}</AlertTitle>
+        <AlertTitle>Versi {version} dikunci pada {dateTime(lockedAt!)}</AlertTitle>
         <AlertDescription>
           Oleh <span className="break-all">{lockedBy}</span>. Versi yang terkunci tidak bisa diubah lagi. Mengubah Shot yang sudah dipakai membuat fork di versi lain.
         </AlertDescription>

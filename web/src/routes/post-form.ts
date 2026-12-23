@@ -49,8 +49,6 @@ export function metricsErrors(error: { error: string; fields?: string[] }): Extr
   return { form: errorMessage(error.error) };
 }
 
-/** A number as people read it here: a comma for decimals. */
-export const metricValue = (value: number) => new Intl.NumberFormat("id-ID", { maximumFractionDigits: 1 }).format(value);
 
 /** The value to put back in a form field for a reading: empty when it is not yet available. */
 export const fieldValue = (value: number | null | undefined) => (value == null ? "" : String(value).replace(".", ","));

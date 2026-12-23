@@ -14,8 +14,9 @@ import { RadioGroup, RadioGroupItem } from "@/design-system/ui/radio-group";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/design-system/ui/select";
 import { toast } from "@/design-system/ui/sonner";
 import { Textarea } from "@/design-system/ui/textarea";
+import { calendarDate } from "@/lib/format";
 import { UnsavedWork, useKept, type UnsavedWorkRef } from "@/lib/unsaved-work";
-import { channelLabels, channelsText, characterLabel, formatDeadline, languageLabels, readCampaign, type Campaign, type CampaignField, type CampaignOptions, type CampaignResult } from "@/routes/campaign-form";
+import { channelLabels, channelsText, characterLabel, languageLabels, readCampaign, type Campaign, type CampaignField, type CampaignOptions, type CampaignResult } from "@/routes/campaign-form";
 
 type Props = {
   title: string;
@@ -182,7 +183,7 @@ function CampaignForm({ submitLabel, options, from, item, unsaved, onDone }: Omi
     { label: "Channel", value: channelsText(review?.getAll("channel").map(String) ?? []) },
     { label: "Durasi target", value: `${value("targetDurationSeconds")} detik` },
     { label: "Jumlah Deliverable", value: value("deliverableTarget") },
-    { label: "Tenggat", value: /^\d{4}-\d{2}-\d{2}$/.test(value("deadline")) ? formatDeadline(value("deadline")) : value("deadline") },
+    { label: "Tenggat", value: /^\d{4}-\d{2}-\d{2}$/.test(value("deadline")) ? calendarDate(value("deadline")) : value("deadline") },
     { label: "Bahasa video", value: languageLabels[value("language")] ?? value("language") },
     { label: "Tone", value: value("tone") },
     { label: "CTA", value: value("cta") },

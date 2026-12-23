@@ -1,4 +1,4 @@
-import { money } from "@/lib/money";
+import { money } from "@/lib/format";
 
 /** Cost in micro-USD as the API sends it. Only an Agency Admin receives a total (ADR 0013). */
 export type CostTotals = { estimatedMicros: number; actualMicros: number };

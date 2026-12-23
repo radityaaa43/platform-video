@@ -10,8 +10,9 @@ import { Button } from "@/design-system/ui/button";
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/design-system/ui/field";
 import { Input } from "@/design-system/ui/input";
 import { toast } from "@/design-system/ui/sonner";
+import { dateTime, number } from "@/lib/format";
 import { channelLabel } from "@/routes/publication-form";
-import { fieldValue, metricLabel, metrics, metricsErrors, metricValue, readMetrics, type Metric, type MetricsResult } from "@/routes/post-form";
+import { fieldValue, metricLabel, metrics, metricsErrors, readMetrics, type Metric, type MetricsResult } from "@/routes/post-form";
 
 export async function postLoader({ params }: LoaderFunctionArgs) {
   const { data, response } = await api.GET("/brands/{brandId}/posts/{intentId}", { params: { path: { brandId: Number(params.brandId), intentId: Number(params.postId) } } });
@@ -32,8 +33,6 @@ export async function postAction({ params, request }: ActionFunctionArgs): Promi
   return error ? { errors: metricsErrors(error) } : { ok: true };
 }
 
-const whenFormat = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short" });
-const when = (iso: string) => whenFormat.format(new Date(iso));
 
 /** The Post is live; for TikTok its ID is the link of the upload proof. */
 const isLink = (id: string) => /^https:\/\//.test(id);
@@ -53,7 +52,7 @@ export function PostPage() {
         <DetailList
           items={[
             { label: "Akun", value: `${channelLabel[post.account.channel]} @${post.account.handle}` },
-            { label: "Tayang sejak", value: post.publishedAt ? when(post.publishedAt) : "-" },
+            { label: "Tayang sejak", value: post.publishedAt ? dateTime(post.publishedAt) : "-" },
             {
               label: "Tautan atau ID postingan",
               value: post.externalPostId && isLink(post.externalPostId) ? (
@@ -75,9 +74,9 @@ export function PostPage() {
             <StatTile
               key={metric}
               label={metricLabel[metric]}
-              value={reading?.value == null ? undefined : `${metricValue(reading.value)}${metric === "completion_rate" ? "%" : ""}`}
+              value={reading?.value == null ? undefined : `${number(reading.value)}${metric === "completion_rate" ? "%" : ""}`}
               unavailable="Belum tersedia"
-              hint={reading ? `${reading.source === "manual" ? "Manual" : "API"}, diukur ${when(reading.measuredAt)}${reading.enteredBy ? `, oleh ${reading.enteredBy}` : ""}` : "Belum ada pembacaan"}
+              hint={reading ? `${reading.source === "manual" ? "Manual" : "API"}, diukur ${dateTime(reading.measuredAt)}${reading.enteredBy ? `, oleh ${reading.enteredBy}` : ""}` : "Belum ada pembacaan"}
             />
           ))}
         </StatGrid>

@@ -12,6 +12,7 @@ import { AspectRatio } from "@/design-system/ui/aspect-ratio";
 import { Button } from "@/design-system/ui/button";
 import { Card, CardAction, CardDescription, CardFooter, CardHeader, CardTitle } from "@/design-system/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/design-system/ui/dialog";
+import { dateTime, fileSize } from "@/lib/format";
 import { errorMessage, refusal } from "@/messages";
 import { readName } from "@/routes/name-dialog";
 import { SceneDialog, type SceneResult } from "@/routes/scene-dialog";
@@ -64,12 +65,6 @@ export async function scenesAction({ params, request }: ActionFunctionArgs): Pro
   return fileFailure(error.error);
 }
 
-const dateTime = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short" });
-const number = new Intl.NumberFormat("id-ID", { maximumFractionDigits: 1 });
-
-function formatSize(bytes: number) {
-  return bytes < 1024 * 1024 ? `${number.format(bytes / 1024)} KB` : `${number.format(bytes / 1024 / 1024)} MB`;
-}
 
 type Scene = Awaited<ReturnType<typeof scenesLoader>>["scenes"][number];
 
@@ -198,10 +193,10 @@ function VersionsDialog({ scene, preview }: { scene: Scene; preview: (scene: Sce
                 <>
                   <span className="block break-words">{v.filename}</span>
                   <span className="block">
-                    {v.width}×{v.height}, {formatSize(v.size)}
+                    {v.width}×{v.height}, {fileSize(v.size)}
                   </span>
                   <span className="block">
-                    Diunggah {v.createdBy ? <>oleh <span className="break-all">{v.createdBy}</span> </> : null}pada {dateTime.format(new Date(v.createdAt))}
+                    Diunggah {v.createdBy ? <>oleh <span className="break-all">{v.createdBy}</span> </> : null}pada {dateTime(v.createdAt)}
                   </span>
                   {v.purgeState === "available" ? null : (
                     <span className="mt-1 block">

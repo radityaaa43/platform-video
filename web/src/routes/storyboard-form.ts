@@ -5,7 +5,7 @@ import { redirect, type ActionFunctionArgs } from "react-router";
 import { api } from "@/api/client";
 import type { components } from "@/api/schema";
 import type { Tone } from "@/design-system/components/status-badge";
-import { money } from "@/lib/money";
+import { money } from "@/lib/format";
 import { publicationStatus } from "@/lib/publication-status";
 import { errorMessage } from "@/messages";
 

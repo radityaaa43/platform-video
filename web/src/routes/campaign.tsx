@@ -13,11 +13,11 @@ import { StatusBadge } from "@/design-system/components/status-badge";
 import { VideoCard, VideoCardGrid } from "@/design-system/components/video-card";
 import { Button } from "@/design-system/ui/button";
 import { useIsReadOnly } from "@/lib/brand-roles";
-import { money } from "@/lib/money";
+import { calendarDate, money } from "@/lib/format";
 import { CampaignDialog } from "@/routes/campaign-dialog";
 import { adProgress, variantFacts, variantStage } from "@/routes/storyboard-form";
 import { StoryboardDialog } from "@/routes/storyboard-dialog";
-import { channelsText, characterLabel, formatDeadline, languageLabels, loadCampaignOptions, saveCampaign, type CampaignResult } from "@/routes/campaign-form";
+import { channelsText, characterLabel, languageLabels, loadCampaignOptions, saveCampaign, type CampaignResult } from "@/routes/campaign-form";
 
 export async function campaignLoader({ params }: LoaderFunctionArgs) {
   const path = { brandId: Number(params.brandId) };
@@ -44,7 +44,7 @@ export function CampaignPage() {
       <PageHeader
         back={{ to: `/brands/${brand.id}/campaigns`, label: "Campaign" }}
         title={c.name}
-        description={`Campaign ${brand.name}, tenggat ${formatDeadline(c.deadline)}, target ${c.targetDurationSeconds} detik.`}
+        description={`Campaign ${brand.name}, tenggat ${calendarDate(c.deadline)}, target ${c.targetDurationSeconds} detik.`}
         actions={
           storyboards?.canManage || canManage ? (
             <>

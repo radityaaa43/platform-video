@@ -5,9 +5,9 @@ import { DataList, DataListRow } from "@/design-system/components/data-list";
 import { EmptyState } from "@/design-system/components/empty-state";
 import { PageHeader } from "@/design-system/components/page-header";
 import { dashboardQuery, dashboardSearch } from "@/lib/dashboard-filter";
+import { shortDate } from "@/lib/format";
 import { channelLabel } from "@/routes/publication-form";
 
-const when = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium" });
 
 /** The Variant page of a record (the Storyboard route keeps the Variant in ?variant=). */
 const variantPage = (r: { brandId: number; campaignId: number; adId: number; variantId: number }) =>
@@ -72,7 +72,7 @@ export function PostsPage() {
               key={p.intentId}
               to={variantPage(p)}
               title={`${channelLabel[p.channel]} @${p.handle}`}
-              meta={`${p.brandName}, ${p.campaignName}, Variant ${p.variantPosition}, terbit ${when.format(new Date(p.publishedAt))}`}
+              meta={`${p.brandName}, ${p.campaignName}, Variant ${p.variantPosition}, terbit ${shortDate(p.publishedAt)}`}
             />
           ))}
         </DataList>

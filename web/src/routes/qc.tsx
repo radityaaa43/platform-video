@@ -16,6 +16,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/design-system/ui/alert";
 import { AspectRatio } from "@/design-system/ui/aspect-ratio";
 import { Button } from "@/design-system/ui/button";
 import { toast } from "@/design-system/ui/sonner";
+import { oneDecimal, shortDateTime } from "@/lib/format";
 import { FinalQCQueue, recordFinalReview } from "@/routes/final-qc";
 import { aspectsFor, outcome, reasonNeeded, reviewReferences, type Judgement, type Verdict } from "@/routes/qc-form";
 import { useReviewNotes } from "@/routes/qc-notes";
@@ -56,7 +57,6 @@ export async function qcAction({ request }: ActionFunctionArgs): Promise<SaveRes
   return { error: refusals[response.status] ?? "Keputusan belum tersimpan. Coba lagi." };
 }
 
-const day = new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 const sourceLabels = { generated: "Dihasilkan Provider", imported: "Footage berlisensi" } as const;
 /** "Shot 1, Hook · Take 2" (or "· Keyframe 2" for a still): the Shot as the Variant page names it, and which of its Takes. */
 const takeTitle = (t: QCTake) => `Shot ${t.shotPosition}, ${roleLabels[t.shotRole] ?? t.shotRole} · ${t.kind === "image" ? "Keyframe" : "Take"} ${t.takeNumber}`;
@@ -130,7 +130,7 @@ function Detail({ take, fetcher }: { take: QCTake; fetcher: FetcherWithComponent
               { label: "Dialog", value: take.dialogue || "Tidak ada" },
               { label: "Framing", value: framingLabels[take.framing] },
               { label: "Durasi target", value: `${take.durationSeconds} detik` },
-              { label: "Sumber Take", value: still ? sourceLabels[take.source] : `${sourceLabels[take.source]}, ${(take.durationMs / 1000).toFixed(1)} detik` },
+              { label: "Sumber Take", value: still ? sourceLabels[take.source] : `${sourceLabels[take.source]}, ${oneDecimal(take.durationMs / 1000)} detik` },
             ]}
           />
         }
@@ -185,7 +185,7 @@ export function QCPage() {
                   id: t.id,
                   title: takeTitle(t),
                   meta: severalBrands ? `${t.brandName} · ${where(t)}` : where(t),
-                  trailing: day.format(new Date(t.createdAt)),
+                  trailing: shortDateTime(t.createdAt),
                 }))}
                 selectedId={current.id}
                 onSelect={(id) => setChosen({ id, position: takes.findIndex((t) => t.id === id) })}

@@ -16,6 +16,7 @@ import { RadioGroup, RadioGroupItem } from "@/design-system/ui/radio-group";
 import { toast } from "@/design-system/ui/sonner";
 import { Switch } from "@/design-system/ui/switch";
 import { useBrandRoles, useIsReadOnly } from "@/lib/brand-roles";
+import { dateTime } from "@/lib/format";
 import { UnsavedWork, useKept } from "@/lib/unsaved-work";
 import { errorMessage, refusal } from "@/messages";
 import type { appLoader } from "@/routes/app-layout";
@@ -116,7 +117,6 @@ export async function brandSettingsAction({ params, request }: ActionFunctionArg
   return data ? { saved: data.version } : { error: errorMessage(error?.error) };
 }
 
-const dateTime = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short" });
 
 type Mandate = Awaited<ReturnType<typeof brandSettingsLoader>>;
 
@@ -182,7 +182,7 @@ export function BrandSettingsPage() {
       />
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-meta text-muted-foreground">
         <Badge variant="secondary">Versi {version.version}</Badge>
-        <span>{version.version === 1 ? "Pengaturan awal Brand" : `Diubah ${version.createdBy ? `oleh ${version.createdBy} ` : ""}pada ${dateTime.format(new Date(version.createdAt))}`}</span>
+        <span>{version.version === 1 ? "Pengaturan awal Brand" : `Diubah ${version.createdBy ? `oleh ${version.createdBy} ` : ""}pada ${dateTime(version.createdAt)}`}</span>
       </div>
       {canManage ? null : (
         <Alert role="status">

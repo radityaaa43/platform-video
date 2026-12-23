@@ -8,7 +8,7 @@ import { Button } from "@/design-system/ui/button";
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/design-system/ui/field";
 import { Input } from "@/design-system/ui/input";
 import { toast } from "@/design-system/ui/sonner";
-import { formatDeadline } from "@/routes/campaign-form";
+import { calendarDate } from "@/lib/format";
 import type { RetentionPolicyField, RetentionPolicyResult } from "@/routes/retention-policy-form";
 
 type Policy = { contractEndDate: string | null; retentionMonths: number | null };
@@ -22,7 +22,7 @@ export function RetentionPolicy({ policy, canEdit }: { policy: Policy; canEdit: 
       ) : (
         <DetailList
           items={[
-            { label: "Tanggal akhir kontrak", value: policy.contractEndDate ? formatDeadline(policy.contractEndDate) : "Belum diisi" },
+            { label: "Tanggal akhir kontrak", value: policy.contractEndDate ? calendarDate(policy.contractEndDate) : "Belum diisi" },
             { label: "Masa simpan", value: policy.retentionMonths ? `${policy.retentionMonths} bulan` : "Belum diisi" },
           ]}
         />

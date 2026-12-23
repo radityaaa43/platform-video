@@ -7,8 +7,9 @@ import { DataList, DataListRow } from "@/design-system/components/data-list";
 import { EmptyState } from "@/design-system/components/empty-state";
 import { PageHeader } from "@/design-system/components/page-header";
 import { Button } from "@/design-system/ui/button";
+import { calendarDate } from "@/lib/format";
 import { CampaignDialog } from "@/routes/campaign-dialog";
-import { channelsText, formatDeadline, loadCampaignOptions, saveCampaign, type CampaignResult } from "@/routes/campaign-form";
+import { channelsText, loadCampaignOptions, saveCampaign, type CampaignResult } from "@/routes/campaign-form";
 
 export async function campaignsLoader({ params }: LoaderFunctionArgs) {
   const path = { brandId: Number(params.brandId) };
@@ -70,7 +71,7 @@ export function CampaignsPage() {
                 <>
                   <span className="block truncate">{c.goal}</span>
                   <span className="block">
-                    Tenggat {formatDeadline(c.deadline)}, {channelsText(c.channels)}, {c.targetDurationSeconds} detik
+                    Tenggat {calendarDate(c.deadline)}, {channelsText(c.channels)}, {c.targetDurationSeconds} detik
                   </span>
                   {hasCost(c.cost) ? (
                     <span className="block">

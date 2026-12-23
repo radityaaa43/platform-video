@@ -1,9 +1,9 @@
 // Shared by the Approved Claim and Usage Grant pages: validity periods and statuses.
-const date = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium" });
+import { shortDate } from "@/lib/format";
 
 /** A validity period as dates only, to follow "Berlaku". An open end (no `until`) reads "tanpa batas waktu" ("no end date"). */
 export const formatPeriod = (from: string, until?: string | null) =>
-  until ? `${date.format(new Date(from))} sampai ${date.format(new Date(until))}` : `mulai ${date.format(new Date(from))}, tanpa batas waktu`;
+  until ? `${shortDate(from)} sampai ${shortDate(until)}` : `mulai ${shortDate(from)}, tanpa batas waktu`;
 
 /** Indonesian label for the status the API computes for a Claim or Usage Grant. */
 export const rightsStatusLabel: Record<string, string> = {

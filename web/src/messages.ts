@@ -1,3 +1,5 @@
+import { calendarDate, wibDateTime } from "@/lib/format";
+
 // Indonesian copy for API error codes (api/openapi.yaml). Each message says what happened and what to do next.
 const messages: Record<string, string> = {
   connection_lost:
@@ -303,9 +305,6 @@ const holdReasons: Record<string, string> = {
 };
 export const holdReason = (code: string) => holdReasons[code] ?? "Alasan lain";
 
-const wibFormat = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" });
-const wib = (iso: string) => `${wibFormat.format(new Date(iso))} WIB`;
-
 /** The sentence under an audit action's label. Never an id, a key or a route: an action without one shows nothing. */
 const auditDetails: Record<string, (m: Metadata, subjectId?: number | null) => string> = {
   "access.denied": deniedDetail,
@@ -330,7 +329,7 @@ const auditDetails: Record<string, (m: Metadata, subjectId?: number | null) => s
   "client.created": created("Client"),
   "client.renamed": (m) => `Client diganti nama menjadi${quoted(m.name)}.`,
   "client.retention_policy_changed": (m) =>
-    `Retention Policy: tanggal akhir kontrak ${m.oldContractEndDate || "kosong"} menjadi ${m.newContractEndDate || "kosong"}, masa simpan ${m.oldRetentionMonths || "kosong"} menjadi ${m.newRetentionMonths || "kosong"} bulan.`,
+    `Retention Policy: tanggal akhir kontrak ${m.oldContractEndDate ? calendarDate(m.oldContractEndDate) : "kosong"} menjadi ${m.newContractEndDate ? calendarDate(m.newContractEndDate) : "kosong"}, masa simpan ${m.oldRetentionMonths || "kosong"} menjadi ${m.newRetentionMonths || "kosong"} bulan.`,
   "invitation.created": (m) => `Undangan untuk ${m.email} sebagai ${role(m.role)}.`,
   "invitation.issued": () => "Undangan untuk Agency Admin pertama.",
   "invitation.revoked": (m) => `Undangan untuk ${m.email} sebagai ${role(m.role)} dibatalkan.`,
@@ -361,8 +360,8 @@ const auditDetails: Record<string, (m: Metadata, subjectId?: number | null) => s
   "publication_intent.uncertain": () => "Instagram tidak menjawab. Hasilnya dicocokkan lebih dulu sebelum ada percobaan lain.",
   "publication_intent.reconciled": () => "Status kiriman dicocokkan dengan Instagram.",
   "publication_intent.retry_requested": () => "Publisher meminta percobaan ulang setelah hasil sebelumnya dicocokkan.",
-  "publication_intent.rescheduled": (m) => (m.from && m.scheduled_at ? `Dipindah dari ${wib(m.from)} ke ${wib(m.scheduled_at)}.` : ""),
-  "publication_intent.cancelled": (m) => (m.scheduled_at ? `Jadwal ${wib(m.scheduled_at)} dibatalkan sebelum ada yang dikirim.` : ""),
+  "publication_intent.rescheduled": (m) => (m.from && m.scheduled_at ? `Dipindah dari ${wibDateTime(m.from)} ke ${wibDateTime(m.scheduled_at)}.` : ""),
+  "publication_intent.cancelled": (m) => (m.scheduled_at ? `Jadwal ${wibDateTime(m.scheduled_at)} dibatalkan sebelum ada yang dikirim.` : ""),
   "takedown_task.created": (m) =>
     (m.reasons ?? "").split(",").includes("media_purged")
       ? "Agency Admin meminta postingan diturunkan karena media di-Purge. Platform tidak menghapus postingan."

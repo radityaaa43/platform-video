@@ -7,6 +7,7 @@ import { PageHeader } from "@/design-system/components/page-header";
 import { Section } from "@/design-system/components/section";
 import { StatusBadge } from "@/design-system/components/status-badge";
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/design-system/ui/table";
+import { calendarDate, dateTime } from "@/lib/format";
 import { PurgeBrand, PurgeVideoVersion } from "@/routes/purge";
 
 type Ready = components["schemas"]["PurgeReady"];
@@ -19,8 +20,6 @@ export async function purgeReadyLoader(): Promise<Ready> {
   return data;
 }
 
-const day = new Intl.DateTimeFormat("id-ID", { dateStyle: "long", timeZone: "UTC" });
-const moment = new Intl.DateTimeFormat("id-ID", { dateStyle: "long", timeStyle: "short" });
 
 export function PurgeReadyPage() {
   const { brands, videoVersions } = useLoaderData<typeof purgeReadyLoader>();
@@ -52,7 +51,7 @@ export function PurgeReadyPage() {
                       <span className="text-meta text-muted-foreground">{`${v.clientName} / ${v.brandName}`}</span>
                       <div className="flex flex-col items-start gap-1 text-meta">
                         <StatusBadge tone={v.reason === "overdue" ? "fail" : "waiting"}>{v.reason === "overdue" ? "Lewat batas" : "Mendekati batas"}</StatusBadge>
-                        <span className="text-muted-foreground">{`Purge Deadline ${moment.format(new Date(v.purgeDeadline))}`}</span>
+                        <span className="text-muted-foreground">{`Purge Deadline ${dateTime(v.purgeDeadline)}`}</span>
                       </div>
                     </div>
                   </TableCell>
@@ -82,7 +81,7 @@ export function PurgeReadyPage() {
                     <div className="flex flex-col gap-1">
                       <span className="font-medium">{b.brandName}</span>
                       <span className="text-meta text-muted-foreground">{b.clientName}</span>
-                      <span className="text-meta text-muted-foreground">{`Masa retensi berakhir ${day.format(new Date(b.dueDate))}`}</span>
+                      <span className="text-meta text-muted-foreground">{`Masa retensi berakhir ${calendarDate(b.dueDate)}`}</span>
                     </div>
                   </TableCell>
                   <TableCell className="text-right align-top">

@@ -9,6 +9,7 @@ import { AspectRatio } from "@/design-system/ui/aspect-ratio";
 import { Badge } from "@/design-system/ui/badge";
 import { buttonVariants } from "@/design-system/ui/button";
 import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/design-system/ui/card";
+import { dateTime, fileSize, number } from "@/lib/format";
 import { refusal } from "@/messages";
 import { ReferenceDialog, type ImportResult } from "@/routes/reference-dialog";
 
@@ -46,12 +47,6 @@ export async function skuAction({ params, request }: ActionFunctionArgs): Promis
   return error ? refusal(error.error, "file") : { ok: true };
 }
 
-const dateTime = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short" });
-const number = new Intl.NumberFormat("id-ID", { maximumFractionDigits: 1 });
-
-function formatSize(bytes: number) {
-  return bytes < 1024 * 1024 ? `${number.format(bytes / 1024)} KB` : `${number.format(bytes / 1024 / 1024)} MB`;
-}
 
 /** A SKU's Product Reference Pack: every imported version, newest first. Without `canManage` it is read-only. */
 export function SkuPage() {
@@ -93,14 +88,14 @@ export function SkuPage() {
                   <CardTitle className="break-words">{r.filename}</CardTitle>
                   <CardDescription>
                     {r.kind === "image" ? "Gambar" : "Video"} {r.width}×{r.height}
-                    {r.durationMs ? `, ${number.format(r.durationMs / 1000)} detik` : ""}, {formatSize(r.size)}
+                    {r.durationMs ? `, ${number(r.durationMs / 1000)} detik` : ""}, {fileSize(r.size)}
                   </CardDescription>
                   <CardAction>
                     <Badge variant="secondary">Versi {r.version}</Badge>
                   </CardAction>
                 </CardHeader>
                 <CardContent className="text-sm text-muted-foreground">
-                  Diimpor {r.importedBy ? <>oleh <span className="break-all text-foreground">{r.importedBy}</span> </> : null}pada {dateTime.format(new Date(r.importedAt))}
+                  Diimpor {r.importedBy ? <>oleh <span className="break-all text-foreground">{r.importedBy}</span> </> : null}pada {dateTime(r.importedAt)}
                 </CardContent>
                 {r.purgeState === "available" ? (
                   <CardFooter className="mt-auto">

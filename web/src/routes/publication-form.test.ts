@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { accountHandle, accountName, accountStatus, autoSkipped, coverMsFrom, coverSeconds, invalidSchedule, invalidTime, localWhen, packageEdited, readPackage, readProof, readiness, publicationSummary, readSchedule, readTime, schedulable, showAttempts, splitSuperseded, type BrandAccount, type PublicationIntent, type PublicationPackage } from "@/routes/publication-form";
+import { seconds } from "@/lib/format";
+import { accountHandle, accountName, accountStatus, autoSkipped, coverMsFrom, invalidSchedule, invalidTime, localWhen, packageEdited, readPackage, readProof, readiness, publicationSummary, readSchedule, readTime, schedulable, showAttempts, splitSuperseded, type BrandAccount, type PublicationIntent, type PublicationPackage } from "@/routes/publication-form";
 
 describe("accountHandle", () => {
   it("treats @name and name as one account", () => {
@@ -23,7 +24,7 @@ describe("coverMsFrom", () => {
     expect(coverMsFrom("10", 10_000)).toBe(10_000);
   });
   it("round-trips through the form field", () => {
-    expect(coverMsFrom(coverSeconds(1500), 10_000)).toBe(1500);
+    expect(coverMsFrom(seconds(1500), 10_000)).toBe(1500);
   });
 });
 

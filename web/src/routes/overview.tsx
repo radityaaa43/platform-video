@@ -13,7 +13,7 @@ import { Button } from "@/design-system/ui/button";
 import { Thumbnail } from "@/design-system/components/thumbnail";
 import { Progress } from "@/design-system/ui/progress";
 import { useBrandRoles, useIsClientViewer } from "@/lib/brand-roles";
-import { formatDeadline } from "@/routes/campaign-form";
+import { calendarDate } from "@/lib/format";
 
 export async function overviewLoader({ params }: LoaderFunctionArgs) {
   const path = { brandId: Number(params.brandId) };
@@ -180,7 +180,7 @@ export function OverviewPage() {
                 title={c.name}
                 meta={
                   <>
-                    <span className="block">Tenggat {formatDeadline(c.deadline)}</span>
+                    <span className="block">Tenggat {calendarDate(c.deadline)}</span>
                     <Progress value={c.deliverableTarget > 0 ? Math.min(100, Math.round((c.deliverablesDelivered / c.deliverableTarget) * 100)) : 0} aria-label={`Kemajuan Deliverable ${c.name}`} className="mt-1.5 max-w-64" />
                   </>
                 }

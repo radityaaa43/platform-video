@@ -10,7 +10,7 @@ import { StatusBadge } from "@/design-system/components/status-badge";
 import { VideoPlayer } from "@/design-system/components/video-player";
 import { Alert, AlertDescription } from "@/design-system/ui/alert";
 import { Button } from "@/design-system/ui/button";
-import { money } from "@/lib/money";
+import { money } from "@/lib/format";
 import { maxStudies, studySources } from "@/routes/character-study-form";
 import { type FieldSpec, FormDialog, type FormResult } from "@/routes/library-dialog";
 

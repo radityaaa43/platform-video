@@ -16,10 +16,11 @@ import { Field, FieldContent, FieldDescription, FieldGroup, FieldLabel, FieldLeg
 import { Input } from "@/design-system/ui/input";
 import { toast } from "@/design-system/ui/sonner";
 import { Textarea } from "@/design-system/ui/textarea";
+import { seconds } from "@/lib/format";
 import { UnsavedWork, useKept, type UnsavedWorkRef } from "@/lib/unsaved-work";
 import { errorMessage } from "@/messages";
 import { decisionLabel } from "@/routes/approval-form";
-import { accountName, accountNames, byAccount, captionSourceLabel, coverSeconds, packageEdited, readPackage, reviewLink, splitSuperseded, type PackageResult, type PublicationPackage } from "@/routes/publication-form";
+import { accountName, accountNames, byAccount, captionSourceLabel, packageEdited, readPackage, reviewLink, splitSuperseded, type PackageResult, type PublicationPackage } from "@/routes/publication-form";
 
 type Claim = components["schemas"]["ApprovedClaim"];
 
@@ -155,7 +156,7 @@ function PackageFacts({ pack }: { pack: PublicationPackage }) {
         { label: "Caption", value: pack.caption ? <span className="whitespace-pre-line">{pack.caption}</span> : "Belum ada caption" },
         { label: "Sumber caption", value: captionSourceLabel[pack.captionSource] },
         { label: "Approved Claim yang dikutip", value: pack.claims.length ? pack.claims.map((c) => c.text).join("; ") : "Tidak ada" },
-        { label: "Cover", value: `Detik ke-${coverSeconds(pack.coverMs)}` },
+        { label: "Cover", value: `Detik ke-${seconds(pack.coverMs)}` },
         { label: "Video Version", value: `Versi ${pack.videoVersionNumber}` },
         { label: "AI Disclosure", value: "Aktif" },
         ...(pack.approval?.decisions.length
@@ -246,8 +247,8 @@ function PackageForm({ brandId, pack, revising, onSaved }: { brandId: number; pa
         </FieldSet>
         <Field>
           <FieldLabel htmlFor={`${id}-cover`}>Cover (detik ke-)</FieldLabel>
-          <Input id={`${id}-cover`} name="coverSeconds" inputMode="decimal" defaultValue={was?.get("coverSeconds") ?? coverSeconds(pack.coverMs)} autoComplete="off" className="max-md:h-11 sm:max-w-40" />
-          <FieldDescription>Frame video yang jadi cover, dari 0 sampai {coverSeconds(pack.durationMs)} detik.</FieldDescription>
+          <Input id={`${id}-cover`} name="coverSeconds" inputMode="decimal" defaultValue={was?.get("coverSeconds") ?? seconds(pack.coverMs)} autoComplete="off" className="max-md:h-11 sm:max-w-40" />
+          <FieldDescription>Frame video yang jadi cover, dari 0 sampai {seconds(pack.durationMs)} detik.</FieldDescription>
         </Field>
         <Field orientation="horizontal">
           <Checkbox id={`${id}-disclosure`} checked disabled aria-describedby={`${id}-disclosure-note`} />

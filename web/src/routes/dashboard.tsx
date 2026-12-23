@@ -17,10 +17,9 @@ import { Progress } from "@/design-system/ui/progress";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/design-system/ui/select";
 import { Switch } from "@/design-system/ui/switch";
 import { dashboardQuery, dashboardSearch } from "@/lib/dashboard-filter";
-import { money } from "@/lib/money";
+import { calendarDate, money } from "@/lib/format";
 import { groupWork, workLink, type WorkGroup, type WorkItem } from "@/lib/work-groups";
 import type { appLoader } from "@/routes/app-layout";
-import { formatDeadline } from "@/routes/campaign-form";
 import { channelLabel } from "@/routes/publication-form";
 
 /** Rows shown before "Lihat semua". */
@@ -219,7 +218,7 @@ function CampaignSection({ board, brands, query }: { board: Board | null; brands
                   key={c.id}
                   to={`/brands/${c.brandId}/campaigns/${c.id}`}
                   title={c.name}
-                  meta={`${c.clientName}, ${c.brandName}, tenggat ${formatDeadline(c.deadline)}, ${c.deliverablesDelivered} dari ${c.deliverableTarget} Deliverable`}
+                  meta={`${c.clientName}, ${c.brandName}, tenggat ${calendarDate(c.deadline)}, ${c.deliverablesDelivered} dari ${c.deliverableTarget} Deliverable`}
                   trailing={
                     <>
                       {c.held ? <Badge variant="warning">Materi tertahan</Badge> : null}

@@ -18,6 +18,7 @@ import { Input } from "@/design-system/ui/input";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/design-system/ui/select";
 import { toast } from "@/design-system/ui/sonner";
 import { useIsReadOnly } from "@/lib/brand-roles";
+import { dateTime } from "@/lib/format";
 import { errorMessage, refusal, holdReason } from "@/messages";
 import { AutoPublicationNote } from "@/routes/package-panel";
 import { UnselectedNotice, useUnselected } from "@/routes/mandate-selection";
@@ -253,7 +254,7 @@ function IntentRow({ brandId, intent, canSchedule }: { brandId: number; intent: 
           {note ? <span className="block">{note}</span> : null}
           {intent.manualProof ? (
             <span className="block">
-              Bukti unggah manual: {intent.manualProof.postLink}, diposting {manualWhen(intent.manualProof.postedAt)}.
+              Bukti unggah manual: {intent.manualProof.postLink}, diposting {dateTime(intent.manualProof.postedAt)}.
             </span>
           ) : null}
           {intent.holds.length > 0 ? (
@@ -357,8 +358,6 @@ function ChangeSchedule({ intent }: { intent: PublicationIntent }) {
   );
 }
 
-const manualFormat = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short" });
-const manualWhen = (iso: string) => manualFormat.format(new Date(iso));
 
 /** A button that opens the form recording the proof that an upload-ready package was posted by hand. */
 function ProofDialog({ intent }: { intent: PublicationIntent }) {

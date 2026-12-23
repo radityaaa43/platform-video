@@ -15,6 +15,7 @@ import { Checkbox } from "@/design-system/ui/checkbox";
 import { Dialog, DialogClose, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/design-system/ui/dialog";
 import { Field, FieldLabel, FieldSet } from "@/design-system/ui/field";
 import { Toggle } from "@/design-system/ui/toggle";
+import { shortDateTime } from "@/lib/format";
 import { ShotLimit } from "@/routes/generation-limit";
 import { failReasons, heldLine } from "@/routes/qc-form";
 import { roleLabels, type Shot } from "@/routes/storyboard-form";
@@ -35,7 +36,6 @@ const refusals: Record<number, string> = {
   409: "Hanya Take dengan QC lulus yang bisa dipilih.",
 };
 const sourceLabels = { generated: "Dihasilkan Provider", imported: "Footage berlisensi" } as const;
-const time = new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
 /** The other Variants' versions listing the Take's Shot that do not use the Take yet: where it can also be used. */
 export const otherVariantChoices = (others: OtherVariant[], take: Pick<Take, "id" | "shotId">) =>
@@ -160,7 +160,7 @@ function TakeTile({
       player={playing ? <VideoPlayer label={label} src={`/api/v1/brands/${brandId}/takes/${take.id}/stream`} poster={take.posterUrl} autoPlay /> : undefined}
       meta={
         <>
-          {`${sourceLabels[take.source]}, ${time.format(new Date(take.createdAt))}`}
+          {`${sourceLabels[take.source]}, ${shortDateTime(take.createdAt)}`}
           {[...failReasons(take), heldLine(take.qcHeld)].filter(Boolean).map((r) => (
             <span key={r} className="block">
               {r}

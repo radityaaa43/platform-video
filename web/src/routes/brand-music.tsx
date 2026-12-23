@@ -6,13 +6,13 @@ import { EmptyState } from "@/design-system/components/empty-state";
 import { Section } from "@/design-system/components/section";
 import { StatusBadge } from "@/design-system/components/status-badge";
 import { Button } from "@/design-system/ui/button";
+import { dateTime } from "@/lib/format";
 import { maxLicense, musicStatus } from "@/routes/brand-music-form";
 import { FormDialog, type FieldSpec } from "@/routes/library-dialog";
 import { formatPeriod, rightsStatusLabel, rightsStatusTone } from "@/routes/rights-format";
 
 type MusicTrack = components["schemas"]["MusicTrack"];
 
-const dateTime = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short" });
 
 const musicFields: FieldSpec[] = [
   { type: "textarea", name: "license", label: "Catatan lisensi", hint: `Sumber dan nomor lisensi, serta penggunaan yang diizinkan. Paling banyak ${maxLicense} karakter.` },
@@ -69,7 +69,7 @@ export function MusicSection({ tracks, canManage }: { tracks: MusicTrack[]; canM
                     <span className="block break-words">Lisensi: {t.license}</span>
                     <span className="block">Berlaku {formatPeriod(t.validFrom, t.validUntil)}</span>
                     <span className="block">
-                      Ditambahkan oleh <span className="break-all">{t.createdBy}</span> pada {dateTime.format(new Date(t.createdAt))}
+                      Ditambahkan oleh <span className="break-all">{t.createdBy}</span> pada {dateTime(t.createdAt)}
                     </span>
                   </>
                 }

@@ -14,6 +14,7 @@ import { AspectRatio } from "@/design-system/ui/aspect-ratio";
 import { Alert, AlertDescription, AlertTitle } from "@/design-system/ui/alert";
 import { Button, buttonVariants } from "@/design-system/ui/button";
 import { useIsReadOnly } from "@/lib/brand-roles";
+import { dateTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { errorMessage, refusal } from "@/messages";
 import { pronounOptions, saveIdentity } from "@/routes/character-identity-form";
@@ -130,7 +131,6 @@ export async function characterAction({ params, request }: ActionFunctionArgs): 
   return error.error === "not_found" && check === "scene_test" ? { error: invalidScene, field: "sceneId" } : fileFailure(error.error, evidenceMessages);
 }
 
-const dateTime = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short" });
 
 type Loaded = Awaited<ReturnType<typeof characterLoader>>;
 
@@ -312,7 +312,7 @@ function GateRow({ g, v, brandId, base, editable, hidden, scenes, voices }: { g:
                 {k.sceneName ? `${k.sceneName}: ` : ""}
                 {k.filename ? evidence(k, k.filename) : `${k.voiceName}, versi ${k.voiceVersion}`}
                 {" · "}
-                dicatat oleh <span className="break-all">{k.recordedBy}</span> pada {dateTime.format(new Date(k.recordedAt))}
+                dicatat oleh <span className="break-all">{k.recordedBy}</span> pada {dateTime(k.recordedAt)}
               </span>
             ))}
           </>
@@ -410,7 +410,7 @@ function LockPanel({ v, editable }: { v: Version; editable: boolean }) {
         <LockIcon aria-hidden="true" />
         <AlertTitle>Versi {v.version} terkunci</AlertTitle>
         <AlertDescription>
-          Dikunci {v.lockedBy ? <>oleh <span className="break-all">{v.lockedBy}</span> </> : null}pada {dateTime.format(new Date(v.lockedAt!))}. Versi yang terkunci tidak bisa diubah lagi.
+          Dikunci {v.lockedBy ? <>oleh <span className="break-all">{v.lockedBy}</span> </> : null}pada {dateTime(v.lockedAt!)}. Versi yang terkunci tidak bisa diubah lagi.
         </AlertDescription>
       </Alert>
     );
