@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useFetcher } from "react-router";
 
+import { Alert, AlertDescription } from "@/design-system/ui/alert";
 import { Button } from "@/design-system/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/design-system/ui/dialog";
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/design-system/ui/field";
@@ -8,7 +9,7 @@ import { Input } from "@/design-system/ui/input";
 import { toast } from "@/design-system/ui/sonner";
 
 /** What the Scene route action answers a SceneDialog with; `field` says which input the error belongs to. */
-export type SceneResult = { ok: true } | { error: string; field: "name" | "file" };
+export type SceneResult = { ok: true } | { error: string; field?: "name" | "file" };
 
 type Props = {
   title: string;
@@ -62,6 +63,11 @@ function SceneForm({ submitLabel, hidden, withName, onDone }: Omit<Props, "trigg
       {Object.entries(hidden).map(([name, value]) => (
         <input key={name} type="hidden" name={name} value={value} />
       ))}
+      {failure && !failure.field ? (
+        <Alert variant="destructive">
+          <AlertDescription>{failure.error}</AlertDescription>
+        </Alert>
+      ) : null}
       <FieldGroup>
         {withName ? (
           <Field data-invalid={nameError ? true : undefined}>

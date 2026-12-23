@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { auditActionLabel, auditDetail, qcAspectLabel } from "@/messages";
+import { auditActionLabel, auditDetail, qcAspectLabel, refusal } from "@/messages";
 
 // Every action the API records today (internal/**: audit.Record and the identity audit helper).
 const recordedActions = [
@@ -70,5 +70,16 @@ describe("QC aspect labels", () => {
       "Identitas", "Anatomi", "Kontak fisik", "Warna dan logo SKU", "Klaim", "Hak pakai", "Sinkronisasi bibir",
       "Kontinuitas", "Audio", "Subtitel", "Ajakan bertindak", "AI Disclosure", "Spesifikasi ekspor",
     ]);
+  });
+});
+
+describe("refusal", () => {
+  it("blames the field when the input is wrong", () => {
+    expect(refusal("name_taken", "name")).toEqual({ error: "Nama ini sudah dipakai. Gunakan nama lain.", field: "name" });
+    expect(refusal("invalid_input", "name", "Isi nama.")).toEqual({ error: "Isi nama.", field: "name" });
+  });
+
+  it("leaves a valid field alone when the server, the connection or the access failed", () => {
+    for (const code of ["internal_error", "connection_lost", "forbidden", "not_found", undefined]) expect(refusal(code, "name")).not.toHaveProperty("field");
   });
 });

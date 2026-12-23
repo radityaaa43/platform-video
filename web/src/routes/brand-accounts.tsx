@@ -170,7 +170,9 @@ function AccountForm({ onDone }: { onDone: (message: string) => void }) {
   const fetcher = useFetcher<PackageResult>();
   const submitting = fetcher.state !== "idle";
   const result = fetcher.state === "idle" ? fetcher.data : undefined;
-  const error = result && "error" in result ? result.error : undefined;
+  const failure = result && "error" in result ? result : undefined;
+  const error = failure?.field ? failure.error : undefined;
+  const formError = failure?.field ? undefined : failure?.error;
   const done = result && "ok" in result ? result : undefined;
   useEffect(() => {
     if (done) onDone(done.message);
@@ -178,6 +180,11 @@ function AccountForm({ onDone }: { onDone: (message: string) => void }) {
   return (
     <fetcher.Form method="post" noValidate className="flex flex-col gap-6">
       <input type="hidden" name="intent" value="record" />
+      {formError ? (
+        <Alert variant="destructive">
+          <AlertDescription>{formError}</AlertDescription>
+        </Alert>
+      ) : null}
       <FieldGroup>
         <FieldSet>
           <FieldLegend variant="label">Channel</FieldLegend>

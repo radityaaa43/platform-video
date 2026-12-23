@@ -2,6 +2,7 @@ import { isRouteErrorResponse, Link, useParams, useRevalidator, useRouteError, u
 
 import { Button } from "@/design-system/ui/button";
 import { AuthShell } from "@/design-system/components/auth-shell";
+import { retryChunks } from "@/lib/page-loads";
 import type { appLoader } from "@/routes/app-layout";
 import { UnassignedBrand } from "@/routes/unassigned-brand";
 
@@ -16,7 +17,7 @@ function useErrorCopy() {
   if (status >= 500) {
     return { status, retry: true, title: "Halaman gagal dimuat", description: "Server tidak bisa memuat halaman ini. Coba lagi sebentar lagi." };
   }
-  return { status, retry: true, title: "Halaman gagal dimuat", description: "Periksa koneksi Anda, lalu muat ulang halaman." };
+  return { status, retry: true, title: "Halaman gagal dimuat", description: "Periksa koneksi Anda, lalu coba lagi." };
 }
 
 /** Where a way back leads: the Clients for Agency staff, who work from them; the person's own Brands for everyone else. */
@@ -31,7 +32,7 @@ export function RouteError() {
   const back = useWayBack();
   return (
     <AuthShell title={title} description={description}>
-      {retry ? <Button onClick={() => window.location.reload()}>Muat ulang</Button> : null}
+      {retry ? <Button onClick={() => window.location.reload()}>Coba lagi</Button> : null}
       <Link to={back.to} className={linkClass}>
         {back.label}
       </Link>
@@ -43,6 +44,10 @@ export function RouteError() {
 export function PageError() {
   const { status, retry, title, description } = useErrorCopy();
   const revalidator = useRevalidator();
+  const retryLoad = () => {
+    retryChunks();
+    void revalidator.revalidate();
+  };
   const back = useWayBack();
   const session = useRouteLoaderData<typeof appLoader>("app");
   const brandId = Number(useParams().brandId);
@@ -53,8 +58,8 @@ export function PageError() {
         <p className="max-w-[70ch] text-muted-foreground">{description}</p>
       </div>
       {retry ? (
-        <Button className="self-start max-md:h-11" disabled={revalidator.state === "loading"} onClick={() => revalidator.revalidate()}>
-          Muat ulang
+        <Button className="self-start max-md:h-11" disabled={revalidator.state === "loading"} onClick={retryLoad}>
+          Coba lagi
         </Button>
       ) : null}
       <Link to={back.to} className={`self-start ${linkClass}`}>

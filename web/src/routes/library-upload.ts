@@ -1,4 +1,4 @@
-import { errorMessage } from "@/messages";
+import { errorMessage, refusal } from "@/messages";
 import type { FormResult } from "@/routes/library-dialog";
 
 /** The server's size limit for an upload; it checks again. */
@@ -19,9 +19,9 @@ export const audioMessages: Record<string, string> = {
   invalid_input: "Isi bahasa dengan kode seperti id-ID, lalu pilih audio pratinjau.",
 };
 
-/** The Indonesian message for a failed file request, on the file field unless the server blamed another input. */
+/** The Indonesian message for a failed file request: on the file field when the file is to blame (or on `field`), else for the whole form. */
 export function fileFailure(code: string | undefined, messages: Record<string, string>, field = "file"): FormResult {
-  return { error: (code && messages[code]) || errorMessage(code), field };
+  return refusal(code, field, (code && messages[code]) || errorMessage(code));
 }
 
 /** The picked file, or the failure to show when there is none or it is over the limit. */

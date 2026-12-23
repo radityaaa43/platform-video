@@ -11,7 +11,7 @@ import { StatusBadge } from "@/design-system/components/status-badge";
 import { AspectRatio } from "@/design-system/ui/aspect-ratio";
 import { Alert, AlertDescription, AlertTitle } from "@/design-system/ui/alert";
 import { Button } from "@/design-system/ui/button";
-import { errorMessage } from "@/messages";
+import { errorMessage, refusal } from "@/messages";
 import { pronounOptions, saveIdentity } from "@/routes/character-identity-form";
 import { PromptPanel } from "@/routes/character-prompts";
 import { StudyPanel } from "@/routes/character-studies";
@@ -92,7 +92,7 @@ export async function characterAction({ params, request }: ActionFunctionArgs): 
     });
     if (response.status === 401) throw redirect("/login");
     if (!error) return { ok: true };
-    return error.error === "version_locked" ? versionLocked : { error: errorMessage(error.error), field: "voiceVersionId" };
+    return error.error === "version_locked" ? versionLocked : refusal(error.error, "voiceVersionId");
   }
 
   const file = pickFile(form, intent === "check" ? evidenceMessages : imageMessages);
