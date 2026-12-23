@@ -24,6 +24,12 @@ type overviewJSON struct {
 	Campaigns            int                   `json:"campaigns"`
 	SKUs                 int                   `json:"skus"`
 	HasLockedCharacter   bool                  `json:"hasLockedCharacter"`
+	HasVoice             bool                  `json:"hasVoice"`
+	HasTestScenes        bool                  `json:"hasTestScenes"`
+	HasSKUPhoto          bool                  `json:"hasSkuPhoto"`
+	HasClaim             bool                  `json:"hasClaim"`
+	HasAccount           bool                  `json:"hasAccount"`
+	ApprovalReady        bool                  `json:"approvalReady"`
 	VariantsInProduction int                   `json:"variantsInProduction"`
 	TakesWaitingForQC    int                   `json:"takesWaitingForQc"`
 	Variants             []overviewVariantJSON `json:"variants"`
@@ -91,6 +97,94 @@ func TestBrandOverviewReportsWhatASetupStillLacks(t *testing.T) {
 	if _, st := editor.overview(brandID + 1000); st != http.StatusNotFound {
 		t.Errorf("unknown Brand: status %d, want 404", st)
 	}
+}
+
+// Each prerequisite turns true on its own, in the order the setup checklist lists them, and only once it is really usable.
+func TestBrandOverviewReportsEachSetupStepOnceItIsUsable(t *testing.T) {
+	e := newEnv(t)
+	brandID, skuID, admin, _, _ := e.catalogWithEditor() // one SKU without a photo
+	manager := e.joined(admin, brandID, "manager@mitra.test", "account_manager")
+	e.joined(admin, brandID, "approver@kopi.test", "brand_approver")
+
+	type setup struct{ voice, scenes, skuPhoto, claim, account, approval bool }
+	want := setup{}
+	check := func(after string) {
+		t.Helper()
+		o, st := manager.overview(brandID)
+		if got := (setup{o.HasVoice, o.HasTestScenes, o.HasSKUPhoto, o.HasClaim, o.HasAccount, o.ApprovalReady}); st != http.StatusOK || got != want {
+			t.Fatalf("after %s: status %d, got %+v, want %+v", after, st, got, want)
+		}
+	}
+	must := func(what string, got, wanted int) {
+		t.Helper()
+		if got != wanted {
+			t.Fatalf("%s: status %d, want %d", what, got, wanted)
+		}
+	}
+	check("a Brand Approver joined whom the mandate does not name yet")
+
+	voice, st := manager.createVoice(brandID, "Nadia ID")
+	must("voice", st, http.StatusCreated)
+	check("a Voice without a version")
+	_, st = manager.lockVoiceVersion(brandID, voice.ID, "id-ID", "nadia.wav", wavFile(1))
+	must("voice version", st, http.StatusCreated)
+	want.voice = true
+	check("a Voice Version")
+
+	_, st = manager.createScene(brandID, "Dapur", "kitchen.png", pngFile(t, 300, 300, 2))
+	must("scene", st, http.StatusCreated)
+	check("one Scene of the two the Character test needs")
+	_, st = manager.createScene(brandID, "Kafe", "cafe.png", pngFile(t, 300, 300, 3))
+	must("second scene", st, http.StatusCreated)
+	want.scenes = true
+	check("a second Scene")
+
+	_, st = manager.importRef(brandID, skuID, "front.png", pngFile(t, 320, 256, 1))
+	must("reference photo", st, http.StatusCreated)
+	want.skuPhoto = true
+	check("a reference photo")
+
+	expired := claimBody("Diskon akhir tahun", wholeBrand)
+	expired["validFrom"], expired["validUntil"] = "2025-01-01T00:00:00Z", "2025-02-01T00:00:00Z"
+	_, st = manager.createClaim(brandID, expired)
+	must("expired claim", st, http.StatusCreated)
+	check("a Claim that has expired")
+	later := claimBody("Resep baru", wholeBrand)
+	later["validFrom"], later["validUntil"] = "2099-01-01T00:00:00Z", "2099-02-01T00:00:00Z"
+	_, st = manager.createClaim(brandID, later)
+	must("claim that starts later", st, http.StatusCreated)
+	check("a Claim that has not started")
+	claim, st := manager.createClaim(brandID, claimBody("Biji kopi arabika", wholeBrand))
+	must("claim", st, http.StatusCreated)
+	want.claim = true
+	check("a Claim in force")
+	_, st = manager.revokeClaim(brandID, claim.ID)
+	must("revoke", st, http.StatusOK)
+	want.claim = false
+	check("the Claim was revoked")
+
+	_, st = manager.recordAccount(brandID, "instagram", "kopi.pagi")
+	must("account", st, http.StatusCreated)
+	want.account = true
+	check("an account")
+
+	rules := defaultMandate(1)
+	rules.BrandApproverIDs = []int64{e.userID("approver@kopi.test")}
+	_, st = manager.putMandate(brandID, rules)
+	must("mandate", st, http.StatusOK)
+	want.approval = true
+	check("the mandate names a Brand Approver")
+	rules = defaultMandate(2)
+	_, st = manager.putMandate(brandID, rules)
+	must("mandate without an approver", st, http.StatusOK)
+	want.approval = false
+	check("the mandate names nobody again")
+	rules = defaultMandate(3)
+	rules.ApprovalAndQCRequired = false
+	_, st = manager.putMandate(brandID, rules)
+	must("waived mandate", st, http.StatusOK)
+	want.approval = true
+	check("the mandate waives Approval")
 }
 
 func TestBrandOverviewListsVariantsInProductionAndCountsTakesWaitingForQC(t *testing.T) {

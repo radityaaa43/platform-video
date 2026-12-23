@@ -4308,6 +4308,18 @@ export interface components {
             skus: number;
             /** @description A locked Character Version a Campaign may pin: the Brand's own, or an Agency one under a valid Usage Grant. */
             hasLockedCharacter: boolean;
+            /** @description The Brand has a Voice Version with a vendor voice ID. */
+            hasVoice: boolean;
+            /** @description The Brand has the two Scenes the Character acceptance gate tests. */
+            hasTestScenes: boolean;
+            /** @description At least one SKU has an image Reference. */
+            hasSkuPhoto: boolean;
+            /** @description The Brand has an Approved Claim valid today. */
+            hasClaim: boolean;
+            /** @description At least one Brand account is recorded. */
+            hasAccount: boolean;
+            /** @description The mandate in force waives Approval, or authorizes a Brand Approver who still holds the role. */
+            approvalReady: boolean;
             /** @description Variants whose latest Storyboard Version is locked and has no Video Version yet. */
             variantsInProduction: number;
             /** @description Video Takes of the Brand with no review. */

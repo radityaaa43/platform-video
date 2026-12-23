@@ -4585,7 +4585,7 @@ components:
         referenceVersion: { type: integer, format: int32, description: "The newest image Reference Version, shown as the thumbnail; 0 when the SKU has no image Reference." }
     BrandOverview:
       type: object
-      required: [brand, canManageCatalog, canManageCampaigns, campaigns, skus, hasLockedCharacter, variantsInProduction, takesWaitingForQc, variants, skuList]
+      required: [brand, canManageCatalog, canManageCampaigns, campaigns, skus, hasLockedCharacter, hasVoice, hasTestScenes, hasSkuPhoto, hasClaim, hasAccount, approvalReady, variantsInProduction, takesWaitingForQc, variants, skuList]
       properties:
         brand: { $ref: "#/components/schemas/Brand" }
         canManageCatalog: { type: boolean, description: "The user may create Products, SKUs and Characters in this Brand." }
@@ -4593,6 +4593,12 @@ components:
         campaigns: { type: integer }
         skus: { type: integer }
         hasLockedCharacter: { type: boolean, description: "A locked Character Version a Campaign may pin: the Brand's own, or an Agency one under a valid Usage Grant." }
+        hasVoice: { type: boolean, description: "The Brand has a Voice Version with a vendor voice ID." }
+        hasTestScenes: { type: boolean, description: "The Brand has the two Scenes the Character acceptance gate tests." }
+        hasSkuPhoto: { type: boolean, description: "At least one SKU has an image Reference." }
+        hasClaim: { type: boolean, description: "The Brand has an Approved Claim valid today." }
+        hasAccount: { type: boolean, description: "At least one Brand account is recorded." }
+        approvalReady: { type: boolean, description: "The mandate in force waives Approval, or authorizes a Brand Approver who still holds the role." }
         variantsInProduction: { type: integer, description: "Variants whose latest Storyboard Version is locked and has no Video Version yet." }
         takesWaitingForQc: { type: integer, description: Video Takes of the Brand with no review. }
         variants:
