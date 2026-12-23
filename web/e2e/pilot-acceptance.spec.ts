@@ -53,8 +53,8 @@ function bootstrapAdmin(): string {
   return link;
 }
 
-async function signIn(page: Page, email: string, pass = password) {
-  await page.goto("/login");
+async function signIn(page: Page, email: string, pass = password, at = "/login") {
+  await page.goto(at);
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Kata sandi", { exact: true }).fill(pass);
   await page.getByRole("button", { name: "Masuk" }).click();
@@ -140,7 +140,7 @@ test("bootstrap to revocation: the Client Viewer sees one Brand, other Brands do
     const link = bootstrapAdmin();
     await accept(a, link);
     await expectNoAxeViolations(a);
-    await signIn(a, adminEmail);
+    await signIn(a, adminEmail, password, "/clients");
     await expect(a.getByText("Belum ada Client")).toBeVisible();
     await expectNoAxeViolations(a);
     await shot(a, "clients-empty");
@@ -234,6 +234,8 @@ test("bootstrap to revocation: the Client Viewer sees one Brand, other Brands do
   });
 
   await test.step("the Client Viewer is limited to the assigned Brand: not the sibling A2, not B1", async () => {
+    await expect(v).toHaveURL(/\/dashboard$/);
+    await v.getByRole("link", { name: "Brand saya", exact: true }).click();
     await expect(v).toHaveURL(/\/brands$/);
     await expect(v.getByRole("link", { name: /Kopi Pagi/ })).toBeVisible();
     await expect(v.getByRole("link", { name: /Kopi Senja|Glow Skin/ })).toHaveCount(0);
@@ -279,6 +281,7 @@ test("bootstrap to revocation: the Client Viewer sees one Brand, other Brands do
   await test.step("revoke: the Agency Admin takes the role away and the viewer's next request is refused", async () => {
     await a.goto(pilot.a1Page);
     await a.getByRole("button", { name: `Cabut peran Client Viewer dari ${viewerEmail}` }).click();
+    await a.getByRole("dialog").getByRole("button", { name: "Cabut peran" }).click();
     await expect(a.getByRole("button", { name: `Cabut peran Client Viewer dari ${viewerEmail}` })).toHaveCount(0);
     await expectNoAxeViolations(a);
 
@@ -301,7 +304,7 @@ test("bootstrap to revocation: the Client Viewer sees one Brand, other Brands do
 test("failure states speak Indonesian: expired Invitation, wrong password, rejected upload, forbidden action", async ({ browser }) => {
   test.setTimeout(180_000);
   const admin = await newPerson(browser);
-  await signIn(admin.page, adminEmail);
+  await signIn(admin.page, adminEmail, password, "/clients");
   await expect(admin.page.getByRole("heading", { name: "Client", exact: true })).toBeVisible();
 
   await test.step("an expired Invitation says so and offers the way back", async () => {
@@ -400,7 +403,7 @@ test("the normal and failure pages fit a 390 px phone", async ({ browser }) => {
 
   // The former Editor now holds only Client Viewer on A1, the read-only view a phone user would have.
   const reader = await newPerson(browser, phone);
-  await signIn(reader.page, editorEmail);
+  await signIn(reader.page, editorEmail, password, "/brands");
   await expect(reader.page.getByRole("link", { name: /Kopi Pagi/ })).toBeVisible();
   await check(reader.page, "brands-viewer");
   await reader.page.goto(pilot.skuUrl);
@@ -415,7 +418,7 @@ test("the normal and failure pages fit a 390 px phone", async ({ browser }) => {
   await reader.context.close();
 
   const admin = await newPerson(browser, phone);
-  await signIn(admin.page, adminEmail);
+  await signIn(admin.page, adminEmail, password, "/clients");
   await expect(admin.page.getByRole("heading", { name: "Client", exact: true })).toBeVisible();
   await check(admin.page, "clients-pilot-shape");
   await admin.page.goto(pilot.a1Page);

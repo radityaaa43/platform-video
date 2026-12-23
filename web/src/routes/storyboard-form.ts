@@ -1,6 +1,6 @@
 // Shared by the Campaign page (Buat storyboard) and the Storyboard page (Shot form, reorder, duplicate): reading and
 // checking forms, saving them, and the labels of Shot fields. Domain terms stay in English; the rest is Indonesian.
-import { redirect } from "react-router";
+import { redirect, type ActionFunctionArgs } from "react-router";
 
 import { api } from "@/api/client";
 import type { components } from "@/api/schema";
@@ -60,14 +60,19 @@ export async function createStoryboard(brandId: number, campaignId: number, form
   return { errors, retry: retryable.includes(error?.error ?? "") };
 }
 
-/** What an AI draft cost, for the roles that may see cost: the actual price and the estimate, information only. */
+/** "Buat storyboard" posts here; success opens the new storyboard. It lives here, with the Campaign page's own code, so an offline submit does not need another chunk. */
+export async function createStoryboardAction({ params, request }: ActionFunctionArgs): Promise<CreateResult> {
+  return createStoryboard(Number(params.brandId), Number(params.campaignId), await request.formData());
+}
+
+/** What an AI draft cost, for Agency staff: the actual price and the estimate, information only. */
 export function draftCostText(d: { estimatedMicros: number; actualMicros: number }) {
   return `${money(d.actualMicros)} (perkiraan ${money(d.estimatedMicros)})`;
 }
 
 export type ShotField = "durationSeconds" | "action" | "dialogue" | "skuId" | "skuAssetId" | "sourceAssetIds" | "sceneVersionId" | "claimIds" | "productState";
-/** `forked`: the Shot was already used by a locked Storyboard Version, so the change made a new Shot in its place. */
-export type ShotResult = { ok: true; forked: boolean } | { errors: Partial<Record<ShotField | "form", string>> };
+/** `forked`: the Shot was already used by a locked Storyboard Version, so the change made a new Shot in its place. `stale`: someone saved it since this form opened; nothing changed. */
+export type ShotResult = { ok: true; forked: boolean } | { errors: Partial<Record<ShotField | "form", string>> } | { stale: true };
 
 const shotMessages: Record<ShotField, string> = {
   durationSeconds: "Isi durasi target antara 1 dan 60 detik.",
@@ -90,6 +95,7 @@ const optionalId = (form: FormData, name: string) => {
 /** The Shot the form holds, or a message for each field that is out of range. The server checks again. */
 export function readShot(form: FormData): { body: ShotInput } | { errors: Partial<Record<ShotField, string>> } {
   const body: ShotInput = {
+    baseVersion: Number(text(form, "baseVersion")),
     durationSeconds: Number(text(form, "durationSeconds")),
     framing: text(form, "framing") as ShotInput["framing"],
     action: text(form, "action"),
@@ -121,6 +127,7 @@ export async function saveShot(brandId: number, versionId: number, form: FormDat
   });
   if (response.status === 401) throw redirect("/login");
   if (data) return { ok: true, forked: data.id !== shotId };
+  if (error.error === "storyboard_changed") return { stale: true };
   const fields = ("fields" in error ? error.fields : undefined)?.filter((f): f is ShotField => f in shotMessages) ?? [];
   if (error.error === "invalid_input" && fields.length > 0) return { errors: Object.fromEntries(fields.map((f) => [f, shotMessages[f]])) };
   return { errors: { form: errorMessage(error.error) } };
@@ -146,8 +153,8 @@ export async function lockStoryboard(brandId: number, versionId: number): Promis
   return { error: errorMessage(error.error) };
 }
 
-export async function reorderShots(brandId: number, versionId: number, shotIds: number[]): Promise<MoveResult> {
-  const { error, response } = await api.PUT("/brands/{brandId}/storyboard-versions/{versionId}/order", { params: { path: { brandId, versionId } }, body: { shotIds } });
+export async function reorderShots(brandId: number, versionId: number, baseVersion: number, shotIds: number[]): Promise<MoveResult> {
+  const { error, response } = await api.PUT("/brands/{brandId}/storyboard-versions/{versionId}/order", { params: { path: { brandId, versionId } }, body: { baseVersion, shotIds } });
   if (response.status === 401) throw redirect("/login");
   return error ? { error: errorMessage(error.error) } : {};
 }

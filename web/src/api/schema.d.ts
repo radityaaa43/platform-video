@@ -2600,8 +2600,8 @@ export interface paths {
         };
         /**
          * The Ads of a Campaign with their Variants, newest first. Every role assigned on the Brand reads them. The
-         *     information-only cost estimate for a new storyboard is present only for roles that may see cost (not a Brand
-         *     Approver or Client Viewer). Another Brand's Campaign, or a missing one, is 404.
+         *     information-only cost estimate for a new storyboard is present only for roles that may create one (Editor and
+         *     Account Manager). Another Brand's Campaign, or a missing one, is 404.
          */
         get: operations["listAds"];
         put?: never;
@@ -2662,8 +2662,8 @@ export interface paths {
         /**
          * A Storyboard Version, draft or locked: its Shots in order, the timeline total and the Campaign target. `options`
          *     (the Ad's SKUs with their reference files, the Brand's Scene versions and Approved Claims) is present only for roles
-         *     that may edit a draft. `plan` is the Render Jobs the lock implies (or implied). Cost appears in it only for roles
-         *     that may see cost. Every role assigned on the Brand reads it; another Brand's version is 404.
+         *     that may edit a draft. `plan` is the Render Jobs the lock implies (or implied). Its estimate appears only for
+         *     roles that may lock (Editor and Account Manager). Every role assigned on the Brand reads it; another Brand's version is 404.
          */
         get: operations["getStoryboardVersion"];
         put?: never;
@@ -2686,7 +2686,8 @@ export interface paths {
         };
         get?: never;
         /**
-         * Sets the order of the Shots of this draft (409 version_locked once locked). `shotIds` must list exactly the Shots it holds (else 400 invalid_input,
+         * Sets the order of the Shots of this draft (409 version_locked once locked), based on the order the caller saw:
+         *     `baseVersion` is the version's `orderVersion`, and 409 storyboard_changed answers when it has moved on. `shotIds` must list exactly the Shots it holds (else 400 invalid_input,
          *     field shotIds). The order belongs to this Variant alone: a shared Shot keeps its place in every other Variant.
          *     Editor and Account Manager only. Records storyboard.reordered. Needs X-CSRF-Token.
          */
@@ -2747,7 +2748,9 @@ export interface paths {
          *     lists, and one owned by the Ad, is edited in place and shows in every draft that lists it. A locked version
          *     answers 409 version_locked. An empty `productionRoute` follows the suggestion from the action's
          *     risk. The SKU must be one of the Ad's; a SKU asset or source asset must be a reference file of that SKU; the Scene
-         *     version must be the Brand's. 400 invalid_input lists the invalid fields. Editor and Account Manager only.
+         *     version must be the Brand's. 400 invalid_input lists the invalid fields. `baseVersion` is the Shot's `version`
+         *     the edit was based on: 409 storyboard_changed, and nothing changes, when the Shot was saved or forked in this
+         *     version since. Editor and Account Manager only.
          *     Records shot.updated, or shot.forked for a fork. Needs X-CSRF-Token.
          */
         put: operations["updateShot"];
@@ -3442,7 +3445,7 @@ export interface components {
         };
         BrandMembers: {
             brand: components["schemas"]["Brand"];
-            /** @description The Brand's cost, information only (ADR 0013). Omitted for a role that may not see cost. */
+            /** @description The Brand's cost, information only (ADR 0013). Only for an Agency Admin; omitted for everyone else. */
             cost?: components["schemas"]["CostTotals"];
             /** @description The roles the user may invite on this Brand. */
             invitableRoles: components["schemas"]["BrandRole"][];
@@ -3530,7 +3533,7 @@ export interface components {
         };
         /**
          * @description Cost in millionths of US$, summed from Cost Entries. Information only; it never blocks production (ADR 0013).
-         *     Only Agency staff roles receive it: for a Brand Approver or Client Viewer the field is left out, never zero.
+         *     Only an Agency Admin receives a total, whatever their Brand roles: for everyone else the field is left out, never zero.
          *     Agency Overhead (costs that belong to no single Brand) is never part of a Brand or Client total.
          */
         CostTotals: {
@@ -3557,7 +3560,8 @@ export interface components {
             name: string;
             /** @description Only Brands the user may see. */
             brandCount: number;
-            cost: components["schemas"]["CostTotals"];
+            /** @description The Client's cost. Only for an Agency Admin; omitted for everyone else. */
+            cost?: components["schemas"]["CostTotals"];
         };
         Brand: {
             /** Format: int64 */
@@ -3574,7 +3578,7 @@ export interface components {
             clientName: string;
             name: string;
             roles: components["schemas"]["BrandRole"][];
-            /** @description The Brand's cost. Omitted for a role that may not see cost. */
+            /** @description The Brand's cost. Only for an Agency Admin; omitted for everyone else. */
             cost?: components["schemas"]["CostTotals"];
         };
         SearchHit: {
@@ -4025,14 +4029,14 @@ export interface components {
              * @description The Retention Policy's retention months; null when not set.
              */
             retentionMonths: number | null;
-            /** @description The total of the Brands the user may see cost for. */
-            cost: components["schemas"]["CostTotals"];
+            /** @description The total of the Client's Brands. Only for an Agency Admin; omitted for everyone else. */
+            cost?: components["schemas"]["CostTotals"];
             brands: (components["schemas"]["Brand"] & {
                 /** @description The Brand's Campaigns. */
                 campaignCount: number;
                 /** @description Submitted Publication Packages whose newest version still waits for its Approval. */
                 approvalCount: number;
-                /** @description The Brand's cost. Omitted for a Brand on which the user holds no role that may see cost. */
+                /** @description The Brand's cost. Only for an Agency Admin; omitted for everyone else. */
                 cost?: components["schemas"]["CostTotals"];
             })[];
         };
@@ -4256,7 +4260,7 @@ export interface components {
             createdAt: string;
             /** Format: date-time */
             updatedAt: string;
-            /** @description The Campaign's cost, with its shared Shots. Omitted for a role that may not see cost. */
+            /** @description The Campaign's cost, with its shared Shots. Only for an Agency Admin; omitted for everyone else. */
             cost?: components["schemas"]["SharedCostTotals"];
         };
         BrandCampaigns: {
@@ -4299,7 +4303,7 @@ export interface components {
              * @enum {string}
              */
             state: "draft" | "locked" | "video_ready";
-            /** @description The cost of the Shots this Variant owns, never the shared ones. Omitted for a role that may not see cost. */
+            /** @description The cost of the Shots this Variant owns, never the shared ones. Only for an Agency Admin; omitted for everyone else. */
             cost?: components["schemas"]["CostTotals"];
             video?: components["schemas"]["VariantVideo"];
         };
@@ -4336,7 +4340,7 @@ export interface components {
             /** Format: date-time */
             createdAt: string;
             variants: components["schemas"]["Variant"][];
-            /** @description The Ad's cost, with its shared Shots charged once. Omitted for a role that may not see cost. */
+            /** @description The Ad's cost, with its shared Shots charged once. Only for an Agency Admin; omitted for everyone else. */
             cost?: components["schemas"]["SharedCostTotals"];
         };
         /**
@@ -4403,6 +4407,8 @@ export interface components {
         Shot: {
             /** Format: int64 */
             id: number;
+            /** @description Goes up with every save of the Shot, in any Variant that lists it. Send it back as baseVersion. */
+            version: number;
             /**
              * Format: int64
              * @description The Shot this one was forked from; null for a Shot that is not a fork.
@@ -4450,6 +4456,8 @@ export interface components {
             productState: "closed" | "open" | "in_use" | null;
         };
         ShotInput: {
+            /** @description The version of the Shot the edit was made from. */
+            baseVersion: number;
             durationSeconds: number;
             /** @enum {string} */
             framing: "" | "wide" | "medium" | "close_up";
@@ -4499,7 +4507,7 @@ export interface components {
         };
         /**
          * @description What locking this version asks production to do: the keyframe candidates of each Shot and its action job by Production
-         *     Route (none for Real Footage, which takes an imported clip). A Shot another locked version already produces is not charged again. Cost fields are absent for roles that may not see cost.
+         *     Route (none for Real Footage, which takes an imported clip). A Shot another locked version already produces is not charged again. The estimates are absent for roles that may not lock.
          */
         StoryboardPlan: {
             /** @description The new Render Jobs. */
@@ -4605,6 +4613,20 @@ export interface components {
             talking: boolean;
             /** @description The Take's poster (a JPEG frame), under the same policy as its stream. Absent when it has none. */
             posterUrl?: string;
+            /** @description The Character, then the SKU reference file if the Shot pins one. */
+            references: components["schemas"]["QCReference"][];
+        };
+        /** @description What a QC Reviewer compares the video with, in the version the Ad or the Shot pinned, never the latest. */
+        QCReference: {
+            /** @enum {string} */
+            kind: "character" | "sku";
+            name: string;
+            /** @description The Character Version, or the version of the SKU's reference file. */
+            version: number;
+            /** @enum {string} */
+            media: "image" | "video";
+            /** @description The Character's master portrait or the SKU's reference file, under the policy of its library. Absent when the Brand cannot open it: Purged, or the portrait of an Agency-owned Character (ADR-0008). */
+            previewUrl?: string;
         };
         TakeReview: {
             /** Format: int64 */
@@ -4748,12 +4770,20 @@ export interface components {
          *     that have no Take with QC PASS. notification is one unread generation-limit notification, with its Shot. purge_overdue is a Video
          *     Version that is past its Purge Deadline and not Purged yet, for an Agency Admin, one item per Video Version. It appears once the hourly
          *     sweep has sent the overdue reminder (so it follows the deadline by up to an hour) and stays until the
-         *     Video Version is Purged, whether or not its reminder was read. The Campaign, Ad and Variant fields are present for every kind except the
-         *     two QC kinds.
+         *     Video Version is Purged, whether or not its reminder was read.
+         *     The handoff kinds go only to those who may act on them. campaign_without_storyboard is a Campaign with no storyboard, and
+         *     take_to_select counts the Shots of a Variant, whose latest Storyboard Version is locked, that have a Take with QC PASS but no
+         *     Selected Take. The others are one package each: package_to_submit (a draft), package_to_decide (submitted, waiting for this Brand Approver),
+         *     revision_requested (no newer version answers the Revision Request yet), package_to_schedule (approved, on a connected
+         *     Instagram or a manual TikTok account), publication_hold (held and not scheduled again), manual_upload (an upload-ready TikTok package to post and
+         *     record) and takedown_task (an open Takedown Task). A package of a Video Version that a newer one replaced, or whose video is Purged, is listed only
+         *     as package_to_decide, manual_upload or takedown_task. At most the 200 most urgent handoffs are listed.
+         *     The Campaign fields are present for every kind except the two QC kinds, the Ad and Variant fields for every kind except those
+         *     and campaign_without_storyboard.
          */
         WorkItem: {
             /** @enum {string} */
-            kind: "take_qc" | "final_video_qc" | "storyboard_draft" | "shot_without_pass" | "notification" | "purge_overdue";
+            kind: "take_qc" | "final_video_qc" | "storyboard_draft" | "shot_without_pass" | "notification" | "purge_overdue" | "campaign_without_storyboard" | "take_to_select" | "package_to_submit" | "package_to_decide" | "revision_requested" | "package_to_schedule" | "publication_hold" | "manual_upload" | "takedown_task";
             count: number;
             /** @description Only for take_qc and final_video_qc. More wait than the QC queue lists (it shows the first 100), so count is a lower bound. */
             more?: boolean;
@@ -4782,6 +4812,25 @@ export interface components {
             videoVersionId?: number;
             /** @description The Video Version's number. Only for purge_overdue. */
             videoVersion?: number;
+            /**
+             * Format: int64
+             * @description Only for a kind that is one package.
+             */
+            packageId?: number;
+            /** @description The Ad's core message. Only with packageId. */
+            coreMessage?: string;
+            /**
+             * @description Only with packageId.
+             * @enum {string}
+             */
+            channel?: "instagram" | "tiktok";
+            /** @description Only with packageId. */
+            accountHandle?: string;
+            /**
+             * Format: int64
+             * @description The Publication Intent. Only for publication_hold, manual_upload and takedown_task.
+             */
+            intentId?: number;
         };
         DashboardCampaigns: {
             campaigns: components["schemas"]["DashboardCampaign"][];
@@ -4856,7 +4905,7 @@ export interface components {
         };
         /**
          * @description The Render Jobs and Takes of a locked version's Shots. Present only for a locked version and only for roles that
-         *     may see cost (Agency staff), never for a Brand Approver or Client Viewer (ADR 0013). Production starts when the version
+         *     may see production (Agency staff), never for a Brand Approver or Client Viewer. Production starts when the version
          *     is locked; the page polls this until every job has ended.
          */
         StoryboardProduction: {
@@ -5084,6 +5133,8 @@ export interface components {
             /** @description The Video Version's poster (a JPEG frame), under the same policy as its stream. Absent when it has none. */
             posterUrl?: string;
             external?: components["schemas"]["ExternalFinish"];
+            /** @description The Character, then each SKU reference file the Shots of its Storyboard Version pin. */
+            references: components["schemas"]["QCReference"][];
         };
         /**
          * @description An immutable video, numbered per Storyboard Version: assembled from its Selected Takes (it has a manifest) or an
@@ -5263,6 +5314,8 @@ export interface components {
             missing?: components["schemas"]["StoryboardGateGap"][];
         };
         StoryboardVersion: {
+            /** @description Goes up when the Shots the draft lists, or their order, change. A reorder sends it back as baseVersion. */
+            orderVersion: number;
             /**
              * Format: date-time
              * @description null while the version is a draft.
@@ -5297,7 +5350,7 @@ export interface components {
             options?: components["schemas"]["StoryboardOptions"];
             /** @description The script planner drafted this version. An Editor must review and lock it before production. */
             draftedByAi: boolean;
-            /** @description What the AI draft cost, information only (ADR 0013). Present only for roles that may see cost, never for a Brand Approver or Client Viewer. */
+            /** @description What the AI draft cost, information only (ADR 0013). Present only for Agency staff roles, never for a Brand Approver or Client Viewer. */
             draft?: {
                 provider: string;
                 model: string;
@@ -5352,7 +5405,7 @@ export interface components {
          *     already_assigned, user_not_found, cannot_disable_self, mandate_changed,
          *     forbidden, not_found, name_taken, already_revoked, too_many_attempts, internal_error, and for a rejected reference
          *     import: file_too_large, unsupported_type, invalid_image, invalid_video, invalid_audio. Library locks: gate_failed,
-         *     version_locked, character_version_not_locked. Storyboards: shot_limit, version_locked, draft_provider_failed, draft_outcome_unknown, draft_invalid_plan, planner_unavailable. Publication Packages: account_exists, package_not_draft, caption_in_flight, caption_required, captioner_unavailable, caption_provider_failed, caption_outcome_unknown, caption_invalid_caption. Approval: package_not_submitted, approval_not_required, already_decided, package_revision_requested, comment_required. Publishing: package_not_approved, already_scheduled, not_retryable, not_connected.
+         *     version_locked, character_version_not_locked. Storyboards: shot_limit, version_locked, storyboard_changed, draft_provider_failed, draft_outcome_unknown, draft_invalid_plan, planner_unavailable. Publication Packages: account_exists, package_not_draft, caption_in_flight, caption_required, captioner_unavailable, caption_provider_failed, caption_outcome_unknown, caption_invalid_caption. Approval: package_not_submitted, approval_not_required, already_decided, package_revision_requested, comment_required. Publishing: package_not_approved, already_scheduled, not_retryable, not_connected.
          */
         Error: {
             headers: {
@@ -5586,8 +5639,8 @@ export interface operations {
                 content: {
                     "application/json": {
                         clients: components["schemas"]["ClientSummary"][];
-                        /** @description The cost of every Brand the user may see cost for, Agency Overhead excluded. */
-                        total: components["schemas"]["CostTotals"];
+                        /** @description The cost of every Brand, Agency Overhead excluded. Only for an Agency Admin; omitted for everyone else. */
+                        total?: components["schemas"]["CostTotals"];
                         /** @description Agency Overhead, which belongs to no Brand or Client. Only for an Agency Admin; omitted for everyone else. */
                         agencyOverhead?: components["schemas"]["CostTotals"];
                     };
@@ -9239,6 +9292,8 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /** @description The orderVersion the new order was made from. */
+                    baseVersion: number;
                     shotIds: number[];
                 };
             };

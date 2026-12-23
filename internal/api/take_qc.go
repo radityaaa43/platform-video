@@ -16,15 +16,38 @@ func (s *server) listQCTakes(w http.ResponseWriter, r *http.Request) {
 	}
 	out := make([]map[string]any, len(items))
 	for i, t := range items {
+		refs := []map[string]any{characterReference(t.BrandID.Int64, t.CharacterID, t.CharacterName, t.CharacterVersion, t.PortraitID)}
+		if t.ReferenceVersion != 0 {
+			refs = append(refs, skuReference(t.BrandID.Int64, t.SkuID, t.SkuName, t.ReferenceVersion, t.ReferenceKind, t.ReferenceAvailable))
+		}
 		out[i] = map[string]any{"id": t.ID, "kind": t.Kind, "brandId": t.BrandID.Int64, "brandName": t.BrandName, "clientName": t.ClientName, "campaignName": t.CampaignName,
 			"coreMessage": t.CoreMessage, "shotId": t.ShotID.Int64, "shotRole": t.ShotRole, "framing": t.Framing, "action": t.Action, "dialogue": t.Dialogue,
 			"durationSeconds": t.DurationSeconds, "source": t.Source, "durationMs": t.DurationMs, "createdAt": t.CreatedAt.Time, "canReview": t.CanReview,
-			"shotPosition": t.ShotPosition, "variantPosition": t.VariantPosition, "takeNumber": t.TakeNumber, "talking": t.Talking}
+			"shotPosition": t.ShotPosition, "variantPosition": t.VariantPosition, "takeNumber": t.TakeNumber, "talking": t.Talking, "references": refs}
 		if t.PosterUri != "" {
 			out[i]["posterUrl"] = posterURL("takes", t.BrandID.Int64, t.ID)
 		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"takes": out, "more": more})
+}
+
+// characterReference is the pinned Character Version a QC Reviewer compares faces with. Its link goes to the Character's own
+// preview route, which runs the policy; it has none when portraitID is 0.
+func characterReference(brandID, characterID int64, name string, version int32, portraitID int64) map[string]any {
+	ref := map[string]any{"kind": "character", "name": name, "version": version, "media": "image"}
+	if portraitID != 0 {
+		ref["previewUrl"] = fmt.Sprintf("/api/v1/brands/%d/characters/%d/versions/%d/images/%d/preview", brandID, characterID, version, portraitID)
+	}
+	return ref
+}
+
+// skuReference is the pinned SKU reference file a QC Reviewer compares colour and logo with; media is its kind, image or video.
+func skuReference(brandID, skuID int64, name string, version int32, media string, available bool) map[string]any {
+	ref := map[string]any{"kind": "sku", "name": name, "version": version, "media": media}
+	if available {
+		ref["previewUrl"] = fmt.Sprintf("/api/v1/brands/%d/skus/%d/references/%d/preview", brandID, skuID, version)
+	}
+	return ref
 }
 
 func (s *server) recordTakeReview(w http.ResponseWriter, r *http.Request) {

@@ -1,6 +1,6 @@
 import { money } from "@/lib/money";
 
-/** Cost in micro-USD as the API sends it. Only Agency staff receive it (ADR 0013). */
+/** Cost in micro-USD as the API sends it. Only an Agency Admin receives a total (ADR 0013). */
 export type CostTotals = { estimatedMicros: number; actualMicros: number };
 
 /** Whether a total has anything to show. Lists show no cost text at all for a zero total; only detail tiles show US$0,00. */

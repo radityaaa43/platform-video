@@ -9,6 +9,7 @@ import { DetailList } from "@/design-system/components/detail-list";
 import { DurationTimeline } from "@/design-system/components/duration-timeline";
 import { EmptyState } from "@/design-system/components/empty-state";
 import { FoldedGroup } from "@/design-system/components/folded-group";
+import { ConfirmDialog } from "@/design-system/components/confirm-dialog";
 import { CostLabel } from "@/design-system/components/cost-label";
 import { EntityCard, EntityGrid } from "@/design-system/components/entity-card";
 import { MediaGrid, MediaTile } from "@/design-system/components/media-tile";
@@ -22,6 +23,7 @@ import { ChoiceCardGroup } from "@/design-system/components/choice-card-group";
 import { Stepper } from "@/design-system/components/stepper";
 import { ReorderRow } from "@/design-system/components/reorder-row";
 import { AspectList } from "@/design-system/components/aspect-list";
+import { ReviewActions, ReviewPane } from "@/design-system/components/review-pane";
 import { SelectableList } from "@/design-system/components/selectable-list";
 import { Section } from "@/design-system/components/section";
 import { StageStrip } from "@/design-system/components/stage-strip";
@@ -95,6 +97,23 @@ function ShowcaseTypedConfirm() {
         <p className="text-meta text-muted-foreground">Yang terdampak: 1 contoh.</p>
       </TypedConfirmDialog>
     </>
+  );
+}
+
+function ShowcaseConfirm() {
+  const [open, setOpen] = useState(false);
+  return (
+    <div>
+      <ConfirmDialog
+        open={open}
+        onOpenChange={setOpen}
+        trigger={<Button>Kunci contoh</Button>}
+        title="Kunci Contoh 1?"
+        description="Setelah dikunci, contoh ini tidak bisa diubah lagi."
+        confirmLabel="Kunci contoh"
+        onConfirm={() => toast("Contoh terkunci.")}
+      />
+    </div>
   );
 }
 
@@ -621,6 +640,25 @@ function ThemePanel({ theme, label }: { theme: "light" | "dark"; label: string }
         />
       </Section>
 
+      <Section title="ReviewPane">
+        <ReviewPane
+          media={<VideoPlayer label="Contoh video yang ditinjau" src={SAMPLE_VIDEO} poster={SAMPLE_POSTER} />}
+          references={[
+            { name: "Nadia", meta: "Character versi 2", media: "image", src: SAMPLE_POSTER },
+            { name: "Serum 30 ml", meta: "Referensi SKU versi 1", media: "image" },
+          ]}
+        >
+          <ReviewActions verdict="Hasil: Lulus.">
+            <Button className="max-md:h-11">Simpan keputusan</Button>
+          </ReviewActions>
+          <ReviewActions verdict="3 aspek belum dinilai." error="Keputusan belum tersimpan. Coba lagi.">
+            <Button disabled className="max-md:h-11">
+              Simpan keputusan
+            </Button>
+          </ReviewActions>
+        </ReviewPane>
+      </Section>
+
       <Section title="ToggleGroup">
         <div className="flex flex-wrap items-center gap-6">
           <ToggleGroup aria-label="Contoh penilaian aspek" defaultValue={["PASS"]}>
@@ -700,6 +738,10 @@ function ThemePanel({ theme, label }: { theme: "light" | "dark"; label: string }
             <PurgedMedia />
           </AspectRatio>
         </div>
+      </Section>
+
+      <Section title="ConfirmDialog">
+        <ShowcaseConfirm />
       </Section>
 
       <Section title="TypedConfirmDialog">

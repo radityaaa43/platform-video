@@ -24,6 +24,11 @@ func (s *server) listFinalQC(w http.ResponseWriter, r *http.Request) {
 		if v.PosterUri != "" {
 			item["posterUrl"] = posterURL("video-versions", v.BrandID, v.ID)
 		}
+		refs := []map[string]any{characterReference(v.BrandID, v.CharacterID, v.CharacterName, v.CharacterVersion, v.PortraitID)}
+		for _, k := range v.SKUs {
+			refs = append(refs, skuReference(v.BrandID, k.SkuID, k.SkuName, k.Version, k.Kind, k.Available))
+		}
+		item["references"] = refs
 		if v.Origin == "external" {
 			var ext assembly.ExternalFinish
 			if err := json.Unmarshal(v.Manifest, &ext); err != nil {

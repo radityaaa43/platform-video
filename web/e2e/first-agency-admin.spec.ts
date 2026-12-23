@@ -23,7 +23,7 @@ function bootstrapAdmin(): string {
 test("first Agency Admin accepts the Invitation, signs in, sees Clients and signs out", async ({ page }) => {
   await test.step("signed out, the Clients page sends the browser to sign-in", async () => {
     await page.goto("/clients");
-    await expect(page).toHaveURL(/\/login$/);
+    await expect(page).toHaveURL(/\/login\?next=%2Fclients$/);
     await expect(page.getByRole("heading", { name: "Masuk ke Studio" })).toBeVisible();
     await expect(page.getByText("Akun dibuat lewat undangan. Belum punya akun? Hubungi Agency Admin Anda.")).toBeVisible();
     if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/t82-login.png`, fullPage: true });
@@ -69,10 +69,11 @@ test("first Agency Admin accepts the Invitation, signs in, sees Clients and sign
     await expectNoAxeViolations(page);
   });
 
-  await test.step("sign in and see the empty Clients page", async () => {
+  await test.step("sign in, land on the Dashboard and see the empty Clients page", async () => {
     await page.getByLabel("Kata sandi", { exact: true }).fill(password);
     await page.getByRole("button", { name: "Masuk" }).click();
-    await expect(page).toHaveURL(/\/clients$/);
+    await expect(page).toHaveURL(/\/dashboard$/);
+    await page.goto("/clients");
     await expect(page.getByRole("heading", { name: "Client", exact: true })).toBeVisible();
     await expect(page.getByText("Belum ada Client")).toBeVisible();
     await expectNoAxeViolations(page);
@@ -82,7 +83,7 @@ test("first Agency Admin accepts the Invitation, signs in, sees Clients and sign
     await page.getByRole("button", { name: "Keluar" }).click();
     await expect(page).toHaveURL(/\/login$/);
     await page.goto("/clients");
-    await expect(page).toHaveURL(/\/login$/);
+    await expect(page).toHaveURL(/\/login\?next=%2Fclients$/); // signed out by choice: no word about an ended session
   });
 });
 

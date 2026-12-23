@@ -183,7 +183,9 @@ function ExtendDialog({ label, shot }: { label: string; shot: ShotProduction }) 
 // Mounted only while the dialog is open, so each opening starts with a fresh fetcher.
 function ExtendForm({ shot, onDone }: { shot: ShotProduction; onDone: () => void }) {
   const fetcher = useFetcher<LimitResult>();
-  const error = fetcher.data && "error" in fetcher.data ? fetcher.data.error : undefined;
+  const failure = fetcher.data && "error" in fetcher.data ? fetcher.data : undefined;
+  const error = failure?.field ? failure.error : undefined;
+  const formError = failure?.field ? undefined : failure?.error;
   const done = fetcher.state === "idle" && fetcher.data && "ok" in fetcher.data;
   useEffect(() => {
     if (done) onDone();
@@ -193,6 +195,11 @@ function ExtendForm({ shot, onDone }: { shot: ShotProduction; onDone: () => void
       <input type="hidden" name="intent" value="extend" />
       <input type="hidden" name="shotId" value={shot.shotId} />
       <input type="hidden" name="step" value={shot.step} />
+      {formError ? (
+        <Alert variant="destructive">
+          <AlertDescription>{formError}</AlertDescription>
+        </Alert>
+      ) : null}
       <FieldGroup>
         <Field data-invalid={error ? true : undefined}>
           <FieldLabel htmlFor="extra-attempts">Percobaan tambahan</FieldLabel>

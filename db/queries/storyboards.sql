@@ -109,7 +109,7 @@ LEFT JOIN LATERAL (
 WHERE var.brand_id = @brand_id AND var.ad_id = ANY(@ad_ids::bigint[]);
 
 -- name: GetStoryboardVersion :one
-SELECT sv.id, sv.version, sv.drafted_by_ai, sv.variant_id, v.position AS variant_position, v.ad_id,
+SELECT sv.id, sv.version, sv.order_version, sv.drafted_by_ai, sv.variant_id, v.position AS variant_position, v.ad_id,
        a.core_message, a.campaign_id, c.name AS campaign_name, c.target_duration_seconds,
        sv.locked_at, lu.email AS locked_by
 FROM storyboard_versions sv
@@ -124,7 +124,7 @@ WHERE sv.id = @id AND sv.brand_id = @brand_id;
 SELECT id, locked_at FROM storyboard_versions WHERE id = @id AND brand_id = @brand_id FOR UPDATE;
 
 -- name: ListStoryboardShots :many
-SELECT s.id, s.ad_id, s.variant_id, s.parent_shot_id, s.role, ss.position, s.duration_seconds, s.framing, s.action, s.dialogue,
+SELECT s.id, s.version, s.ad_id, s.variant_id, s.parent_shot_id, s.role, ss.position, s.duration_seconds, s.framing, s.action, s.dialogue,
        s.audio_mode, s.production_route, s.route_chosen, s.product_state,
        s.sku_id, k.name AS sku_name, p.name AS product_name,
        s.sku_asset_id, r.version AS sku_asset_version, r.kind AS sku_asset_kind,
@@ -168,7 +168,7 @@ UPDATE shots
 SET duration_seconds = @duration_seconds, framing = @framing, action = @action, dialogue = @dialogue, audio_mode = @audio_mode,
     production_route = @production_route, route_chosen = @route_chosen, product_state = sqlc.narg('product_state'),
     sku_id = sqlc.narg('sku_id'), sku_asset_id = sqlc.narg('sku_asset_id'), scene_version_id = sqlc.narg('scene_version_id'),
-    updated_at = @updated_at
+    updated_at = @updated_at, version = version + 1
 WHERE id = @id AND brand_id = @brand_id;
 
 -- name: DeleteShotSourceAssets :exec
@@ -208,6 +208,10 @@ WHERE storyboard_version_id = @version_id AND brand_id = @brand_id AND position 
 
 -- name: ListStoryboardShotIDs :many
 SELECT shot_id FROM storyboard_shots WHERE storyboard_version_id = @version_id AND brand_id = @brand_id ORDER BY position;
+
+-- name: BumpStoryboardOrder :exec
+-- The draft now lists other Shots or another order, so an order based on what it listed before is stale.
+UPDATE storyboard_versions SET order_version = order_version + 1 WHERE id = @id AND brand_id = @brand_id;
 
 -- name: ReorderStoryboardShots :exec
 UPDATE storyboard_shots ss SET position = o.pos::int

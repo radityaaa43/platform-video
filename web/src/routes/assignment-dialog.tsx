@@ -9,8 +9,8 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Di
 import { Field, FieldContent, FieldDescription, FieldError, FieldGroup, FieldLabel, FieldLegend, FieldSet } from "@/design-system/ui/field";
 import { Input } from "@/design-system/ui/input";
 import { RadioGroup, RadioGroupItem } from "@/design-system/ui/radio-group";
-import { Spinner } from "@/design-system/ui/spinner";
 import { brandRoleHint, brandRoleLabel } from "@/messages";
+import { RevokeDialog } from "@/routes/revoke-dialog";
 
 /** What the Brand route's action answers a grant, self-assignment or revoke with. */
 export type AssignResult = { ok: true } | { error: string; field?: "email" | "role" };
@@ -120,34 +120,25 @@ function AssignmentForm({ roles, self, action, onDone }: { roles: string[]; self
   );
 }
 
-/** One role of a member. With `revocable`, a button takes it away; the next request of that person on the Brand is refused. */
+/** One role of a member. With `revocable`, a button takes it away after a confirmation; the next request of that person on the Brand is refused. */
 export function RoleChip({ userId, email, role, revocable }: { userId: number; email: string; role: string; revocable: boolean }) {
-  const fetcher = useFetcher<AssignResult>();
   const label = brandRoleLabel[role] ?? role;
-  const error = fetcher.data && "error" in fetcher.data ? fetcher.data.error : undefined;
   return (
-    <span className="inline-flex flex-col items-start gap-1">
-      <Badge variant="secondary" className={revocable ? "h-6 pr-0.5" : "h-6"}>
-        {label}
-        {revocable ? (
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-xs"
-            disabled={fetcher.state !== "idle"}
-            aria-label={`Cabut peran ${label} dari ${email}`}
-            className="rounded-full"
-            onClick={() => void fetcher.submit({ intent: "unassign", userId, role }, { method: "post" })}
-          >
-            {fetcher.state !== "idle" ? <Spinner /> : <XIcon />}
-          </Button>
-        ) : null}
-      </Badge>
-      {error ? (
-        <Alert variant="destructive" role="alert">
-          <AlertDescription>{error}</AlertDescription>
-        </Alert>
+    <Badge variant="secondary" className={revocable ? "h-6 pr-0.5" : "h-6"}>
+      {label}
+      {revocable ? (
+        <RevokeDialog
+          title={`Cabut peran ${label}`}
+          description={`${email} langsung kehilangan peran ${label} di Brand ini. Anda bisa memberikannya lagi lewat "Beri akses".`}
+          confirmLabel="Cabut peran"
+          hidden={{ intent: "unassign", userId: String(userId), role }}
+          trigger={
+            <Button type="button" variant="ghost" size="icon-xs" aria-label={`Cabut peran ${label} dari ${email}`} className="rounded-full">
+              <XIcon />
+            </Button>
+          }
+        />
       ) : null}
-    </span>
+    </Badge>
   );
 }

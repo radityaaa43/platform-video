@@ -5,7 +5,9 @@
 -- reviewer and refuses when it is 0. shot_position and variant_position name the Shot as the Variant page does, in the
 -- Variant that asked for the Take (for a Shot shared by Variants: the latest Storyboard Version that lists it). take_number
 -- counts the Shot's Takes of the same kind, oldest first, as the Variant page does for video Takes. talking is true for a Take of a Talking Shot, the
--- only one lip-sync applies to.
+-- only one lip-sync applies to. The Character Version and the SKU reference file are the ones the Ad and the Shot pinned, never the
+-- latest. portrait_id is 0 when the Brand may not open the portrait (an Agency-owned Character, ADR-0008) or it was Purged;
+-- reference_version is 0 when the Shot pins no SKU reference.
 -- shortcut: the first 100 only (101 are read, to know whether more wait) and no keyset paging; page it when a reviewer's queue outgrows that.
 WITH my_brands AS (
     SELECT DISTINCT brand_id FROM brand_assignments WHERE user_id = @user_id::bigint AND role = ANY(@roles::text[])
@@ -17,7 +19,10 @@ SELECT t.id, t.kind, t.brand_id, b.name AS brand_name, cl.name AS client_name, t
        ((j.step = 'talking_video') IS TRUE)::boolean AS talking,
        COALESCE(p.shot_position, 0)::int AS shot_position, COALESCE(p.variant_position, 0)::int AS variant_position,
        (SELECT count(*) FROM takes t2 WHERE t2.shot_id = t.shot_id AND t2.kind = t.kind AND t2.id <= t.id)::int AS take_number,
-       m.segregation_of_duties
+       m.segregation_of_duties,
+       cv.character_id, ch.name AS character_name, cv.version AS character_version, COALESCE(ci.id, 0)::bigint AS portrait_id,
+       COALESCE(rf.sku_id, 0)::bigint AS sku_id, COALESCE(k.name, '')::text AS sku_name, COALESCE(rf.version, 0)::int AS reference_version,
+       COALESCE(rf.kind, '')::text AS reference_kind, COALESCE(rf.purge_state = 'available', false)::boolean AS reference_available
 FROM takes t
 JOIN my_brands mb ON mb.brand_id = t.brand_id
 JOIN brands b ON b.id = t.brand_id
@@ -25,6 +30,11 @@ JOIN clients cl ON cl.id = b.client_id
 JOIN shots s ON s.id = t.shot_id AND s.brand_id = t.brand_id
 JOIN ads a ON a.id = s.ad_id AND a.brand_id = s.brand_id
 JOIN campaigns ca ON ca.id = a.campaign_id AND ca.brand_id = a.brand_id
+JOIN character_versions cv ON cv.id = a.character_version_id
+JOIN characters ch ON ch.id = cv.character_id
+LEFT JOIN character_images ci ON ci.character_version_id = cv.id AND ci.kind = 'master' AND ci.brand_id = t.brand_id AND ci.purge_state = 'available'
+LEFT JOIN reference_files rf ON rf.id = s.sku_asset_id AND rf.brand_id = s.brand_id
+LEFT JOIN skus k ON k.id = rf.sku_id
 LEFT JOIN render_jobs j ON j.id = t.render_job_id
 JOIN LATERAL (
     SELECT v.segregation_of_duties FROM brand_mandate_versions v WHERE v.brand_id = t.brand_id ORDER BY v.version DESC LIMIT 1

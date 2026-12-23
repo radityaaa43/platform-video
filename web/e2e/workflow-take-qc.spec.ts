@@ -1,4 +1,4 @@
-import { expect, test, type Browser, type Page } from "@playwright/test";
+import { expect, test, type Browser, type Locator, type Page } from "@playwright/test";
 import { expectNoAxeViolations } from "./axe";
 import { join } from "node:path";
 
@@ -55,6 +55,22 @@ async function openStoryboard(page: Page) {
   await page.getByRole("link", { name: /Peluncuran Serum Rose/ }).click();
   await page.getByRole("link", { name: new RegExp(message) }).click();
   await expect(page.getByRole("heading", { name: message, level: 1 })).toBeVisible();
+}
+
+/** The video is the largest thing in the pane, the pinned references load beside it, and the save button is on screen when the last aspect is judged. */
+async function expectReviewLayout(pane: Locator) {
+  const refs = pane.getByRole("list", { name: "Referensi pembanding" });
+  const portrait = refs.getByRole("img", { name: /Character versi \d+$/ });
+  const sku = refs.getByRole("img", { name: /Referensi SKU versi \d+$/ });
+  for (const img of [portrait, sku]) await expect.poll(() => img.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBeGreaterThan(0);
+  const video = (await pane.locator("video").boundingBox())!;
+  const beside = (await portrait.boundingBox())!;
+  expect(video.width).toBeGreaterThan(360); // it was 208 px
+  expect(beside.x).toBeGreaterThanOrEqual(video.x + video.width);
+  expect(video.width * video.height).toBeGreaterThan(4 * beside.width * beside.height);
+  await pane.getByRole("button", { name: "Hak pakai: gagal" }).scrollIntoViewIfNeeded();
+  await expect(pane.getByRole("button", { name: "Simpan keputusan" })).toBeInViewport({ ratio: 1 });
+  await expect(pane.locator("video")).toBeInViewport({ ratio: 0.5 }); // sticky beside the aspects, until the form ends
 }
 
 const openTab = (page: Page, name: string) => page.getByRole("tab", { name, exact: true }).click();
@@ -221,6 +237,7 @@ test("a QC Reviewer works the queue with the keyboard: j and k, arrows, Enter, p
   await expect(pane.getByText("Putar Take ini dulu sebelum menandai semua aspek lulus.")).toBeVisible();
   await shot(p, "review-unplayed");
   await expectNoAxeViolations(p);
+  await expectReviewLayout(pane);
   await pane.locator("video").evaluate((v: HTMLVideoElement) => v.play().catch(() => undefined));
   await expect(allPass).toBeEnabled();
   await allPass.click();
@@ -248,6 +265,23 @@ test("a QC Reviewer works the queue with the keyboard: j and k, arrows, Enter, p
   await expect(p.getByRole("button", { name: "Sinkronisasi bibir: lulus" })).toBeVisible();
   await expect(p.getByText("7 aspek belum dinilai.")).toBeVisible();
 });
+
+for (const colorScheme of themes) {
+  for (const screen of screens) {
+    test(`the review pane with its references, ${colorScheme} theme, ${screen.width} px`, async ({ browser }) => {
+      const p = await newPerson(browser, reviewerEmail, screen, colorScheme);
+      await p.goto("/qc");
+      const pane = p.getByRole("region", { name: "Tinjauan", exact: true });
+      await expect(pane.getByRole("list", { name: "Referensi pembanding" }).getByRole("img")).toHaveCount(2);
+      await pane.getByRole("button", { name: "Klaim: lulus" }).scrollIntoViewIfNeeded();
+      await expect(pane.getByRole("button", { name: "Simpan keputusan" })).toBeInViewport({ ratio: 1 });
+      await expectNoAxeViolations(p);
+      await expectNoHorizontalOverflow(p);
+      await shot(p, `review-pane-${colorScheme}-${screen.width}`);
+      await p.context().close();
+    });
+  }
+}
 
 test("an Editor picks a Selected Take among PASS Takes only, and uses it in another Variant on purpose", async ({ browser }) => {
   const e = await newPerson(browser, editorEmail);

@@ -1,6 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
-import { adProgress, createStoryboard, variantFacts, variantStage, draftCostText, emptyMessage, estimateText, readShot } from "@/routes/storyboard-form";
+import { api } from "@/api/client";
+import { adProgress, createStoryboard, variantFacts, variantStage, draftCostText, emptyMessage, estimateText, readShot, saveShot } from "@/routes/storyboard-form";
+import { storyboardAction } from "@/routes/storyboard";
+
+vi.mock("@/api/client", () => ({ api: { PUT: vi.fn(), POST: vi.fn() } }));
 
 const form = (fields: Record<string, string | string[]>) => {
   const f = new FormData();
@@ -33,6 +37,25 @@ describe("readShot", () => {
   it("names the fields that are out of range", () => {
     const read = readShot(form({ ...valid, durationSeconds: "61", action: "a".repeat(1001) }));
     expect("errors" in read && Object.keys(read.errors).sort()).toEqual(["action", "durationSeconds"]);
+  });
+});
+
+describe("saveShot", () => {
+  it("sends the version the form was opened on, and tells a stale Shot apart from other refusals", async () => {
+    const put = vi.mocked(api.PUT);
+    const fields = form({ shotId: "9", baseVersion: "3", durationSeconds: "5", action: "Presenter menyapa" });
+    put.mockResolvedValueOnce({ error: { error: "storyboard_changed" }, response: new Response(null, { status: 409 }) } as never);
+    expect(await saveShot(1, 2, fields)).toEqual({ stale: true });
+    expect(put.mock.calls[0]?.[1]).toMatchObject({ params: { path: { brandId: 1, versionId: 2, shotId: 9 } }, body: { baseVersion: 3 } });
+
+    put.mockResolvedValueOnce({ error: { error: "version_locked" }, response: new Response(null, { status: 409 }) } as never);
+    expect(await saveShot(1, 2, fields)).toHaveProperty("errors.form");
+  });
+
+  it("answers 4xx when the version was locked meanwhile, so the page does not reload and take the form's text away", async () => {
+    vi.mocked(api.PUT).mockResolvedValueOnce({ error: { error: "version_locked" }, response: new Response(null, { status: 409 }) } as never);
+    const request = new Request("http://studio.test/", { method: "POST", body: form({ intent: "update", versionId: "2", shotId: "9", baseVersion: "3", durationSeconds: "5" }) });
+    expect(await storyboardAction({ params: { brandId: "1" }, request, context: {} } as never)).toMatchObject({ init: { status: 400 } });
   });
 });
 

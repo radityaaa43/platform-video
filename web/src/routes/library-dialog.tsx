@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useState } from "react";
 import { useFetcher } from "react-router";
 
+import { Alert, AlertDescription } from "@/design-system/ui/alert";
 import { Button } from "@/design-system/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/design-system/ui/dialog";
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/design-system/ui/field";
@@ -26,7 +27,7 @@ export type FieldSpec = {
 
 type Props = {
   title: string;
-  description: string;
+  description: React.ReactNode;
   submitLabel: string;
   trigger: React.ReactElement;
   fields: FieldSpec[];
@@ -74,10 +75,15 @@ function LibraryForm({ submitLabel, hidden, fields, onDone }: Pick<Props, "submi
       {Object.entries(hidden).map(([name, value]) => (
         <input key={name} type="hidden" name={name} value={value} />
       ))}
+      {failure && !failure.field ? (
+        <Alert variant="destructive">
+          <AlertDescription>{failure.error}</AlertDescription>
+        </Alert>
+      ) : null}
       <FieldGroup>
         {fields.map((f, i) => {
           const id = `${uid}-${f.name}`;
-          const error = failure && (failure.field === f.name || (!failure.field && i === 0)) ? failure.error : undefined;
+          const error = failure && failure.field === f.name ? failure.error : undefined;
           const describedBy = [f.hint ? `${id}-hint` : null, error ? `${id}-error` : null].filter(Boolean).join(" ") || undefined;
           const invalid = error ? ({ "aria-invalid": true } as const) : {};
           return (

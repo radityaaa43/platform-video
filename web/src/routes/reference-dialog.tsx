@@ -2,13 +2,14 @@ import { PlusIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useFetcher } from "react-router";
 
+import { Alert, AlertDescription } from "@/design-system/ui/alert";
 import { Button } from "@/design-system/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/design-system/ui/dialog";
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/design-system/ui/field";
 import { Input } from "@/design-system/ui/input";
 
 /** What the SKU route action answers the import form with. */
-export type ImportResult = { ok: true } | { error: string };
+export type ImportResult = { ok: true } | { error: string; field?: "file" };
 
 /** A button that opens a one-file form posting to the current route's action. */
 export function ReferenceDialog({ skuName }: { skuName: string }) {
@@ -38,13 +39,20 @@ export function ReferenceDialog({ skuName }: { skuName: string }) {
 function ImportForm({ onDone }: { onDone: () => void }) {
   const fetcher = useFetcher<ImportResult>();
   const submitting = fetcher.state !== "idle";
-  const error = fetcher.data && "error" in fetcher.data ? fetcher.data.error : undefined;
+  const failure = fetcher.data && "error" in fetcher.data ? fetcher.data : undefined;
+  const error = failure?.field ? failure.error : undefined;
+  const formError = failure?.field ? undefined : failure?.error;
   const done = fetcher.state === "idle" && fetcher.data && "ok" in fetcher.data;
   useEffect(() => {
     if (done) onDone();
   }, [done, onDone]);
   return (
     <fetcher.Form method="post" encType="multipart/form-data" noValidate className="flex flex-col gap-6">
+      {formError ? (
+        <Alert variant="destructive">
+          <AlertDescription>{formError}</AlertDescription>
+        </Alert>
+      ) : null}
       <FieldGroup>
         <Field data-invalid={error ? true : undefined}>
           <FieldLabel htmlFor="file">Berkas referensi</FieldLabel>

@@ -180,6 +180,7 @@ func TestAutomatedQCPassesTakesSelectsTheFirstPassAndPackagesWithoutAnyPerson(t 
 		t.Errorf("%d QC audit events that are not automated", n)
 	}
 	// The Fake is not paid: nothing is charged for its decisions (ticket #233).
+	f.adminOpensCampaigns()
 	if c := f.qcCost().AutomatedQC; c != (totalsJSON{}) {
 		t.Errorf("Automated QC cost %+v with the Fake, want nothing", c)
 	}

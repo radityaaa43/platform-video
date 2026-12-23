@@ -257,8 +257,8 @@ func (q *Queries) ListStoryboardShotClaims(ctx context.Context, arg ListStoryboa
 	return items, nil
 }
 
-const lockShot = `-- name: LockShot :exec
-SELECT id FROM shots WHERE id = $1 AND brand_id = $2 FOR NO KEY UPDATE
+const lockShot = `-- name: LockShot :one
+SELECT version FROM shots WHERE id = $1 AND brand_id = $2 FOR NO KEY UPDATE
 `
 
 type LockShotParams struct {
@@ -266,9 +266,11 @@ type LockShotParams struct {
 	BrandID int64
 }
 
-func (q *Queries) LockShot(ctx context.Context, arg LockShotParams) error {
-	_, err := q.db.Exec(ctx, lockShot, arg.ID, arg.BrandID)
-	return err
+func (q *Queries) LockShot(ctx context.Context, arg LockShotParams) (int32, error) {
+	row := q.db.QueryRow(ctx, lockShot, arg.ID, arg.BrandID)
+	var version int32
+	err := row.Scan(&version)
+	return version, err
 }
 
 const lockStoryboardShots = `-- name: LockStoryboardShots :exec

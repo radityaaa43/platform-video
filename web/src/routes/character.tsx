@@ -1,7 +1,9 @@
 import { ImagePlusIcon, LockIcon, PencilIcon, PlusIcon } from "lucide-react";
+import { useState } from "react";
 import { Link, redirect, useFetcher, useLoaderData, type ActionFunctionArgs, type LoaderFunctionArgs } from "react-router";
 
 import { api } from "@/api/client";
+import { ConfirmDialog } from "@/design-system/components/confirm-dialog";
 import { DataList, DataListRow } from "@/design-system/components/data-list";
 import { DetailList } from "@/design-system/components/detail-list";
 import { PageHeader } from "@/design-system/components/page-header";
@@ -10,8 +12,9 @@ import { PurgedMedia } from "@/design-system/components/purged-media";
 import { StatusBadge } from "@/design-system/components/status-badge";
 import { AspectRatio } from "@/design-system/ui/aspect-ratio";
 import { Alert, AlertDescription, AlertTitle } from "@/design-system/ui/alert";
-import { Button } from "@/design-system/ui/button";
-import { errorMessage } from "@/messages";
+import { Button, buttonVariants } from "@/design-system/ui/button";
+import { cn } from "@/lib/utils";
+import { errorMessage, refusal } from "@/messages";
 import { pronounOptions, saveIdentity } from "@/routes/character-identity-form";
 import { PromptPanel } from "@/routes/character-prompts";
 import { StudyPanel } from "@/routes/character-studies";
@@ -92,7 +95,7 @@ export async function characterAction({ params, request }: ActionFunctionArgs): 
     });
     if (response.status === 401) throw redirect("/login");
     if (!error) return { ok: true };
-    return error.error === "version_locked" ? versionLocked : { error: errorMessage(error.error), field: "voiceVersionId" };
+    return error.error === "version_locked" ? versionLocked : refusal(error.error, "voiceVersionId");
   }
 
   const file = pickFile(form, intent === "check" ? evidenceMessages : imageMessages);
@@ -229,11 +232,16 @@ export function CharacterPage() {
         }}
         hidden={hidden}
         scenes={scenes.map((s) => ({ value: String(s.id), label: s.name }))}
+        nextScene={untestedScene(v, scenes)}
       />
 
       {studies ? (
-        <VoiceStudyPanel studies={studies.studies} base={base} editable={editable} hasMaster={Boolean(v.master)} characterName={character.name} hidden={hidden} />
+        <div id="desain-suara" className="scroll-mt-20">
+          <VoiceStudyPanel studies={studies.studies} base={base} editable={editable} hasMaster={Boolean(v.master)} characterName={character.name} hidden={hidden} />
+        </div>
       ) : null}
+
+      <PromptPanel prompts={v.prompts} />
 
       <Section title="Pemeriksaan sebelum dikunci">
         <DataList>
@@ -242,8 +250,6 @@ export function CharacterPage() {
           ))}
         </DataList>
       </Section>
-
-      <PromptPanel prompts={v.prompts} />
 
       <LockPanel v={v} editable={editable} />
       {!canManage ? <p className="text-meta text-muted-foreground">Anda hanya bisa melihat Character milik {brand.name}.</p> : null}
@@ -256,6 +262,9 @@ function imageField(label: string): FieldSpec {
 }
 
 type Version = Loaded["character"]["versions"][number];
+
+/** The Scene the next Scene test should use: the first one without a recorded test. */
+const untestedScene = (v: Version, scenes: Loaded["scenes"]) => scenes.find((s) => !v.checks.some((k) => k.check === "scene_test" && k.sceneId === s.id))?.id.toString();
 
 function GateRow({ g, v, brandId, base, editable, hidden, scenes, voices }: { g: (typeof gate)[number]; brandId: number; v: Version; base: string; editable: boolean; hidden: Record<string, string>; scenes: Loaded["scenes"]; voices: Loaded["voices"] }) {
   const recorded = v.checks.filter((k) => k.check === g.key);
@@ -277,7 +286,7 @@ function GateRow({ g, v, brandId, base, editable, hidden, scenes, voices }: { g:
     g.key === "voice_version"
       ? [{ type: "select", name: "voiceVersionId", label: "Voice Version", options: voiceOptions, hint: g.hint }]
       : [
-          ...(g.key === "scene_test" ? [{ type: "select", name: "sceneId", label: "Scene yang diuji", options: sceneOptions } satisfies FieldSpec] : []),
+          ...(g.key === "scene_test" ? [{ type: "select", name: "sceneId", label: "Scene yang diuji", options: sceneOptions, defaultValue: untestedScene(v, scenes) } satisfies FieldSpec] : []),
           { type: "file", name: "file", label: "Berkas bukti", accept: "image/png,image/jpeg,video/mp4", hint: `${g.hint} Gambar PNG atau JPEG, atau video MP4. Paling besar 50 MB.` },
         ];
   const missingPrerequisite = editable && choices !== null && choices.length === 0;
@@ -310,9 +319,13 @@ function GateRow({ g, v, brandId, base, editable, hidden, scenes, voices }: { g:
           <StatusBadge tone={satisfied ? "pass" : "waiting"}>
             {g.key === "scene_test" ? `${Math.min(recorded.length, 2)} dari 2 Scene` : satisfied ? "Tercatat" : "Belum"}
           </StatusBadge>
-          {missingPrerequisite ? (
-            <Button variant="outline" size="sm" className="max-md:h-11" render={<Link to={`/brands/${brandId}/${g.key === "voice_version" ? "voices" : "scenes"}`} />}>
-              {g.key === "voice_version" ? "Simpan Voice Version dulu" : "Tambah Scene dulu"}
+          {missingPrerequisite && g.key === "voice_version" ? (
+            <a href="#desain-suara" className={cn(buttonVariants({ variant: "outline", size: "sm" }), "max-md:h-11")}>
+              Desain suara dulu
+            </a>
+          ) : missingPrerequisite ? (
+            <Button variant="outline" size="sm" className="max-md:h-11" render={<Link to={`/brands/${brandId}/scenes`} />}>
+              Tambah Scene dulu
             </Button>
           ) : editable ? (
             <FormDialog
@@ -384,6 +397,7 @@ function IdentitySection({ v, editable, hidden }: { v: Version; editable: boolea
 
 function LockPanel({ v, editable }: { v: Version; editable: boolean }) {
   const fetcher = useFetcher<GateResult>();
+  const [open, setOpen] = useState(false);
   const gaps = fetcher.data && "gate" in fetcher.data ? fetcher.data.gate : [];
   const failure = fetcher.data && "error" in fetcher.data ? fetcher.data.error : undefined;
   if (v.locked) {
@@ -420,14 +434,22 @@ function LockPanel({ v, editable }: { v: Version; editable: boolean }) {
           <AlertDescription>{failure}</AlertDescription>
         </Alert>
       ) : null}
-      <fetcher.Form method="post">
-        <input type="hidden" name="intent" value="lock" />
-        <input type="hidden" name="version" value={v.version} />
-        <Button type="submit" loading={fetcher.state !== "idle"} className="max-md:h-11">
-          <LockIcon data-icon="inline-start" />
-          Kunci Character Version
-        </Button>
-      </fetcher.Form>
+      <div>
+        <ConfirmDialog
+          open={open}
+          onOpenChange={setOpen}
+          trigger={
+            <Button loading={fetcher.state !== "idle"} className="max-md:h-11">
+              <LockIcon data-icon="inline-start" />
+              Kunci Character Version
+            </Button>
+          }
+          title={`Kunci Character Version ${v.version}?`}
+          description="Setelah dikunci, identitas, potret, sudut referensi, dan catatan pemeriksaan versi ini tidak bisa diubah lagi."
+          confirmLabel="Kunci versi"
+          onConfirm={() => void fetcher.submit({ intent: "lock", version: String(v.version) }, { method: "post" })}
+        />
+      </div>
     </Section>
   );
 }

@@ -2,9 +2,11 @@ package api_test
 
 import (
 	"fmt"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -38,6 +40,7 @@ type shotJSON struct {
 	ParentShotID    *int64                              `json:"parentShotId"`
 	Claims          []struct{ ID int64 }                `json:"claims"`
 	ProductState    *string                             `json:"productState"`
+	Version         int                                 `json:"version"`
 }
 
 type variantJSON struct {
@@ -84,6 +87,7 @@ type storyboardOptionsJSON struct {
 type versionJSON struct {
 	CanManage     bool                   `json:"canManage"`
 	ID            int64                  `json:"id"`
+	OrderVersion  int                    `json:"orderVersion"`
 	VariantID     int64                  `json:"variantId"`
 	AdID          int64                  `json:"adId"`
 	TargetSeconds int                    `json:"targetSeconds"`
@@ -147,8 +151,19 @@ func (b *browser) storyboard(brandID, versionID int64) (versionJSON, int) {
 	return v, st
 }
 
-func (b *browser) editShot(brandID, versionID, shotID int64, body any) (shotJSON, int) {
+// editShot saves body on the Shot as it stands now; a body that names its own baseVersion keeps it.
+func (b *browser) editShot(brandID, versionID, shotID int64, body map[string]any) (shotJSON, int) {
 	b.e.t.Helper()
+	if _, ok := body["baseVersion"]; !ok {
+		now, _ := b.storyboard(brandID, versionID)
+		body = maps.Clone(body)
+		body["baseVersion"] = 1
+		for _, s := range now.Shots {
+			if s.ID == shotID {
+				body["baseVersion"] = s.Version
+			}
+		}
+	}
 	var s shotJSON
 	st := b.do("PUT", fmt.Sprintf("%s/shots/%d", storyboardPath(brandID, versionID), shotID), body, &s)
 	return s, st
@@ -161,10 +176,17 @@ func (b *browser) duplicateShot(brandID, versionID, shotID int64) (shotJSON, int
 	return s, st
 }
 
+// reorder sets the order on the draft as it stands now.
 func (b *browser) reorder(brandID, versionID int64, ids []int64) (versionJSON, int) {
 	b.e.t.Helper()
+	now, _ := b.storyboard(brandID, versionID)
+	return b.reorderFrom(brandID, versionID, now.OrderVersion, ids)
+}
+
+func (b *browser) reorderFrom(brandID, versionID int64, baseVersion int, ids []int64) (versionJSON, int) {
+	b.e.t.Helper()
 	var v versionJSON
-	st := b.do("PUT", storyboardPath(brandID, versionID)+"/order", map[string]any{"shotIds": ids}, &v)
+	st := b.do("PUT", storyboardPath(brandID, versionID)+"/order", map[string]any{"shotIds": ids, "baseVersion": baseVersion}, &v)
 	return v, st
 }
 
@@ -575,5 +597,121 @@ func TestStoryboardWritesAreAudited(t *testing.T) {
 	got = append(got, f.e.auditActions(f.brandID, "shot.")...)
 	if !slices.Equal(got, []string{"storyboard.created", "storyboard.reordered", "shot.updated", "shot.duplicated"}) {
 		t.Errorf("audit actions %v", got)
+	}
+}
+
+// oneWins runs both writes at once and returns the index of the one that got 200; the other must get 409 storyboard_changed.
+func oneWins(t *testing.T, people [2]*browser, write func(i int) int) int {
+	t.Helper()
+	var statuses [2]int
+	var wg sync.WaitGroup
+	for i := range people {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			statuses[i] = write(i)
+		}()
+	}
+	wg.Wait()
+	winner := slices.Index(statuses[:], http.StatusOK)
+	if winner < 0 || statuses[1-winner] != http.StatusConflict || !strings.Contains(people[1-winner].body, `"storyboard_changed"`) {
+		t.Fatalf("statuses %v, bodies %s | %s: want one 200 and one 409 storyboard_changed", statuses, people[0].body, people[1].body)
+	}
+	return winner
+}
+
+func TestOneOfTwoConcurrentEditsOfTheSameShotIsRefused(t *testing.T) {
+	f := newStoryboardFixture(t)
+	vs := f.versions(f.other, f.ad(f.other, "Pesan", 2))
+	people := [2]*browser{f.other, f.manager}
+	for name, versions := range map[string][2]int64{"in one Variant": {vs[0].ID, vs[0].ID}, "through two Variants that share it": {vs[0].ID, vs[1].ID}} {
+		now, _ := f.other.storyboard(f.brandID, vs[0].ID)
+		shot := now.Shots[2] // shared by both Variants
+		actions := [2]string{name + ", tulisan Editor", name + ", tulisan Account Manager"}
+		stale := shotBody(f.skuID, 0)
+		stale["baseVersion"] = shot.Version
+		winner := oneWins(t, people, func(i int) int {
+			body := maps.Clone(stale)
+			body["action"] = actions[i]
+			_, st := people[i].editShot(f.brandID, versions[i], shot.ID, body)
+			return st
+		})
+		after, _ := f.other.storyboard(f.brandID, vs[0].ID)
+		if got := after.Shots[2]; got.Action != actions[winner] || got.Version == shot.Version {
+			t.Errorf("%s: %q at version %d, want the winner's %q", name, got.Action, got.Version, actions[winner])
+		}
+		if after.OrderVersion != now.OrderVersion {
+			t.Errorf("%s: a changed Shot made the order stale", name)
+		}
+
+		// The refused person edits again from the latest version.
+		stale["baseVersion"] = after.Shots[2].Version
+		if _, st := people[1-winner].editShot(f.brandID, vs[0].ID, shot.ID, stale); st != http.StatusOK {
+			t.Errorf("%s: edit of the latest version: status %d", name, st)
+		}
+	}
+	// Stale comes first: no point in correcting a field of an edit that is refused anyway.
+	invalid := shotBody(f.skuID, 0)
+	invalid["baseVersion"], invalid["durationSeconds"] = vs[0].Shots[2].Version, 0
+	if _, st := f.other.editShot(f.brandID, vs[0].ID, vs[0].Shots[2].ID, invalid); st != http.StatusConflict {
+		t.Errorf("a stale edit with an invalid field: status %d, %s", st, f.other.body)
+	}
+	missing := shotBody(f.skuID, 0)
+	missing["baseVersion"] = nil
+	if _, st := f.other.editShot(f.brandID, vs[0].ID, vs[0].Shots[2].ID, missing); st != http.StatusBadRequest || !strings.Contains(f.other.body, `"baseVersion"`) {
+		t.Errorf("no baseVersion: status %d, %s", st, f.other.body)
+	}
+}
+
+// The first save forks the used Shot, so the second names a Shot the draft no longer lists: still a stale write, not a 404.
+func TestAnEditOfAShotSomeoneElseJustForkedIsRefusedAsStale(t *testing.T) {
+	f := newStoryboardFixture(t)
+	vs := f.lockable(f.ad(f.other, "Pesan", 2))
+	if _, st := f.other.lockStoryboard(f.brandID, vs[0].ID); st != http.StatusOK {
+		t.Fatalf("lock: status %d", st)
+	}
+	draft, shared := vs[1], vs[1].Shots[1]
+	body := shotBody(f.skuID, 0)
+	body["baseVersion"], body["action"] = shared.Version, "Aksi Editor"
+	fork, st := f.other.editShot(f.brandID, draft.ID, shared.ID, body)
+	if st != http.StatusCreated {
+		t.Fatalf("fork: status %d, %s", st, f.other.body)
+	}
+	body["action"] = "Aksi Account Manager"
+	if _, st := f.manager.editShot(f.brandID, draft.ID, shared.ID, body); st != http.StatusConflict || !strings.Contains(f.manager.body, `"storyboard_changed"`) {
+		t.Errorf("edit of the replaced Shot: status %d, %s", st, f.manager.body)
+	}
+	if _, st := f.manager.reorderFrom(f.brandID, draft.ID, draft.OrderVersion, draft.shotIDs()); st != http.StatusConflict {
+		t.Errorf("order that lists the replaced Shot: status %d, %s", st, f.manager.body)
+	}
+	if now, _ := f.other.storyboard(f.brandID, draft.ID); now.Shots[1].ID != fork.ID || now.Shots[1].Action != "Aksi Editor" {
+		t.Errorf("the refused edit changed the draft: %+v", now.Shots[1])
+	}
+}
+
+func TestOneOfTwoConcurrentReordersIsRefused(t *testing.T) {
+	f := newStoryboardFixture(t)
+	v := f.versions(f.other, f.ad(f.other, "Pesan", 1))[0]
+	people := [2]*browser{f.other, f.manager}
+	ids := v.shotIDs()
+	orders := [2][]int64{{ids[1], ids[0], ids[2], ids[3], ids[4]}, {ids[0], ids[1], ids[2], ids[4], ids[3]}}
+	winner := oneWins(t, people, func(i int) int {
+		_, st := people[i].reorderFrom(f.brandID, v.ID, v.OrderVersion, orders[i])
+		return st
+	})
+	now, _ := f.other.storyboard(f.brandID, v.ID)
+	if !slices.Equal(now.shotIDs(), orders[winner]) {
+		t.Errorf("order %v, want the winner's %v", now.shotIDs(), orders[winner])
+	}
+
+	// A copy changes what the order lists, so an order from before it is stale too.
+	if _, st := f.other.duplicateShot(f.brandID, v.ID, ids[2]); st != http.StatusCreated {
+		t.Fatalf("duplicate: status %d", st)
+	}
+	if _, st := f.manager.reorderFrom(f.brandID, v.ID, now.OrderVersion, ids); st != http.StatusConflict {
+		t.Errorf("order from before the copy: status %d, %s", st, f.manager.body)
+	}
+	if _, st := f.other.reorderFrom(f.brandID, v.ID, 0, ids); st != http.StatusBadRequest || !strings.Contains(f.other.body, `"baseVersion"`) {
+		t.Errorf("no baseVersion: status %d, %s", st, f.other.body)
 	}
 }

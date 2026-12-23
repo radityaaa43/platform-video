@@ -1,5 +1,5 @@
 // Package cost reads cost totals from the Cost Entry ledger (ADR 0013). Totals are summed in SQL. They are information
-// for Agency staff only: the callers decide who may see them and leave the field out, never zero it, for anyone else.
+// for the Agency Admin only (access.SeesCostTotals): for anyone else the field is left out, never zeroed.
 package cost
 
 import (
@@ -25,9 +25,12 @@ type Shared struct {
 	AutomatedQC Totals `json:"automatedQC"`
 }
 
-// Clients returns each Client's total over the Brands the actor may see cost for, keyed by Client. A Client without cost is absent.
+// Clients returns each Client's total, keyed by Client; nil for an actor who may not see totals. A Client without cost is absent.
 func Clients(ctx context.Context, q *db.Queries, actor access.Actor) (map[int64]Totals, error) {
-	rows, err := q.ClientCosts(ctx, db.ClientCostsParams{AllBrands: access.SeesEveryBrand(actor), UserID: actor.UserID, Roles: access.RolesFor(access.ReadCost)})
+	if !access.SeesCostTotals(actor) {
+		return nil, nil
+	}
+	rows, err := q.ClientCosts(ctx)
 	out := map[int64]Totals{}
 	for _, r := range rows {
 		out[r.ClientID] = Totals{r.EstimatedMicros, r.ActualMicros}
@@ -35,17 +38,22 @@ func Clients(ctx context.Context, q *db.Queries, actor access.Actor) (map[int64]
 	return out, err
 }
 
-// Total returns the cost of every Brand the actor may see cost for, Agency Overhead excluded.
-func Total(ctx context.Context, q *db.Queries, actor access.Actor) (Totals, error) {
-	r, err := q.CostTotal(ctx, db.CostTotalParams{AllBrands: access.SeesEveryBrand(actor), UserID: actor.UserID, Roles: access.RolesFor(access.ReadCost)})
-	return Totals{r.EstimatedMicros, r.ActualMicros}, err
+// Total returns the cost of every Brand, Agency Overhead excluded; nil for an actor who may not see totals.
+func Total(ctx context.Context, q *db.Queries, actor access.Actor) (*Totals, error) {
+	if !access.SeesCostTotals(actor) {
+		return nil, nil
+	}
+	r, err := q.CostTotal(ctx)
+	return &Totals{r.EstimatedMicros, r.ActualMicros}, err
 }
 
-// Brands returns the total of each Brand whose cost the actor may see, keyed by Brand; a Brand with no cost has zeros and
-// one the actor may not see is absent. clientID and brandID narrow it when not zero.
+// Brands returns the total of each Brand, keyed by Brand; a Brand with no cost has zeros. It is nil for an actor who may not
+// see totals. clientID and brandID narrow it when not zero.
 func Brands(ctx context.Context, q *db.Queries, actor access.Actor, clientID, brandID int64) (map[int64]Totals, error) {
+	if !access.SeesCostTotals(actor) {
+		return nil, nil
+	}
 	rows, err := q.BrandCosts(ctx, db.BrandCostsParams{
-		AllBrands: access.SeesEveryBrand(actor), UserID: actor.UserID, Roles: access.RolesFor(access.ReadCost),
 		ClientID: pgtype.Int8{Int64: clientID, Valid: clientID != 0}, BrandID: pgtype.Int8{Int64: brandID, Valid: brandID != 0},
 	})
 	out := map[int64]Totals{}
@@ -57,7 +65,7 @@ func Brands(ctx context.Context, q *db.Queries, actor access.Actor, clientID, br
 
 // Overhead returns the Agency Overhead, which belongs to no Brand. Only an Agency Admin may see it: nil for anyone else.
 func Overhead(ctx context.Context, q *db.Queries, actor access.Actor) (*Totals, error) {
-	if actor.AgencyRole != "agency_admin" {
+	if !access.SeesCostTotals(actor) {
 		return nil, nil
 	}
 	r, err := q.AgencyOverheadCost(ctx)
@@ -67,7 +75,7 @@ func Overhead(ctx context.Context, q *db.Queries, actor access.Actor) (*Totals, 
 	return &Totals{r.EstimatedMicros, r.ActualMicros}, nil
 }
 
-// Campaigns returns the totals of a Brand's Campaigns keyed by Campaign. The caller has checked access.ReadCost on the Brand.
+// Campaigns returns the totals of a Brand's Campaigns keyed by Campaign. The caller has checked access.SeesCostTotals.
 func Campaigns(ctx context.Context, q *db.Queries, brandID int64) (map[int64]Shared, error) {
 	rows, err := q.CampaignCosts(ctx, brandID)
 	out := map[int64]Shared{}
@@ -77,7 +85,7 @@ func Campaigns(ctx context.Context, q *db.Queries, brandID int64) (map[int64]Sha
 	return out, err
 }
 
-// Ads returns the totals of a Campaign's Ads keyed by Ad. The caller has checked access.ReadCost on the Brand.
+// Ads returns the totals of a Campaign's Ads keyed by Ad. The caller has checked access.SeesCostTotals.
 func Ads(ctx context.Context, q *db.Queries, brandID, campaignID int64) (map[int64]Shared, error) {
 	rows, err := q.AdCosts(ctx, db.AdCostsParams{BrandID: brandID, CampaignID: campaignID})
 	out := map[int64]Shared{}
@@ -87,7 +95,7 @@ func Ads(ctx context.Context, q *db.Queries, brandID, campaignID int64) (map[int
 	return out, err
 }
 
-// Variants returns the totals of the Shots each Variant of a Campaign owns, keyed by Variant. The caller has checked access.ReadCost.
+// Variants returns the totals of the Shots each Variant of a Campaign owns, keyed by Variant. The caller has checked access.SeesCostTotals.
 func Variants(ctx context.Context, q *db.Queries, brandID, campaignID int64) (map[int64]Totals, error) {
 	rows, err := q.VariantCosts(ctx, db.VariantCostsParams{BrandID: brandID, CampaignID: campaignID})
 	out := map[int64]Totals{}

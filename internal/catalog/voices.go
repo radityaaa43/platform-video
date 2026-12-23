@@ -56,6 +56,10 @@ var language = regexp.MustCompile(`^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$`)
 // vendorVoiceID is an ElevenLabs voice ID, the same shape the database accepts; it goes into the vendor's URL path.
 var vendorVoiceID = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
 
+// minTypedVoiceID refuses a name typed as the ID ("Sekar"), which would be locked for good.
+// shortcut: ElevenLabs documents no length, its IDs have about 20 characters; look the ID up at the vendor if a wrong one still gets through.
+const minTypedVoiceID = 16
+
 // ListVoices returns the owner's Voices by name, each with every version.
 func (s *Service) ListVoices(ctx context.Context, actor access.Actor, owner Owner) (VoiceLibrary, error) {
 	q := db.New(s.Pool)
@@ -121,7 +125,7 @@ func (s *Service) LockVoiceVersion(ctx context.Context, actor access.Actor, owne
 	}
 	lang = strings.TrimSpace(lang)
 	providerVoiceID = strings.TrimSpace(providerVoiceID)
-	if !language.MatchString(lang) || !vendorVoiceID.MatchString(providerVoiceID) {
+	if !language.MatchString(lang) || !vendorVoiceID.MatchString(providerVoiceID) || len(providerVoiceID) < minTypedVoiceID {
 		return VoiceVersion{}, ErrInvalidInput
 	}
 	// Another owner's Voice is as missing as an unknown one. The lock is released at once: this only checks.

@@ -12,7 +12,7 @@ import { AspectRatio } from "@/design-system/ui/aspect-ratio";
 import { Button } from "@/design-system/ui/button";
 import { Card, CardAction, CardDescription, CardFooter, CardHeader, CardTitle } from "@/design-system/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/design-system/ui/dialog";
-import { errorMessage } from "@/messages";
+import { errorMessage, refusal } from "@/messages";
 import { readName } from "@/routes/name-dialog";
 import { SceneDialog, type SceneResult } from "@/routes/scene-dialog";
 
@@ -25,7 +25,7 @@ const sceneMessages: Record<string, string> = {
 };
 const invalidName = "Isi nama Scene, paling banyak 100 karakter.";
 
-const fileFailure = (code: string): SceneResult => ({ error: sceneMessages[code] ?? errorMessage(code), field: "file" });
+const fileFailure = (code: string): SceneResult => refusal(code, "file", sceneMessages[code]);
 
 export async function scenesLoader({ params }: LoaderFunctionArgs) {
   const { data, response } = await api.GET("/brands/{brandId}/scenes", { params: { path: { brandId: Number(params.brandId) } } });

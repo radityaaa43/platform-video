@@ -63,7 +63,7 @@ test("an Editor imports references into a SKU and a Client Viewer previews and d
   let skuUrl = "";
 
   await test.step("the Agency Admin invites an Editor to Brand Katalog", async () => {
-    await page.goto("/login");
+    await page.goto("/clients");
     await signIn(page, adminEmail);
     await page.getByRole("link", { name: /^Mitra Katalog/ }).click();
     await page.getByRole("link", { name: /Brand Lain/ }).click();

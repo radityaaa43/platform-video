@@ -54,6 +54,12 @@ async function openLibrary(page: Page, entry: "Scene" | "Character" | "Voice") {
 async function choose(page: Page, label: string, option: string | RegExp) {
   await page.getByRole("dialog").getByRole("combobox", { name: label }).click();
   await page.getByRole("option", { name: option }).click();
+  await expect(page.getByRole("listbox")).toBeHidden();
+}
+
+async function lockCharacter(page: Page) {
+  await page.getByRole("button", { name: "Kunci Character Version" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Kunci versi" }).click();
 }
 
 test("an Account Manager builds a Voice and a Character, passes the five checks and locks the version", async ({ browser }) => {
@@ -80,6 +86,8 @@ test("an Account Manager builds a Voice and a Character, passes the five checks 
     await shot(m, "character-empty");
     await m.getByRole("navigation", { name: "Library" }).getByRole("link", { name: "Voice", exact: true }).click();
     await expect(m.getByText("Belum ada Voice")).toBeVisible();
+    // Designing a voice comes before adding one by hand.
+    await expect(m.getByRole("link", { name: "Desain suara di Character" })).toHaveAttribute("href", /\/brands\/\d+\/characters$/);
     await expectNoAxeViolations(m);
   });
 
@@ -92,9 +100,12 @@ test("an Account Manager builds a Voice and a Character, passes the five checks 
 
     await m.getByRole("button", { name: "Simpan Voice Version untuk Nadia Indonesia" }).click();
     const dialog = m.getByRole("dialog");
+    await expect(dialog.getByRole("link", { name: "Desain suara di Character" })).toBeVisible();
+    await expect(dialog.getByLabel("ElevenLabs voice ID")).toHaveAccessibleDescription(/My Voices.*Copy voice ID/);
+    await dialog.getByLabel("ElevenLabs voice ID").fill("Suara Sekar");
     await dialog.getByLabel("Audio pratinjau").setInputFiles(portrait);
     await dialog.getByRole("button", { name: "Simpan Voice Version" }).click();
-    await expect(dialog.getByLabel("ElevenLabs voice ID")).toHaveAccessibleDescription(/Isi ElevenLabs voice ID dengan huruf, angka, - atau _/);
+    await expect(dialog.getByLabel("ElevenLabs voice ID")).toHaveAccessibleDescription(/Isi ElevenLabs voice ID dengan minimal 16 huruf, angka, - atau _/);
     await dialog.getByLabel("ElevenLabs voice ID").fill("21m00Tcm4TlvDq8ikWAM");
     await dialog.getByLabel("Audio pratinjau").setInputFiles(portrait);
     await dialog.getByRole("button", { name: "Simpan Voice Version" }).click();
@@ -156,7 +167,7 @@ test("an Account Manager builds a Voice and a Character, passes the five checks 
   });
 
   await test.step("locking early is refused with each missing check in Indonesian", async () => {
-    await m.getByRole("button", { name: "Kunci Character Version" }).click();
+    await lockCharacter(m);
     const alert = m.getByRole("alert").filter({ hasText: "Belum bisa dikunci" });
     for (const line of [
       "Subjek belum diisi.",
@@ -188,6 +199,14 @@ test("an Account Manager builds a Voice and a Character, passes the five checks 
     for (const value of ["woman", "she/her", "Late 20s, warm olive skin, shoulder-length dark brown hair."]) {
       await expect(identity.getByText(value, { exact: true })).toBeVisible();
     }
+    // The filled prompts stay folded until someone needs one.
+    const prompts = m.getByRole("region", { name: "Prompt Template SOP" });
+    const fold = prompts.getByRole("button", { name: /^Prompt siap disalin \(\d+\)$/ });
+    await expect(prompts.getByRole("button", { name: /^Salin prompt/ })).toHaveCount(0);
+    await fold.click();
+    await expect(prompts.getByRole("button", { name: /^Salin prompt/ }).first()).toBeVisible();
+    await expectNoAxeViolations(m);
+    await fold.click();
     await shot(m, "character-identity");
   });
 
@@ -216,7 +235,11 @@ test("an Account Manager builds a Voice and a Character, passes the five checks 
 
     for (const [i, scene] of ["Studio uji A", "Studio uji B"].entries()) {
       await m.getByRole("button", { name: /(Catat|Catat ulang) Uji di dua Scene berbeda/ }).click();
+      const picker = m.getByRole("dialog").getByRole("combobox", { name: "Scene yang diuji" });
+      // The second test finds an untested Scene already chosen: which one depends on the Scenes other specs of this group added.
+      if (i === 1) await expect(picker).toContainText(/Studio uji B|Dapur pagi/);
       await choose(m, "Scene yang diuji", scene);
+      await expect(picker).toContainText(scene);
       await m.getByRole("dialog").getByLabel("Berkas bukti").setInputFiles(evidence);
       await m.getByRole("dialog").getByRole("button", { name: "Catat pemeriksaan" }).click();
       await expect(m.getByRole("dialog")).toBeHidden();
@@ -238,7 +261,16 @@ test("an Account Manager builds a Voice and a Character, passes the five checks 
   });
 
   await test.step("with all five checks the version locks and becomes read-only", async () => {
+    // The lock asks first; stepping back changes nothing.
     await m.getByRole("button", { name: "Kunci Character Version" }).click();
+    const confirm = m.getByRole("dialog", { name: "Kunci Character Version 1?" });
+    await expect(confirm).toContainText("tidak bisa diubah lagi");
+    await expectNoAxeViolations(m);
+    await shot(m, "character-lock-confirm");
+    await confirm.getByRole("button", { name: "Batal" }).click();
+    await expect(confirm).toBeHidden();
+    await expect(m.getByText("Versi 1, draf")).toBeVisible();
+    await lockCharacter(m);
     await expect(m.getByText("Versi 1 terkunci").first()).toBeVisible();
     await expect(m.getByText("Versi yang terkunci tidak bisa diubah lagi.")).toBeVisible();
     for (const name of [/Kunci Character Version/, /Ubah identitas/, /Ganti potret master/, /Tambah sudut/, /^Catat/]) {

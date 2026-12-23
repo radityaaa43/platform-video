@@ -4,7 +4,7 @@ export type PublicationPackage = components["schemas"]["PublicationPackage"];
 export type BrandAccount = components["schemas"]["BrandAccount"];
 
 /** What a route action answers a Publikasi form with. */
-export type PackageResult = { ok: true; message: string } | { error: string };
+export type PackageResult = { ok: true; message: string } | { error: string; field?: "handle" | "localTime" | "postLink" };
 
 export const channelLabel: Record<string, string> = { instagram: "Instagram", tiktok: "TikTok" };
 export const statusLabel: Record<PublicationPackage["status"], string> = { draft: "Draf", submitted: "Diajukan" };

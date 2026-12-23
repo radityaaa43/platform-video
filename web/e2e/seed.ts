@@ -161,7 +161,7 @@ export async function serumRose(k: Katalog) {
 }
 
 type Shot = {
-  id: number; role: string; framing: string; audioMode: string; productionRoute: string; routeChosen: boolean; productState: string | null;
+  id: number; version: number; role: string; framing: string; audioMode: string; productionRoute: string; routeChosen: boolean; productState: string | null;
   sku: { id: number } | null; scene: { versionId: number } | null; sourceAssets: { id: number }[]; claims: { id: number }[];
 };
 type Version = { shots: Shot[]; options: { skus: { id: number; assets: { id: number }[] }[] }; production?: { pending: boolean; takes: { shotId: number; kind: string }[] } };
@@ -183,7 +183,7 @@ export async function lockedAd(editor: Person, brandId: number, campaignId: numb
       const [action, dialogue] = write[s.role]!;
       await call(editor, "PUT", `${path}/shots/${s.id}`, {
         data: {
-          durationSeconds: 6, framing: s.framing, action, dialogue, audioMode: s.audioMode, productionRoute: s.routeChosen ? s.productionRoute : "",
+          baseVersion: s.version, durationSeconds: 6, framing: s.framing, action, dialogue, audioMode: s.audioMode, productionRoute: s.routeChosen ? s.productionRoute : "",
           skuId: s.sku?.id ?? sku.id, skuAssetId: sku.assets[0]!.id, sceneVersionId: s.scene?.versionId ?? null,
           sourceAssetIds: s.sourceAssets.map((a) => a.id), claimIds: s.claims.map((c) => c.id), productState: s.productState,
         },

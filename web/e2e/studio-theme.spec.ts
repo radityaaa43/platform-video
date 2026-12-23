@@ -27,7 +27,7 @@ async function check(page: Page, shot: string) {
 }
 
 async function signIn(page: Page) {
-  await page.goto("/login");
+  await page.goto("/clients");
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Kata sandi", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Masuk" }).click();
@@ -37,7 +37,7 @@ async function signIn(page: Page) {
 async function personPage(browser: Browser, theme: (typeof themes)[number], screen: (typeof screens)[number]) {
   const context = await browser.newContext({ colorScheme: theme, viewport: { width: screen.width, height: screen.height }, locale: "id-ID" });
   const page = await context.newPage();
-  await page.goto("/login");
+  await page.goto("/brands");
   await page.getByLabel("Email").fill(editorEmail);
   await page.getByLabel("Kata sandi", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Masuk" }).click();

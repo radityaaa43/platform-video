@@ -2,18 +2,18 @@ import { LockIcon } from "lucide-react";
 import { useState } from "react";
 import { useFetcher } from "react-router";
 
+import { ConfirmDialog } from "@/design-system/components/confirm-dialog";
 import { GateChecklist } from "@/design-system/components/gate-checklist";
 import { Section } from "@/design-system/components/section";
 import { Alert, AlertDescription, AlertTitle } from "@/design-system/ui/alert";
 import { Button } from "@/design-system/ui/button";
-import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/design-system/ui/dialog";
 import { money } from "@/lib/money";
 import { lockConditions } from "@/routes/variant-stage";
 import { roleLabels, type GateGap, type LockResult, type Shot, type StoryboardPlan } from "@/routes/storyboard-form";
 
 const dateTime = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short" });
 
-/** The Render Jobs a lock implies, Shot by Shot, and the cost estimate when the role may see it. Production starts at the lock, so this only announces what will run. */
+/** The Render Jobs a lock implies, Shot by Shot, and the cost estimate for the roles that may lock. Production starts at the lock, so this only announces what will run. */
 export function PlanSummary({ plan, shots }: { plan: StoryboardPlan; shots: Shot[] }) {
   return (
     <div className="flex flex-col gap-3">
@@ -90,42 +90,29 @@ export function LockPanel({ versionId, version, locked, lockedAt, lockedBy, edit
             <AlertDescription>{failure}</AlertDescription>
           </Alert>
         ) : null}
-        <Dialog open={open} onOpenChange={(next) => (next && gaps.length > 0 ? setAttempted(true) : setOpen(next))}>
-          <div>
-            <DialogTrigger
-              render={
-                <Button loading={fetcher.state !== "idle"} aria-describedby={gaps.length > 0 ? "lock-blocked" : undefined} className="max-md:h-11">
-                  <LockIcon data-icon="inline-start" />
-                  Kunci Storyboard Version
-                </Button>
-              }
-            />
-            {gaps.length > 0 ? (
-              <p id="lock-blocked" className="mt-2 text-meta text-muted-foreground">
-                Selesaikan {unmet} syarat penguncian di atas dulu.
-              </p>
-            ) : null}
-          </div>
-          <DialogContent className="max-h-[calc(100svh-2rem)] overflow-y-auto sm:max-w-lg">
-            <DialogHeader>
-              <DialogTitle>Kunci Storyboard Version {version}?</DialogTitle>
-              <DialogDescription>Setelah dikunci, versi ini tidak bisa diubah lagi. Berikut yang akan berjalan.</DialogDescription>
-            </DialogHeader>
-            <PlanSummary plan={plan} shots={shots} />
-            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-              <DialogClose render={<Button variant="outline" className="max-md:h-11" />}>Batal</DialogClose>
-              <Button
-                className="max-md:h-11"
-                onClick={() => {
-                  void fetcher.submit({ intent: "lock", versionId: String(versionId) }, { method: "post" });
-                  setOpen(false);
-                }}
-              >
-                Kunci versi
+        <div>
+          <ConfirmDialog
+            open={open}
+            onOpenChange={(next) => (next && gaps.length > 0 ? setAttempted(true) : setOpen(next))}
+            trigger={
+              <Button loading={fetcher.state !== "idle"} aria-describedby={gaps.length > 0 ? "lock-blocked" : undefined} className="max-md:h-11">
+                <LockIcon data-icon="inline-start" />
+                Kunci Storyboard Version
               </Button>
-            </div>
-          </DialogContent>
-        </Dialog>
+            }
+            title={`Kunci Storyboard Version ${version}?`}
+            description="Setelah dikunci, versi ini tidak bisa diubah lagi. Berikut yang akan berjalan."
+            confirmLabel="Kunci versi"
+            onConfirm={() => void fetcher.submit({ intent: "lock", versionId: String(versionId) }, { method: "post" })}
+          >
+            <PlanSummary plan={plan} shots={shots} />
+          </ConfirmDialog>
+          {gaps.length > 0 ? (
+            <p id="lock-blocked" className="mt-2 text-meta text-muted-foreground">
+              Selesaikan {unmet} syarat penguncian di atas dulu.
+            </p>
+          ) : null}
+        </div>
       </Section>
     </div>
   );

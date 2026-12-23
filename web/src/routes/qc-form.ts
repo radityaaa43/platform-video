@@ -1,3 +1,5 @@
+import type { components } from "@/api/schema";
+import type { ReviewReference } from "@/design-system/components/review-pane";
 import { qcAspectLabel } from "@/messages";
 
 /** The critical aspects of Take QC, in the order a reviewer works through them (Workflow V2 Step 12). `key` is the API's aspect name; its label is `qcAspectLabel` in messages.ts. */
@@ -20,6 +22,10 @@ export const failReasons = (reasons: Record<string, string> = {}) => aspects.fil
 /** Why an unreviewed Take or Video Version waits: the aspects Automated QC could not verify, which a QC Reviewer must check. */
 export const heldLine = (held: string[] = []) =>
   held.length ? `Menunggu QC Reviewer: Automated QC tidak bisa memastikan ${held.map((a) => qcAspectLabel[a as keyof typeof qcAspectLabel] ?? a).join(", ")}.` : undefined;
+
+/** The pinned Character and SKU references of a queue item as the review pane shows them. */
+export const reviewReferences = (references: components["schemas"]["QCReference"][]): ReviewReference[] =>
+  references.map((r) => ({ name: r.name, meta: `${r.kind === "character" ? "Character" : "Referensi SKU"} versi ${r.version}`, media: r.media, src: r.previewUrl }));
 
 export type AspectKey = (typeof aspects)[number]["key"];
 export type Verdict = "PASS" | "FAIL";

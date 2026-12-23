@@ -17,7 +17,7 @@ const groups: { label: string; entries: Entry[] }[] = [
       { label: "Ringkasan", to: "", icon: HouseIcon },
       { label: "Campaign", to: "campaigns", icon: ClapperboardIcon, also: ["campaigns/*"] },
       { label: "Persetujuan", to: "approvals", icon: ClipboardCheckIcon, also: ["approvals/*"], notForClientViewer: true },
-      { label: "Publikasi", to: "publication", icon: SendIcon, notForClientViewer: true },
+      { label: "Publikasi", to: "publication", icon: SendIcon, also: ["posts/*"], notForClientViewer: true },
       { label: "Performance Report", to: "performance-report", icon: ChartColumnIcon },
     ],
   },

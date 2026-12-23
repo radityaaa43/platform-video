@@ -13,7 +13,7 @@ import { estimateText, type CreateResult, type StoryboardEstimate } from "@/rout
 type Props = {
   brandId: number;
   campaignId: number;
-  /** Present only for roles that may see cost. */
+  /** Present only for roles that may create a storyboard. */
   estimate?: StoryboardEstimate;
   trigger: React.ReactElement;
 };

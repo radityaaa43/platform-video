@@ -1,5 +1,5 @@
 // Package workqueue answers "what do I do now": the work waiting for a person, per role, each item with the page that
-// holds it. It owns no data; it reads what QC, storyboards and notifications already keep, and only in the Brands where the
+// holds it. It owns no data; it reads what QC, storyboards, publication and notifications already keep, and only in the Brands where the
 // person holds a Brand Assignment whose role may act on it.
 package workqueue
 
@@ -15,7 +15,8 @@ import (
 	"github.com/radityaaa43/platform-video/internal/qc"
 )
 
-// The kinds of item. The page tells each kind how to word itself and where it links.
+// The kinds of item made here; the handoffs between roles get theirs, and when each one waits, from ListHandoffs
+// (db/queries/work_queue.sql). The page tells each kind how to word itself and where it links.
 const (
 	TakeQC          = "take_qc"           // Takes waiting for QC, one item per Brand
 	FinalVideoQC    = "final_video_qc"    // Video Versions waiting for Final Video QC, one item per Brand
@@ -35,6 +36,8 @@ type Item struct {
 	More                                         bool // QC kinds only: more wait than the QC queue lists, so Count is a lower bound
 	VideoVersionID                               int64
 	VideoVersion                                 int32 // PurgeOverdue only: the Video Version's number
+	PackageID, IntentID                          int64 // the package kinds; IntentID only where the item is a Publication Intent
+	CoreMessage, Channel, AccountHandle          string
 }
 
 type Service struct {
@@ -43,8 +46,8 @@ type Service struct {
 	Notes *notification.Service
 }
 
-// Queue lists the actor's work: the Takes and Video Versions they may review, the drafts and Shots an Editor or Account Manager works on, and
-// their unread notifications. A role that may do none of it gets an empty list.
+// Queue lists the actor's work: the Takes and Video Versions they may review, the drafts and Shots an Editor or Account Manager works on,
+// every handoff from one role to the next that waits for them, and their unread notifications. A role that may do none of it gets an empty list.
 func (s *Service) Queue(ctx context.Context, actor access.Actor) ([]Item, error) {
 	out := []Item{}
 	q := db.New(s.Pool)
@@ -95,6 +98,17 @@ func (s *Service) Queue(ctx context.Context, actor access.Actor) ([]Item, error)
 	for _, v := range stuck {
 		out = append(out, Item{Kind: ShotWithoutPass, Count: int(v.Shots), BrandID: v.BrandID, BrandName: v.BrandName, CampaignID: v.CampaignID, CampaignName: v.CampaignName,
 			AdID: v.AdID, VariantID: v.VariantID, VariantPosition: int32(v.VariantPosition)})
+	}
+
+	handoffs, err := q.ListHandoffs(ctx, db.ListHandoffsParams{UserID: actor.UserID, StoryboardRoles: roles, PackageRoles: access.RolesFor(access.ManagePackages),
+		PublishRoles: access.RolesFor(access.SchedulePublication), DecideRoles: access.RolesFor(access.DecidePackages)})
+	if err != nil {
+		return nil, err
+	}
+	for _, h := range handoffs {
+		out = append(out, Item{Kind: h.Kind, Count: int(h.Amount), BrandID: h.BrandID, BrandName: h.BrandName, CampaignID: h.CampaignID, CampaignName: h.CampaignName,
+			AdID: h.AdID, VariantID: h.VariantID, VariantPosition: h.VariantPosition, PackageID: h.PackageID, IntentID: h.IntentID,
+			CoreMessage: h.CoreMessage, Channel: h.Channel, AccountHandle: h.AccountHandle})
 	}
 
 	inbox, err := s.Notes.List(ctx, actor)

@@ -335,6 +335,7 @@ test("flow 1: the QC Reviewer passes Final Video QC and the Editor submits the p
   const review = r.getByRole("region", { name: "Tinjauan Final Video QC" });
   await expect(review.locator("video")).toBeVisible();
   await expectNoAxeViolations(r);
+  await review.locator("video").evaluate((v: HTMLVideoElement) => v.play().catch(() => undefined)); // "Semua lulus" waits for the video to be played
   await review.getByRole("button", { name: "Semua lulus" }).click();
   await expect(review.getByText("Hasil: Lulus.")).toBeVisible();
   await review.getByRole("button", { name: "Simpan keputusan" }).click();
@@ -454,6 +455,7 @@ test("flow 1: the Brand Approver approves both packages on a phone; the Publishe
     await openPackage(p, account, flow1.message);
     await p.getByRole("button", { name: "Setujui" }).focus();
     await p.keyboard.press("Enter");
+    await p.getByRole("dialog").getByRole("button", { name: "Setujui paket posting" }).press("Enter");
     await expect(p.getByText("Persetujuan Anda tercatat.")).toBeVisible();
     await openHistory(p);
     await expect(decision(p)).toContainText("Menyetujui");

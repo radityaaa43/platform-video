@@ -9,7 +9,7 @@ import { AspectRatio } from "@/design-system/ui/aspect-ratio";
 import { Badge } from "@/design-system/ui/badge";
 import { buttonVariants } from "@/design-system/ui/button";
 import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/design-system/ui/card";
-import { errorMessage } from "@/messages";
+import { refusal } from "@/messages";
 import { ReferenceDialog, type ImportResult } from "@/routes/reference-dialog";
 
 const maxBytes = 50 * 1024 * 1024; // the server's limit; it checks again
@@ -33,8 +33,8 @@ export async function skuLoader({ params }: LoaderFunctionArgs) {
 /** Sends the chosen file to the API as the SKU's next reference version. */
 export async function skuAction({ params, request }: ActionFunctionArgs): Promise<ImportResult> {
   const file = (await request.formData()).get("file");
-  if (!(file instanceof File) || file.size === 0) return { error: errorMessage("no_file") };
-  if (file.size > maxBytes) return { error: errorMessage("file_too_large") };
+  if (!(file instanceof File) || file.size === 0) return refusal("no_file", "file");
+  if (file.size > maxBytes) return refusal("file_too_large", "file");
   const upload = new FormData();
   upload.set("file", file);
   const { error, response } = await api.POST("/brands/{brandId}/skus/{skuId}/references", {
@@ -43,7 +43,7 @@ export async function skuAction({ params, request }: ActionFunctionArgs): Promis
     bodySerializer: () => upload,
   });
   if (response.status === 401) throw redirect("/login");
-  return error ? { error: errorMessage(error.error) } : { ok: true };
+  return error ? refusal(error.error, "file") : { ok: true };
 }
 
 const dateTime = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short" });

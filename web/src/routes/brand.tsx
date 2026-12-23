@@ -1,6 +1,6 @@
 import { EllipsisIcon, ShieldCheckIcon, UserCheckIcon } from "lucide-react";
 import { useState } from "react";
-import { Link, redirect, useFetcher, useLoaderData, useRouteLoaderData, type ActionFunctionArgs, type LoaderFunctionArgs } from "react-router";
+import { Link, redirect, useLoaderData, useRouteLoaderData, type ActionFunctionArgs, type LoaderFunctionArgs } from "react-router";
 
 import { api, type BrandRole } from "@/api/client";
 import { Monogram } from "@/design-system/components/monogram";
@@ -10,7 +10,6 @@ import { PageHeader } from "@/design-system/components/page-header";
 import { Section } from "@/design-system/components/section";
 import { StatTile, StatGrid } from "@/design-system/components/stat-tile";
 import { StatusBadge, type Tone } from "@/design-system/components/status-badge";
-import { Alert, AlertDescription } from "@/design-system/ui/alert";
 import { Badge } from "@/design-system/ui/badge";
 import { Button } from "@/design-system/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/design-system/ui/dropdown-menu";
@@ -21,6 +20,7 @@ import type { appLoader } from "@/routes/app-layout";
 import { AssignmentDialog, RoleChip, type AssignResult } from "@/routes/assignment-dialog";
 import type { clientLoader } from "@/routes/client";
 import { InviteDialog, type InviteResult } from "@/routes/invite-dialog";
+import { RevokeDialog } from "@/routes/revoke-dialog";
 
 export async function brandLoader({ params }: LoaderFunctionArgs) {
   const { data, response } = await api.GET("/brands/{brandId}/members", { params: { path: { brandId: Number(params.brandId) } } });
@@ -158,7 +158,19 @@ export function BrandPage() {
                   <>
                     <Badge variant="secondary">{brandRoleLabel[i.role]}</Badge>
                     <StatusBadge tone={invitationTone[i.status]}>{invitationStatusLabel[i.status]}</StatusBadge>
-                    {i.status === "pending" ? <RevokeButton id={i.id} email={i.email} /> : null}
+                    {i.status === "pending" ? (
+                      <RevokeDialog
+                        title="Cabut undangan"
+                        description={`Tautan undangan untuk ${i.email} langsung tidak berlaku. Orang tersebut perlu undangan baru untuk bergabung.`}
+                        confirmLabel="Cabut undangan"
+                        hidden={{ intent: "revoke", invitationId: String(i.id) }}
+                        trigger={
+                          <Button variant="destructive" size="sm" aria-label={`Cabut undangan untuk ${i.email}`} className="max-md:h-11">
+                            Cabut
+                          </Button>
+                        }
+                      />
+                    ) : null}
                   </>
                 }
               />
@@ -167,24 +179,5 @@ export function BrandPage() {
         )}
       </Section>
     </div>
-  );
-}
-
-function RevokeButton({ id, email }: { id: number; email: string }) {
-  const fetcher = useFetcher<{ ok: true } | { error: string }>();
-  const error = fetcher.data && "error" in fetcher.data ? fetcher.data.error : undefined;
-  return (
-    <fetcher.Form method="post" className="flex flex-col gap-2">
-      <input type="hidden" name="intent" value="revoke" />
-      <input type="hidden" name="invitationId" value={id} />
-      <Button type="submit" variant="destructive" size="sm" loading={fetcher.state !== "idle"} aria-label={`Cabut undangan untuk ${email}`} className="max-md:h-11">
-        Cabut
-      </Button>
-      {error ? (
-        <Alert variant="destructive" role="alert">
-          <AlertDescription>{error}</AlertDescription>
-        </Alert>
-      ) : null}
-    </fetcher.Form>
   );
 }

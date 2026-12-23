@@ -119,13 +119,13 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [clients, total]
+                required: [clients]
                 properties:
                   clients:
                     type: array
                     items: { $ref: "#/components/schemas/ClientSummary" }
                   total:
-                    description: The cost of every Brand the user may see cost for, Agency Overhead excluded.
+                    description: The cost of every Brand, Agency Overhead excluded. Only for an Agency Admin; omitted for everyone else.
                     allOf: [{ $ref: "#/components/schemas/CostTotals" }]
                   agencyOverhead:
                     description: Agency Overhead, which belongs to no Brand or Client. Only for an Agency Admin; omitted for everyone else.
@@ -2382,7 +2382,7 @@ paths:
               required: [language, providerVoiceId, file]
               properties:
                 language: { type: string, example: id-ID }
-                providerVoiceId: { type: string, pattern: "^[A-Za-z0-9_-]{1,64}$", example: 21m00Tcm4TlvDq8ikWAM }
+                providerVoiceId: { type: string, pattern: "^[A-Za-z0-9_-]{16,64}$", example: 21m00Tcm4TlvDq8ikWAM }
                 file: { type: string, format: binary }
       responses:
         "201":
@@ -2884,8 +2884,8 @@ paths:
       operationId: listAds
       summary: |
         The Ads of a Campaign with their Variants, newest first. Every role assigned on the Brand reads them. The
-        information-only cost estimate for a new storyboard is present only for roles that may see cost (not a Brand
-        Approver or Client Viewer). Another Brand's Campaign, or a missing one, is 404.
+        information-only cost estimate for a new storyboard is present only for roles that may create one (Editor and
+        Account Manager). Another Brand's Campaign, or a missing one, is 404.
       responses:
         "200":
           description: The Ads.
@@ -2954,8 +2954,8 @@ paths:
       summary: |
         A Storyboard Version, draft or locked: its Shots in order, the timeline total and the Campaign target. `options`
         (the Ad's SKUs with their reference files, the Brand's Scene versions and Approved Claims) is present only for roles
-        that may edit a draft. `plan` is the Render Jobs the lock implies (or implied). Cost appears in it only for roles
-        that may see cost. Every role assigned on the Brand reads it; another Brand's version is 404.
+        that may edit a draft. `plan` is the Render Jobs the lock implies (or implied). Its estimate appears only for
+        roles that may lock (Editor and Account Manager). Every role assigned on the Brand reads it; another Brand's version is 404.
       responses:
         "200":
           description: The Storyboard Version.
@@ -2971,7 +2971,8 @@ paths:
     put:
       operationId: reorderShots
       summary: |
-        Sets the order of the Shots of this draft (409 version_locked once locked). `shotIds` must list exactly the Shots it holds (else 400 invalid_input,
+        Sets the order of the Shots of this draft (409 version_locked once locked), based on the order the caller saw:
+        `baseVersion` is the version's `orderVersion`, and 409 storyboard_changed answers when it has moved on. `shotIds` must list exactly the Shots it holds (else 400 invalid_input,
         field shotIds). The order belongs to this Variant alone: a shared Shot keeps its place in every other Variant.
         Editor and Account Manager only. Records storyboard.reordered. Needs X-CSRF-Token.
       requestBody:
@@ -2980,8 +2981,9 @@ paths:
           application/json:
             schema:
               type: object
-              required: [shotIds]
+              required: [baseVersion, shotIds]
               properties:
+                baseVersion: { type: integer, minimum: 1, description: The orderVersion the new order was made from. }
                 shotIds:
                   type: array
                   items: { type: integer, format: int64 }
@@ -3040,7 +3042,9 @@ paths:
         lists, and one owned by the Ad, is edited in place and shows in every draft that lists it. A locked version
         answers 409 version_locked. An empty `productionRoute` follows the suggestion from the action's
         risk. The SKU must be one of the Ad's; a SKU asset or source asset must be a reference file of that SKU; the Scene
-        version must be the Brand's. 400 invalid_input lists the invalid fields. Editor and Account Manager only.
+        version must be the Brand's. 400 invalid_input lists the invalid fields. `baseVersion` is the Shot's `version`
+        the edit was based on: 409 storyboard_changed, and nothing changes, when the Shot was saved or forked in this
+        version since. Editor and Account Manager only.
         Records shot.updated, or shot.forked for a fork. Needs X-CSRF-Token.
       requestBody:
         required: true
@@ -3347,7 +3351,7 @@ components:
         already_assigned, user_not_found, cannot_disable_self, mandate_changed,
         forbidden, not_found, name_taken, already_revoked, too_many_attempts, internal_error, and for a rejected reference
         import: file_too_large, unsupported_type, invalid_image, invalid_video, invalid_audio. Library locks: gate_failed,
-        version_locked, character_version_not_locked. Storyboards: shot_limit, version_locked, draft_provider_failed, draft_outcome_unknown, draft_invalid_plan, planner_unavailable. Publication Packages: account_exists, package_not_draft, caption_in_flight, caption_required, captioner_unavailable, caption_provider_failed, caption_outcome_unknown, caption_invalid_caption. Approval: package_not_submitted, approval_not_required, already_decided, package_revision_requested, comment_required. Publishing: package_not_approved, already_scheduled, not_retryable, not_connected.
+        version_locked, character_version_not_locked. Storyboards: shot_limit, version_locked, storyboard_changed, draft_provider_failed, draft_outcome_unknown, draft_invalid_plan, planner_unavailable. Publication Packages: account_exists, package_not_draft, caption_in_flight, caption_required, captioner_unavailable, caption_provider_failed, caption_outcome_unknown, caption_invalid_caption. Approval: package_not_submitted, approval_not_required, already_decided, package_revision_requested, comment_required. Publishing: package_not_approved, already_scheduled, not_retryable, not_connected.
       content:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
@@ -3794,7 +3798,7 @@ components:
       properties:
         brand: { $ref: "#/components/schemas/Brand" }
         cost:
-          description: The Brand's cost, information only (ADR 0013). Omitted for a role that may not see cost.
+          description: The Brand's cost, information only (ADR 0013). Only for an Agency Admin; omitted for everyone else.
           allOf: [{ $ref: "#/components/schemas/CostTotals" }]
         invitableRoles:
           type: array
@@ -3906,7 +3910,7 @@ components:
       type: object
       description: |
         Cost in millionths of US$, summed from Cost Entries. Information only; it never blocks production (ADR 0013).
-        Only Agency staff roles receive it: for a Brand Approver or Client Viewer the field is left out, never zero.
+        Only an Agency Admin receives a total, whatever their Brand roles: for everyone else the field is left out, never zero.
         Agency Overhead (costs that belong to no single Brand) is never part of a Brand or Client total.
       required: [estimatedMicros, actualMicros]
       properties:
@@ -3926,12 +3930,14 @@ components:
             automatedQC: { $ref: "#/components/schemas/CostTotals" }
     ClientSummary:
       type: object
-      required: [id, name, brandCount, cost]
+      required: [id, name, brandCount]
       properties:
         id: { type: integer, format: int64 }
         name: { type: string }
         brandCount: { type: integer, description: Only Brands the user may see. }
-        cost: { $ref: "#/components/schemas/CostTotals" }
+        cost:
+          description: The Client's cost. Only for an Agency Admin; omitted for everyone else.
+          allOf: [{ $ref: "#/components/schemas/CostTotals" }]
     Brand:
       type: object
       required: [id, clientId, name]
@@ -3951,7 +3957,7 @@ components:
           type: array
           items: { $ref: "#/components/schemas/BrandRole" }
         cost:
-          description: The Brand's cost. Omitted for a role that may not see cost.
+          description: The Brand's cost. Only for an Agency Admin; omitted for everyone else.
           allOf: [{ $ref: "#/components/schemas/CostTotals" }]
     SearchHit:
       type: object
@@ -4303,7 +4309,7 @@ components:
           description: Months media is kept after the contract ends. null clears it. 400 invalid_input names it in fields when it is not a positive whole number.
     ClientDetail:
       type: object
-      required: [id, name, contractEndDate, retentionMonths, cost, brands]
+      required: [id, name, contractEndDate, retentionMonths, brands]
       properties:
         id: { type: integer, format: int64 }
         name: { type: string }
@@ -4316,7 +4322,7 @@ components:
           format: int32
           description: The Retention Policy's retention months; null when not set.
         cost:
-          description: The total of the Brands the user may see cost for.
+          description: The total of the Client's Brands. Only for an Agency Admin; omitted for everyone else.
           allOf: [{ $ref: "#/components/schemas/CostTotals" }]
         brands:
           type: array
@@ -4329,7 +4335,7 @@ components:
                   campaignCount: { type: integer, description: The Brand's Campaigns. }
                   approvalCount: { type: integer, description: Submitted Publication Packages whose newest version still waits for its Approval. }
                   cost:
-                    description: The Brand's cost. Omitted for a Brand on which the user holds no role that may see cost.
+                    description: The Brand's cost. Only for an Agency Admin; omitted for everyone else.
                     allOf: [{ $ref: "#/components/schemas/CostTotals" }]
     ClaimScope:
       type: object
@@ -4541,7 +4547,7 @@ components:
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
         cost:
-          description: The Campaign's cost, with its shared Shots. Omitted for a role that may not see cost.
+          description: The Campaign's cost, with its shared Shots. Only for an Agency Admin; omitted for everyone else.
           allOf: [{ $ref: "#/components/schemas/SharedCostTotals" }]
     BrandCampaigns:
       type: object
@@ -4581,7 +4587,7 @@ components:
         shots: { type: integer }
         state: { type: string, enum: [draft, locked, video_ready], description: "How far the latest Storyboard Version has come. video_ready needs a Video Version and a role that may see video; others read locked." }
         cost:
-          description: The cost of the Shots this Variant owns, never the shared ones. Omitted for a role that may not see cost.
+          description: The cost of the Shots this Variant owns, never the shared ones. Only for an Agency Admin; omitted for everyone else.
           allOf: [{ $ref: "#/components/schemas/CostTotals" }]
         video: { $ref: "#/components/schemas/VariantVideo" }
     VariantVideo:
@@ -4608,7 +4614,7 @@ components:
           type: array
           items: { $ref: "#/components/schemas/Variant" }
         cost:
-          description: The Ad's cost, with its shared Shots charged once. Omitted for a role that may not see cost.
+          description: The Ad's cost, with its shared Shots charged once. Only for an Agency Admin; omitted for everyone else.
           allOf: [{ $ref: "#/components/schemas/SharedCostTotals" }]
     StoryboardEstimate:
       type: object
@@ -4672,9 +4678,10 @@ components:
         version: { type: integer }
     Shot:
       type: object
-      required: [id, variantId, parentShotId, role, position, usedBy, durationSeconds, framing, action, dialogue, audioMode, productionRoute, suggestedRoute, routeChosen, sku, skuAsset, scene, sourceAssets, claims, productState]
+      required: [id, variantId, parentShotId, role, position, usedBy, durationSeconds, framing, action, dialogue, audioMode, productionRoute, suggestedRoute, routeChosen, sku, skuAsset, scene, sourceAssets, claims, productState, version]
       properties:
         id: { type: integer, format: int64 }
+        version: { type: integer, description: "Goes up with every save of the Shot, in any Variant that lists it. Send it back as baseVersion." }
         parentShotId: { type: [integer, "null"], format: int64, description: The Shot this one was forked from; null for a Shot that is not a fork. }
         variantId: { type: [integer, "null"], format: int64, description: The owning Variant; null for a Shot the Ad owns and its Variants share. }
         role: { type: string, enum: [hook, product_reveal, demonstration, result_detail, cta] }
@@ -4710,8 +4717,9 @@ components:
         productState: { type: [string, "null"], enum: [closed, open, in_use, null], description: The condition of the SKU in the Shot; part of its creative specification. }
     ShotInput:
       type: object
-      required: [durationSeconds, framing, action, dialogue, audioMode, productionRoute, skuId, skuAssetId, sceneVersionId, sourceAssetIds]
+      required: [baseVersion, durationSeconds, framing, action, dialogue, audioMode, productionRoute, skuId, skuAssetId, sceneVersionId, sourceAssetIds]
       properties:
+        baseVersion: { type: integer, minimum: 1, description: The version of the Shot the edit was made from. }
         durationSeconds: { type: integer, minimum: 1, maximum: 60 }
         framing: { type: string, enum: ["", wide, medium, close_up] }
         action: { type: string, maxLength: 1000 }
@@ -4767,7 +4775,7 @@ components:
       required: [renderJobs, shots]
       description: |
         What locking this version asks production to do: the keyframe candidates of each Shot and its action job by Production
-        Route (none for Real Footage, which takes an imported clip). A Shot another locked version already produces is not charged again. Cost fields are absent for roles that may not see cost.
+        Route (none for Real Footage, which takes an imported clip). A Shot another locked version already produces is not charged again. The estimates are absent for roles that may not lock.
       properties:
         renderJobs: { type: integer, description: The new Render Jobs. }
         estimate:
@@ -4807,7 +4815,7 @@ components:
         purgeState: { type: string, enum: [available, purge_pending, purged], description: "Anything but available: the Take's file is gone or going (410 media_purged), so it is not played." }
     QCTake:
       type: object
-      required: [id, kind, brandId, brandName, clientName, shotId, shotRole, framing, action, dialogue, durationSeconds, campaignName, coreMessage, source, durationMs, createdAt, canReview, shotPosition, variantPosition, takeNumber, talking]
+      required: [id, kind, brandId, brandName, clientName, shotId, shotRole, framing, action, dialogue, durationSeconds, campaignName, coreMessage, source, durationMs, createdAt, canReview, shotPosition, variantPosition, takeNumber, talking, references]
       description: A video Take or keyframe still waiting for QC, with the Shot it answers and where it belongs.
       properties:
         id: { type: integer, format: int64 }
@@ -4832,6 +4840,17 @@ components:
         takeNumber: { type: integer, description: "The Take's number among the Takes of its kind of its Shot, oldest first." }
         talking: { type: boolean, description: "True for a Take of a Talking Shot, the only kind lip-sync applies to; a PASS needs no lip-sync for any other Take." }
         posterUrl: { type: string, description: "The Take's poster (a JPEG frame), under the same policy as its stream. Absent when it has none." }
+        references: { type: array, items: { $ref: "#/components/schemas/QCReference" }, description: "The Character, then the SKU reference file if the Shot pins one." }
+    QCReference:
+      type: object
+      required: [kind, name, version, media]
+      description: What a QC Reviewer compares the video with, in the version the Ad or the Shot pinned, never the latest.
+      properties:
+        kind: { type: string, enum: [character, sku] }
+        name: { type: string }
+        version: { type: integer, description: "The Character Version, or the version of the SKU's reference file." }
+        media: { type: string, enum: [image, video] }
+        previewUrl: { type: string, description: "The Character's master portrait or the SKU's reference file, under the policy of its library. Absent when the Brand cannot open it: Purged, or the portrait of an Agency-owned Character (ADR-0008)." }
     TakeReview:
       type: object
       required: [id, takeId, kind, result, mandateVersion]
@@ -4925,10 +4944,18 @@ components:
         that have no Take with QC PASS. notification is one unread generation-limit notification, with its Shot. purge_overdue is a Video
         Version that is past its Purge Deadline and not Purged yet, for an Agency Admin, one item per Video Version. It appears once the hourly
         sweep has sent the overdue reminder (so it follows the deadline by up to an hour) and stays until the
-        Video Version is Purged, whether or not its reminder was read. The Campaign, Ad and Variant fields are present for every kind except the
-        two QC kinds.
+        Video Version is Purged, whether or not its reminder was read.
+        The handoff kinds go only to those who may act on them. campaign_without_storyboard is a Campaign with no storyboard, and
+        take_to_select counts the Shots of a Variant, whose latest Storyboard Version is locked, that have a Take with QC PASS but no
+        Selected Take. The others are one package each: package_to_submit (a draft), package_to_decide (submitted, waiting for this Brand Approver),
+        revision_requested (no newer version answers the Revision Request yet), package_to_schedule (approved, on a connected
+        Instagram or a manual TikTok account), publication_hold (held and not scheduled again), manual_upload (an upload-ready TikTok package to post and
+        record) and takedown_task (an open Takedown Task). A package of a Video Version that a newer one replaced, or whose video is Purged, is listed only
+        as package_to_decide, manual_upload or takedown_task. At most the 200 most urgent handoffs are listed.
+        The Campaign fields are present for every kind except the two QC kinds, the Ad and Variant fields for every kind except those
+        and campaign_without_storyboard.
       properties:
-        kind: { type: string, enum: [take_qc, final_video_qc, storyboard_draft, shot_without_pass, notification, purge_overdue] }
+        kind: { type: string, enum: [take_qc, final_video_qc, storyboard_draft, shot_without_pass, notification, purge_overdue, campaign_without_storyboard, take_to_select, package_to_submit, package_to_decide, revision_requested, package_to_schedule, publication_hold, manual_upload, takedown_task] }
         count: { type: integer }
         more: { type: boolean, description: "Only for take_qc and final_video_qc. More wait than the QC queue lists (it shows the first 100), so count is a lower bound." }
         brandId: { type: integer, format: int64 }
@@ -4942,6 +4969,11 @@ components:
         shotPosition: { type: integer, description: Only for a notification. }
         videoVersionId: { type: integer, format: int64, description: Only for purge_overdue. }
         videoVersion: { type: integer, description: The Video Version's number. Only for purge_overdue. }
+        packageId: { type: integer, format: int64, description: Only for a kind that is one package. }
+        coreMessage: { type: string, description: The Ad's core message. Only with packageId. }
+        channel: { type: string, enum: [instagram, tiktok], description: Only with packageId. }
+        accountHandle: { type: string, description: Only with packageId. }
+        intentId: { type: integer, format: int64, description: "The Publication Intent. Only for publication_hold, manual_upload and takedown_task." }
     DashboardCampaigns:
       type: object
       required: [campaigns, totals, owners]
@@ -5019,7 +5051,7 @@ components:
       required: [renderJobs, takes, pending, shots, canExtendLimit, otherVariants]
       description: |
         The Render Jobs and Takes of a locked version's Shots. Present only for a locked version and only for roles that
-        may see cost (Agency staff), never for a Brand Approver or Client Viewer (ADR 0013). Production starts when the version
+        may see production (Agency staff), never for a Brand Approver or Client Viewer. Production starts when the version
         is locked; the page polls this until every job has ended.
       properties:
         renderJobs:
@@ -5192,7 +5224,7 @@ components:
         height: { type: integer, description: Measured from the file. }
     QCVideoVersion:
       type: object
-      required: [id, brandId, brandName, clientName, campaignName, coreMessage, storyboardVersionId, variantPosition, version, origin, durationMs, sizeBytes, createdAt, canReview]
+      required: [id, brandId, brandName, clientName, campaignName, coreMessage, storyboardVersionId, variantPosition, version, origin, durationMs, sizeBytes, createdAt, canReview, references]
       description: A Video Version waiting for Final Video QC, with where it belongs.
       properties:
         id: { type: integer, format: int64 }
@@ -5211,6 +5243,7 @@ components:
         canReview: { type: boolean, description: "False when Segregation of Duties forbids this reviewer: they uploaded the External Finish." }
         posterUrl: { type: string, description: "The Video Version's poster (a JPEG frame), under the same policy as its stream. Absent when it has none." }
         external: { $ref: "#/components/schemas/ExternalFinish" }
+        references: { type: array, items: { $ref: "#/components/schemas/QCReference" }, description: "The Character, then each SKU reference file the Shots of its Storyboard Version pin." }
     VideoVersion:
       type: object
       required: [id, version, origin, checksum, sizeBytes, durationMs, createdAt, packageable, purgeState]
@@ -5353,8 +5386,9 @@ components:
           items: { $ref: "#/components/schemas/StoryboardGateGap" }
     StoryboardVersion:
       type: object
-      required: [brand, canManage, id, version, variantId, variantPosition, adId, coreMessage, campaignId, campaignName, targetSeconds, totalSeconds, lockedAt, lockedBy, plan, shots, draftedByAi]
+      required: [brand, canManage, id, version, orderVersion, variantId, variantPosition, adId, coreMessage, campaignId, campaignName, targetSeconds, totalSeconds, lockedAt, lockedBy, plan, shots, draftedByAi]
       properties:
+        orderVersion: { type: integer, description: "Goes up when the Shots the draft lists, or their order, change. A reorder sends it back as baseVersion." }
         lockedAt: { type: [string, "null"], format: date-time, description: null while the version is a draft. }
         lockedBy: { type: [string, "null"], description: The email of the person who locked it. }
         plan: { $ref: "#/components/schemas/StoryboardPlan" }
@@ -5383,7 +5417,7 @@ components:
         draftedByAi: { type: boolean, description: "The script planner drafted this version. An Editor must review and lock it before production." }
         draft:
           type: object
-          description: What the AI draft cost, information only (ADR 0013). Present only for roles that may see cost, never for a Brand Approver or Client Viewer.
+          description: What the AI draft cost, information only (ADR 0013). Present only for Agency staff roles, never for a Brand Approver or Client Viewer.
           required: [provider, model, currency, estimatedMicros, actualMicros]
           properties:
             provider: { type: string }

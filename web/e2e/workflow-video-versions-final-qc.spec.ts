@@ -68,6 +68,8 @@ const section = (page: Page) => page.getByRole("region", { name: "Video Version"
 const review = (page: Page) => page.getByRole("region", { name: "Tinjauan Final Video QC" });
 const queue = (page: Page) => page.getByRole("listbox", { name: "Antrean Final Video QC" });
 
+const play = (page: Page) => review(page).locator("video").evaluate((v: HTMLVideoElement) => v.play().catch(() => undefined));
+
 /** A one-second MP4 the upload check accepts (H.264, 320x256), made with FFmpeg, which the Go tests need as well. */
 function tinyMp4() {
   const path = join(mkdtempSync(join(tmpdir(), "t28-")), "finishing.mp4");
@@ -86,6 +88,11 @@ test("the QC Reviewer watches the newest assembled Video Version in the QC queue
   await expect(review(p).locator("video")).toBeVisible();
   await expect(review(p).getByRole("button", { name: "Simpan keputusan" })).toBeDisabled();
   await expect(review(p).getByText("7 aspek belum dinilai.")).toBeVisible();
+  // As in Take QC, "Semua lulus" stays off, with its reason in view, until the video has been played.
+  await expect(review(p).getByRole("list", { name: "Referensi pembanding" }).getByRole("img", { name: /Character versi \d+$/ })).toBeVisible();
+  await expect(review(p).getByRole("button", { name: "Semua lulus" })).toBeDisabled();
+  await expect(review(p).getByText("Putar video ini dulu sebelum menandai semua aspek lulus.")).toBeVisible();
+  await play(p);
   await review(p).getByRole("button", { name: "Semua lulus" }).click();
   await expect(review(p).getByText("Hasil: Lulus.")).toBeVisible();
   await review(p).getByRole("button", { name: "Ajakan bertindak: gagal" }).click();
@@ -206,6 +213,7 @@ test("the QC Reviewer passes the External Finish by keyboard and it becomes pack
   await options.first().focus();
   await p.keyboard.press("Enter");
   await expect(review(p).getByRole("button", { name: "Kontinuitas: lulus" })).toBeFocused();
+  await play(p);
   await review(p).getByRole("button", { name: "Semua lulus" }).click();
   await expect(review(p).getByText("Hasil: Lulus.")).toBeVisible();
   await review(p).getByLabel("Catatan (opsional)").fill("Klaim sesuai deklarasi");

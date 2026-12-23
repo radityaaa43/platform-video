@@ -93,6 +93,7 @@ test("the Publisher enters metrics with one left empty and one at 0", async ({ b
   const p = await newPerson(browser, publisherEmail);
   await openPost(p);
   await expect(p.getByRole("heading", { level: 1 })).toBeVisible();
+  await expect(p.getByRole("region", { name: "Brand", exact: true }).getByRole("link", { name: "Publikasi" })).toHaveAttribute("aria-current", "page"); // a Post sits under Publikasi in the Brand menu
   for (const label of ["Views", "Likes", "Comments", "Shares", "Saves", "Completion rate"]) await expect(tile(p, label)).toContainText("Belum tersedia");
   await expectNoAxeViolations(p);
   await shot(p, "post-empty-1440");

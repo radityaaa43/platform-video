@@ -1,6 +1,6 @@
 import { CalendarClockIcon, DownloadIcon } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
-import { Link, redirect, useFetcher, useLoaderData, type ActionFunctionArgs, type LoaderFunctionArgs } from "react-router";
+import { Link, redirect, useFetcher, useLoaderData, useLocation, useSearchParams, type ActionFunctionArgs, type LoaderFunctionArgs } from "react-router";
 
 import { api } from "@/api/client";
 import { DataList, DataListRow } from "@/design-system/components/data-list";
@@ -9,13 +9,14 @@ import { FoldedGroup } from "@/design-system/components/folded-group";
 import { PageHeader } from "@/design-system/components/page-header";
 import { Section } from "@/design-system/components/section";
 import { StatusBadge } from "@/design-system/components/status-badge";
+import { Alert, AlertDescription } from "@/design-system/ui/alert";
 import { Button, buttonVariants } from "@/design-system/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/design-system/ui/dialog";
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/design-system/ui/field";
 import { Input } from "@/design-system/ui/input";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/design-system/ui/select";
 import { toast } from "@/design-system/ui/sonner";
-import { errorMessage, holdReason } from "@/messages";
+import { errorMessage, refusal, holdReason } from "@/messages";
 import { AutoPublicationNote } from "@/routes/package-panel";
 import {
   autoSkipped,
@@ -66,20 +67,20 @@ export async function publicationAction({ params, request }: ActionFunctionArgs)
   const intent = form.get("intent");
   if (intent === "schedule") {
     const schedule = readSchedule(form);
-    if ("error" in schedule) return schedule;
+    if ("error" in schedule) return { ...schedule, field: "localTime" };
     const { error, response } = await api.POST("/brands/{brandId}/publication-packages/{packageId}/intents", {
       params: { path: { brandId, packageId: schedule.packageId } },
       body: { localTime: schedule.localTime, timeZone: schedule.timeZone },
     });
     if (response.status === 401) throw redirect("/login");
-    return error ? { error: errorMessage(error.error) } : { ok: true, message: "Publikasi dijadwalkan. Studio memeriksa ulang hak dan klaim tepat sebelum mengirim." };
+    return error ? refusal(error.error, "localTime") : { ok: true, message: "Publikasi dijadwalkan. Studio memeriksa ulang hak dan klaim tepat sebelum mengirim." };
   }
   if (intent === "proof") {
     const proof = readProof(form);
-    if ("error" in proof) return proof;
+    if ("error" in proof) return { ...proof, field: "postLink" };
     const { error, response } = await api.POST("/brands/{brandId}/publication-intents/{intentId}/upload-proofs", { params: { path: { brandId, intentId: Number(form.get("id")) } }, body: proof });
     if (response.status === 401) throw redirect("/login");
-    return error ? { error: errorMessage(error.error) } : { ok: true, message: "Bukti unggah dicatat. Postingan ini sekarang tercatat tayang." };
+    return error ? refusal(error.error, "postLink") : { ok: true, message: "Bukti unggah dicatat. Postingan ini sekarang tercatat tayang." };
   }
   if (intent === "retry" || intent === "takedown") {
     const { error, response } =
@@ -101,6 +102,11 @@ export function PublicationPage() {
   const { brand, canSchedule, autoPublication, accounts, packages, intents } = useLoaderData<typeof publicationLoader>();
   const skipped = autoPublication ? autoSkipped(packages, intents, accounts) : [];
   const { current, previous } = splitSuperseded(packages);
+  // The router does not scroll to the #intent-<id> of a Dashboard link.
+  const { hash } = useLocation();
+  useEffect(() => {
+    if (hash) document.getElementById(hash.slice(1))?.scrollIntoView();
+  }, [hash]);
   const channels = (["instagram", "tiktok"] as const).filter((c) => packages.some((p) => p.account.channel === c));
   return (
     <div className="flex w-full flex-col gap-10">
@@ -209,6 +215,7 @@ function IntentRow({ brandId, intent, canSchedule }: { brandId: number; intent: 
   const note = intentStatusNote[intent.status];
   return (
     <DataListRow
+      id={`intent-${intent.id}`}
       title={intent.variant.coreMessage}
       meta={
         <>
@@ -306,7 +313,9 @@ function ProofForm({ id, onDone }: { id: number; onDone: (message: string) => vo
   const fetcher = useFetcher<PackageResult>();
   const submitting = fetcher.state !== "idle";
   const result = fetcher.state === "idle" ? fetcher.data : undefined;
-  const error = result && "error" in result ? result.error : undefined;
+  const failure = result && "error" in result ? result : undefined;
+  const error = failure?.field ? failure.error : undefined;
+  const formError = failure?.field ? undefined : failure?.error;
   const done = result && "ok" in result ? result : undefined;
   useEffect(() => {
     if (done) onDone(done.message);
@@ -316,6 +325,11 @@ function ProofForm({ id, onDone }: { id: number; onDone: (message: string) => vo
     <fetcher.Form method="post" noValidate className="flex flex-col gap-6">
       <input type="hidden" name="intent" value="proof" />
       <input type="hidden" name="id" value={id} />
+      {formError ? (
+        <Alert variant="destructive">
+          <AlertDescription>{formError}</AlertDescription>
+        </Alert>
+      ) : null}
       <FieldGroup>
         <Field data-invalid={error ? true : undefined}>
           <FieldLabel htmlFor="proof-link">Tautan postingan</FieldLabel>
@@ -371,7 +385,10 @@ function TakedownTask({ task, channel, canSchedule }: { task: PublicationIntent[
 
 /** A button that opens the form scheduling one approved package at a local time. */
 function ScheduleDialog({ packages }: { packages: PublicationPackage[] }) {
-  const [open, setOpen] = useState(false);
+  // A Dashboard link names the package to schedule (?jadwalkan=<id>): the form opens on it, unless it no longer waits.
+  const [params] = useSearchParams();
+  const asked = packages.find((p) => String(p.id) === params.get("jadwalkan"));
+  const [open, setOpen] = useState(asked !== undefined);
   const onDone = useCallback((message: string) => {
     setOpen(false);
     toast(message);
@@ -394,18 +411,20 @@ function ScheduleDialog({ packages }: { packages: PublicationPackage[] }) {
           <DialogTitle>Jadwalkan publikasi</DialogTitle>
           <DialogDescription>Pilih package yang sudah disetujui dan waktu setempat. Hak dan klaim diperiksa ulang tepat sebelum dikirim; jika gagal, publikasi ditahan.</DialogDescription>
         </DialogHeader>
-        <ScheduleForm packages={packages} onDone={onDone} />
+        <ScheduleForm packages={packages} initial={asked} onDone={onDone} />
       </DialogContent>
     </Dialog>
   );
 }
 
 // Mounted only while the dialog is open, so each opening starts with a fresh fetcher and an empty form.
-function ScheduleForm({ packages, onDone }: { packages: PublicationPackage[]; onDone: (message: string) => void }) {
+function ScheduleForm({ packages, initial = packages[0], onDone }: { packages: PublicationPackage[]; initial?: PublicationPackage; onDone: (message: string) => void }) {
   const fetcher = useFetcher<PackageResult>();
   const submitting = fetcher.state !== "idle";
   const result = fetcher.state === "idle" ? fetcher.data : undefined;
-  const error = result && "error" in result ? result.error : undefined;
+  const failure = result && "error" in result ? result : undefined;
+  const error = failure?.field ? failure.error : undefined;
+  const formError = failure?.field ? undefined : failure?.error;
   const done = result && "ok" in result ? result : undefined;
   useEffect(() => {
     if (done) onDone(done.message);
@@ -415,10 +434,15 @@ function ScheduleForm({ packages, onDone }: { packages: PublicationPackage[]; on
   return (
     <fetcher.Form method="post" noValidate className="flex flex-col gap-6">
       <input type="hidden" name="intent" value="schedule" />
+      {formError ? (
+        <Alert variant="destructive">
+          <AlertDescription>{formError}</AlertDescription>
+        </Alert>
+      ) : null}
       <FieldGroup>
         <Field>
           <FieldLabel htmlFor="schedule-package">Package</FieldLabel>
-          <Select name="packageId" items={options} defaultValue={options[0]?.value}>
+          <Select name="packageId" items={options} defaultValue={initial && String(initial.id)}>
             <SelectTrigger id="schedule-package" className="w-full max-md:h-11">
               <SelectValue />
             </SelectTrigger>

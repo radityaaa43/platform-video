@@ -67,7 +67,7 @@ test("an Account Manager versions the Brand Mandate that other roles only read",
   let approverLink = "";
 
   await test.step("the Agency Admin sets up a Brand and invites a manager, an editor and an approver", async () => {
-    await page.goto("/login");
+    await page.goto("/clients");
     await signIn(page, adminEmail);
     await page.getByRole("button", { name: "Tambah Client" }).click();
     await page.getByRole("dialog").getByLabel("Nama Client").fill("Mitra Mandat");
@@ -163,6 +163,8 @@ test("an Account Manager versions the Brand Mandate that other roles only read",
     await page.reload(); // the member list was loaded before the invitations were accepted
     const revoke = page.getByRole("button", { name: `Cabut peran Brand Approver dari ${approverEmail}` });
     await revoke.click();
+    await page.getByRole("dialog").getByRole("button", { name: "Cabut peran" }).click();
+    await expect(page.getByRole("dialog")).toBeHidden(); // saved; until then the open dialog hides the button behind it
     await expect(revoke).toHaveCount(0);
     await m.reload();
     await expect(m.getByRole("checkbox", { name: approverEmail })).toHaveCount(0);
@@ -183,7 +185,7 @@ test("the Brand Mandate page fits a 390 px phone", async ({ browser }) => {
   const page = await context.newPage();
   await page.goto("/login");
   await signIn(page, managerEmail);
-  await expect(page).toHaveURL(/\/clients$/);
+  await expect(page).toHaveURL(/\/dashboard$/);
   await page.goto("/brands");
   await openSettings(page, false);
   await expect(page.getByText("Versi 4", { exact: true })).toBeVisible();

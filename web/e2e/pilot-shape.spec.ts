@@ -21,7 +21,7 @@ async function submitName(page: Page, button: string, label: string, name: strin
 
 test("Agency Admin sets up the pilot shape: Client A with Brands A1 and A2, Client B with Brand B1", async ({ page }) => {
   await test.step("sign in and open the empty Clients page", async () => {
-    await page.goto("/login");
+    await page.goto("/clients");
     await page.getByLabel("Email").fill(email);
     await page.getByLabel("Kata sandi", { exact: true }).fill(password);
     await page.getByRole("button", { name: "Masuk" }).click();
@@ -124,7 +124,7 @@ test("Agency Admin sets up the pilot shape: Client A with Brands A1 and A2, Clie
 
 test("the Clients pages fit a 390 px phone", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/login");
+  await page.goto("/clients");
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Kata sandi", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Masuk" }).click();

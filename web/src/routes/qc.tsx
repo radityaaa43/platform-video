@@ -7,6 +7,7 @@ import { AspectList } from "@/design-system/components/aspect-list";
 import { DetailList } from "@/design-system/components/detail-list";
 import { EmptyState } from "@/design-system/components/empty-state";
 import { PageHeader } from "@/design-system/components/page-header";
+import { ReviewActions, ReviewPane } from "@/design-system/components/review-pane";
 import { SelectableList } from "@/design-system/components/selectable-list";
 import { Section } from "@/design-system/components/section";
 import { StatusBadge } from "@/design-system/components/status-badge";
@@ -18,7 +19,7 @@ import { Field, FieldLabel } from "@/design-system/ui/field";
 import { toast } from "@/design-system/ui/sonner";
 import { Textarea } from "@/design-system/ui/textarea";
 import { FinalQCQueue, recordFinalReview } from "@/routes/final-qc";
-import { aspectsFor, outcome, type Judgement, type Verdict } from "@/routes/qc-form";
+import { aspectsFor, outcome, reviewReferences, type Judgement, type Verdict } from "@/routes/qc-form";
 import { framingLabels, roleLabels } from "@/routes/storyboard-form";
 
 type QCTake = components["schemas"]["QCTake"];
@@ -90,24 +91,16 @@ function ReviewForm({ take, fetcher, played }: { take: QCTake; fetcher: FetcherW
         <FieldLabel htmlFor="qc-notes">Catatan (opsional)</FieldLabel>
         <Textarea id="qc-notes" value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={1000} rows={2} />
       </Field>
-      {fetcher.data?.error ? (
-        <Alert variant="destructive" role="alert">
-          <AlertDescription>{fetcher.data.error}</AlertDescription>
-        </Alert>
-      ) : null}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p role="status" className="text-sm">
-          {verdict}
-        </p>
+      <ReviewActions verdict={verdict} error={fetcher.data?.error}>
         <Button type="submit" loading={busy} disabled={!result} className="max-md:h-11">
           Simpan keputusan
         </Button>
-      </div>
+      </ReviewActions>
     </form>
   );
 }
 
-/** The Take's footage above its aspects. `played` turns true once playback starts, and the reviewer's pass-all shortcut waits for it; a keyframe still is seen at once. */
+/** The Take's footage with its references and aspects beside it. `played` turns true once playback starts, and the reviewer's pass-all shortcut waits for it; a keyframe still is seen at once. */
 function Detail({ take, fetcher }: { take: QCTake; fetcher: FetcherWithComponents<SaveResult> }) {
   const still = take.kind === "image";
   const [played, setPlayed] = useState(still);
@@ -120,33 +113,39 @@ function Detail({ take, fetcher }: { take: QCTake; fetcher: FetcherWithComponent
           {take.brandName}, {take.clientName} · {where(take)}
         </p>
       </div>
-      <div className="grid gap-5 md:grid-cols-[13rem_minmax(0,1fr)]">
-        {still ? (
-          <AspectRatio ratio={9 / 16} className="w-full overflow-hidden rounded-container bg-muted max-md:max-w-52">
-            <img src={src} alt={takeTitle(take)} className="absolute inset-0 size-full object-contain" />
-          </AspectRatio>
+      <ReviewPane
+        references={reviewReferences(take.references)}
+        media={
+          still ? (
+            <AspectRatio ratio={9 / 16} className="w-full overflow-hidden rounded-container bg-muted">
+              <img src={src} alt={takeTitle(take)} className="absolute inset-0 size-full object-contain" />
+            </AspectRatio>
+          ) : (
+            <VideoPlayer label={takeTitle(take)} src={src} poster={take.posterUrl} onPlay={() => setPlayed(true)} />
+          )
+        }
+        facts={
+          <DetailList
+            items={[
+              { label: "Pesan inti", value: take.coreMessage },
+              { label: "Aksi", value: take.action || "Tidak ada" },
+              { label: "Dialog", value: take.dialogue || "Tidak ada" },
+              { label: "Framing", value: framingLabels[take.framing] },
+              { label: "Durasi target", value: `${take.durationSeconds} detik` },
+              { label: "Sumber Take", value: still ? sourceLabels[take.source] : `${sourceLabels[take.source]}, ${(take.durationMs / 1000).toFixed(1)} detik` },
+            ]}
+          />
+        }
+      >
+        {take.canReview ? (
+          <ReviewForm key={take.id} take={take} fetcher={fetcher} played={played} />
         ) : (
-          <VideoPlayer label={takeTitle(take)} src={src} poster={take.posterUrl} onPlay={() => setPlayed(true)} className="max-md:max-w-52" />
+          <Alert role="status">
+            <AlertTitle>Take ini tidak bisa Anda tinjau</AlertTitle>
+            <AlertDescription>Brand mengaktifkan Segregation of Duties, dan Anda yang membuat Take ini atau tidak tercatat siapa yang membuatnya.</AlertDescription>
+          </Alert>
         )}
-        <DetailList
-          items={[
-            { label: "Pesan inti", value: take.coreMessage },
-            { label: "Aksi", value: take.action || "Tidak ada" },
-            { label: "Dialog", value: take.dialogue || "Tidak ada" },
-            { label: "Framing", value: framingLabels[take.framing] },
-            { label: "Durasi target", value: `${take.durationSeconds} detik` },
-            { label: "Sumber Take", value: still ? sourceLabels[take.source] : `${sourceLabels[take.source]}, ${(take.durationMs / 1000).toFixed(1)} detik` },
-          ]}
-        />
-      </div>
-      {take.canReview ? (
-        <ReviewForm key={take.id} take={take} fetcher={fetcher} played={played} />
-      ) : (
-        <Alert role="status">
-          <AlertTitle>Take ini tidak bisa Anda tinjau</AlertTitle>
-          <AlertDescription>Brand mengaktifkan Segregation of Duties, dan Anda yang membuat Take ini atau tidak tercatat siapa yang membuatnya.</AlertDescription>
-        </Alert>
-      )}
+      </ReviewPane>
     </div>
   );
 }

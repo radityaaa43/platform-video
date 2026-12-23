@@ -1,5 +1,5 @@
-import { MicIcon, PlusIcon } from "lucide-react";
-import { redirect, useLoaderData, type ActionFunctionArgs, type LoaderFunctionArgs } from "react-router";
+import { AudioLinesIcon, MicIcon, PlusIcon } from "lucide-react";
+import { Link, redirect, useLoaderData, type ActionFunctionArgs, type LoaderFunctionArgs } from "react-router";
 
 import { api } from "@/api/client";
 import { DataList, DataListRow } from "@/design-system/components/data-list";
@@ -7,7 +7,7 @@ import { EmptyState } from "@/design-system/components/empty-state";
 import { PageHeader } from "@/design-system/components/page-header";
 import { Section } from "@/design-system/components/section";
 import { StatusBadge } from "@/design-system/components/status-badge";
-import { Button } from "@/design-system/ui/button";
+import { Button, buttonVariants } from "@/design-system/ui/button";
 import { FormDialog, type FieldSpec, type FormResult } from "@/routes/library-dialog";
 import { audioMessages, fileFailure, pickFile, uploadBody } from "@/routes/library-upload";
 import { NameDialog, invalidNameResult, nameFailure, readName, type NameResult } from "@/routes/name-dialog";
@@ -34,7 +34,7 @@ export async function voicesAction({ params, request }: ActionFunctionArgs): Pro
   const language = String(form.get("language") ?? "").trim();
   if (!/^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$/.test(language)) return fileFailure("invalid_input", audioMessages, "language");
   const providerVoiceId = String(form.get("providerVoiceId") ?? "").trim();
-  if (!/^[A-Za-z0-9_-]{1,64}$/.test(providerVoiceId)) return { error: voiceIdMessage, field: "providerVoiceId" };
+  if (!/^[A-Za-z0-9_-]{16,64}$/.test(providerVoiceId)) return { error: voiceIdMessage, field: "providerVoiceId" };
   const file = pickFile(form, audioMessages);
   if (!(file instanceof File)) return file;
   const { error, response } = await api.POST("/brands/{brandId}/voices/{voiceId}/versions", {
@@ -51,17 +51,18 @@ const dateTime = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeSty
 const number = new Intl.NumberFormat("id-ID", { maximumFractionDigits: 1 });
 const formatSize = (bytes: number) => (bytes < 1024 * 1024 ? `${number.format(bytes / 1024)} KB` : `${number.format(bytes / 1024 / 1024)} MB`);
 
-const voiceIdMessage = "Isi ElevenLabs voice ID dengan huruf, angka, - atau _, misalnya 21m00Tcm4TlvDq8ikWAM.";
+const voiceIdMessage = "Isi ElevenLabs voice ID dengan minimal 16 huruf, angka, - atau _ tanpa spasi, misalnya 21m00Tcm4TlvDq8ikWAM.";
 
 const versionFields: FieldSpec[] = [
   { type: "text", name: "language", label: "Bahasa", defaultValue: "id-ID", hint: "Kode bahasa, misalnya id-ID atau en-US." },
-  { type: "text", name: "providerVoiceId", label: "ElevenLabs voice ID", hint: "ID voice di ElevenLabs yang mengucapkan Voice Version ini. Ucapan Shot memakai voice ini." },
+  { type: "text", name: "providerVoiceId", label: "ElevenLabs voice ID", hint: "Kode suara yang mengucapkan Shot, bukan nama Voice. Di ElevenLabs, buka My Voices, klik More actions (tiga titik), lalu Copy voice ID." },
   { type: "file", name: "file", label: "Audio pratinjau", accept: "audio/wav,audio/x-wav,audio/mpeg", hint: "Audio WAV atau MP3. Ukuran paling besar 50 MB." },
 ];
 
 /** A Brand's Voices, each with its locked versions and their preview audio. Without `canManage` it is read-only. */
 export function VoicesPage() {
   const { brand, canManage, voices } = useLoaderData<typeof voicesLoader>();
+  const charactersPath = `/brands/${brand.id}/characters`; // a voice is designed on a Character's draft
   return (
     <div className="flex w-full flex-col gap-8">
       <PageHeader
@@ -74,20 +75,26 @@ export function VoicesPage() {
         }
         actions={
           canManage ? (
-            <NameDialog
-              title="Tambah Voice"
-              description={`Voice baru dibuat di ${brand.name}. Simpan Voice Version pertamanya setelah itu.`}
-              label="Nama Voice"
-              submitLabel="Simpan Voice"
-              savedMessage="Voice tersimpan."
-              hidden={{ intent: "create" }}
-              trigger={
-                <Button className="max-md:h-11">
-                  <PlusIcon data-icon="inline-start" />
-                  Tambah Voice
-                </Button>
-              }
-            />
+            <>
+              <Link to={charactersPath} className={buttonVariants({ className: "max-md:h-11" })}>
+                <AudioLinesIcon data-icon="inline-start" />
+                Desain suara di Character
+              </Link>
+              <NameDialog
+                title="Tambah Voice"
+                description={`Voice baru dibuat di ${brand.name}. Simpan Voice Version pertamanya setelah itu.`}
+                label="Nama Voice"
+                submitLabel="Simpan Voice"
+                savedMessage="Voice tersimpan."
+                hidden={{ intent: "create" }}
+                trigger={
+                  <Button variant="outline" className="max-md:h-11">
+                    <PlusIcon data-icon="inline-start" />
+                    Tambah Voice
+                  </Button>
+                }
+              />
+            </>
           ) : undefined
         }
       />
@@ -96,7 +103,7 @@ export function VoicesPage() {
         <EmptyState
           title="Belum ada Voice"
           description={
-            canManage ? "Tambahkan Voice, lalu simpan Voice Version dengan audio pratinjau supaya Talking Shot memakai suara yang tetap." : "Voice yang ditambahkan Editor akan tampil di sini."
+            canManage ? "Desain suara dari potret master di halaman Character. Jika Anda sudah punya suara di ElevenLabs, tambahkan Voice lalu simpan Voice Version dengan ID-nya." : "Voice yang ditambahkan Editor akan tampil di sini."
           }
         />
       ) : (
@@ -108,7 +115,15 @@ export function VoicesPage() {
               canManage ? (
                 <FormDialog
                   title={`Simpan Voice Version untuk ${voice.name}`}
-                  description="Voice Version terkunci sejak disimpan dan tidak bisa diubah. Perubahan berarti versi baru."
+                  description={
+                    <>
+                      Belum punya suara di ElevenLabs?{" "}
+                      <Link to={charactersPath} className="font-medium text-primary underline underline-offset-4">
+                        Desain suara di Character
+                      </Link>
+                      , lalu Studio mengisi ID-nya. Voice Version terkunci sejak disimpan dan tidak bisa diubah; perubahan berarti versi baru.
+                    </>
+                  }
                   submitLabel="Simpan Voice Version"
                   savedMessage="Voice Version tersimpan."
                   hidden={{ intent: "version", voiceId: String(voice.id) }}
