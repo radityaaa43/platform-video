@@ -225,6 +225,17 @@ test("an Editor removes Shots from one Variant's draft until one is left", async
   await e.getByRole("link", { name: new RegExp(message) }).click();
   await openVariant(e, 3);
   await expect.poll(() => order(e)).toEqual(["Product reveal", "Hook", "Demonstration", "Result detail", "CTA"]);
+  const expectFits = async (name: string) => {
+    for (const theme of themes) {
+      await e.emulateMedia({ colorScheme: theme });
+      for (const screen of screens) {
+        await e.setViewportSize(screen);
+        await expectNoHorizontalOverflow(e);
+        await expectNoAxeViolations(e);
+        await shot(e, `${name}-${theme}-${screen.width}`);
+      }
+    }
+  };
   const row = (label: string) => e.getByRole("listitem").filter({ has: e.getByRole("button", { name: `Hapus ${label}` }) });
 
   // The question names the Shot and says who keeps it; Batal changes nothing.
@@ -233,15 +244,7 @@ test("an Editor removes Shots from one Variant's draft until one is left", async
   await e.keyboard.press("Enter");
   const dialog = e.getByRole("dialog", { name: "Hapus Shot 3, Demonstration?" });
   await expect(dialog.getByText("2 Variant lain tetap memakainya")).toBeVisible();
-  for (const theme of themes) {
-    await e.emulateMedia({ colorScheme: theme });
-    for (const screen of screens) {
-      await e.setViewportSize(screen);
-      await expectNoHorizontalOverflow(e);
-      await expectNoAxeViolations(e);
-      await shot(e, `remove-${theme}-${screen.width}`);
-    }
-  }
+  await expectFits("remove");
   await dialog.getByRole("button", { name: "Batal" }).click();
   await expect(trigger).toBeFocused();
 
@@ -267,15 +270,7 @@ test("an Editor removes Shots from one Variant's draft until one is left", async
   const last = e.getByRole("button", { name: "Hapus Shot 1, Hook" });
   await expect(last).toBeDisabled();
   await expect(last).toHaveAccessibleDescription("Storyboard harus berisi minimal satu Shot, jadi Shot terakhir tidak bisa dihapus.");
-  for (const theme of themes) {
-    await e.emulateMedia({ colorScheme: theme });
-    for (const screen of screens) {
-      await e.setViewportSize(screen);
-      await expectNoHorizontalOverflow(e);
-      await expectNoAxeViolations(e);
-      await shot(e, `last-shot-${theme}-${screen.width}`);
-    }
-  }
+  await expectFits("last-shot");
 
   // The other Variants keep every Shot.
   await openVariant(e, 2);

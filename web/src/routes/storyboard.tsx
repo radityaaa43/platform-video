@@ -82,15 +82,22 @@ type Tab = keyof typeof tabLabels;
 
 const snippet = (s: string) => (s.length > 90 ? `${s.slice(0, 90)}...` : s);
 
-/** Takes a Shot off the draft after a confirmation. `disabledBy` is the id of the text that says why it cannot be. */
-function RemoveShot({ shot, label, disabled, disabledBy, onConfirm }: { shot: Shot; label: string; disabled: boolean; disabledBy?: string; onConfirm: () => void }) {
+/** Takes a Shot off the draft after a confirmation. `blockedReasonId` is the id of the text that says why it cannot be. */
+function RemoveShot({ shot, label, disabled, loading, blockedReasonId, onRemove }: { shot: Shot; label: string; disabled: boolean; loading: boolean; blockedReasonId?: string; onRemove: () => void }) {
   const [open, setOpen] = useState(false);
+  const confirmed = useRef(false);
   return (
     <ConfirmDialog
       open={open}
       onOpenChange={setOpen}
+      // Only once the dialog is gone: it lives in the row that goes away, and returns the focus as it closes.
+      onOpenChangeComplete={(isOpen) => {
+        if (isOpen || !confirmed.current) return;
+        confirmed.current = false;
+        onRemove();
+      }}
       trigger={
-        <Button variant="destructive" size="sm" className="max-md:h-11" disabled={disabled || disabledBy !== undefined} aria-label={`Hapus ${label}`} aria-describedby={disabledBy}>
+        <Button variant="destructive" size="sm" className="max-md:h-11" disabled={disabled || blockedReasonId !== undefined} loading={loading} aria-label={`Hapus ${label}`} aria-describedby={blockedReasonId}>
           <Trash2Icon data-icon="inline-start" />
           Hapus
         </Button>
@@ -102,7 +109,7 @@ function RemoveShot({ shot, label, disabled, disabledBy, onConfirm }: { shot: Sh
           : "Shot ini dihapus dari draf dan tidak bisa dikembalikan."
       }
       confirmLabel="Hapus Shot"
-      onConfirm={onConfirm}
+      onConfirm={() => (confirmed.current = true)}
     />
   );
 }
@@ -142,7 +149,8 @@ export function StoryboardPage() {
     if (busy || removedAt.current === null) return;
     const next = shots[Math.min(removedAt.current, shots.length - 1)];
     removedAt.current = null;
-    if (next && document.activeElement === document.body) document.getElementById(`shot-${next.id}`)?.focus();
+    const row = next && document.getElementById(`shot-${next.id}`);
+    if (row && (document.activeElement === document.body || row.contains(document.activeElement))) row.focus();
   }, [busy, shots]);
   const remove = (index: number) => {
     removedAt.current = index;
@@ -318,7 +326,14 @@ export function StoryboardPage() {
                           <CopyIcon data-icon="inline-start" />
                           Duplikat
                         </Button>
-                        <RemoveShot shot={s} label={label(s)} disabled={busy} disabledBy={shots.length === 1 ? "last-shot" : undefined} onConfirm={() => remove(i)} />
+                        <RemoveShot
+                          shot={s}
+                          label={label(s)}
+                          disabled={busy}
+                          loading={fetcher.formData?.get("intent") === "remove" && fetcher.formData.get("shotId") === String(s.id)}
+                          blockedReasonId={shots.length === 1 ? "last-shot" : undefined}
+                          onRemove={() => remove(i)}
+                        />
                       </>
                     ) : undefined
                   }
