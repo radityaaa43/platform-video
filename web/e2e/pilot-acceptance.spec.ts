@@ -234,6 +234,8 @@ test("bootstrap to revocation: the Client Viewer sees one Brand, other Brands do
   });
 
   await test.step("the Client Viewer is limited to the assigned Brand: not the sibling A2, not B1", async () => {
+    await expect(v).toHaveURL(/\/dashboard$/);
+    await v.getByRole("link", { name: "Brand saya", exact: true }).click();
     await expect(v).toHaveURL(/\/brands$/);
     await expect(v.getByRole("link", { name: /Kopi Pagi/ })).toBeVisible();
     await expect(v.getByRole("link", { name: /Kopi Senja|Glow Skin/ })).toHaveCount(0);

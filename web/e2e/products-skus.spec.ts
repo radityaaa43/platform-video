@@ -136,8 +136,10 @@ test("an Account Manager builds Products and SKUs that a Client Viewer only read
     await expectNoAxeViolations(m);
   });
 
-  await test.step("the Client Viewer lands on their Brands and sees the catalog read-only", async () => {
+  await test.step("the Client Viewer lands on the Dashboard, opens their Brands and sees the catalog read-only", async () => {
     const v = viewer.page;
+    await expect(v).toHaveURL(/\/dashboard$/);
+    await v.getByRole("link", { name: "Brand saya", exact: true }).click();
     await expect(v).toHaveURL(/\/brands$/);
     await expect(v.getByRole("link", { name: "Client", exact: true })).toBeHidden();
     await expect(v.getByRole("link", { name: /Brand Katalog/ })).toBeVisible();
