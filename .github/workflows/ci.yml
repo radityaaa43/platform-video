@@ -94,9 +94,10 @@ jobs:
             sudo apt-get install -y --no-install-recommends --download-only ffmpeg
             mkdir -p ~/ffmpeg-debs && cp /var/cache/apt/archives/*.deb ~/ffmpeg-debs/
           fi
+          # dpkg, not apt-get: apt-get takes the same version from the mirror even when the .deb is here (62 MB, 6 min on #281).
           # A newer runner image can refuse the cached versions; then install from the mirror.
-          sudo apt-get install -y --no-install-recommends ~/ffmpeg-debs/*.deb ||
-            { sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg; }
+          sudo dpkg -i ~/ffmpeg-debs/*.deb ||
+            { sudo apt-get update && sudo apt-get install -y --fix-broken --no-install-recommends ffmpeg; }
           ffprobe -version | head -1
       # A service container takes no init command, so the private test bucket is made with the mc inside it.
       - name: Create the MinIO test bucket
@@ -216,9 +217,10 @@ jobs:
             sudo apt-get install -y --no-install-recommends --download-only ffmpeg
             mkdir -p ~/ffmpeg-debs && cp /var/cache/apt/archives/*.deb ~/ffmpeg-debs/
           fi
+          # dpkg, not apt-get: apt-get takes the same version from the mirror even when the .deb is here (62 MB, 6 min on #281).
           # A newer runner image can refuse the cached versions; then install from the mirror.
-          sudo apt-get install -y --no-install-recommends ~/ffmpeg-debs/*.deb ||
-            { sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg; }
+          sudo dpkg -i ~/ffmpeg-debs/*.deb ||
+            { sudo apt-get update && sudo apt-get install -y --fix-broken --no-install-recommends ffmpeg; }
           ffprobe -version | head -1
       # A warm job takes Chromium from this cache instead of the Playwright CDN; the browser revision follows the version.
       - name: Playwright version
