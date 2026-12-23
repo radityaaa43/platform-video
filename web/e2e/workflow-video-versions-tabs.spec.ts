@@ -147,6 +147,15 @@ test("a #shot-<id> link opens the tab that holds the Shot and scrolls to it", as
   await e.goto(`${base}?variant=${variants[2]!.id}#shot-${draft.at(-1)}`);
   await expect(e.getByRole("region", { name: "Linimasa" })).toBeVisible();
   await expect(e.locator(`#shot-${draft.at(-1)}`)).toBeInViewport();
+
+  // Back returns to where the person was, not to the Shot of the link.
+  const scrollTop = () => e.locator("#main").evaluate((el) => el.scrollTop);
+  await e.locator("#main").evaluate((el) => el.scrollTo(0, 10));
+  await e.getByRole("navigation", { name: "Library" }).getByRole("link", { name: "Scene" }).click();
+  await expect(e.getByRole("heading", { name: "Scene", level: 1 })).toBeVisible();
+  await e.goBack();
+  await expect(e.getByRole("region", { name: "Linimasa" })).toBeAttached();
+  await expect.poll(scrollTop).toBe(10);
 });
 
 for (const theme of themes) {

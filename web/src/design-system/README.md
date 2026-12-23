@@ -18,7 +18,7 @@ Graphite with a single cyan voice. Values are exact; every pair below was measur
 - **Surface raised** (dark `#262626`, light `#EFEFED`): hover, selected row, muted fills, disabled controls. CSS `--muted`, `--secondary`, `--accent`.
 - **Line** (dark `#2B2B2B`, light `#E0E0DD`): decorative dividers and card borders. CSS `--border`. It is never the only thing that identifies a control.
 - **Line strong** (dark `#3D3D3D`, light `#C9C9C5`): outline-button borders, scrollbar thumbs. CSS `--border-strong`.
-- **Control border** (dark `#6B6B6B`, light `#85857F`): borders of text fields, the only boundary a field has. CSS `--input`.
+- **Control border** (dark `#6B6B6B`, light `#85857F`): borders of text fields, the only boundary a field has; also the shade of `scroll-cue`. CSS `--input`.
 - **Text** (dark `#EDEDED`, light `#141414`) and **Text muted** (dark `#A3A3A3`, light `#5B5B57`): CSS `--foreground`, `--muted-foreground`.
 
 ### Accent and status
@@ -86,10 +86,10 @@ A 4 px grid. Control gaps 8 to 12, group gaps 16 to 24, page padding 32 on deskt
 
 **The shell** (every signed-in page):
 
-- **Sidebar**, 15.5 rem. From top: the Studio mark linking to Dashboard; navigation with **Dashboard** and **Client** (Agency staff), with a count badge on **Antrean QC** and, inside a Brand, on **Persetujuan**, and exactly one item marked current (the deepest page); **Design system** for Agency staff sits in the footer, not the main navigation (the route answers anyone else like a missing page); the **Brand switcher** area (on a Brand page it shows the open Brand with its Client and BrandNav under the card; for an Agency Admin without a Brand Assignment on it, a short note and the self-assignment button replace BrandNav, whose pages would all answer 404; elsewhere, the label "Brand terakhir dibuka" with the Brand this person opened last, kept in the browser per user and shown only while they may still open it, linking to the Brand's first page; with none, no slot at all); then, pushed to the bottom, the theme toggle, the user block (initials, email, role) and **Keluar**.
+- **Sidebar**, 15.5 rem. From top: the Studio mark linking to Dashboard; navigation with **Dashboard** and **Client** (Agency staff), with a count badge on **Antrean QC** and, inside a Brand, on **Persetujuan**, and exactly one item marked current (the deepest page); **Design system** for Agency staff sits in the footer, not the main navigation (the route answers anyone else like a missing page); the **Brand switcher** area (on a Brand page it shows the open Brand with its Client and BrandNav under the card; for an Agency Admin without a Brand Assignment on it, a short note and the self-assignment button replace BrandNav, whose pages would all answer 404; elsewhere, the label "Brand terakhir dibuka" with the Brand this person opened last, kept in the browser per user and shown only while they may still open it, linking to the Brand's first page; with none, no slot at all); then, pushed to the bottom, the theme toggle, the user block (initials, email, role) and **Keluar**. The list scrolls to keep the current item in view, and an edge with more items beyond it is shaded (`scroll-cue` in tokens.css).
 - **Top bar**, 56 px, on the chrome colour: on phones the menu button, then the breadcrumb (current page only on phones, full trail from 768 px). Page actions sit in the page header, not the top bar.
-- **Working panel**: the rounded, bordered panel that scrolls. The panel is `main#main`; the first focusable element on every page is the skip link "Langsung ke konten".
-- Under 768 px the sidebar is a sheet from the left, opened from the menu button and closed on navigation; its list shows a soft shade on an edge with more content beyond it (`scroll-cue` in tokens.css). Touch targets there are 44 px.
+- **Working panel**: the rounded, bordered panel that scrolls. A new page starts at its top, Back and Forward return to the earlier position, and a change of filter or tab leaves it alone. The panel is `main#main`; the first focusable element on every page is the skip link "Langsung ke konten".
+- Under 768 px the sidebar is a sheet from the left, opened from the menu button and closed on navigation. Touch targets there are 44 px.
 - The signed-out pages (sign-in, Invitation, not found outside the shell) centre the Studio mark and one card of 24 rem on the chrome colour.
 
 **Three page layouts** the shell hosts:
