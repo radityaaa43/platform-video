@@ -36,17 +36,21 @@ describe("the page sign-in returns to", () => {
 });
 
 describe("a page that answers 401", () => {
-  afterEach(() => setCsrfToken(""));
+  let sessionEnded = false;
+  afterEach(() => {
+    setCsrfToken("");
+    sessionEnded = false;
+  });
 
   const signedOut = () => {
     throw redirect("/login");
   };
-  // Like main.tsx: the session loader sits on the layout and a page's own loader answers 401 as well.
+  // Like main.tsx: the session loader sits on the layout, and the page's own loader answers 401 as well.
   const open = async (at: string, routes: RouteObject[]) => {
     const router = createMemoryRouter(
       [
         { path: "/login", Component: () => null },
-        { id: "app", path: "/", middleware: [askToSignIn(() => router)], children: routes },
+        { id: "app", path: "/", middleware: [askToSignIn(() => router)], loader: () => (sessionEnded ? signedOut() : null), children: routes },
       ],
       { initialEntries: [at] },
     );
@@ -65,6 +69,7 @@ describe("a page that answers 401", () => {
 
   it("says the session ended when this browser had one", async () => {
     setCsrfToken("csrf");
+    sessionEnded = true;
     const router = await open("/brands/7", [{ path: "brands/:brandId", loader: signedOut }]);
     expect(signInPage(router)).toEqual({ pathname: "/login", next: "/brands/7", expired: "1" });
   });
