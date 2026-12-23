@@ -3,14 +3,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ConnectionError } from "@/api/client";
 
-const toast = vi.hoisted(() => vi.fn());
-vi.mock("@/design-system/ui/sonner", () => ({ toast }));
-
 // The browser: Vite's preload error event, the tab's storage, and an address to open.
 const stored = new Map<string, string>();
 const opened: string[] = [];
 let serverUp = true;
-vi.stubGlobal("window", Object.assign(new EventTarget(), { location: { assign: (url: string) => opened.push(new URL(url).pathname) } }));
+vi.stubGlobal("window", Object.assign(new EventTarget(), {
+    location: { assign: (url: string) => opened.push(new URL(url).pathname), reload: () => opened.push("reload") },
+  }));
 vi.stubGlobal("sessionStorage", {
   getItem: (k: string) => stored.get(k) ?? null,
   setItem: (k: string, v: string) => stored.set(k, v),
@@ -42,7 +41,6 @@ beforeEach(() => {
   stored.clear();
   opened.length = 0;
   serverUp = true;
-  toast.mockReset();
 });
 
 describe("a page chunk that is missing", () => {
@@ -76,7 +74,7 @@ describe("a page chunk that is missing", () => {
     expect(opened).toEqual([]);
     retryChunks();
     void router.revalidate();
-    await vi.waitFor(() => expect(opened).toEqual(["/voices"]));
+    await vi.waitFor(() => expect(opened).toEqual(["reload"])); // a reload keeps the address, with an Invitation's #token
   });
 
   it("shows the error without leaving the page while offline, and a retry recovers", async () => {
@@ -93,7 +91,12 @@ describe("a page chunk that is missing", () => {
 });
 
 describe("a page that is already open", () => {
-  const failWith = async (failure: unknown) => {
+  const send = (router: Awaited<ReturnType<typeof open>>, to: string) => {
+    const formData = new FormData();
+    formData.set("name", "Lumbung");
+    return router.fetch("form", "app", to, { formMethod: "post", formData });
+  };
+  const failWith = async (failure: unknown, answer: object = { error: "Koneksi terputus." }) => {
     let fail = false;
     const router = await open([
       {
@@ -104,7 +107,7 @@ describe("a page that is already open", () => {
           if (fail) throw failure;
           return { clients: ["Lumbung"] };
         },
-        action: () => ({ error: "Koneksi terputus." }),
+        action: () => answer,
       },
     ]);
     await router.navigate("/clients");
@@ -114,12 +117,38 @@ describe("a page that is already open", () => {
 
   it("keeps its data when a form fails offline and the reload of the data fails too", async () => {
     const router = await failWith(new ConnectionError("no response"));
-    const form = new FormData();
-    form.set("name", "Lumbung");
-    await router.fetch("form", "clients", "/clients", { formMethod: "post", formData: form });
+    await send(router, "/clients");
     expect(router.state.errors).toBeNull();
     expect(router.state.loaderData.clients).toEqual({ clients: ["Lumbung"] });
-    expect(toast).toHaveBeenCalled();
+  });
+
+  it("shows the error after a save, because the data on screen is then out of date", async () => {
+    const router = await failWith(new ConnectionError("no response"), { ok: true });
+    await send(router, "/clients");
+    expect(router.state.errors).toBeTruthy();
+  });
+
+  it("answers the form when the code of its action cannot be fetched, and never leaves the page", async () => {
+    const router = await open([
+      { id: "clients", path: "clients", Component: Page, loader: () => "ok" },
+      { id: "assign", path: "assign", lazy: missingChunk },
+    ]);
+    await router.navigate("/clients");
+    let answer: unknown;
+    router.subscribe((s) => (answer = s.fetchers.get("form")?.data ?? answer));
+    await send(router, "/assign");
+    expect(answer).toEqual({ error: expect.stringContaining("Koneksi terputus") });
+    expect(router.state.errors).toBeNull();
+    expect(opened).toEqual([]);
+  });
+
+  it("keeps a not-found page, which may offer a form, when loading it again fails", async () => {
+    let failure: unknown = new Response(null, { status: 404 });
+    const router = await open([{ id: "brand", path: "brand", Component: Page, loader: () => Promise.reject(failure), action: () => ({ error: "Koneksi terputus." }) }]);
+    await router.navigate("/brand");
+    failure = new ConnectionError("no response");
+    await send(router, "/brand");
+    expect(Object.values(router.state.errors ?? {})).toMatchObject([{ status: 404 }]);
   });
 
   it("keeps its data when the server fails", async () => {
