@@ -181,9 +181,13 @@ func New(cfg Config, ids *identity.Service) http.Handler {
 			r.Get("/brands/{brandID}/publication-packages/{packageID}/subtitles", s.servePackageVideo(true))
 			r.Post("/brands/{brandID}/publication-packages/{packageID}/approvals", s.decidePackage)
 			r.Post("/brands/{brandID}/publication-packages/{packageID}/submissions", s.submitPackage)
+			r.Post("/brands/{brandID}/video-versions/{videoVersionID}/package-submissions", s.submitVideoPackages)
+			r.Post("/brands/{brandID}/video-versions/{videoVersionID}/package-approvals", s.decideVideoPackages)
 			r.Post("/brands/{brandID}/publication-packages/{packageID}/caption-drafts", s.draftCaption)
 			r.Post("/brands/{brandID}/publication-packages/{packageID}/intents", s.scheduleIntent)
 			r.Get("/brands/{brandID}/publication-intents", s.listIntents)
+			r.Put("/brands/{brandID}/publication-intents/{intentID}/schedule", s.rescheduleIntent)
+			r.Post("/brands/{brandID}/publication-intents/{intentID}/cancellations", s.cancelIntent)
 			r.Post("/brands/{brandID}/publication-intents/{intentID}/retries", s.retryIntent)
 			r.Get("/brands/{brandID}/publication-intents/{intentID}/upload-package", s.downloadUploadPackage)
 			r.Post("/brands/{brandID}/publication-intents/{intentID}/upload-proofs", s.recordUploadProof)
@@ -605,6 +609,7 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 	var claimsErr *assembly.ClaimsError
 	var storyboardGate *storyboard.GateError
 	var captionErr *publication.CaptionError
+	var refusal *publication.Refusal
 	var invalidMetrics *publication.InvalidError
 	switch {
 	case errors.As(err, &throttled):
@@ -660,24 +665,20 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 		writeError(w, http.StatusBadGateway, "instagram_unreachable")
 	case errors.Is(err, publication.ErrAccountExists):
 		writeError(w, http.StatusConflict, "account_exists")
-	case errors.Is(err, publication.ErrNotDraft):
-		writeError(w, http.StatusConflict, "package_not_draft")
-	case errors.Is(err, publication.ErrNotSubmitted):
-		writeError(w, http.StatusConflict, "package_not_submitted")
-	case errors.Is(err, publication.ErrApprovalNotRequired):
-		writeError(w, http.StatusConflict, "approval_not_required")
+	case errors.As(err, &refusal):
+		writeError(w, http.StatusConflict, refusal.Code)
 	case errors.Is(err, publication.ErrCommentRequired):
 		writeError(w, http.StatusBadRequest, "comment_required")
-	case errors.Is(err, publication.ErrAlreadyDecided):
-		writeError(w, http.StatusConflict, "already_decided")
-	case errors.Is(err, publication.ErrRevisionRequested):
-		writeError(w, http.StatusConflict, "package_revision_requested")
 	case errors.Is(err, publication.ErrNotApproved):
 		writeError(w, http.StatusConflict, "package_not_approved")
 	case errors.Is(err, publication.ErrAlreadyScheduled):
 		writeError(w, http.StatusConflict, "already_scheduled")
 	case errors.Is(err, publication.ErrNotRetryable):
 		writeError(w, http.StatusConflict, "not_retryable")
+	case errors.Is(err, publication.ErrSendStarted):
+		writeError(w, http.StatusConflict, "send_started")
+	case errors.Is(err, publication.ErrScheduleEnded):
+		writeError(w, http.StatusConflict, "schedule_ended")
 	case errors.Is(err, publication.ErrTakedownExists):
 		writeError(w, http.StatusConflict, "takedown_task_exists")
 	case errors.Is(err, publication.ErrNotLive):
@@ -686,8 +687,6 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 		writeError(w, http.StatusConflict, "not_upload_ready")
 	case errors.Is(err, publication.ErrRevalidationFailed):
 		writeError(w, http.StatusConflict, "revalidation_failed")
-	case errors.Is(err, publication.ErrCaptionEmpty):
-		writeError(w, http.StatusConflict, "caption_required")
 	case errors.Is(err, publication.ErrInvalidInput):
 		writeError(w, http.StatusBadRequest, "invalid_input")
 	case errors.Is(err, storyboard.ErrPlannerUnavailable):

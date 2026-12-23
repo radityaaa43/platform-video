@@ -1121,6 +1121,98 @@ paths:
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
+  /brands/{brandId}/video-versions/{videoVersionId}/package-submissions:
+    parameters:
+      - { name: brandId, in: path, required: true, schema: { type: integer, format: int64 } }
+      - { name: videoVersionId, in: path, required: true, schema: { type: integer, format: int64 } }
+    post:
+      operationId: submitVideoPackages
+      summary: |
+        Submits the named draft packages of one Video Version together, each by the rules of submitPublicationPackage; an account
+        that is not named stays a draft. Each package is named with what the person read (version, caption, claims, cover). One
+        that says something else now is refused (package_changed), as is one without a caption (caption_required); the others are
+        submitted all the same. Sending the same request again records nothing twice. 400 invalid_input for no package, more
+        than 50 or the same one twice; 404 when one is not a package of this video, and then nothing is recorded. Editor and
+        Account Manager only. Records publication_package.submitted per package. Needs X-CSRF-Token.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [packages]
+              properties:
+                packages:
+                  type: array
+                  minItems: 1
+                  maxItems: 50
+                  items:
+                    type: object
+                    required: [packageId, version, caption, claimIds, coverMs]
+                    properties:
+                      packageId: { type: integer, format: int64 }
+                      version: { type: integer, minimum: 1 }
+                      caption: { type: string, maxLength: 2200 }
+                      claimIds:
+                        type: array
+                        maxItems: 10
+                        items: { type: integer, format: int64 }
+                      coverMs: { type: integer, minimum: 0 }
+      responses:
+        "200":
+          description: What happened to each package, in id order.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PackageResults" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  /brands/{brandId}/video-versions/{videoVersionId}/package-approvals:
+    parameters:
+      - { name: brandId, in: path, required: true, schema: { type: integer, format: int64 } }
+      - { name: videoVersionId, in: path, required: true, schema: { type: integer, format: int64 } }
+    post:
+      operationId: decideVideoPackages
+      summary: |
+        A Brand Approver decides once on the named packages of one Video Version, by the rules of decidePublicationPackage. The
+        decision, with its comment, is recorded per package under the mandate version that package was submitted under; an account
+        that is not named stays undecided. Each package is named with the version the person read: one with a newer version is
+        refused (package_changed), as is one that cannot take this decision (package_not_submitted, approval_not_required,
+        already_decided for another decision or comment, package_revision_requested); the others are recorded all the same. Sending the same
+        request again records nothing twice. 400 comment_required for a Revision Request without a comment; 400 invalid_input for no
+        package, more than 50 or the same one twice; 404 when one is not a package of this video, and then nothing is recorded.
+        Records publication_package.approved or publication_package.revision_requested per package. Needs X-CSRF-Token.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision, packages]
+              properties:
+                decision: { type: string, enum: [approved, revision_requested] }
+                comment: { type: string, maxLength: 1000, description: Required for revision_requested. }
+                packages:
+                  type: array
+                  minItems: 1
+                  maxItems: 50
+                  items:
+                    type: object
+                    required: [packageId, version]
+                    properties:
+                      packageId: { type: integer, format: int64 }
+                      version: { type: integer, minimum: 1 }
+      responses:
+        "200":
+          description: What happened to each package, in id order.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PackageResults" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
   /brands/{brandId}/publication-packages/{packageId}/caption-drafts:
     parameters:
       - { name: brandId, in: path, required: true, schema: { type: integer, format: int64 } }
@@ -1160,7 +1252,7 @@ paths:
         the publish worker acts on (400 invalid_input for a time that is not in the future, a zone that is not an IANA name or a
         local time that is not "YYYY-MM-DDTHH:MM"). The version must be submitted (409 package_not_submitted) and approved, or
         need no Approval (409 package_not_approved), and its account must be an Instagram account connected through the API or a
-        manual TikTok account (409 not_connected); a due TikTok intent becomes upload_ready, not sent. A time after the Video Version's Purge Deadline (7 days after its first Post went live) is refused (409 after_purge_deadline), and a Purged Video Version too (409 video_version_purged). A version has one live intent at a time (409 already_scheduled); one that is held or failed leaves
+        manual TikTok account (409 not_connected); a due TikTok intent becomes upload_ready, not sent. A time after the Video Version's Purge Deadline (7 days after its first Post went live) is refused (409 after_purge_deadline), and a Purged Video Version too (409 video_version_purged). A version has one live intent at a time (409 already_scheduled); one that is held, failed or cancelled leaves
         room for a new intent. The worker revalidates just before sending. Account Manager and Publisher only. Records
         publication_intent.scheduled. Needs X-CSRF-Token.
       requestBody:
@@ -1210,6 +1302,58 @@ paths:
         "401": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
+  /brands/{brandId}/publication-intents/{intentId}/schedule:
+    parameters:
+      - { name: brandId, in: path, required: true, schema: { type: integer, format: int64 } }
+      - { name: intentId, in: path, required: true, schema: { type: integer, format: int64 } }
+    put:
+      operationId: reschedulePublicationIntent
+      summary: |
+        Moves a scheduled intent to another local time, under the same checks and errors as schedulePublicationPackage. 409
+        send_started once its post is being sent, uncertain or live, or its package is upload_ready; 409 schedule_ended for an
+        intent that is held, failed or cancelled. Account Manager and Publisher only. Records publication_intent.rescheduled.
+        Needs X-CSRF-Token.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [localTime, timeZone]
+              properties:
+                localTime: { type: string, example: "2026-12-15T10:00", description: "The wall-clock time in timeZone, as YYYY-MM-DDTHH:MM." }
+                timeZone: { type: string, example: Asia/Jakarta, description: "An IANA zone name." }
+      responses:
+        "200":
+          description: The Publication Intent at its new time.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PublicationIntent" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /brands/{brandId}/publication-intents/{intentId}/cancellations:
+    parameters:
+      - { name: brandId, in: path, required: true, schema: { type: integer, format: int64 } }
+      - { name: intentId, in: path, required: true, schema: { type: integer, format: int64 } }
+    post:
+      operationId: cancelPublicationIntent
+      summary: |
+        Cancels an intent that is scheduled or upload_ready: nothing is sent, and its package version can be scheduled again. 409
+        send_started once its post is being sent, uncertain or live; 409 schedule_ended for an intent that is held, failed or
+        cancelled already. Account Manager and Publisher only. Records publication_intent.cancelled. Needs X-CSRF-Token.
+      responses:
+        "200":
+          description: The Publication Intent, cancelled.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PublicationIntent" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
   /brands/{brandId}/publication-intents/{intentId}/retries:
     parameters:
       - { name: brandId, in: path, required: true, schema: { type: integer, format: int64 } }
@@ -3422,7 +3566,7 @@ components:
         already_assigned, user_not_found, cannot_disable_self, mandate_changed,
         forbidden, not_found, name_taken, already_revoked, too_many_attempts, internal_error, and for a rejected reference
         import: file_too_large, unsupported_type, invalid_image, invalid_video, invalid_audio. Library locks: gate_failed,
-        version_locked, character_version_not_locked. Storyboards: shot_limit, version_locked, storyboard_changed, draft_provider_failed, draft_outcome_unknown, draft_invalid_plan, planner_unavailable. Publication Packages: account_exists, package_not_draft, caption_in_flight, caption_required, captioner_unavailable, caption_provider_failed, caption_outcome_unknown, caption_invalid_caption. Approval: package_not_submitted, approval_not_required, already_decided, package_revision_requested, comment_required. Publishing: package_not_approved, already_scheduled, not_retryable, not_connected.
+        version_locked, character_version_not_locked. Storyboards: shot_limit, version_locked, storyboard_changed, draft_provider_failed, draft_outcome_unknown, draft_invalid_plan, planner_unavailable. Publication Packages: account_exists, package_not_draft, caption_in_flight, caption_required, captioner_unavailable, caption_provider_failed, caption_outcome_unknown, caption_invalid_caption. Approval: package_not_submitted, approval_not_required, already_decided, package_revision_requested, comment_required. Publishing: package_not_approved, already_scheduled, not_retryable, not_connected, send_started, schedule_ended.
       content:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
@@ -3566,7 +3710,8 @@ components:
         failed: see holds), upload_ready (a manual channel, TikTok until the Direct Post audit passes: the package waits for a person
         to upload it and record proof; shown as "Siap diunggah manual"), sent (the channel accepted it), published (live;
         externalPostId is set; for a manual channel only after manualProof is recorded), failed (the channel refused it or could not
-        process it) or uncertain (the outcome of a send is unknown and is reconciled before any retry).
+        process it), uncertain (the outcome of a send is unknown and is reconciled before any retry) or cancelled (a person ended it
+        before anything was sent).
       required: [id, packageId, packageVersionId, version, account, variant, localTime, timeZone, scheduledAt, status, publicationStatus, operationId, createdAt, automatic, holds, takedownTasks, attempts]
       properties:
         id: { type: integer, format: int64 }
@@ -3594,7 +3739,7 @@ components:
         localTime: { type: string, example: "2026-12-15T10:00", description: "The wall-clock time the Publisher chose, in timeZone." }
         timeZone: { type: string, example: Asia/Jakarta }
         scheduledAt: { type: string, format: date-time, description: "The same moment in UTC." }
-        status: { type: string, enum: [scheduled, held, upload_ready, sent, published, failed, uncertain] }
+        status: { type: string, enum: [scheduled, held, upload_ready, sent, published, failed, uncertain, cancelled] }
         publicationStatus: { $ref: "#/components/schemas/PublicationStatus" }
         operationId: { type: string, description: "The key every send of this intent carries, so the channel can be asked whether a send reached it." }
         externalPostId: { type: string, description: "The channel's ID of the post, stored before the intent counts as published." }
@@ -3646,12 +3791,12 @@ components:
               finishedAt: { type: string, format: date-time }
     PublicationStatus:
       type: string
-      enum: [draft, waiting_for_approval, revision_requested, approved, scheduled, upload_ready, sending, uncertain, failed, on_hold, live]
+      enum: [draft, waiting_for_approval, revision_requested, approved, scheduled, upload_ready, sending, uncertain, failed, on_hold, live, cancelled]
       description: |
         Where a Publication Package stands, from draft through approval and schedule to its Post; the one status to show for it.
         approved also covers a package submitted under a mandate that waives Approval. upload_ready waits for a Publisher to
-        upload it by hand; uncertain means the channel may have accepted the send; on_hold means its Post was held back. A
-        Revision Request outranks the schedule.
+        upload it by hand; uncertain means the channel may have accepted the send; on_hold means its Post was held back;
+        cancelled is only ever the status of an intent, for its package is approved again. A Revision Request outranks the schedule.
     PublicationPackage:
       type: object
       description: |
@@ -3727,6 +3872,22 @@ components:
               comment: { type: string }
               mandateVersion: { type: integer }
               decidedAt: { type: string, format: date-time }
+    PackageResults:
+      type: object
+      required: [results]
+      properties:
+        results:
+          type: array
+          items:
+            type: object
+            required: [outcome, package]
+            properties:
+              outcome:
+                type: string
+                enum: [recorded, already_recorded, refused]
+                description: already_recorded when the same was on record before this request; refused comes with an error.
+              error: { type: string, description: Why the package was refused. }
+              package: { $ref: "#/components/schemas/PublicationPackage" }
     PublicationPackageDetail:
       description: A package with the script of its video.
       allOf:
@@ -5042,9 +5203,19 @@ components:
         generation_limit_reached points at a Shot (versionId, shotId, shotPosition and step are present). purge_deadline is a Purge
         Deadline reminder for an Agency Admin and points at a Video Version (videoVersionId, videoVersion and stage are present):
         day_5 five days after its first Post went live, overdue once the Purge Deadline has passed.
+
+        The other kinds are handoffs: an event that gives the next person something to do. Each active person is told once per event, and never of
+        one they caused. The Editors are told of take_failed (a Take failed QC; versionId, shotId and shotPosition are present), video_failed (a
+        Video Version failed Final Video QC; videoVersionId and videoVersion are present) and revision_requested. The Brand Approvers the Brand
+        Mandate in force selects are told of package_to_decide (submitted). Whoever may schedule, the Account Managers and the Publishers the
+        mandate selects, is told of package_to_schedule (approved, unless Auto Publication scheduled it), publication_hold, manual_upload (a TikTok
+        package is upload-ready) and takedown_task. These package kinds carry packageId, channel and accountHandle; the last three also intentId.
+        A handoff never carries a QC reason, a comment or an email.
       properties:
         id: { type: integer, format: int64 }
-        kind: { type: string, enum: [generation_limit_reached, purge_deadline] }
+        kind:
+          type: string
+          enum: [generation_limit_reached, purge_deadline, take_failed, video_failed, revision_requested, package_to_decide, package_to_schedule, publication_hold, manual_upload, takedown_task]
         brandId: { type: integer, format: int64 }
         brandName: { type: string }
         campaignId: { type: integer, format: int64 }
@@ -5052,12 +5223,16 @@ components:
         adId: { type: integer, format: int64 }
         variantId: { type: integer, format: int64 }
         variantPosition: { type: integer }
-        versionId: { type: integer, format: int64, description: The Storyboard Version whose page shows the Shot. Only for generation_limit_reached. }
-        shotId: { type: integer, format: int64, description: Only for generation_limit_reached. }
-        shotPosition: { type: integer, description: Only for generation_limit_reached. }
+        versionId: { type: integer, format: int64, description: The Storyboard Version whose page shows the Shot. Only for generation_limit_reached and take_failed. }
+        shotId: { type: integer, format: int64, description: Only for generation_limit_reached and take_failed. }
+        shotPosition: { type: integer, description: Only for generation_limit_reached and take_failed. }
         step: { type: string, enum: [keyframe, action, talking], description: Only for generation_limit_reached. }
-        videoVersionId: { type: integer, format: int64, description: Only for purge_deadline. }
-        videoVersion: { type: integer, description: The Video Version's number. Only for purge_deadline. }
+        videoVersionId: { type: integer, format: int64, description: Only for purge_deadline and video_failed. }
+        videoVersion: { type: integer, description: The Video Version's number. Only for purge_deadline and video_failed. }
+        packageId: { type: integer, format: int64, description: Only for the package kinds. }
+        intentId: { type: integer, format: int64, description: "Only for publication_hold, manual_upload and takedown_task." }
+        channel: { type: string, enum: [instagram, tiktok], description: Only for the package kinds. }
+        accountHandle: { type: string, description: Only for the package kinds. }
         stage: { type: string, enum: [day_5, overdue], description: Only for purge_deadline. }
         createdAt: { type: string, format: date-time }
         readAt: { type: [string, "null"], format: date-time }

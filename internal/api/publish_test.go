@@ -123,6 +123,7 @@ type publishFixture struct {
 	*approvalFixture
 	fake      *instagram.Fake
 	reels     *instagram.FakeReels
+	channel   publication.Channel     // what the worker sends through; nil: reels
 	insights  *instagram.FakeInsights // nil: the worker syncs no Insights
 	clock     *workerClock
 	publisher *browser
@@ -164,8 +165,11 @@ func newPublishFixture(t *testing.T) *publishFixture {
 func (f *publishFixture) startWorker() {
 	f.e.t.Helper()
 	svc := &publication.Service{Pool: f.e.pool, Rights: &rights.Service{Pool: f.e.pool, Now: f.clock.now}, TokenKey: testTokenKey, Now: f.clock.now}
+	if f.channel == nil {
+		f.channel = f.reels
+	}
 	var err error
-	if f.worker, err = publication.NewPublisher(svc, f.reels, 10*time.Millisecond); err != nil {
+	if f.worker, err = publication.NewPublisher(svc, f.channel, 10*time.Millisecond); err != nil {
 		f.e.t.Fatal(err)
 	}
 	if f.insights != nil {

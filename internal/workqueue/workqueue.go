@@ -111,15 +111,13 @@ func (s *Service) Queue(ctx context.Context, actor access.Actor) ([]Item, error)
 			CoreMessage: h.CoreMessage, Channel: h.Channel, AccountHandle: h.AccountHandle})
 	}
 
-	inbox, err := s.Notes.List(ctx, actor)
+	limits, err := s.Notes.UnreadLimits(ctx, actor)
 	if err != nil {
 		return nil, err
 	}
-	for _, n := range inbox.Items {
-		if n.ReadAt == nil && n.Kind == notification.GenerationLimitReached {
-			out = append(out, Item{Kind: UnreadNotice, Count: 1, BrandID: n.BrandID, BrandName: n.BrandName, CampaignID: n.CampaignID, CampaignName: n.CampaignName,
-				AdID: n.AdID, VariantID: n.VariantID, VariantPosition: n.VariantPosition, ShotID: n.ShotID, ShotPosition: n.ShotPosition})
-		}
+	for _, n := range limits {
+		out = append(out, Item{Kind: UnreadNotice, Count: 1, BrandID: n.BrandID, BrandName: n.BrandName, CampaignID: n.CampaignID, CampaignName: n.CampaignName,
+			AdID: n.AdID, VariantID: n.VariantID, VariantPosition: n.VariantPosition, ShotID: n.ShotID, ShotPosition: n.ShotPosition})
 	}
 	if access.SeesEveryBrand(actor) { // the overdue reminder is only ever sent to Agency Admins; one who lost the role keeps none of the work
 		overdue, err := q.ListOverduePurges(ctx, actor.UserID)

@@ -34,7 +34,7 @@ export function groupWork(items: WorkItem[], qcReviewer: boolean): WorkGroup[] {
 }
 
 /** The page, and the place on it, where one item is done. */
-function itemLink(i: WorkItem): string {
+export function itemLink(i: Pick<WorkItem, "kind" | "brandId" | "campaignId" | "adId" | "variantId" | "shotId" | "packageId" | "intentId">): string {
   const campaign = `/brands/${i.brandId}/campaigns/${i.campaignId}`;
   const variant = `${campaign}/storyboards/${i.adId}?variant=${i.variantId}`; // the Storyboard route keeps the Variant in ?variant=
   switch (i.kind) {

@@ -36,7 +36,7 @@ SELECT p.id, p.video_version_id, vv.version AS video_version_number, vv.duration
        pv.id AS version_id, pv.version, pv.status, pv.caption, pv.caption_source, pv.cover_ms, pv.ai_disclosure, pv.created_at, pv.submitted_at,
        m.version AS mandate_version, m.approval_and_qc_required, m.approval_policy,
        COALESCE((SELECT i.status FROM publication_intents i WHERE i.package_id = p.id AND i.brand_id = p.brand_id AND i.package_version_id = pv.id
-                 ORDER BY (i.status IN ('held', 'failed')), i.id DESC LIMIT 1), '')::text AS intent_status
+                 ORDER BY (i.status IN ('held', 'failed', 'cancelled')), i.id DESC LIMIT 1), '')::text AS intent_status
 FROM publication_packages p
 JOIN LATERAL (
     SELECT x.id, x.version, x.status, x.caption, x.caption_source, x.cover_ms, x.ai_disclosure, x.created_at, x.submitted_at, x.mandate_id
@@ -67,7 +67,7 @@ SELECT var.id AS variant_id,
              WHEN EXISTS (SELECT 1 FROM package_approvals a WHERE a.package_version_id = pv.id AND a.brand_id = pv.brand_id AND a.completes) THEN 'approved'
              ELSE 'pending' END)::text AS approval,
        COALESCE((SELECT i.status FROM publication_intents i WHERE i.package_id = p.id AND i.brand_id = p.brand_id AND i.package_version_id = pv.id
-                 ORDER BY (i.status IN ('held', 'failed')), i.id DESC LIMIT 1), '')::text AS intent_status
+                 ORDER BY (i.status IN ('held', 'failed', 'cancelled')), i.id DESC LIMIT 1), '')::text AS intent_status
 FROM variants var
 JOIN storyboard_versions sv ON sv.variant_id = var.id AND sv.brand_id = var.brand_id
 JOIN video_versions vv ON vv.storyboard_version_id = sv.id AND vv.brand_id = sv.brand_id
@@ -90,6 +90,12 @@ SELECT p.id, vv.duration_ms, vv.storyboard_version_id
 FROM publication_packages p JOIN video_versions vv ON vv.id = p.video_version_id AND vv.brand_id = p.brand_id
 WHERE p.id = @id AND p.brand_id = @brand_id
 FOR UPDATE OF p;
+
+-- name: LockVideoPackages :many
+-- Locks the named packages of one Video Version in id order. Fewer rows than ids: one is not a package of this video.
+SELECT id FROM publication_packages
+WHERE brand_id = @brand_id AND video_version_id = @video_version_id AND id = ANY(@ids::bigint[])
+ORDER BY id FOR UPDATE;
 
 -- name: GetNewestPackageVersion :one
 SELECT id, version, status, caption, caption_source, cover_ms FROM publication_package_versions

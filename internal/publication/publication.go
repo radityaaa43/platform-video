@@ -23,6 +23,7 @@ import (
 	"github.com/radityaaa43/platform-video/internal/audit"
 	"github.com/radityaaa43/platform-video/internal/db"
 	"github.com/radityaaa43/platform-video/internal/mandate"
+	"github.com/radityaaa43/platform-video/internal/notification"
 	"github.com/radityaaa43/platform-video/internal/provider"
 	"github.com/radityaaa43/platform-video/internal/purge"
 	"github.com/radityaaa43/platform-video/internal/rights"
@@ -40,24 +41,33 @@ var (
 	// ErrAccountExists: the Brand has recorded this channel and handle already.
 	ErrAccountExists = errors.New("account already recorded")
 	// ErrNotDraft: the newest version of the package is submitted, so it cannot be changed, only followed by a new version.
-	ErrNotDraft = errors.New("publication package is not a draft")
+	ErrNotDraft = refuse("package_not_draft", "publication package is not a draft")
 	// ErrCaptionEmpty: a package without a caption is not submitted.
-	ErrCaptionEmpty = errors.New("publication package has no caption")
+	ErrCaptionEmpty = refuse("caption_required", "publication package has no caption")
 	// ErrDraftInFlight means a caption draft of the same version is still running, so a second paid call is not made.
 	ErrDraftInFlight = errors.New("a caption draft of this version is in flight")
 	// ErrCaptionerUnavailable means no caption writer is configured, so "Draf caption dengan AI" cannot run.
 	ErrCaptionerUnavailable = errors.New("no caption writer is configured")
 	// ErrNotSubmitted: the newest version of the package is a draft, which no Brand Approver decides on.
-	ErrNotSubmitted = errors.New("publication package is not submitted")
+	ErrNotSubmitted = refuse("package_not_submitted", "publication package is not submitted")
 	// ErrApprovalNotRequired: the mandate the version was submitted under waives Approval.
-	ErrApprovalNotRequired = errors.New("the mandate waives approval")
+	ErrApprovalNotRequired = refuse("approval_not_required", "the mandate waives approval")
 	// ErrCommentRequired: a Revision Request says what to change, so it carries a comment.
 	ErrCommentRequired = errors.New("a revision request needs a comment")
 	// ErrAlreadyDecided: this Brand Approver has decided on this version already; a decision is never changed.
-	ErrAlreadyDecided = errors.New("already decided")
+	ErrAlreadyDecided = refuse("already_decided", "already decided")
 	// ErrRevisionRequested: a Revision Request blocks the version, so nobody approves it.
-	ErrRevisionRequested = errors.New("a revision was requested")
+	ErrRevisionRequested = refuse("package_revision_requested", "a revision was requested")
+	// ErrChanged: the package is no longer what the person read, so nothing is recorded on it.
+	ErrChanged = refuse("package_changed", "the package changed since it was read")
 )
+
+// Refusal says why the state of one package does not allow what was asked. Code is what the API answers with.
+type Refusal struct{ Code, reason string }
+
+func (r *Refusal) Error() string { return r.reason }
+
+func refuse(code, reason string) error { return &Refusal{Code: code, reason: reason} }
 
 // CaptionError means a caption was not saved. Code is "claims" (it cites Approved Claims that are not approved and valid
 // for every SKU of the video; ClaimIDs lists them), "provider_failed" (the Provider refused), "outcome_unknown" (it may
@@ -501,7 +511,7 @@ func (s *Service) Submit(ctx context.Context, actor access.Actor, brandID, packa
 		if err := authorize(ctx, q, actor, brandID, access.ManagePackages); err != nil {
 			return err
 		}
-		if err := s.submit(ctx, tx, q, actor.UserID, brandID, packageID, 0); err != nil {
+		if err := s.submit(ctx, tx, q, actor.UserID, brandID, packageID, 0, nil); err != nil {
 			return err
 		}
 		var err error
@@ -522,7 +532,7 @@ func (s *Service) autoSubmit(ctx context.Context, actor access.Actor, brandID, v
 	cc, err := q.GetPackageCaptionContext(ctx, db.GetPackageCaptionContextParams{ID: versionID, BrandID: brandID})
 	if err == nil {
 		err = pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
-			return s.submit(ctx, tx, db.New(tx), actor.UserID, brandID, cc.PackageID, versionID)
+			return s.submit(ctx, tx, db.New(tx), actor.UserID, brandID, cc.PackageID, versionID, nil)
 		})
 	}
 	if err != nil && !errors.Is(err, errNotAutomatic) && !errors.Is(err, ErrNotDraft) && !errors.Is(err, ErrCaptionEmpty) {
@@ -533,8 +543,8 @@ func (s *Service) autoSubmit(ctx context.Context, actor access.Actor, brandID, v
 // submit is Submit's transaction body. A person's submit (autoVersionID 0) is authorized by the caller. The platform's own submit
 // names the one draft version it may submit, needs the mandate to waive Approval and turn Auto Publication on, is attributed to
 // the actor who caused the package, and says in its audit event that it was automatic. The draft check under the package lock
-// makes it happen at most once.
-func (s *Service) submit(ctx context.Context, tx pgx.Tx, q *db.Queries, actorID, brandID, packageID, autoVersionID int64) error {
+// makes it happen at most once. With seen, only the draft the person read is submitted.
+func (s *Service) submit(ctx context.Context, tx pgx.Tx, q *db.Queries, actorID, brandID, packageID, autoVersionID int64, seen *Seen) error {
 	automatic := autoVersionID != 0
 	if _, err := q.LockBrandForMandate(ctx, brandID); err != nil { // before the package lock, as in Decide
 		return err
@@ -547,6 +557,19 @@ func (s *Service) submit(ctx context.Context, tx pgx.Tx, q *db.Queries, actorID,
 	newest, err := q.GetNewestPackageVersion(ctx, db.GetNewestPackageVersionParams{PackageID: packageID, BrandID: brandID})
 	if err != nil {
 		return err
+	}
+	if seen != nil {
+		cited, err := q.ListPackageClaims(ctx, db.ListPackageClaimsParams{BrandID: brandID, VersionIds: []int64{newest.ID}})
+		if err != nil {
+			return err
+		}
+		same := slices.EqualFunc(cited, slices.Sorted(slices.Values(seen.ClaimIDs)), func(c db.ListPackageClaimsRow, id int64) bool { return c.ClaimID == id })
+		if newest.Version != seen.Version || newest.Caption != seen.Caption || int(newest.CoverMs) != seen.CoverMs || !same {
+			return ErrChanged
+		}
+		if newest.Status == "submitted" {
+			return errAlreadyRecorded
+		}
 	}
 	if newest.Status != "draft" || automatic && newest.ID != autoVersionID { // an Editor's newer draft is theirs to submit
 		return ErrNotDraft
@@ -576,7 +599,7 @@ func (s *Service) submit(ctx context.Context, tx pgx.Tx, q *db.Queries, actorID,
 	if !inForce.ApprovalAndQCRequired { // submitting is the final passed state when Approval is waived
 		return s.autoSchedule(ctx, tx, q, actorID, brandID, packageID, newest.ID)
 	}
-	return nil
+	return notification.Tell(ctx, q, notification.Handoff{Kind: notification.PackageToDecide, BrandID: brandID, ActorID: actorID, PackageVersionID: newest.ID})
 }
 
 // DraftCaption asks the caption writer for the newest version of a package, which must be a draft. The call is paid: it is
@@ -756,88 +779,106 @@ func (s *Service) Decide(ctx context.Context, actor access.Actor, brandID, packa
 		if err := authorize(ctx, q, actor, brandID, access.DecidePackages); err != nil {
 			return err
 		}
-		// Brand first, then package, the order Submit takes them: a decision and a mandate change never read each other half done.
-		if _, err := q.LockBrandForMandate(ctx, brandID); err != nil {
+		if err := s.decide(ctx, tx, q, actor, brandID, Seen{PackageID: packageID}, decision, comment); err != nil {
 			return err
 		}
-		deciding, err := q.ListDecidingApprovers(ctx, brandID)
-		if err != nil {
-			return err
-		}
-		if !slices.Contains(deciding, actor.UserID) {
-			return access.ErrForbidden
-		}
-		comment = strings.TrimSpace(comment)
-		switch {
-		case decision != "approved" && decision != "revision_requested", utf8.RuneCountInString(comment) > maxComment:
-			return ErrInvalidInput
-		case decision == "revision_requested" && comment == "":
-			return ErrCommentRequired
-		}
-		if _, err := q.LockPackage(ctx, db.LockPackageParams{ID: packageID, BrandID: brandID}); errors.Is(err, pgx.ErrNoRows) {
-			return access.ErrNotVisible
-		} else if err != nil {
-			return err
-		}
-		newest, err := q.GetNewestVersionApproval(ctx, db.GetNewestVersionApprovalParams{PackageID: packageID, BrandID: brandID})
-		if err != nil {
-			return err
-		}
-		switch {
-		case newest.Status != "submitted":
-			return ErrNotSubmitted
-		case !newest.ApprovalAndQcRequired.Bool:
-			return ErrApprovalNotRequired
-		}
-		prior, err := q.ListPackageDecisions(ctx, db.ListPackageDecisionsParams{BrandID: brandID, VersionIds: []int64{newest.ID}})
-		if err != nil {
-			return err
-		}
-		approvedBy, completed, revised := map[int64]bool{}, false, false
-		for _, d := range prior {
-			switch {
-			case d.ApproverID == actor.UserID:
-				return ErrAlreadyDecided
-			case d.Decision == "revision_requested":
-				revised = true
-			default:
-				approvedBy[d.ApproverID] = true
-			}
-			completed = completed || d.Completes
-		}
-		if revised && decision == "approved" {
-			return ErrRevisionRequested
-		}
-		completes := false
-		if decision == "approved" && !completed {
-			approvedBy[actor.UserID] = true
-			completes = newest.ApprovalPolicy.String == "any" || slices.IndexFunc(deciding, func(id int64) bool { return !approvedBy[id] }) < 0
-		}
-		_, err = q.InsertPackageApproval(ctx, db.InsertPackageApprovalParams{BrandID: brandID, PackageVersionID: newest.ID, ApproverID: actor.UserID,
-			MandateID: newest.MandateID.Int64, Decision: decision, Comment: comment, Completes: completes})
-		var pgErr *pgconn.PgError
-		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
-			return ErrAlreadyDecided
-		} else if err != nil {
-			return err
-		}
-		action := "publication_package.approved"
-		if decision == "revision_requested" {
-			action = "publication_package.revision_requested"
-		}
-		if err := audit.Record(ctx, q, audit.Event{Actor: actor.UserID, Action: action, Brand: brandID, SubjectType: "publication_package", SubjectID: packageID,
-			Metadata: map[string]string{"version": itoa(int64(newest.Version)), "mandateVersion": itoa(int64(newest.MandateVersion.Int32)), "policy": newest.ApprovalPolicy.String, "completes": strconv.FormatBool(completes)}}); err != nil {
-			return err
-		}
-		if completes {
-			if err := s.autoSchedule(ctx, tx, q, actor.UserID, brandID, packageID, newest.ID); err != nil {
-				return err
-			}
-		}
+		var err error
 		out, err = one(ctx, q, actor, brandID, packageID)
 		return err
 	})
 	return out, err
+}
+
+// decide is Decide's transaction body; the caller has authorized the actor for the Brand. With a version in seen, only that
+// version is decided on.
+func (s *Service) decide(ctx context.Context, tx pgx.Tx, q *db.Queries, actor access.Actor, brandID int64, seen Seen, decision, comment string) error {
+	// Brand first, then package, the order Submit takes them: a decision and a mandate change never read each other half done.
+	if _, err := q.LockBrandForMandate(ctx, brandID); err != nil {
+		return err
+	}
+	deciding, err := q.ListDecidingApprovers(ctx, brandID)
+	if err != nil {
+		return err
+	}
+	if !slices.Contains(deciding, actor.UserID) {
+		return access.ErrForbidden
+	}
+	comment = strings.TrimSpace(comment)
+	switch {
+	case decision != "approved" && decision != "revision_requested", utf8.RuneCountInString(comment) > maxComment:
+		return ErrInvalidInput
+	case decision == "revision_requested" && comment == "":
+		return ErrCommentRequired
+	}
+	if _, err := q.LockPackage(ctx, db.LockPackageParams{ID: seen.PackageID, BrandID: brandID}); errors.Is(err, pgx.ErrNoRows) {
+		return access.ErrNotVisible
+	} else if err != nil {
+		return err
+	}
+	newest, err := q.GetNewestVersionApproval(ctx, db.GetNewestVersionApprovalParams{PackageID: seen.PackageID, BrandID: brandID})
+	if err != nil {
+		return err
+	}
+	switch {
+	case seen.Version != 0 && newest.Version != seen.Version:
+		return ErrChanged
+	case newest.Status != "submitted":
+		return ErrNotSubmitted
+	case !newest.ApprovalAndQcRequired.Bool:
+		return ErrApprovalNotRequired
+	}
+	prior, err := q.ListPackageDecisions(ctx, db.ListPackageDecisionsParams{BrandID: brandID, VersionIds: []int64{newest.ID}})
+	if err != nil {
+		return err
+	}
+	approvedBy, completed, revised := map[int64]bool{}, false, false
+	for _, d := range prior {
+		switch {
+		case d.ApproverID == actor.UserID && seen.Version != 0 && d.Decision == decision && d.Comment == comment:
+			return errAlreadyRecorded
+		case d.ApproverID == actor.UserID:
+			return ErrAlreadyDecided
+		case d.Decision == "revision_requested":
+			revised = true
+		default:
+			approvedBy[d.ApproverID] = true
+		}
+		completed = completed || d.Completes
+	}
+	if revised && decision == "approved" {
+		return ErrRevisionRequested
+	}
+	completes := false
+	if decision == "approved" && !completed {
+		approvedBy[actor.UserID] = true
+		completes = newest.ApprovalPolicy.String == "any" || slices.IndexFunc(deciding, func(id int64) bool { return !approvedBy[id] }) < 0
+	}
+	_, err = q.InsertPackageApproval(ctx, db.InsertPackageApprovalParams{BrandID: brandID, PackageVersionID: newest.ID, ApproverID: actor.UserID,
+		MandateID: newest.MandateID.Int64, Decision: decision, Comment: comment, Completes: completes})
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+		return ErrAlreadyDecided
+	} else if err != nil {
+		return err
+	}
+	action, next := "publication_package.approved", notification.Handoff{BrandID: brandID, ActorID: actor.UserID, PackageVersionID: newest.ID}
+	if decision == "revision_requested" {
+		action, next.Kind = "publication_package.revision_requested", notification.RevisionRequested
+	}
+	if err := audit.Record(ctx, q, audit.Event{Actor: actor.UserID, Action: action, Brand: brandID, SubjectType: "publication_package", SubjectID: seen.PackageID,
+		Metadata: map[string]string{"version": itoa(int64(newest.Version)), "mandateVersion": itoa(int64(newest.MandateVersion.Int32)), "policy": newest.ApprovalPolicy.String, "completes": strconv.FormatBool(completes)}}); err != nil {
+		return err
+	}
+	if completes {
+		if err := s.autoSchedule(ctx, tx, q, actor.UserID, brandID, seen.PackageID, newest.ID); err != nil {
+			return err
+		}
+		next.Kind = notification.PackageToSchedule // after autoSchedule: a version it scheduled waits for nobody
+	}
+	if next.Kind == "" {
+		return nil
+	}
+	return notification.Tell(ctx, q, next)
 }
 
 // ScriptLine is what one Shot of the video says.

@@ -53,8 +53,8 @@ ORDER BY n.id;
 -- Everything handed from one person to the next that waits for @user_id, in one query over their Brands: what each kind means is
 -- said where it is picked below. mine is the one place that says what the person may do in a Brand, from the roles the access
 -- policy gives for each action, so no row of a Brand without such a role is ever read.
--- packages is the newest version of each package with the newest Publication Intent of that version (a version has at most one live
--- intent, and only a held or failed one is followed by another). current is false once a newer Video Version of the Variant has
+-- packages is the newest version of each package with the Publication Intent of that version that ListPublicationPackages reads: the
+-- live one, else the newest. current is false once a newer Video Version of the Variant has
 -- packages, or the video is Purged: the older package is then no work to submit, revise or schedule. A Brand Approver is
 -- still asked about it, as on the Persetujuan ("Approvals") page.
 -- shortcut: the first 200 only, most urgent kind first, and no paging; page it when a person has more waiting than that.
@@ -94,7 +94,8 @@ WITH mine AS (
     JOIN storyboard_versions sv ON sv.id = vv.storyboard_version_id
     LEFT JOIN brand_mandate_versions m ON m.id = pv.mandate_id
     LEFT JOIN LATERAL (
-        SELECT i.id, i.status FROM publication_intents i WHERE i.package_id = p.id AND i.package_version_id = pv.id ORDER BY i.id DESC LIMIT 1
+        SELECT i.id, i.status FROM publication_intents i WHERE i.package_id = p.id AND i.package_version_id = pv.id
+        ORDER BY (i.status IN ('held', 'failed', 'cancelled')), i.id DESC LIMIT 1
     ) last ON true
     WHERE mine.packages OR mine.publishes OR mine.decides
 ), handoffs (urgency, kind, brand_id, campaign_id, variant_id, package_id, intent_id, amount) AS (
@@ -123,13 +124,13 @@ WITH mine AS (
     JOIN intent_variants iv ON iv.intent_id = i.id
     WHERE mine.publishes
     UNION ALL
-    -- Approved (or Approval waived), on a connected Instagram or a manual TikTok account, and never scheduled or refused by the channel. An
+    -- Approved (or Approval waived), on a connected Instagram or a manual TikTok account, and never scheduled, cancelled or refused by the channel. An
     -- expired token does not hide it: the person has to reconnect the account, not be told there is nothing to do.
     SELECT 5, 'package_to_schedule', k.brand_id, NULL, k.variant_id, k.id, NULL, 1
     FROM packages k
     WHERE k.publishes AND k.current AND k.status = 'submitted' AND k.deliverable
       AND (NOT k.approval_required OR k.approved AND NOT k.revised)
-      AND (k.intent_status IS NULL OR k.intent_status = 'failed')
+      AND (k.intent_status IS NULL OR k.intent_status IN ('failed', 'cancelled'))
     UNION ALL
     -- A Revision Request no newer version answers.
     SELECT 6, 'revision_requested', k.brand_id, NULL, k.variant_id, k.id, NULL, 1

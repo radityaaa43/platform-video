@@ -16,4 +16,5 @@ export const publicationStatus: Record<PublicationStatus, { label: string; tone:
   failed: { label: "Gagal dikirim", tone: "fail" },
   on_hold: { label: "Posting ditahan", tone: "waiting" },
   live: { label: "Tayang", tone: "pass" },
+  cancelled: { label: "Dibatalkan", tone: "neutral" }, // a schedule only: its package is approved again
 };

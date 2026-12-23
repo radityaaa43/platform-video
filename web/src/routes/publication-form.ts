@@ -9,6 +9,22 @@ export type PackageResult = { ok: true; message: string } | { error: string; fie
 export const channelLabel: Record<string, string> = { instagram: "Instagram", tiktok: "TikTok" };
 export const captionSourceLabel: Record<PublicationPackage["captionSource"], string> = { none: "Belum ada caption", ai: "Draf AI", editor: "Ditulis Editor" };
 
+/** The account of a package or a schedule: "Instagram @lumbung.oat". Two accounts of a Brand often share their handle. */
+export const accountName = (p: { account: { channel: string; handle: string } }) => `${channelLabel[p.account.channel]} @${p.account.handle}`;
+
+export const listFormat = new Intl.ListFormat("id-ID");
+/** "Instagram @a, TikTok @a, dan TikTok @b". */
+export const accountNames = (packages: Pick<PublicationPackage, "account">[]) => listFormat.format(packages.map(accountName));
+
+/** By channel, then by handle: the order in which the accounts of a video are shown. */
+export const byAccount = (a: PublicationPackage, b: PublicationPackage) => a.account.channel.localeCompare(b.account.channel) || a.account.handle.localeCompare(b.account.handle);
+
+/** The page that shows one video with all its accounts, where the Editor submits and the Brand Approver decides. Any package of the video opens it. */
+export const reviewLink = (brandId: number, p: PublicationPackage) => `/brands/${brandId}/approvals/${p.id}`;
+
+/** The Variant page's package tab for a package. */
+export const packageLink = (brandId: number, p: PublicationPackage) => `/brands/${brandId}/campaigns/${p.variant.campaignId}/storyboards/${p.variant.adId}?variant=${p.variant.id}&tab=paket`;
+
 export const maxCaption = 2200;
 export const maxHandle = 100;
 export const invalidCaption = `Caption paling banyak ${maxCaption} karakter.`;
@@ -36,6 +52,12 @@ export function readPackage(form: FormData, durationMs: number): { caption: stri
   const coverMs = coverMsFrom(String(form.get("coverSeconds") ?? ""), durationMs);
   if (coverMs === null) return { error: invalidCover };
   return { caption, claimIds: form.getAll("claimId").map(Number), coverMs };
+}
+
+/** Whether a package form says something else than the package saved last. */
+export function packageEdited(form: FormData, p: PublicationPackage): boolean {
+  const now = readPackage(form, p.durationMs);
+  return "error" in now || now.caption !== p.caption.trim() || now.coverMs !== p.coverMs || now.claimIds.length !== p.claims.length || p.claims.some((c) => !now.claimIds.includes(c.id));
 }
 
 const expiryFormat = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium" });
@@ -90,7 +112,7 @@ export const instagramOutcome: Record<string, { error: boolean; text: string }> 
 
 export type PublicationIntent = components["schemas"]["PublicationIntent"];
 
-/** Intents that still hold their package version: another cannot be scheduled until one ends or is held or fails. */
+/** Intents that still hold their package version: another cannot be scheduled until one ends or is held, fails or is cancelled. */
 const liveStatuses: PublicationIntent["status"][] = ["scheduled", "upload_ready", "sent", "published", "uncertain"];
 
 /** Packages a Publisher can schedule now: submitted, approved (or Approval waived), on a connected Instagram account or a manual TikTok account, with no live intent. */
@@ -144,16 +166,24 @@ export const timeZones = [
 
 export const invalidSchedule = "Pilih package, tanggal dan jam yang belum lewat.";
 
-/** The schedule request for a form: "YYYY-MM-DDTHH:MM" in an Indonesian zone, a future time, and a package. */
-export function readSchedule(form: FormData, now: Date = new Date()): { packageId: number; localTime: string; timeZone: string } | { error: string } {
-  const packageId = Number(form.get("packageId"));
+export const invalidTime = "Pilih tanggal dan jam yang belum lewat.";
+
+/** The time of a schedule form: "YYYY-MM-DDTHH:MM" in an Indonesian zone, in the future. */
+export function readTime(form: FormData, now: Date = new Date()): { localTime: string; timeZone: string } | { error: string } {
   const localTime = String(form.get("localTime") ?? "");
   const timeZone = String(form.get("timeZone") ?? "");
-  if (!Number.isInteger(packageId) || packageId <= 0 || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(localTime) || !timeZones.some((z) => z.value === timeZone)) return { error: invalidSchedule };
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(localTime) || !timeZones.some((z) => z.value === timeZone)) return { error: invalidTime };
   // The instant of that wall-clock time in its zone; the API checks it again against its own clock.
   const instant = Date.parse(`${localTime}:00${zoneOffset[timeZone]}`);
-  if (!(instant > now.getTime())) return { error: invalidSchedule };
-  return { packageId, localTime, timeZone };
+  return instant > now.getTime() ? { localTime, timeZone } : { error: invalidTime };
+}
+
+/** The schedule request for a form: a time and a package. */
+export function readSchedule(form: FormData, now: Date = new Date()): { packageId: number; localTime: string; timeZone: string } | { error: string } {
+  const packageId = Number(form.get("packageId"));
+  const time = readTime(form, now);
+  if (!Number.isInteger(packageId) || packageId <= 0 || "error" in time) return { error: invalidSchedule };
+  return { packageId, ...time };
 }
 
 // Indonesia has no daylight saving, so a fixed offset is exact.

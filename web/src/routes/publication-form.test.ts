@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { accountHandle, accountStatus, autoSkipped, coverMsFrom, coverSeconds, invalidSchedule, localWhen, readPackage, readProof, readiness, publicationSummary, readSchedule, schedulable, showAttempts, splitSuperseded, type BrandAccount, type PublicationIntent, type PublicationPackage } from "@/routes/publication-form";
+import { accountHandle, accountName, accountStatus, autoSkipped, coverMsFrom, coverSeconds, invalidSchedule, invalidTime, localWhen, packageEdited, readPackage, readProof, readiness, publicationSummary, readSchedule, readTime, schedulable, showAttempts, splitSuperseded, type BrandAccount, type PublicationIntent, type PublicationPackage } from "@/routes/publication-form";
 
 describe("accountHandle", () => {
   it("treats @name and name as one account", () => {
@@ -39,6 +39,23 @@ describe("readPackage", () => {
   it("names the problem for a cover outside the video or a caption that is too long", () => {
     expect(readPackage(form([["caption", "x"], ["coverSeconds", "9"]]), 5000)).toHaveProperty("error");
     expect(readPackage(form([["caption", "x".repeat(2201)], ["coverSeconds", "1"]]), 5000)).toHaveProperty("error");
+  });
+});
+
+describe("packageEdited", () => {
+  const saved = { caption: "Halo", claims: [{ id: 4, version: 1, text: "Lembap 24 jam" }], coverMs: 1000, durationMs: 5000 } as PublicationPackage;
+  const typed = (caption: string, claimIds: number[], cover: string) => {
+    const f = new FormData();
+    f.set("caption", caption);
+    f.set("coverSeconds", cover);
+    claimIds.forEach((id) => f.append("claimId", String(id)));
+    return f;
+  };
+  it("is false for the saved values, however they are typed", () => {
+    expect(packageEdited(typed("Halo ", [4], "1,0"), saved)).toBe(false);
+  });
+  it("is true for another caption, claim or cover, or one that cannot be saved", () => {
+    for (const f of [typed("Hai", [4], "1"), typed("Halo", [], "1"), typed("Halo", [7], "1"), typed("Halo", [4], "2"), typed("Halo", [4], "9")]) expect(packageEdited(f, saved)).toBe(true);
   });
 });
 
@@ -86,6 +103,19 @@ describe("readSchedule", () => {
   });
 });
 
+describe("readTime", () => {
+  it("reads the new time of a schedule that moves, and asks for a time only when it is refused", () => {
+    expect(readTime(form({ localTime: "2026-12-14T17:30", timeZone: "Asia/Jakarta" }), now)).toEqual({ localTime: "2026-12-14T17:30", timeZone: "Asia/Jakarta" });
+    expect(readTime(form({ localTime: "2026-12-14T15:59", timeZone: "Asia/Jakarta" }), now)).toEqual({ error: invalidTime });
+  });
+});
+
+describe("accountName", () => {
+  it("tells two accounts with the same handle apart by their channel", () => {
+    expect(accountName({ account: { channel: "tiktok", handle: "lumbung.oat" } })).toBe("TikTok @lumbung.oat");
+  });
+});
+
 describe("schedulable", () => {
   const pkg = (id: number, over: Partial<PublicationPackage> & { state?: string } = {}) =>
     ({ id, version: 1, status: "submitted", account: { id: 1, channel: "instagram", handle: "a", mode: "api" }, approval: { state: over.state ?? "approved" }, ...over }) as unknown as PublicationPackage;
@@ -103,8 +133,8 @@ describe("schedulable", () => {
     expect(schedulable([tiktok], []).map((p) => p.id)).toEqual([5]);
     expect(schedulable([tiktok], [intent(5, "upload_ready")])).toEqual([]);
   });
-  it("leaves out a package version with a live intent but not one that was held or failed", () => {
-    expect(schedulable([pkg(1), pkg(2), pkg(3), pkg(4)], [intent(1, "scheduled"), intent(2, "uncertain"), intent(3, "held"), intent(4, "failed")]).map((p) => p.id)).toEqual([3, 4]);
+  it("leaves out a package version with a live intent but not one that was held, failed or cancelled", () => {
+    expect(schedulable([pkg(1), pkg(2), pkg(3), pkg(4), pkg(5)], [intent(1, "scheduled"), intent(2, "uncertain"), intent(3, "held"), intent(4, "failed"), intent(5, "cancelled")]).map((p) => p.id)).toEqual([3, 4, 5]);
   });
 });
 

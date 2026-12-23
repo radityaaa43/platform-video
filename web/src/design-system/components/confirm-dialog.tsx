@@ -17,7 +17,8 @@ export function ConfirmDialog({
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  trigger: React.ReactElement;
+  /** Left out when something other than a button opens it. */
+  trigger?: React.ReactElement;
   title: string;
   description: React.ReactNode;
   children?: React.ReactNode;
@@ -26,7 +27,7 @@ export function ConfirmDialog({
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogTrigger render={trigger} />
+      {trigger ? <DialogTrigger render={trigger} /> : null}
       <DialogContent className="max-h-[calc(100svh-2rem)] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>

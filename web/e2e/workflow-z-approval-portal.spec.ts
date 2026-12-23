@@ -8,8 +8,8 @@ import { expectNoAxeViolations } from "./axe";
 // Runs after workflow-video-versions-packages.spec.ts (files run alphabetically, one worker), with the people video.setup.ts seeds:
 // Brand Katalog has a Brand Approver (approver@katalog.test, not yet authorized by the mandate), a Client Viewer, and a draft
 // Publication Package per account (Instagram at version 2, TikTok at version 1), both of "Serum Rose lembap 14 hari".
-// This spec authorizes the approver, submits both packages, and the approver decides on a phone: a revision request on TikTok,
-// an approval on Instagram. The Variant then counts as one Deliverable.
+// This spec authorizes the approver, the Editor submits both packages in one action, and the approver decides on a phone, each time
+// for part of the video: a revision request on TikTok, an approval on Instagram. The Variant then counts as one Deliverable.
 const managerEmail = "manager@katalog.test";
 const editorEmail = "editor@katalog.test";
 const approverEmail = "approver@katalog.test";
@@ -79,8 +79,26 @@ async function openSidebar(page: Page) {
 const approvalNavItem = (sidebar: Locator) => sidebar.getByRole("listitem").filter({ has: sidebar.page().getByRole("link", { name: "Persetujuan" }) });
 
 const waiting = (page: Page) => page.getByRole("region", { name: "Menunggu keputusan Anda" });
+const account = (page: Page, name: "Instagram @lumbung.oat" | "TikTok @lumbung.oat") => page.getByRole("region", { name });
+const include = (page: Page, name: "Instagram @lumbung.oat" | "TikTok @lumbung.oat") => page.getByRole("checkbox", { name: `Ikutkan ${name}` });
 
-test("the Account Manager authorizes the Brand Approver and the Editor submits both packages", async ({ browser }) => {
+/** The page as it is now, in both themes on both screens. */
+async function inspect(page: Page, name: string) {
+  const before = page.viewportSize()!;
+  for (const theme of themes) {
+    await page.emulateMedia({ colorScheme: theme });
+    for (const screen of screens) {
+      await page.setViewportSize(screen);
+      await expectNoHorizontalOverflow(page);
+      await expectNoAxeViolations(page);
+      await shot(page, `${name}-${theme}-${screen.width}`);
+    }
+  }
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.setViewportSize(before);
+}
+
+test("the Account Manager authorizes the Brand Approver and the Editor submits both packages in one action", async ({ browser }) => {
   const manager = await newPerson(browser, managerEmail);
   const brandId = await katalogId(manager);
   const view = await call<{ version: { version: number; approvalAndQcRequired: boolean; approvalPolicy: string; segregationOfDuties: boolean; autoPublication: boolean; generationLimit: unknown }; candidates: { brandApprovers: { id: number; email: string }[] } }>(
@@ -96,11 +114,50 @@ test("the Account Manager authorizes the Brand Approver and the Editor submits b
   });
 
   const editor = await newPerson(browser, editorEmail);
-  const { packages } = await call<{ packages: { id: number; status: string }[] }>(editor, "GET", `/brands/${brandId}/publication-packages`);
+  const { packages } = await call<{ packages: { id: number; caption: string; coverMs: number; claims: { id: number }[]; account: { channel: string } }[] }>(editor, "GET", `/brands/${brandId}/publication-packages`);
   expect(packages).toHaveLength(2);
-  for (const p of packages) {
-    if (p.status === "draft") await call(editor, "POST", `/brands/${brandId}/publication-packages/${p.id}/submissions`);
-  }
+  await editor.goto(`/brands/${brandId}/publication`);
+  await editor.getByRole("link", { name: new RegExp(message) }).first().click();
+  const together = editor.getByRole("button", { name: "Tinjau dan ajukan sekaligus" });
+
+  await test.step("a caption typed but not saved is not left behind", async () => {
+    await account(editor, "TikTok @lumbung.oat").getByLabel("Caption", { exact: true }).fill("Belum disimpan");
+    await together.click();
+    await expect(editor.getByRole("alert")).toContainText("Simpan dulu perubahan di TikTok @lumbung.oat");
+    await expectNoAxeViolations(editor);
+    await editor.reload();
+  });
+
+  await test.step("one page shows the video once, with each account, its caption and its cover", async () => {
+    await together.click();
+    await expect(editor.getByRole("heading", { name: message, level: 1 })).toBeVisible();
+    await expect(editor.locator("video")).toHaveCount(1);
+    for (const name of ["Instagram @lumbung.oat", "TikTok @lumbung.oat"] as const) {
+      await expect(account(editor, name)).toContainText(/Cover\s*Detik ke-/);
+      await expect(include(editor, name)).toBeChecked();
+    }
+    await expect(account(editor, "TikTok @lumbung.oat")).toContainText(packages.find((p) => p.account.channel === "tiktok")!.caption);
+    await inspect(editor, "submit");
+    await include(editor, "TikTok @lumbung.oat").uncheck();
+    await expect(editor.getByRole("region", { name: "Pengajuan" })).toContainText("Yang diajukan: Instagram @lumbung.oat.");
+    await include(editor, "TikTok @lumbung.oat").check();
+  });
+
+  await test.step("a package a colleague changed meanwhile is refused and named; the other is submitted", async () => {
+    const tiktok = packages.find((p) => p.account.channel === "tiktok")!;
+    await call(manager, "PUT", `/brands/${brandId}/publication-packages/${tiktok.id}`, { caption: `${tiktok.caption} Cek toko resmi.`, claimIds: tiktok.claims.map((c) => c.id), coverMs: tiktok.coverMs });
+    await editor.getByRole("button", { name: "Ajukan 2 akun" }).click();
+    await expect(editor.getByText("Paket posting untuk Instagram @lumbung.oat diajukan.")).toBeVisible();
+    await expect(editor.getByRole("alert")).toContainText("TikTok @lumbung.oat: Paket posting ini berubah setelah Anda membukanya");
+    await expect(editor.getByRole("alert")).toBeFocused();
+    await expect(account(editor, "TikTok @lumbung.oat")).toContainText("Cek toko resmi.");
+    await expectNoAxeViolations(editor);
+    await shot(editor, "submit-refused");
+    await editor.getByRole("button", { name: "Ajukan", exact: true }).click();
+    await expect(editor.getByText("Paket posting untuk TikTok @lumbung.oat diajukan.")).toBeVisible();
+    await expect(editor.getByRole("alert")).toHaveCount(0);
+  });
+
   const after = await call<{ packages: { approval: { state: string; policy: string; mandateVersion: number } }[] }>(editor, "GET", `/brands/${brandId}/publication-packages`);
   for (const p of after.packages) expect(p.approval).toMatchObject({ state: "pending", policy: "any" });
 });
@@ -121,8 +178,8 @@ test("the Brand Approver reaches a pending package from the Dashboard in one cli
 test("on a phone the Brand Approver reads the package, is refused a revision without a comment, then requests one", async ({ browser }) => {
   const p = await newPerson(browser, approverEmail, screens[1]);
   await openApprovals(p);
-  await expect(waiting(p).getByRole("listitem")).toHaveCount(2);
-  await expect(waiting(p).getByRole("listitem").first()).toContainText("Menunggu persetujuan");
+  await expect(waiting(p).getByRole("listitem")).toHaveCount(1); // one video, whatever its accounts
+  await expect(waiting(p).getByRole("listitem")).toContainText(/Instagram @lumbung\.oat, versi 2\s*Menunggu persetujuan.*TikTok @lumbung\.oat, versi 1\s*Menunggu persetujuan/);
   await expectNoHorizontalOverflow(p);
   await expectNoAxeViolations(p);
   await shot(p, "approvals-390");
@@ -146,16 +203,20 @@ test("on a phone the Brand Approver reads the package, is refused a revision wit
   expect(approve.x - (revise.x + revise.width)).toBeGreaterThanOrEqual(8);
   expect(Math.abs(approve.width - revise.width)).toBeLessThanOrEqual(1);
   for (const box of [revise, approve]) expect(box.height).toBeCloseTo(44, 0);
-  await expect(p.getByRole("region", { name: "Caption" })).toBeVisible();
-  await expect(p.getByRole("region", { name: "Approved Claim yang dikutip" })).toBeVisible();
   await expect(p.getByRole("region", { name: "Script" }).getByRole("listitem").first()).toContainText("Shot 1");
-  await expect(p.getByRole("region", { name: "Package", exact: true })).toContainText("TikTok @lumbung.oat");
-  await expect(p.getByRole("region", { name: "Keputusan" })).toContainText("Salah satu Brand Approver");
+  for (const name of ["Instagram @lumbung.oat", "TikTok @lumbung.oat"] as const) {
+    await expect(account(p, name)).toContainText(/Cover\s*Detik ke-/);
+    await expect(account(p, name)).toContainText("Approved Claim yang dikutip");
+    await expect(account(p, name)).toContainText("Salah satu Brand Approver");
+  }
   await expect(p.locator("body")).not.toContainText(/Biaya|Cost|US\$/);
   await expectNoHorizontalOverflow(p);
   await expectNoAxeViolations(p);
-  await shot(p, "approval-390");
+  await inspect(p, "approval");
 
+  await include(p, "Instagram @lumbung.oat").uncheck();
+  const keputusan = p.getByRole("region", { name: "Keputusan" });
+  await expect(keputusan).toContainText("Keputusan Anda berlaku untuk TikTok @lumbung.oat."); // the Revision Request names its accounts
   await p.getByRole("button", { name: "Minta revisi" }).click();
   const comment = p.getByLabel("Komentar");
   await expect(comment).toHaveAccessibleDescription(/Isi komentar agar Editor tahu apa yang perlu diperbaiki\./);
@@ -165,12 +226,14 @@ test("on a phone the Brand Approver reads the package, is refused a revision wit
 
   await comment.fill("Ganti klaim di caption dengan klaim yang sudah disetujui.");
   await p.getByRole("button", { name: "Minta revisi" }).click();
-  await expect(p.getByText("Permintaan revisi tercatat.")).toBeVisible();
+  await expect(p.getByText("Permintaan revisi untuk TikTok @lumbung.oat tercatat.")).toBeVisible();
   await expect(p.getByRole("button", { name: "Riwayat" })).toHaveAttribute("aria-expanded", "false"); // the history is folded on a phone
   await p.getByRole("button", { name: "Riwayat" }).click();
-  await expect(p.getByRole("region", { name: "Keputusan" })).toContainText("Meminta revisi");
-  await expect(p.getByRole("region", { name: "Keputusan" })).toContainText("Ganti klaim di caption");
-  await expect(p.getByRole("button", { name: "Setujui" })).toHaveCount(0);
+  await expect(account(p, "TikTok @lumbung.oat")).toContainText("Meminta revisi");
+  await expect(account(p, "TikTok @lumbung.oat")).toContainText("Ganti klaim di caption");
+  await expect(include(p, "Instagram @lumbung.oat")).not.toBeChecked(); // still undecided, and still left out until picked
+  await expect(p.getByRole("button", { name: "Setujui" })).toBeDisabled();
+  await expect(comment).toHaveValue(""); // the comment was for TikTok only
   await expect(approvalNavItem(await openSidebar(p))).toContainText("1 package menunggu keputusan Anda"); // counts update after a decision
   await p.keyboard.press("Escape");
   await expectNoAxeViolations(p);
@@ -210,9 +273,9 @@ test("the Brand Approver approves the Instagram package on a phone", async ({ br
     await expect(notPlayed).toHaveCount(0);
     await dialog.getByRole("button", { name: "Setujui paket posting" }).click();
   });
-  await expect(p.getByText("Persetujuan Anda tercatat.")).toBeVisible();
-  await p.getByRole("button", { name: "Riwayat" }).click();
-  await expect(p.getByRole("region", { name: "Keputusan" })).toContainText("Menyetujui");
+  await expect(p.getByText("Persetujuan Anda untuk Instagram @lumbung.oat tercatat.")).toBeVisible();
+  await account(p, "Instagram @lumbung.oat").getByRole("button", { name: "Riwayat" }).click();
+  await expect(account(p, "Instagram @lumbung.oat")).toContainText("Menyetujui");
   await expect(p.getByRole("button", { name: "Setujui" })).toHaveCount(0);
   const item = approvalNavItem(await openSidebar(p));
   await expect(item).toBeVisible();
@@ -221,7 +284,7 @@ test("the Brand Approver approves the Instagram package on a phone", async ({ br
 
   await openApprovals(p);
   await expect(p.getByText("Tidak ada package yang menunggu Anda")).toBeVisible();
-  await expect(p.getByRole("region", { name: "Package lainnya" }).getByRole("listitem")).toHaveCount(2);
+  await expect(p.getByRole("region", { name: "Package lainnya" }).getByRole("listitem")).toHaveCount(1);
   await expect(p.getByRole("region", { name: "Package lainnya" })).toContainText("Perlu revisi");
   await expect(p.getByRole("region", { name: "Package lainnya" })).toContainText("Disetujui");
 });
@@ -239,6 +302,40 @@ test("the Variant counts as one Deliverable, and the Editor reads the Brand Appr
   await expect(tiktok.getByText("Perlu revisi")).toBeVisible();
   await expect(tiktok.getByText(/Ganti klaim di caption/)).toBeVisible();
   await expect(editor.getByRole("region", { name: "Instagram @lumbung.oat" }).getByText("Disetujui")).toBeVisible();
+});
+
+for (const theme of themes) {
+  for (const screen of screens) {
+    test(`the bell tells the Editor of the Revision Request and links to the package, ${theme} theme, ${screen.width} px`, async ({ browser }) => {
+      const e = await newPerson(browser, editorEmail, screen, theme);
+      await e.getByRole("button", { name: /^Notifikasi/ }).click();
+      const revision = e.getByRole("dialog").getByRole("link", { name: /Paket posting perlu direvisi/ });
+      await expect(revision).toHaveCount(1);
+      await expect(revision).toContainText("TikTok @lumbung.oat, Variant 1,");
+      await expectNoHorizontalOverflow(e);
+      await expectNoAxeViolations(e);
+      await shot(e, `bell-editor-${theme}-${screen.width}`);
+      await revision.click();
+      await expect(e).toHaveURL(/\/storyboards\/\d+\?variant=\d+&tab=paket$/);
+      await expect(e.getByRole("region", { name: "TikTok @lumbung.oat" }).getByText("Perlu revisi")).toBeVisible();
+    });
+  }
+}
+
+test("the bell tells the Brand Approver of each submitted package and the Account Manager of the approved one", async ({ browser }) => {
+  const approver = await newPerson(browser, approverEmail);
+  await approver.getByRole("button", { name: /^Notifikasi/ }).click();
+  const submitted = approver.getByRole("dialog").getByRole("link", { name: /Paket posting menunggu keputusan Anda/ });
+  await expect(submitted).toHaveCount(2);
+  await submitted.filter({ hasText: "Instagram @lumbung.oat" }).click();
+  await expect(approver).toHaveURL(/\/brands\/\d+\/approvals\/\d+$/);
+
+  const manager = await newPerson(browser, managerEmail);
+  await manager.getByRole("button", { name: /^Notifikasi/ }).click();
+  const approved = manager.getByRole("dialog").getByRole("link", { name: /Paket posting disetujui, menunggu dijadwalkan/ });
+  await expect(approved).toHaveCount(1);
+  await approved.click();
+  await expect(manager).toHaveURL(/\/brands\/\d+\/publication\?jadwalkan=\d+$/);
 });
 
 for (const [role, email, theme] of [

@@ -70,6 +70,33 @@ func (s *server) scheduleIntent(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, intentJSON(i))
 }
 
+// rescheduleIntent moves a scheduled intent to another local time.
+func (s *server) rescheduleIntent(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		LocalTime string `json:"localTime"`
+		TimeZone  string `json:"timeZone"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	i, err := s.pub.Reschedule(r.Context(), actor(r), brandID(r), pathID(r, "intentID"), publication.ScheduleInput{LocalTime: in.LocalTime, TimeZone: in.TimeZone})
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, intentJSON(i))
+}
+
+// cancelIntent ends an intent before its post is sent.
+func (s *server) cancelIntent(w http.ResponseWriter, r *http.Request) {
+	i, err := s.pub.Cancel(r.Context(), actor(r), brandID(r), pathID(r, "intentID"))
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, intentJSON(i))
+}
+
 func (s *server) listIntents(w http.ResponseWriter, r *http.Request) {
 	list, err := s.pub.ListIntents(r.Context(), actor(r), brandID(r))
 	if err != nil {

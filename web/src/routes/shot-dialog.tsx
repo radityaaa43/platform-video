@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useFetcher } from "react-router";
 
 import { Alert, AlertDescription, AlertTitle } from "@/design-system/ui/alert";
@@ -10,6 +10,7 @@ import { Input } from "@/design-system/ui/input";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/design-system/ui/select";
 import { toast } from "@/design-system/ui/sonner";
 import { Textarea } from "@/design-system/ui/textarea";
+import { UnsavedWork, useKept, type UnsavedWorkRef } from "@/lib/unsaved-work";
 import { audioLabels, framingLabels, productStateLabels, roleLabels, routeLabels, staleShotMessage, type Shot, type ShotField, type ShotResult, type StoryboardOptions } from "@/routes/storyboard-form";
 
 type Item = { value: string; label: string };
@@ -41,7 +42,9 @@ type FormProps = { shot: Shot; versionId: number; options: StoryboardOptions };
 
 /** A button that opens the form for one Shot's specification; it posts to the current route's action. */
 export function ShotDialog({ trigger, shot: current, shots, ...form }: FormProps & { shots: Shot[]; trigger: React.ReactElement }) {
-  const [open, setOpen] = useState(false);
+  // After a session that ended with this form open, the form opens again with what was typed.
+  const [open, setOpen] = useState(useKept(`shot:${current.id}`) !== null);
+  const unsaved = useRef<UnsavedWorkRef>(null);
   // The form stays on the Shot it opened with: the page reloads behind it, and a save must still name the version the person saw.
   const [{ shot, reloaded }, setBase] = useState({ shot: current, reloaded: false });
   // After a reload the Shot may sit at another position, or a fork may have taken its place.
@@ -54,6 +57,7 @@ export function ShotDialog({ trigger, shot: current, shots, ...form }: FormProps
     <Dialog
       open={open}
       onOpenChange={(next) => {
+        if (!next && unsaved.current) return unsaved.current.leave(() => setOpen(false));
         if (next) setBase({ shot: current, reloaded: false });
         setOpen(next);
       }}
@@ -69,14 +73,14 @@ export function ShotDialog({ trigger, shot: current, shots, ...form }: FormProps
             Jika Shot ini sudah dipakai Storyboard Version yang terkunci, perubahan membuat fork: Shot baru yang menggantikannya di versi ini saja.
           </DialogDescription>
         </DialogHeader>
-        <ShotForm key={`${shot.id}-${shot.version}`} {...form} shot={shot} autoFocus={reloaded} onDone={onDone} onLoadLatest={() => setBase({ shot: latest, reloaded: true })} />
+        <ShotForm key={`${shot.id}-${shot.version}-${reloaded}`} {...form} shot={shot} unsaved={unsaved} autoFocus={reloaded} onDone={onDone} onLoadLatest={() => setBase({ shot: latest, reloaded: true })} />
       </DialogContent>
     </Dialog>
   );
 }
 
 /** `autoFocus` keeps the keyboard in the form when "Muat versi terbaru", the button just pressed, goes away with the old one. */
-function ShotForm({ shot, versionId, options, autoFocus, onDone, onLoadLatest }: FormProps & { autoFocus: boolean; onDone: (forked: boolean) => void; onLoadLatest: () => void }) {
+function ShotForm({ shot, versionId, options, unsaved, autoFocus, onDone, onLoadLatest }: FormProps & { unsaved: React.Ref<UnsavedWorkRef>; autoFocus: boolean; onDone: (forked: boolean) => void; onLoadLatest: () => void }) {
   const fetcher = useFetcher<ShotResult>();
   const errors = fetcher.data && "errors" in fetcher.data ? fetcher.data.errors : {};
   const stale = fetcher.data && "stale" in fetcher.data;
@@ -85,15 +89,18 @@ function ShotForm({ shot, versionId, options, autoFocus, onDone, onLoadLatest }:
     if (done) onDone(done.forked);
   }, [done, onDone]);
 
-  const [framing, setFraming] = useState<string>(shot.framing);
-  const [audio, setAudio] = useState<string>(shot.audioMode);
-  const [route, setRoute] = useState(shot.routeChosen ? shot.productionRoute : "");
-  const [sku, setSku] = useState(shot.sku ? String(shot.sku.id) : "");
-  const [asset, setAsset] = useState(shot.skuAsset ? String(shot.skuAsset.id) : "");
-  const [scene, setScene] = useState(shot.scene ? String(shot.scene.versionId) : "");
-  const [productState, setProductState] = useState<string>(shot.productState ?? "");
-  const [sources, setSources] = useState(new Set(shot.sourceAssets.map((a) => a.id)));
-  const [claims, setClaims] = useState(new Set(shot.claims.map((c) => c.id)));
+  const item = `shot:${shot.id}`;
+  const kept = useKept(item);
+  const was = kept?.values;
+  const [framing, setFraming] = useState<string>(was?.get("framing") ?? shot.framing);
+  const [audio, setAudio] = useState<string>(was?.get("audioMode") ?? shot.audioMode);
+  const [route, setRoute] = useState<string>(was?.get("productionRoute") ?? (shot.routeChosen ? shot.productionRoute : ""));
+  const [sku, setSku] = useState(was?.get("skuId") ?? (shot.sku ? String(shot.sku.id) : ""));
+  const [asset, setAsset] = useState(was?.get("skuAssetId") ?? (shot.skuAsset ? String(shot.skuAsset.id) : ""));
+  const [scene, setScene] = useState(was?.get("sceneVersionId") ?? (shot.scene ? String(shot.scene.versionId) : ""));
+  const [productState, setProductState] = useState<string>(was?.get("productState") ?? shot.productState ?? "");
+  const [sources, setSources] = useState(new Set(was ? was.getAll("sourceAssetId").map(Number) : shot.sourceAssets.map((a) => a.id)));
+  const [claims, setClaims] = useState(new Set(was ? was.getAll("claimId").map(Number) : shot.claims.map((c) => c.id)));
 
   const none = { value: "", label: "Belum dipilih" };
   const files = options.skus.find((k) => String(k.id) === sku)?.assets ?? [];
@@ -107,7 +114,9 @@ function ShotForm({ shot, versionId, options, autoFocus, onDone, onLoadLatest }:
       <input type="hidden" name="intent" value="update" />
       <input type="hidden" name="versionId" value={versionId} />
       <input type="hidden" name="shotId" value={shot.id} />
-      <input type="hidden" name="baseVersion" value={shot.version} />
+      {/* Restored values were typed over the version the person saw then, so the server still notices a newer one. */}
+      <input type="hidden" name="baseVersion" value={was?.get("baseVersion") ?? shot.version} />
+      <UnsavedWork ref={unsaved} item={item} kept={kept} saved={fetcher.data && "ok" in fetcher.data} />
       {errors.form ? (
         <Alert variant="destructive" role="alert">
           <AlertDescription>{errors.form}</AlertDescription>
@@ -117,7 +126,7 @@ function ShotForm({ shot, versionId, options, autoFocus, onDone, onLoadLatest }:
         <div className="grid gap-6 sm:grid-cols-2">
           <Field data-invalid={errors.durationSeconds ? true : undefined}>
             <FieldLabel htmlFor="shot-duration">Durasi target (detik)</FieldLabel>
-            <Input id="shot-duration" name="durationSeconds" type="number" inputMode="numeric" min={1} max={60} defaultValue={shot.durationSeconds} autoFocus={autoFocus} className="max-md:h-11" {...ariaBad("durationSeconds")} />
+            <Input id="shot-duration" name="durationSeconds" type="number" inputMode="numeric" min={1} max={60} defaultValue={was?.get("durationSeconds") ?? shot.durationSeconds} autoFocus={autoFocus} className="max-md:h-11" {...ariaBad("durationSeconds")} />
             {message("durationSeconds")}
           </Field>
           <Field>
@@ -127,13 +136,13 @@ function ShotForm({ shot, versionId, options, autoFocus, onDone, onLoadLatest }:
         </div>
         <Field data-invalid={errors.action ? true : undefined}>
           <FieldLabel htmlFor="shot-action">Aksi</FieldLabel>
-          <Textarea id="shot-action" name="action" defaultValue={shot.action} maxLength={1000} {...ariaBad("action")} />
+          <Textarea id="shot-action" name="action" defaultValue={was?.get("action") ?? shot.action} maxLength={1000} {...ariaBad("action")} />
           <FieldDescription>Apa yang terlihat di layar. Saran Production Route dihitung dari risiko aksi ini.</FieldDescription>
           {message("action")}
         </Field>
         <Field data-invalid={errors.dialogue ? true : undefined}>
           <FieldLabel htmlFor="shot-dialogue">Dialog atau voice-over</FieldLabel>
-          <Textarea id="shot-dialogue" name="dialogue" defaultValue={shot.dialogue} maxLength={1000} {...ariaBad("dialogue")} />
+          <Textarea id="shot-dialogue" name="dialogue" defaultValue={was?.get("dialogue") ?? shot.dialogue} maxLength={1000} {...ariaBad("dialogue")} />
           {message("dialogue")}
         </Field>
         <div className="grid gap-6 sm:grid-cols-2">

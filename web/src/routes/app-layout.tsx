@@ -5,6 +5,8 @@ import { AppShell } from "@/design-system/components/app-shell";
 import { NotificationBell } from "@/design-system/components/notification-bell";
 import { buildCrumbs, buildTitle } from "@/lib/crumbs";
 import { useLastBrand } from "@/lib/last-brand";
+import { forgetAll, LeaveGuard } from "@/lib/unsaved-work";
+import { notificationItem } from "@/lib/notifications";
 import { brandRoleLabel, roleLabel } from "@/messages";
 import { AssignmentDialog } from "@/routes/assignment-dialog";
 import type { brandLoader } from "@/routes/brand";
@@ -43,6 +45,7 @@ export async function signOutAction() {
   // 401: the session had already ended. Anything else leaves it live, so say so instead of pretending.
   if (!response.ok && response.status !== 401) throw new Response(null, { status: response.status });
   setCsrfToken("");
+  forgetAll();
   return redirect("/login");
 }
 
@@ -90,27 +93,13 @@ export function AppLayout() {
       notifications={
         <NotificationBell
           unread={inbox.unread}
-          items={inbox.notifications.map((n) => {
-            const variant = `/brands/${n.brandId}/campaigns/${n.campaignId}/storyboards/${n.adId}?variant=${n.variantId}`;
-            const purge = n.kind === "purge_deadline";
-            return {
-              id: n.id,
-              title: purge
-                ? n.stage === "overdue"
-                  ? `Video Version ${n.videoVersion} melewati Purge Deadline`
-                  : `Video Version ${n.videoVersion} harus di-Purge dalam 2 hari`
-                : `Shot ${n.shotPosition} mencapai batas generasi`,
-              detail: `Variant ${n.variantPosition}, ${n.campaignName}, ${n.brandName}`,
-              createdAt: n.createdAt,
-              to: purge ? `${variant}&tab=video` : `${variant}#shot-${n.shotId}`,
-              read: n.readAt != null,
-            };
-          })}
+          items={inbox.notifications.map(notificationItem)}
           onSelect={(n) => void api.POST("/notifications/{notificationId}/read", { params: { path: { notificationId: n.id } } }).then(() => revalidate())}
         />
       }
     >
       <title>{buildTitle(crumbs, brand?.name)}</title>
+      <LeaveGuard />
       <Outlet />
     </AppShell>
   );

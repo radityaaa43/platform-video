@@ -22,6 +22,7 @@ const (
 	StatusFailed            = "failed"
 	StatusOnHold            = "on_hold"
 	StatusLive              = "live"
+	StatusCancelled         = "cancelled" // of an Intent only: its package is approved again
 )
 
 // statusOf is the status of a package version from its approval state ("" for a draft) and its Publication Intent ("" without
@@ -63,7 +64,12 @@ func (p Package) PublicationStatus() string {
 }
 
 // PublicationStatus is the state of this schedule, in the words its package uses.
-func (i Intent) PublicationStatus() string { return statusOf("approved", i.Status) }
+func (i Intent) PublicationStatus() string {
+	if i.Status == "cancelled" {
+		return StatusCancelled
+	}
+	return statusOf("approved", i.Status)
+}
 
 // furthest orders the statuses of a Variant's packages: the Variant takes the first one any of them has.
 var furthest = []string{StatusLive, StatusSending, StatusUncertain, StatusUploadReady, StatusScheduled, StatusOnHold, StatusFailed, StatusApproved, StatusRevisionRequested, StatusWaiting}

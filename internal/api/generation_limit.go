@@ -85,10 +85,20 @@ func (s *server) listNotifications(w http.ResponseWriter, r *http.Request) {
 func notificationJSON(n notification.Item) map[string]any {
 	out := map[string]any{"id": n.ID, "kind": n.Kind, "brandId": n.BrandID, "brandName": n.BrandName, "campaignId": n.CampaignID, "campaignName": n.CampaignName, "adId": n.AdID, "variantId": n.VariantID,
 		"variantPosition": n.VariantPosition, "createdAt": n.CreatedAt, "readAt": n.ReadAt}
-	if n.Kind == notification.PurgeDeadline {
-		out["videoVersionId"], out["videoVersion"], out["stage"] = n.VideoVersionID, n.VideoVersion, n.Stage
-	} else {
+	switch n.Kind {
+	case notification.GenerationLimitReached:
 		out["versionId"], out["shotId"], out["shotPosition"], out["step"] = n.VersionID, n.ShotID, n.ShotPosition, n.Step
+	case notification.TakeFailed:
+		out["versionId"], out["shotId"], out["shotPosition"] = n.VersionID, n.ShotID, n.ShotPosition
+	case notification.PurgeDeadline:
+		out["videoVersionId"], out["videoVersion"], out["stage"] = n.VideoVersionID, n.VideoVersion, n.Stage
+	case notification.VideoFailed:
+		out["videoVersionId"], out["videoVersion"] = n.VideoVersionID, n.VideoVersion
+	default:
+		out["packageId"], out["channel"], out["accountHandle"] = n.PackageID, n.Channel, n.AccountHandle
+		if n.IntentID != 0 {
+			out["intentId"] = n.IntentID
+		}
 	}
 	return out
 }

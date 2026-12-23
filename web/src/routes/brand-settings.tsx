@@ -16,6 +16,7 @@ import { RadioGroup, RadioGroupItem } from "@/design-system/ui/radio-group";
 import { toast } from "@/design-system/ui/sonner";
 import { Switch } from "@/design-system/ui/switch";
 import { useBrandRoles, useIsReadOnly } from "@/lib/brand-roles";
+import { UnsavedWork, useKept } from "@/lib/unsaved-work";
 import { errorMessage, refusal } from "@/messages";
 import type { appLoader } from "@/routes/app-layout";
 import { AccountsSection } from "@/routes/brand-accounts";
@@ -135,6 +136,23 @@ function toDraft({ version }: Mandate) {
   };
 }
 
+/** The same form state from the values kept when a session ended. */
+function keptDraft(was: URLSearchParams): ReturnType<typeof toDraft> {
+  const text = (name: string) => was.get(name) ?? "";
+  return {
+    approvalAndQcRequired: text("approvalAndQcRequired") === "true",
+    approvalPolicy: text("approvalPolicy") === "all" ? "all" : "any",
+    segregationOfDuties: text("segregationOfDuties") === "true",
+    autoPublication: text("autoPublication") === "true",
+    stillsMin: text("stillsMin"),
+    stillsMax: text("stillsMax"),
+    talkingTakes: text("talkingTakes"),
+    actionCorrectionRounds: text("actionCorrectionRounds"),
+    brandApproverIds: was.getAll("brandApproverIds").map(Number),
+    publisherIds: was.getAll("publisherIds").map(Number),
+  };
+}
+
 /** The Brand Mandate: an Account Manager of the Brand changes it, every other role reads it. */
 export function BrandSettingsPage() {
   const mandate = useLoaderData<typeof brandSettingsLoader>();
@@ -220,10 +238,12 @@ function MandateForm({ mandate, error }: { mandate: Mandate; error: string | und
   const { brand, canManage, version, candidates } = mandate;
   // A Client Viewer or Brand Approver reads the rules that concern them; publication and generation internals are for the working roles.
   const reduced = useIsReadOnly(brand.id);
+  const item = `mandate:${brand.id}`;
+  const kept = useKept(item);
   // A person who lost the role or was disabled is no longer a candidate; the server refuses them, so a change drops them.
   const [draft, setDraft] = useState(() => {
-    const d = toDraft(mandate);
-    if (!canManage) return d;
+    if (!canManage) return toDraft(mandate);
+    const d = kept ? keptDraft(kept.values) : toDraft(mandate);
     const keep = (ids: number[], list: { id: number }[]) => ids.filter((id) => list.some((p) => p.id === id));
     return { ...d, brandApproverIds: keep(d.brandApproverIds, candidates.brandApprovers), publisherIds: keep(d.publisherIds, candidates.publishers) };
   });
@@ -245,7 +265,9 @@ function MandateForm({ mandate, error }: { mandate: Mandate; error: string | und
   ] as const;
   return (
     <Form method="post" className="flex flex-col gap-8" noValidate>
-      <input type="hidden" name="baseVersion" value={version.version} />
+      <UnsavedWork item={item} kept={kept} />
+      {/* Restored values were chosen over the version the person saw then, so the server still notices a newer one. */}
+      <input type="hidden" name="baseVersion" value={kept?.values.get("baseVersion") ?? version.version} />
       <input type="hidden" name="approvalAndQcRequired" value={String(draft.approvalAndQcRequired)} />
       <input type="hidden" name="approvalPolicy" value={draft.approvalPolicy} />
       <input type="hidden" name="segregationOfDuties" value={String(draft.segregationOfDuties)} />

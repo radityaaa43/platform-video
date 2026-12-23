@@ -11,17 +11,19 @@ type Props = {
   title: string;
   description: string;
   confirmLabel: string;
-  /** Form fields that tell the route action what to revoke. */
+  /** Form fields that tell the route action what to revoke or cancel. */
   hidden: Record<string, string>;
-  trigger: React.ReactElement;
+  /** Leave it out once there is nothing left to confirm: the dialog stays mounted, so a refusal can still be read. */
+  trigger?: React.ReactElement;
+  cancelLabel?: string;
 };
 
-/** A button that asks for confirmation, then posts the revocation to the current route's action. */
+/** A button that asks for confirmation, then posts the revocation or cancellation to the current route's action. */
 export function RevokeDialog({ trigger, ...form }: Props) {
   const [open, setOpen] = useState(false);
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger render={trigger} />
+      {trigger ? <DialogTrigger render={trigger} /> : null}
       <DialogContent>
         <DialogHeader>
           <DialogTitle>{form.title}</DialogTitle>
@@ -34,7 +36,7 @@ export function RevokeDialog({ trigger, ...form }: Props) {
 }
 
 // Mounted only while the dialog is open, so each opening starts with a fresh fetcher.
-function RevokeForm({ confirmLabel, hidden, onDone, onCancel }: Pick<Props, "confirmLabel" | "hidden"> & { onDone: () => void; onCancel: () => void }) {
+function RevokeForm({ confirmLabel, cancelLabel = "Batal", hidden, onDone, onCancel }: Pick<Props, "confirmLabel" | "cancelLabel" | "hidden"> & { onDone: () => void; onCancel: () => void }) {
   const fetcher = useFetcher<RightsResult>();
   const submitting = fetcher.state !== "idle";
   const error = fetcher.data && "error" in fetcher.data ? fetcher.data.error : undefined;
@@ -54,7 +56,7 @@ function RevokeForm({ confirmLabel, hidden, onDone, onCancel }: Pick<Props, "con
       ) : null}
       <DialogFooter>
         <Button type="button" variant="outline" className="max-md:h-11" onClick={onCancel}>
-          Batal
+          {cancelLabel}
         </Button>
         <Button type="submit" variant="destructive" disabled={submitting} className="max-md:h-11">
           {submitting ? <Spinner data-icon="inline-start" /> : null}

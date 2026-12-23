@@ -18,7 +18,7 @@ const recordedActions = [
   "publication_package.edited", "publication_package.submitted", "publication_package.versioned",
   "publication_package.approved", "publication_package.revision_requested",
   "publication_intent.scheduled", "publication_intent.send_started", "publication_intent.sent", "publication_intent.upload_ready", "manual_upload_proof.recorded", "publication_intent.published", "publication_intent.held",
-  "publication_intent.failed", "publication_intent.uncertain", "publication_intent.reconciled", "publication_intent.retry_requested",
+  "publication_intent.failed", "publication_intent.uncertain", "publication_intent.reconciled", "publication_intent.retry_requested", "publication_intent.rescheduled", "publication_intent.cancelled",
   "takedown_task.created", "takedown_task.completed", "purge.started", "purge.completed",
 ];
 
@@ -26,6 +26,9 @@ describe("audit trail labels", () => {
   it("labels every recorded action in Indonesian, never by its code", () => {
     for (const action of recordedActions) expect(auditActionLabel(action), action).not.toMatch(/[._]/);
     expect(auditActionLabel("something.new")).toBe("Aktivitas lain");
+  });
+  it("says from when to when a schedule moved, in WIB", () => {
+    expect(auditDetail("publication_intent.rescheduled", { from: "2026-12-14T10:00:00Z", scheduled_at: "2026-12-14T12:00:00Z" })).toMatch(/14 Des 2026.*17[.:]00 WIB.*14 Des 2026.*19[.:]00 WIB/);
   });
 
   it("describes an event as a sentence without ids, keys or routes", () => {

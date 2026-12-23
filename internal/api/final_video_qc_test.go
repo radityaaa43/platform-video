@@ -101,6 +101,11 @@ func TestFinalVideoQCRecordsPerAspectResultsAndOneFailBlocksPackaging(t *testing
 	if vv.QC == nil || vv.QC.Result != "FAIL" || vv.QC.Aspects["ai_disclosure"] != "FAIL" || vv.Packageable {
 		t.Errorf("a failed Video Version is not packageable: %+v", vv)
 	}
+	told(t, "failed", "video_failed", 1, map[string]*browser{"Editor": f.other})
+	told(t, "failed", "video_failed", 0, map[string]*browser{"the reviewer who failed it": f.qc, "Account Manager": f.manager, "Client Viewer": f.viewer})
+	if n := f.other.notices("video_failed"); len(n) == 1 && (n[0].VideoVersionID != second.ID || n[0].VideoVersion != 1) { // the PASS told nobody
+		t.Errorf("the notification points at %+v, want Video Version %d", n[0], second.ID)
+	}
 }
 
 func TestFinalVideoQCRefusesWhatIsNotAJudgementOfEveryAspect(t *testing.T) {

@@ -49,21 +49,48 @@ SELECT sl.shot_id, sl.step, sl.extra_attempts, sl.awaiting_extension FROM shot_l
 JOIN storyboard_shots ss ON ss.shot_id = sl.shot_id AND ss.brand_id = sl.brand_id
 WHERE ss.storyboard_version_id = @version_id AND ss.brand_id = @brand_id;
 
+-- name: NotifyHandoff :exec
+-- One notification for each of @user_ids who is still active, about the one subject given. Someone already told of the same event is skipped by
+-- notifications_handoff_key. A failed Take is shown in the Variant that asked for it, as in the QC queue (ListTakeQCQueue). An approved version
+-- that Auto Publication scheduled in the same transaction waits for nobody, so its approval tells nobody.
+INSERT INTO notifications (user_id, brand_id, kind, take_id, shot_id, version_id, video_version_id, package_version_id, intent_id)
+SELECT u.id, @brand_id::bigint, @kind::text, sqlc.narg(take_id)::bigint, s.shot_id, s.version_id, sqlc.narg(video_version_id)::bigint, sqlc.narg(package_version_id)::bigint, sqlc.narg(intent_id)::bigint
+FROM users u
+LEFT JOIN LATERAL (
+    SELECT ss.shot_id, sv.id AS version_id
+    FROM takes t
+    LEFT JOIN render_jobs j ON j.id = t.render_job_id
+    JOIN storyboard_shots ss ON ss.shot_id = t.shot_id
+    JOIN storyboard_versions sv ON sv.id = ss.storyboard_version_id
+    WHERE t.id = sqlc.narg(take_id)::bigint
+    ORDER BY (sv.variant_id = j.variant_id) DESC, sv.version DESC, sv.id
+    LIMIT 1
+) s ON true
+WHERE u.id = ANY(@user_ids::bigint[]) AND u.disabled_at IS NULL
+  AND (@kind::text <> 'package_to_schedule' OR NOT EXISTS (SELECT 1 FROM publication_intents i WHERE i.package_version_id = sqlc.narg(package_version_id)::bigint))
+ON CONFLICT DO NOTHING;
+
 -- name: ListNotifications :many
--- A person's newest notifications, only for Brands they are still assigned to (an Agency Admin sees every Brand). A limit notice points at
--- its Shot; a Purge Deadline reminder at a Video Version, reached through the Storyboard Version that holds it.
+-- A person's newest notifications, only for Brands they are still assigned to (an Agency Admin sees every Brand). A limit notice and a failed
+-- Take point at their Shot; every other kind at a Video Version, a package or a Publication Intent, reached through the Storyboard Version
+-- that holds it. @unread_limits keeps only the unread limit notices, so other notifications never push one out of the work queue.
 SELECT n.id, n.kind, n.brand_id, b.name AS brand_name, n.shot_id, n.version_id, n.step, n.video_version_id, n.stage, n.created_at, n.read_at,
        c.id AS campaign_id, c.name AS campaign_name, a.id AS ad_id, v.id AS variant_id, v.position AS variant_position, ss.position AS shot_position,
-       vv.version AS video_version
+       vv.version AS video_version, p.id AS package_id, n.intent_id, ac.channel, ac.handle AS account_handle
 FROM notifications n
 JOIN brands b ON b.id = n.brand_id
-LEFT JOIN video_versions vv ON vv.id = n.video_version_id
+LEFT JOIN publication_intents i ON i.id = n.intent_id
+LEFT JOIN publication_package_versions pv ON pv.id = COALESCE(n.package_version_id, i.package_version_id)
+LEFT JOIN publication_packages p ON p.id = pv.package_id
+LEFT JOIN brand_accounts ac ON ac.id = p.account_id
+LEFT JOIN video_versions vv ON vv.id = COALESCE(n.video_version_id, p.video_version_id)
 JOIN storyboard_versions sv ON sv.id = COALESCE(n.version_id, vv.storyboard_version_id)
 JOIN variants v ON v.id = sv.variant_id
 JOIN ads a ON a.id = v.ad_id
 JOIN campaigns c ON c.id = a.campaign_id
 LEFT JOIN storyboard_shots ss ON ss.storyboard_version_id = n.version_id AND ss.shot_id = n.shot_id
 WHERE n.user_id = @user_id AND (@sees_every_brand::boolean OR EXISTS (SELECT 1 FROM brand_assignments ba WHERE ba.user_id = n.user_id AND ba.brand_id = n.brand_id))
+  AND (NOT @unread_limits::boolean OR n.kind = 'generation_limit_reached' AND n.read_at IS NULL)
 ORDER BY n.id DESC
 LIMIT 20;
 
