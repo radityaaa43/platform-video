@@ -95,6 +95,7 @@ test("an Agency Admin self-assigns, grants a role to an existing account and rev
   await test.step("the admin takes their own assignment away again", async () => {
     await page.getByRole("button", { name: `Cabut peran Editor dari ${adminEmail}` }).click();
     await page.getByRole("dialog").getByRole("button", { name: "Cabut peran" }).click();
+    await expect(page.getByRole("dialog")).toBeHidden(); // saved; until then the open dialog hides the button behind it
     await expect(page.getByRole("button", { name: `Cabut peran Editor dari ${adminEmail}` })).toHaveCount(0);
   });
 });

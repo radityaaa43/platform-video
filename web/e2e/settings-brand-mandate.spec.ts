@@ -164,6 +164,7 @@ test("an Account Manager versions the Brand Mandate that other roles only read",
     const revoke = page.getByRole("button", { name: `Cabut peran Brand Approver dari ${approverEmail}` });
     await revoke.click();
     await page.getByRole("dialog").getByRole("button", { name: "Cabut peran" }).click();
+    await expect(page.getByRole("dialog")).toBeHidden(); // saved; until then the open dialog hides the button behind it
     await expect(revoke).toHaveCount(0);
     await m.reload();
     await expect(m.getByRole("checkbox", { name: approverEmail })).toHaveCount(0);

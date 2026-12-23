@@ -145,6 +145,7 @@ test("the sidebar remembers each person's last opened Brand and drops it once ac
     await openBrandAsAdmin(page, "Brand Shell");
     await page.getByRole("button", { name: `Cabut peran Client Viewer dari ${leaverEmail}` }).click();
     await page.getByRole("dialog").getByRole("button", { name: "Cabut peran" }).click();
+    await expect(page.getByRole("dialog")).toBeHidden(); // saved; until then the open dialog hides the button behind it
     await expect(page.getByRole("button", { name: `Cabut peran Client Viewer dari ${leaverEmail}` })).toHaveCount(0);
 
     await l.reload();
