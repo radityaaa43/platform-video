@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 import { libraryEnv as serverEnv } from "../playwright.config";
 import { expectNoAxeViolations } from "./axe";
-import { call, picture, signIn } from "./seed";
+import { call, picture, signIn, tone } from "./seed";
 
 // Runs after products-skus.spec.ts (files run alphabetically, one worker): Brand Katalog, its manager and viewer,
 // and the SKU "Rose Lipstick / Rose 02" exist by now.
@@ -129,14 +129,57 @@ test("an Account Manager records, versions and revokes Approved Claims that a Cl
 });
 
 test("an Agency Admin records Usage Grants and revokes the face and the Voice separately", async ({ browser }) => {
-  // No page makes an Agency-owned Character or Voice yet, so they come in over the API.
+  // No page makes an Agency-owned Character yet, so it comes in over the API.
   const api = await signIn(browser, serverEnv, adminEmail);
   await call(api, "POST", "/agency/characters", { multipart: { name: "Maya", file: picture("maya.png", "testsrc=size=512x640") } });
-  await call(api, "POST", "/agency/voices", { data: { name: "Suara Agency" } });
   await api.page.context().close();
 
   const admin = await signedIn(browser, adminEmail);
   const a = admin.page;
+
+  await test.step("the Agency Admin adds a Voice to the Library Agency, saves a version of it and plays it", async () => {
+    await a.getByRole("navigation", { name: "Navigasi utama" }).getByRole("link", { name: "Library Agency" }).click();
+    await expect(a).toHaveURL(/\/agency\/voices$/);
+    await expect(a.getByRole("heading", { name: "Voice", level: 1 })).toBeVisible();
+    await expect(a.getByRole("navigation", { name: "Breadcrumb" })).toContainText("Library AgencyVoice");
+    await expect(a.locator("[data-sidebar='sidebar'] [aria-current]")).toHaveText("Library Agency");
+    await expect(a.getByText("Brand hanya bisa memakainya lewat izin pakai")).toBeVisible();
+    await expect(a.getByText("Belum ada Voice")).toBeVisible();
+    await expect(a.getByRole("link", { name: "Desain suara di Character" })).toHaveCount(0); // a Brand's page, not the Agency's
+    await expectNoAxeViolations(a);
+
+    await a.getByRole("button", { name: "Tambah Voice" }).click();
+    await a.getByRole("dialog").getByLabel("Nama Voice").fill("Suara Agency");
+    await a.getByRole("dialog").getByRole("button", { name: "Simpan Voice" }).click();
+    await expect(a.getByRole("heading", { name: "Suara Agency", level: 2 })).toBeVisible();
+
+    await a.getByRole("button", { name: "Simpan Voice Version untuk Suara Agency" }).click();
+    const dialog = a.getByRole("dialog");
+    await dialog.getByLabel("ElevenLabs voice ID").fill("Suara Sekar");
+    await dialog.getByLabel("Audio pratinjau").setInputFiles(tone("agency.wav"));
+    await dialog.getByRole("button", { name: "Simpan Voice Version" }).click();
+    await expect(dialog.getByLabel("ElevenLabs voice ID")).toHaveAccessibleDescription(/Isi ElevenLabs voice ID dengan minimal 16 huruf/);
+    await dialog.getByLabel("ElevenLabs voice ID").fill("21m00Tcm4TlvDq8ikWAM");
+    await dialog.getByLabel("Audio pratinjau").setInputFiles(tone("agency.wav"));
+    await dialog.getByRole("button", { name: "Simpan Voice Version" }).click();
+    await expect(dialog).toBeHidden();
+    await a.getByLabel("Pratinjau Suara Agency, versi 1").evaluate(async (audio: HTMLAudioElement) => {
+      audio.muted = true;
+      await audio.play(); // rejects when the file cannot be loaded or decoded
+    });
+    await expectNoAxeViolations(a);
+  });
+
+  await test.step("a Client Viewer finds no Library Agency, and its address answers like a page that does not exist", async () => {
+    const viewer = await signedIn(browser, viewerEmail);
+    await expect(viewer.page.getByRole("navigation", { name: "Navigasi utama" })).toBeVisible();
+    await expect(viewer.page.getByRole("link", { name: "Library Agency" })).toHaveCount(0);
+    for (const path of ["/agency", "/agency/voices"]) {
+      await viewer.page.goto(path);
+      await expect(viewer.page.getByRole("heading", { name: "Halaman tidak ditemukan", level: 1 })).toBeVisible();
+    }
+    await viewer.context.close();
+  });
 
   await test.step("without a Brand Assignment the Agency Admin cannot open the Brand's Usage Grants", async () => {
     await a.goto("/brands");
@@ -244,6 +287,12 @@ test("the claim and Usage Grant pages and their forms fit a 390 px phone", async
   await expectNoAxeViolations(page);
   await page.getByRole("dialog").getByLabel("Nama Character").click();
   await expect(page.getByRole("option", { name: "Maya" })).toBeInViewport();
+  await expectNoHorizontalOverflow(page);
+  await expectNoAxeViolations(page);
+
+  // An Account Manager reaches the Agency's Voices too.
+  await page.goto("/agency/voices");
+  await expect(page.getByLabel("Pratinjau Suara Agency, versi 1")).toBeVisible();
   await expectNoHorizontalOverflow(page);
   await expectNoAxeViolations(page);
   await context.close();

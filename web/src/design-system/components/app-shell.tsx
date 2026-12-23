@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef } from "react";
-import { ClipboardCheckIcon, LayoutDashboardIcon, LogOutIcon, PackageIcon, PaletteIcon, ScrollTextIcon, SearchIcon, Trash2Icon, UserCogIcon, UsersIcon } from "lucide-react";
+import { ClipboardCheckIcon, LayoutDashboardIcon, LibraryBigIcon, LogOutIcon, PackageIcon, PaletteIcon, ScrollTextIcon, SearchIcon, Trash2Icon, UserCogIcon, UsersIcon } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { Form, Link, useLocation, useMatch, useNavigationType } from "react-router";
 
@@ -29,7 +29,7 @@ import {
 import type { Crumb } from "@/lib/crumbs";
 
 type Props = {
-  /** `agencyRole` decides which navigation entries show: Client for Agency staff, Pengguna for the Agency Admin. `qcReviewer` (QC Reviewer on at least one Brand) shows Antrean QC. */
+  /** `agencyRole` decides which navigation entries show: Client and Library Agency for Agency staff, Pengguna for the Agency Admin. `qcReviewer` (QC Reviewer on at least one Brand) shows Antrean QC. */
   user: { email: string; roleLabel?: string; agencyRole?: string | null; qcReviewer?: boolean };
   /**
    * The open Brand and its Client, when a Brand page is showing. `selfAssign` is set when the person holds no Brand Assignment on it
@@ -140,6 +140,7 @@ export function AppShell({ user, brand, lastBrand, qcCount = 0, qcMore = false, 
   const onDashboard = useMatch("/dashboard") !== null;
   const onClients = useMatch("/clients/*") !== null;
   const onBrands = useMatch("/brands") !== null; // inside a Brand its own menu holds the current page
+  const onAgency = useMatch("/agency/*") !== null;
   const onSearch = useMatch("/search") !== null;
   const onQC = useMatch("/qc") !== null;
   const onUsers = useMatch("/users") !== null;
@@ -179,6 +180,11 @@ export function AppShell({ user, brand, lastBrand, qcCount = 0, qcMore = false, 
                   <NavItem to="/brands" active={onBrands} icon={PackageIcon}>
                     Brand saya
                   </NavItem>
+                  {user.agencyRole ? (
+                    <NavItem to="/agency" active={onAgency} icon={LibraryBigIcon}>
+                      Library Agency
+                    </NavItem>
+                  ) : null}
                   <NavItem to="/search" active={onSearch} icon={SearchIcon}>
                     Cari
                   </NavItem>
