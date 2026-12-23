@@ -16,7 +16,6 @@ import type { LimitResult } from "@/routes/generation-limit-form";
 
 type ShotProduction = components["schemas"]["ShotProduction"];
 
-
 type Props = {
   /** "Shot 2, Hook": how the page names the Shot. */
   label: string;

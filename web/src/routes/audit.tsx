@@ -24,7 +24,6 @@ export async function auditLoader({ request }: LoaderFunctionArgs) {
   return data;
 }
 
-
 function FilterSelect({ id, label, param, items }: { id: string; label: string; param: string; items: { label: string; value: string | null }[] }) {
   const [params, setParams] = useSearchParams();
   return (

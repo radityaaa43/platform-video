@@ -8,7 +8,6 @@ import { dashboardQuery, dashboardSearch } from "@/lib/dashboard-filter";
 import { shortDate } from "@/lib/format";
 import { channelLabel } from "@/routes/publication-form";
 
-
 /** The Variant page of a record (the Storyboard route keeps the Variant in ?variant=). */
 const variantPage = (r: { brandId: number; campaignId: number; adId: number; variantId: number }) =>
   `/brands/${r.brandId}/campaigns/${r.campaignId}/storyboards/${r.adId}?variant=${r.variantId}`;

@@ -189,7 +189,7 @@ export function StoryboardPage() {
 
       <Tabs value={tab} onValueChange={(next) => open(next as Tab)} className="gap-6">
         {tabs.length > 1 ? (
-          <TabsList variant="line" aria-label="Tampilan Variant" className="w-full justify-start gap-5 border-b px-0 group-data-horizontal/tabs:h-auto">
+          <TabsList variant="line" aria-label="Tampilan Variant" className="w-full justify-start gap-4 border-b md:gap-5 px-0 group-data-horizontal/tabs:h-auto">
             {tabs.map((t) => (
               // A click on the tab already open pins it in the URL, so a stage change while polling never moves the view away.
               <TabsTrigger key={t} value={t} onClick={() => t === tab && t !== picked && open(t)} className="flex-none px-0 max-md:h-11 max-md:min-w-11">
@@ -205,7 +205,7 @@ export function StoryboardPage() {
           <StoryboardTimeline key={`linimasa-${version.id}`} versionId={version.id} shots={shots} targetSeconds={campaign.targetDurationSeconds} editable={canManage && !locked} />
 
           <Section title="Shot">
-            <p className="text-meta text-muted-foreground">{termHint.shot} {termHint.variant}</p>
+            <p className="max-w-[70ch] text-meta text-muted-foreground">{termHint.shot} {termHint.variant}</p>
             {fetcher.data?.error ? (
               <Alert variant="destructive" role="alert">
                 <AlertDescription>{fetcher.data.error}</AlertDescription>

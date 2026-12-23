@@ -184,7 +184,7 @@ export function PublicationPage() {
       </Section>
 
       {skipped.length > 0 ? (
-        <Section title="Dilewati oleh Terbitkan otomatis">
+        <Section title="Dilewati fitur Terbitkan otomatis">
           <DataList>
             {skipped.map(({ pack, todo }) => (
               <DataListRow
@@ -250,7 +250,7 @@ function IntentRow({ brandId, intent, canSchedule }: { brandId: number; intent: 
           <span className="block">
             {accountName(intent)}, versi {intent.version}, {localWhen(intent)}
           </span>
-          {intent.automatic ? <span className="block">Dijadwalkan lewat Terbitkan otomatis, tanpa Publisher.</span> : null}
+          {intent.automatic ? <span className="block">Dijadwalkan oleh fitur Terbitkan otomatis, tanpa Publisher.</span> : null}
           {note ? <span className="block">{note}</span> : null}
           {intent.manualProof ? (
             <span className="block">
@@ -357,7 +357,6 @@ function ChangeSchedule({ intent }: { intent: PublicationIntent }) {
     </>
   );
 }
-
 
 /** A button that opens the form recording the proof that an upload-ready package was posted by hand. */
 function ProofDialog({ intent }: { intent: PublicationIntent }) {

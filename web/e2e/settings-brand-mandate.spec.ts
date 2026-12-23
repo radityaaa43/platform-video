@@ -118,7 +118,7 @@ test("an Account Manager versions the Brand Mandate that other roles only read",
 
   await test.step("waiving Approval hides Approval Policy and Segregation of Duties and saves version 2", async () => {
     await approvalSwitch(m).click();
-    await expect(m.getByText("Approval Policy", { exact: true })).toBeHidden();
+    await expect(m.getByText("Syarat persetujuan", { exact: true })).toBeHidden();
     await expect(m.getByRole("switch", { name: "Pemeriksa tidak boleh menilai hasilnya sendiri" })).toBeHidden();
     await expectNoAxeViolations(m);
     await m.getByRole("button", { name: "Simpan sebagai versi baru" }).click();

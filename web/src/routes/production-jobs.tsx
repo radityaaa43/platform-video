@@ -20,7 +20,7 @@ type CostTotals = components["schemas"]["CostTotals"];
 
 
 const stepLabels: Record<RenderJob["step"], string> = {
-  keyframe: "Gambar awal Shot",
+  keyframe: "Gambar awal",
   image_to_video: "Image-to-video",
   motion_transfer: "Motion Transfer",
   voice: "Voice",

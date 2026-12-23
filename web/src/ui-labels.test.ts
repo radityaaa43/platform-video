@@ -5,7 +5,7 @@ import { expect, it } from "vitest";
 
 // Terms the "UI labels" table of GLOSSARY.md replaces on screen. Code, API values and comments keep them.
 const replaced =
-  /Brand Mandate|Publication (Package|Hold|Intent)|Render Job|Approved Claim|Usage Grant|Segregation of Duties|Production Route|Takedown Task|Auto Publication|\b(package|keyframe|study|purge|terbit|dipublikasikan)\b|di-Purge|paket (publikasi|unggah)|\b(PASS|FAIL)\b/i;
+  /Brand Mandate|Publication (Package|Hold|Intent)|Render Job|Approved Claim|Usage Grant|Segregation of Duties|Production Route|Takedown Task|Auto Publication|Approval Policy|\b(package|keyframe|study|purge|terbit|menerbitkan|dipublikasikan)\b|di-Purge|paket (publikasi|unggah)|\b(PASS|FAIL)\b/i;
 /** One word that does not start with a capital, or is all capitals, is a path, a key or an API value ("/purge", "keyframe", "PASS"), not a label. */
 const isValue = (text: string) => /^([^A-Z\s]\S*|[A-Z_]+)$/.test(text);
 

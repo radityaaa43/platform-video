@@ -69,7 +69,7 @@ export async function purgeVideoVersionAction({ params, request }: ActionFunctio
     body: { name: String(form.get("name") ?? "") },
   });
   if (response.status === 401) throw redirect("/login");
-  return response.ok ? { done: true } : { error: videoVersionRefusals[response.status] ?? "Hapus permanen belum selesai. Jalankan lagi untuk menyelesaikannya." };
+  return response.ok ? { done: true } : { error: videoVersionRefusals[response.status] ?? "Penghapusan permanen belum selesai. Jalankan lagi untuk menyelesaikannya." };
 }
 
 /** Purges the Brand once the typed name is exact; the API checks it again. */
@@ -77,7 +77,7 @@ export async function purgeBrandAction({ params, request }: ActionFunctionArgs):
   const form = await request.formData();
   const { response } = await api.POST("/brands/{brandId}/purge", { params: { path: { brandId: Number(params.brandId) } }, body: { name: String(form.get("name") ?? "") } });
   if (response.status === 401) throw redirect("/login");
-  return response.ok ? { done: true } : { error: brandRefusals[response.status] ?? "Hapus permanen belum selesai. Jalankan lagi untuk menyelesaikannya." };
+  return response.ok ? { done: true } : { error: brandRefusals[response.status] ?? "Penghapusan permanen belum selesai. Jalankan lagi untuk menyelesaikannya." };
 }
 
 /** The destructive "Purge" button of a Video Version, with its confirmation. Shown to an Agency Admin only. */
@@ -147,7 +147,7 @@ function PurgeControl({ url, label, ariaLabel, fallbackTitle, description, kept 
       >
         {p ? (
           <div className="flex flex-col gap-2 text-body">
-            {p.purgeState === "purge_pending" ? <p className="text-warning">Hapus permanen sebelumnya terhenti. Menjalankannya lagi menyelesaikan penghapusan.</p> : null}
+            {p.purgeState === "purge_pending" ? <p className="text-warning">Penghapusan permanen sebelumnya terhenti. Jalankan lagi untuk menyelesaikannya.</p> : null}
             <p>Yang akan dihapus:</p>
             <ul className="list-disc pl-5">
               {p.objects.map((o) => (
@@ -164,7 +164,7 @@ function PurgeControl({ url, label, ariaLabel, fallbackTitle, description, kept 
                   Post yang masih tayang
                 </h3>
                 <p className="text-meta text-muted-foreground">
-                  Hapus permanen tidak menurunkan Post. Minta Publisher menurunkannya bila Post itu tidak boleh tayang lagi.
+                  Penghapusan permanen tidak menurunkan Post. Minta Publisher menurunkannya bila Post itu tidak boleh tayang lagi.
                 </p>
                 <DataList>
                   {p.livePosts.map((post) => (

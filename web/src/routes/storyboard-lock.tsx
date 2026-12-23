@@ -11,7 +11,6 @@ import { dateTime, money } from "@/lib/format";
 import { lockConditions } from "@/routes/variant-stage";
 import { roleLabels, type GateGap, type LockResult, type Shot, type StoryboardPlan } from "@/routes/storyboard-form";
 
-
 /** The Render Jobs a lock implies, Shot by Shot, and the cost estimate for the roles that may lock. Production starts at the lock, so this only announces what will run. */
 export function PlanSummary({ plan, shots }: { plan: StoryboardPlan; shots: Shot[] }) {
   return (

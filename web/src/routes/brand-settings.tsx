@@ -117,7 +117,6 @@ export async function brandSettingsAction({ params, request }: ActionFunctionArg
   return data ? { saved: data.version } : { error: errorMessage(error?.error) };
 }
 
-
 type Mandate = Awaited<ReturnType<typeof brandSettingsLoader>>;
 
 /** The settings of a version as form state; the form is dirty while its state differs from this. */
@@ -308,8 +307,8 @@ function MandateForm({ mandate, error }: { mandate: Mandate; error: string | und
             <>
               <li className="py-3">
                 <FieldSet>
-                  <FieldLegend variant="label">Approval Policy</FieldLegend>
-                  <RadioGroup value={draft.approvalPolicy} onValueChange={(v) => set("approvalPolicy", v === "all" ? "all" : "any")} disabled={!canManage} aria-label="Approval Policy">
+                  <FieldLegend variant="label">Syarat persetujuan</FieldLegend>
+                  <RadioGroup value={draft.approvalPolicy} onValueChange={(v) => set("approvalPolicy", v === "all" ? "all" : "any")} disabled={!canManage} aria-label="Syarat persetujuan">
                     <Field orientation="horizontal" className="items-start">
                       <RadioGroupItem id="policy-any" value="any" />
                       <FieldContent>

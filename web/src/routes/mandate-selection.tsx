@@ -32,7 +32,7 @@ export function MissingSelectionWarning({ role, mandate }: { role: MandateRole; 
       <AlertDescription>
         {role === "brand_approver"
           ? "Persetujuan Brand wajib, jadi paket posting yang sudah diajukan tertahan sampai ada yang menyetujui."
-          : `Hanya Account Manager yang bisa menjadwalkan posting, mencoba ulang pengiriman, dan menutup tugas "Posting harus diturunkan".${mandate.version.autoPublication ? " Terbitkan otomatis tetap berjalan." : ""}`}{" "}
+          : `Hanya Account Manager yang bisa menjadwalkan posting, mencoba ulang pengiriman, dan menutup tugas "Posting harus diturunkan".${mandate.version.autoPublication ? " Fitur Terbitkan otomatis tetap berjalan." : ""}`}{" "}
         {mandate.canManage ? 'Pilih orangnya di bagian "Orang yang berwenang" di halaman ini.' : contactText(mandate.accountManagers)}
       </AlertDescription>
     </Alert>
@@ -57,7 +57,7 @@ export function UnselectedNotice({ role, accountManagers }: { role: MandateRole;
       <InfoIcon />
       <AlertTitle>Anda belum dipilih sebagai {brandRoleLabel[role]}</AlertTitle>
       <AlertDescription className="break-words">
-        Aturan persetujuan Brand belum mencantumkan Anda, jadi Anda belum bisa {role === "publisher" ? "menjadwalkan atau menerbitkan" : "menyetujui atau meminta revisi"} paket posting.{" "}
+        Aturan persetujuan Brand belum mencantumkan Anda, jadi Anda belum bisa {role === "publisher" ? "menjadwalkan atau menayangkan" : "menyetujui atau meminta revisi"} paket posting.{" "}
         {contactText(accountManagers)}
       </AlertDescription>
     </Alert>

@@ -218,18 +218,18 @@ test("no Shot is animated until a QC Reviewer passes one of its keyframe stills"
   // A still waits in the QC queue like any Take: seen at once, judged on the critical aspects, with no lip-sync.
   const r = await newPerson(browser, reviewerEmail);
   await r.goto("/qc");
-  const still = r.getByRole("option").filter({ hasText: /· Gambar awal Shot 1/ }).first();
+  const still = r.getByRole("option").filter({ hasText: /· Gambar awal 1/ }).first();
   await expect(still).toBeVisible();
   await still.click();
   const pane = r.getByRole("region", { name: "Tinjauan", exact: true });
-  await expect(pane.getByRole("img", { name: /· Gambar awal Shot 1$/ })).toBeVisible();
+  await expect(pane.getByRole("img", { name: /· Gambar awal 1$/ })).toBeVisible();
   await expect(pane.locator("video")).toHaveCount(0);
   await expect(pane.getByRole("button", { name: "Identitas: lulus" })).toBeVisible();
   await expect(pane.getByRole("button", { name: /^Sinkronisasi bibir/ })).toHaveCount(0);
   await expectNoAxeViolations(r);
   await shot(r, "keyframe-qc-1440", "t186");
   await r.setViewportSize(screens[1]);
-  await expect(pane.getByRole("img", { name: /· Gambar awal Shot 1$/ })).toBeVisible();
+  await expect(pane.getByRole("img", { name: /· Gambar awal 1$/ })).toBeVisible();
   await expectNoHorizontalOverflow(r);
   await expectNoAxeViolations(r);
   await shot(r, "keyframe-qc-390", "t186");
@@ -258,7 +258,7 @@ test("locking starts production by itself and the Variant page shows each Render
   await expect(production.getByText(/^\d+ (gagal|berjalan)$/)).toHaveCount(0); // a badge shows only for an exception
   await expect(production.getByText("Selesai", { exact: true })).toHaveCount(0);
   for (const name of ["Shot 1, Hook", "Shot 3, Demonstration"]) await group(name).getByRole("button", { name, exact: true }).click();
-  const keyframe = group("Shot 1, Hook").getByRole("listitem").filter({ hasText: "Gambar awal Shot 1" });
+  const keyframe = group("Shot 1, Hook").getByRole("listitem").filter({ hasText: "Gambar awal 1" });
   await expect(keyframe).toContainText("Selesai");
   await expect(keyframe).toContainText("Provider fake");
   await expect(keyframe).toContainText("US$0,04 / US$0,04");

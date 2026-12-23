@@ -269,9 +269,9 @@ test("flow 1: fake production completes, then the QC Reviewer passes a keyframe 
   const pane = r.getByRole("region", { name: "Tinjauan", exact: true });
   // Only a keyframe still that passed is animated: the reviewer passes the first still of each Shot, then its clip arrives.
   for (const label of variantOneShots) {
-    const still = r.getByRole("option").filter({ hasText: rowPattern(label, "Gambar awal Shot") });
+    const still = r.getByRole("option").filter({ hasText: rowPattern(label, "Gambar awal") });
     await still.first().click();
-    await expect(pane.getByRole("img", { name: /· Gambar awal Shot 1$/ })).toBeVisible();
+    await expect(pane.getByRole("img", { name: /· Gambar awal 1$/ })).toBeVisible();
     await pane.getByRole("button", { name: "Semua lulus" }).click();
     await pane.getByRole("button", { name: "Simpan keputusan" }).click();
     await expect(still).toHaveCount(0);
@@ -555,7 +555,7 @@ test("flow 2: on a waived Brand with Auto Publication nobody reviews, approves o
     await expect(intentRow(manager, "Instagram @brand.instagram", flow2.message).getByText("Tayang", { exact: true })).toBeVisible({ timeout: 3000 });
     await expect(intentRow(manager, "TikTok @lumbung.oat", flow2.message).getByText("Siap diunggah manual", { exact: true })).toBeVisible({ timeout: 3000 });
   }).toPass({ timeout: 120_000, intervals: [3000] });
-  await expect(intentRow(manager, "Instagram @brand.instagram", flow2.message)).toContainText("Dijadwalkan lewat Terbitkan otomatis, tanpa Publisher.");
+  await expect(intentRow(manager, "Instagram @brand.instagram", flow2.message)).toContainText("Dijadwalkan oleh fitur Terbitkan otomatis, tanpa Publisher.");
   await inspect(manager, "f2-publication");
 
   // Nobody else had anything to do for this Campaign.

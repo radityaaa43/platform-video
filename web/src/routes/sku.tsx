@@ -47,7 +47,6 @@ export async function skuAction({ params, request }: ActionFunctionArgs): Promis
   return error ? refusal(error.error, "file") : { ok: true };
 }
 
-
 /** A SKU's Product Reference Pack: every imported version, newest first. Without `canManage` it is read-only. */
 export function SkuPage() {
   const { brandId, sku, canManage, references } = useLoaderData<typeof skuLoader>();

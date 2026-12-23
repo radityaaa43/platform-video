@@ -33,7 +33,6 @@ export async function postAction({ params, request }: ActionFunctionArgs): Promi
   return error ? { errors: metricsErrors(error) } : { ok: true };
 }
 
-
 /** The Post is live; for TikTok its ID is the link of the upload proof. */
 const isLink = (id: string) => /^https:\/\//.test(id);
 

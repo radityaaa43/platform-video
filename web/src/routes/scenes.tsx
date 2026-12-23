@@ -65,7 +65,6 @@ export async function scenesAction({ params, request }: ActionFunctionArgs): Pro
   return fileFailure(error.error);
 }
 
-
 type Scene = Awaited<ReturnType<typeof scenesLoader>>["scenes"][number];
 
 /** A Brand's Scene library as a gallery. Without `canManage` it is read-only: no change control is rendered. */

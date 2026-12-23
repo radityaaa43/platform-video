@@ -59,8 +59,8 @@ export async function qcAction({ request }: ActionFunctionArgs): Promise<SaveRes
 }
 
 const sourceLabels = { generated: "Dihasilkan Provider", imported: "Footage berlisensi" } as const;
-/** "Shot 1, Hook · Take 2" (or "· Gambar awal Shot 2" for a still): the Shot as the Variant page names it, and which of its Takes. */
-const takeTitle = (t: QCTake) => `Shot ${t.shotPosition}, ${roleLabels[t.shotRole] ?? t.shotRole} · ${t.kind === "image" ? "Gambar awal Shot" : "Take"} ${t.takeNumber}`;
+/** "Shot 1, Hook · Take 2" (or "· Gambar awal 2" for a still): the Shot as the Variant page names it, and which of its Takes. */
+const takeTitle = (t: QCTake) => `Shot ${t.shotPosition}, ${roleLabels[t.shotRole] ?? t.shotRole} · ${t.kind === "image" ? "Gambar awal" : "Take"} ${t.takeNumber}`;
 const where = (t: QCTake) => `Variant ${t.variantPosition} · ${t.campaignName}`;
 
 function ReviewForm({ take, fetcher, played }: { take: QCTake; fetcher: FetcherWithComponents<SaveResult>; played: boolean }) {

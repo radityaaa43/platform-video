@@ -13,7 +13,7 @@ import { VideoPlayer } from "@/design-system/components/video-player";
 import { Alert, AlertDescription, AlertTitle } from "@/design-system/ui/alert";
 import { Button } from "@/design-system/ui/button";
 import { toast } from "@/design-system/ui/sonner";
-import { oneDecimal, shortDateTime } from "@/lib/format";
+import { fileSize, oneDecimal, shortDateTime } from "@/lib/format";
 import { finalAspects, finalOutcome, type FinalJudgement } from "@/routes/final-qc-form";
 import { reasonNeeded, reviewReferences, type Verdict } from "@/routes/qc-form";
 import { useReviewNotes } from "@/routes/qc-notes";
@@ -99,7 +99,7 @@ function Detail({ video, fetcher }: { video: QCVideoVersion; fetcher: FetcherWit
                 { label: "Pesan inti", value: video.coreMessage },
                 { label: "Asal", value: originLabel(video) },
                 { label: "Durasi", value: `${oneDecimal(video.durationMs / 1000)} detik` },
-                { label: "Ukuran", value: `${oneDecimal(video.sizeBytes / 1_000_000)} MB, dibuat ${shortDateTime(video.createdAt)}` },
+                { label: "Ukuran", value: `${fileSize(video.sizeBytes)}, dibuat ${shortDateTime(video.createdAt)}` },
                 ...(ext
                   ? [
                       { label: "Resolusi berkas", value: `${ext.width}×${ext.height}` },

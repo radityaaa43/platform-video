@@ -13,7 +13,6 @@ import { formatPeriod, rightsStatusLabel, rightsStatusTone } from "@/routes/righ
 
 type MusicTrack = components["schemas"]["MusicTrack"];
 
-
 const musicFields: FieldSpec[] = [
   { type: "textarea", name: "license", label: "Catatan lisensi", hint: `Sumber dan nomor lisensi, serta penggunaan yang diizinkan. Paling banyak ${maxLicense} karakter.` },
   { type: "datetime-local", name: "validFrom", label: "Berlaku mulai" },

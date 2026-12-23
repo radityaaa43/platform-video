@@ -20,7 +20,6 @@ export async function purgeReadyLoader(): Promise<Ready> {
   return data;
 }
 
-
 export function PurgeReadyPage() {
   const { brands, videoVersions } = useLoaderData<typeof purgeReadyLoader>();
   return (

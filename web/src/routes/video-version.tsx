@@ -15,7 +15,7 @@ import { Alert, AlertAction, AlertDescription } from "@/design-system/ui/alert";
 import { Button, buttonVariants } from "@/design-system/ui/button";
 import { ToggleGroup, ToggleGroupItem } from "@/design-system/ui/toggle-group";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/design-system/ui/tooltip";
-import { oneDecimal, seconds, shortDateTime } from "@/lib/format";
+import { fileSize, oneDecimal, seconds, shortDateTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { FinalQCPanel } from "@/routes/final-video-qc";
 import { PurgeVideoVersion } from "@/routes/purge";
@@ -147,7 +147,7 @@ export function VideoVersionSection({ brandId, versionId, video, production, sho
               </div>
               {gone ? (
                 <div className="flex flex-wrap items-center gap-2">
-                  <StatusBadge tone={current.purgeState === "purged" ? "neutral" : "waiting"}>{current.purgeState === "purged" ? "Media sudah dihapus permanen" : "Hapus permanen belum selesai"}</StatusBadge>
+                  <StatusBadge tone={current.purgeState === "purged" ? "neutral" : "waiting"}>{current.purgeState === "purged" ? "Media sudah dihapus permanen" : "Penghapusan permanen belum selesai"}</StatusBadge>
                   {current.purgedAt ? <span className="text-meta text-muted-foreground">{`${shortDateTime(current.purgedAt)}, oleh ${current.purgedBy}`}</span> : null}
                 </div>
               ) : null}
@@ -163,7 +163,7 @@ export function VideoVersionSection({ brandId, versionId, video, production, sho
                   items={[
                     ...(current.manifest ? [{ label: "Format", value: `${current.manifest.format.width}×${current.manifest.format.height}, ${current.manifest.format.fps} fps, MP4 H.264` }] : []),
                     ...(current.manifest ? [{ label: "Subtitel", value: `${current.manifest.subtitles.cues} baris, WebVTT, tertanam dan terpisah` }, { label: "AI Disclosure", value: "Penanda tertanam di metadata video" }] : []),
-                    { label: "Ukuran", value: `${oneDecimal(current.sizeBytes / 1_000_000)} MB` },
+                    { label: "Ukuran", value: fileSize(current.sizeBytes) },
                     { label: "Checksum SHA-256", value: <span className="font-mono text-meta" title={current.checksum}>{current.checksum.slice(0, 16)}…</span> },
                   ]}
                 />

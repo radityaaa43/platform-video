@@ -16,7 +16,7 @@ import { Button, buttonVariants } from "@/design-system/ui/button";
 import { useIsReadOnly } from "@/lib/brand-roles";
 import { dateTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { errorMessage, refusal } from "@/messages";
+import { errorMessage, refusal, termHint } from "@/messages";
 import { pronounOptions, saveIdentity } from "@/routes/character-identity-form";
 import { PromptPanel } from "@/routes/character-prompts";
 import { StudyPanel } from "@/routes/character-studies";
@@ -130,7 +130,6 @@ export async function characterAction({ params, request }: ActionFunctionArgs): 
   if (error.error === "version_locked") return versionLocked;
   return error.error === "not_found" && check === "scene_test" ? { error: invalidScene, field: "sceneId" } : fileFailure(error.error, evidenceMessages);
 }
-
 
 type Loaded = Awaited<ReturnType<typeof characterLoader>>;
 
@@ -290,7 +289,7 @@ function GateRow({ g, v, brandId, base, editable, hidden, scenes, voices }: { g:
     g.key === "voice_version"
       ? [{ type: "select", name: "voiceVersionId", label: "Voice Version", options: voiceOptions, hint: g.hint }]
       : [
-          ...(g.key === "scene_test" ? [{ type: "select", name: "sceneId", label: "Scene yang diuji", options: sceneOptions, defaultValue: untestedScene(v, scenes) } satisfies FieldSpec] : []),
+          ...(g.key === "scene_test" ? [{ type: "select", name: "sceneId", label: "Scene yang diuji", options: sceneOptions, defaultValue: untestedScene(v, scenes), hint: termHint.scene } satisfies FieldSpec] : []),
           { type: "file", name: "file", label: "Berkas bukti", accept: "image/png,image/jpeg,video/mp4", hint: `${g.hint} Gambar PNG atau JPEG, atau video MP4. Paling besar 50 MB.` },
         ];
   const missingPrerequisite = editable && choices !== null && choices.length === 0;

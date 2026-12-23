@@ -150,7 +150,7 @@ const schedule = (page: Page) =>
 const autoRow = (page: Page, channel: string) =>
   schedule(page)
     .getByRole("listitem")
-    .filter({ hasText: "Dijadwalkan otomatis" })
+    .filter({ hasText: "Dijadwalkan oleh fitur Terbitkan otomatis" })
     .filter({ hasText: channel });
 
 test("with Auto Publication on, approving the packages of a new Video Version schedules them without a Publisher", async ({
@@ -292,7 +292,7 @@ test("the Publikasi page shows the Auto Publication flow: Instagram goes out by 
     ).toBeVisible({ timeout: 3000 });
   }).toPass({ timeout: 90_000, intervals: [3000] });
   await expect(autoRow(p, "Instagram")).toContainText(
-    "Dijadwalkan lewat Terbitkan otomatis, tanpa Publisher.",
+    "Dijadwalkan oleh fitur Terbitkan otomatis, tanpa Publisher.",
   );
   await expect(autoRow(p, "TikTok")).toContainText("Belum ada yang tayang");
   await expect(p.getByRole("button", { name: "Jadwalkan" })).toHaveCount(0); // nothing is left for a Publisher to schedule
@@ -304,7 +304,7 @@ test("the Publikasi page shows the Auto Publication flow: Instagram goes out by 
   // "Percobaan kirim" only when it says something: one accepted send, and a manual TikTok upload, are quiet.
   await expect(schedule(p).getByText("Percobaan kirim")).toHaveCount(0);
   // The account Auto Publication could not send to is on the page, with what to do.
-  const skipped = p.getByRole("region", { name: "Dilewati oleh Terbitkan otomatis" });
+  const skipped = p.getByRole("region", { name: "Dilewati fitur Terbitkan otomatis" });
   await expect(skipped.getByRole("listitem").filter({ hasText: "Instagram @lumbung.oat" })).toContainText("Hubungkan akun ini, lalu jadwalkan paket postingnya.");
   await expectNoAxeViolations(p);
   await shot(p, "publikasi-1440");

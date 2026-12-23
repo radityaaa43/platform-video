@@ -71,7 +71,6 @@ export async function brandAction({ params, request }: ActionFunctionArgs): Prom
 
 const invitationTone: Record<string, Tone> = { pending: "waiting", accepted: "pass", expired: "fail", revoked: "neutral" };
 
-
 export function BrandPage() {
   const { brand, invitableRoles, members, invitations, cost } = useLoaderData<typeof brandLoader>();
   const clientName = useRouteLoaderData<typeof clientLoader>("client")?.name ?? "Client";

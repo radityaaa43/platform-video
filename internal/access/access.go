@@ -27,7 +27,7 @@ const (
 	CreateBrand
 	ManageUsers    // list accounts and disable them
 	ViewAudit      // browse the audit trail
-	ViewPurgeReady // the "Siap di-Purge" list
+	ViewPurgeReady // the "Siap dihapus permanen" list
 	// ManageAgencyLibrary covers the Characters and Voices the Agency owns, which no Brand owns.
 	ManageAgencyLibrary
 )

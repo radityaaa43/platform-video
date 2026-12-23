@@ -86,7 +86,7 @@ test("an Agency Admin purges a Video Version: the dialog asks for its name, then
     await expect(livePost()).toContainText("Tayang ");
     await expect(livePost().getByText("Posting harus diturunkan")).toBeVisible();
     await expect(livePost().getByRole("button", { name: "Minta posting diturunkan" })).toHaveCount(0);
-    await expect(dialog).toContainText("Hapus permanen tidak menurunkan Post");
+    await expect(dialog).toContainText("Penghapusan permanen tidak menurunkan Post");
     await expectNoHorizontalOverflow(page);
     await expectNoAxeViolations(page);
     await shot(page, "live-post-1440");
