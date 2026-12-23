@@ -393,8 +393,8 @@ func TestLockingACharacterVersionNeedsAllFiveChecks(t *testing.T) {
 			continue
 		}
 		path := fmt.Sprintf("%s/checks/%d/evidence", versionPath(f.brandID, c.ID, 1), k.ID)
-		if st := f.viewer.characterBytes(path, ""); st != http.StatusOK || f.viewer.header.Get("Content-Type") != k.ContentType {
-			t.Fatalf("evidence of %s: status %d, headers %v", k.Check, st, f.viewer.header)
+		if st := manager.characterBytes(path, ""); st != http.StatusOK || manager.header.Get("Content-Type") != k.ContentType {
+			t.Fatalf("evidence of %s: status %d, headers %v", k.Check, st, manager.header)
 		}
 	}
 

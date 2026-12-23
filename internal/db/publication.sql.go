@@ -610,7 +610,9 @@ SELECT p.id, p.video_version_id, vv.version AS video_version_number, vv.duration
        a.id AS account_id, a.channel, a.handle, a.mode,
        var.id AS variant_id, var.position AS variant_position, ad.id AS ad_id, ad.core_message, ca.id AS campaign_id, ca.name AS campaign_name,
        pv.id AS version_id, pv.version, pv.status, pv.caption, pv.caption_source, pv.cover_ms, pv.ai_disclosure, pv.created_at, pv.submitted_at,
-       m.version AS mandate_version, m.approval_and_qc_required, m.approval_policy
+       m.version AS mandate_version, m.approval_and_qc_required, m.approval_policy,
+       COALESCE((SELECT i.status FROM publication_intents i WHERE i.package_id = p.id AND i.brand_id = p.brand_id AND i.package_version_id = pv.id
+                 ORDER BY (i.status IN ('held', 'failed')), i.id DESC LIMIT 1), '')::text AS intent_status
 FROM publication_packages p
 JOIN LATERAL (
     SELECT x.id, x.version, x.status, x.caption, x.caption_source, x.cover_ms, x.ai_disclosure, x.created_at, x.submitted_at, x.mandate_id
@@ -664,11 +666,12 @@ type ListPublicationPackagesRow struct {
 	MandateVersion        pgtype.Int4
 	ApprovalAndQcRequired pgtype.Bool
 	ApprovalPolicy        pgtype.Text
+	IntentStatus          string
 }
 
 // The newest version of each package of the Brand, newest package first, with the account and the Variant it is of. Narrowed
-// to one Storyboard Version (a Variant's packages) or to one package when asked. shortcut: the first 200, no paging; page
-// it when a Brand outgrows that.
+// to one Storyboard Version (a Variant's packages) or to one package when asked. intent_status is the live Publication Intent
+// of that version, else its newest, ” without one. shortcut: the first 200, no paging; page it when a Brand outgrows that.
 func (q *Queries) ListPublicationPackages(ctx context.Context, arg ListPublicationPackagesParams) ([]ListPublicationPackagesRow, error) {
 	rows, err := q.db.Query(ctx, listPublicationPackages, arg.BrandID, arg.StoryboardVersionID, arg.PackageID)
 	if err != nil {
@@ -706,6 +709,7 @@ func (q *Queries) ListPublicationPackages(ctx context.Context, arg ListPublicati
 			&i.MandateVersion,
 			&i.ApprovalAndQcRequired,
 			&i.ApprovalPolicy,
+			&i.IntentStatus,
 		); err != nil {
 			return nil, err
 		}
@@ -746,6 +750,65 @@ func (q *Queries) ListScriptLines(ctx context.Context, arg ListScriptLinesParams
 	for rows.Next() {
 		var i ListScriptLinesRow
 		if err := rows.Scan(&i.Position, &i.Role, &i.Dialogue); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listVariantPackageStatuses = `-- name: ListVariantPackageStatuses :many
+SELECT var.id AS variant_id,
+       (NOT EXISTS (SELECT 1 FROM publication_package_versions n WHERE n.package_id = p.id AND n.brand_id = p.brand_id AND n.status = 'submitted' AND n.version > pv.version)
+        AND vv.id = max(vv.id) OVER (PARTITION BY var.id))::boolean AS current,
+       (CASE WHEN NOT m.approval_and_qc_required THEN 'not_required'
+             WHEN EXISTS (SELECT 1 FROM package_approvals a WHERE a.package_version_id = pv.id AND a.brand_id = pv.brand_id AND a.decision = 'revision_requested') THEN 'revision_requested'
+             WHEN EXISTS (SELECT 1 FROM package_approvals a WHERE a.package_version_id = pv.id AND a.brand_id = pv.brand_id AND a.completes) THEN 'approved'
+             ELSE 'pending' END)::text AS approval,
+       COALESCE((SELECT i.status FROM publication_intents i WHERE i.package_id = p.id AND i.brand_id = p.brand_id AND i.package_version_id = pv.id
+                 ORDER BY (i.status IN ('held', 'failed')), i.id DESC LIMIT 1), '')::text AS intent_status
+FROM variants var
+JOIN storyboard_versions sv ON sv.variant_id = var.id AND sv.brand_id = var.brand_id
+JOIN video_versions vv ON vv.storyboard_version_id = sv.id AND vv.brand_id = sv.brand_id
+JOIN publication_packages p ON p.video_version_id = vv.id AND p.brand_id = vv.brand_id
+JOIN publication_package_versions pv ON pv.package_id = p.id AND pv.brand_id = p.brand_id AND pv.status = 'submitted'
+JOIN brand_mandate_versions m ON m.id = pv.mandate_id AND m.brand_id = pv.brand_id
+WHERE var.brand_id = $1 AND var.ad_id = ANY($2::bigint[])
+`
+
+type ListVariantPackageStatusesParams struct {
+	BrandID int64
+	AdIds   []int64
+}
+
+type ListVariantPackageStatusesRow struct {
+	VariantID    int64
+	Current      bool
+	Approval     string
+	IntentStatus string
+}
+
+// Every submitted package version of the given Ads' Variants with its approval state and intent_status, as ListPublicationPackages
+// reads them. current marks what the Variant waits on now: the newest submitted version of a package of its newest packaged Video
+// Version. The older ones are listed because deliverable_variants counts a Variant once any of them was approved.
+func (q *Queries) ListVariantPackageStatuses(ctx context.Context, arg ListVariantPackageStatusesParams) ([]ListVariantPackageStatusesRow, error) {
+	rows, err := q.db.Query(ctx, listVariantPackageStatuses, arg.BrandID, arg.AdIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListVariantPackageStatusesRow
+	for rows.Next() {
+		var i ListVariantPackageStatusesRow
+		if err := rows.Scan(
+			&i.VariantID,
+			&i.Current,
+			&i.Approval,
+			&i.IntentStatus,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

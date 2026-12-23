@@ -50,10 +50,14 @@ func (s *Service) ListMusic(ctx context.Context, actor access.Actor, brandID int
 	if err != nil {
 		return MusicLibrary{}, err
 	}
+	staff := access.AuthorizeBrand(brand.HeldRoles, access.ReadProductionNotes) == nil // who did what is for Agency staff
 	out := MusicLibrary{CanManage: access.AuthorizeBrand(brand.HeldRoles, access.ManageBrandKit) == nil, Tracks: []MusicTrack{}}
 	for _, r := range rows {
 		out.Tracks = append(out.Tracks, MusicTrack{ID: r.ID, Filename: r.OriginalFilename, ContentType: r.ContentType, Size: r.SizeBytes, SHA256: r.Sha256,
 			LicenseNote: r.LicenseNote, ValidFrom: r.ValidFrom.Time, ValidUntil: r.ValidUntil.Time, CreatedBy: r.CreatedBy, CreatedAt: r.CreatedAt.Time})
+		if !staff {
+			out.Tracks[len(out.Tracks)-1].CreatedBy = ""
+		}
 	}
 	return out, nil
 }

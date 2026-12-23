@@ -17,7 +17,7 @@ type musicTrackJSON struct {
 	License     string    `json:"license"`
 	ValidFrom   time.Time `json:"validFrom"`
 	ValidUntil  time.Time `json:"validUntil"`
-	CreatedBy   string    `json:"createdBy"`
+	CreatedBy   string    `json:"createdBy,omitempty"`
 	CreatedAt   time.Time `json:"createdAt"`
 }
 

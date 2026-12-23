@@ -120,9 +120,9 @@ func TestAIDraftRecordsItsOperationAndCostForStaffOnly(t *testing.T) {
 			t.Errorf("%s sees no draft cost: %s", who, b.body)
 		}
 	}
-	// A Client Viewer sees that the version is a draft, never what it cost.
+	// A Client Viewer learns neither that AI drafted it nor what it cost.
 	v, st := f.viewer.storyboard(f.brandID, ai.Ad.Variants[0].StoryboardVersionID)
-	if st != http.StatusOK || !v.DraftedByAI || strings.Contains(f.viewer.body, `"draft":`) || strings.Contains(f.viewer.body, "Micros") {
+	if st != http.StatusOK || v.DraftedByAI || strings.Contains(f.viewer.body, `"draft":`) || strings.Contains(f.viewer.body, "Micros") {
 		t.Errorf("Client Viewer: status %d, %s", st, f.viewer.body)
 	}
 }

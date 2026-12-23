@@ -28,13 +28,15 @@ ORDER BY p.id;
 
 -- name: ListPublicationPackages :many
 -- The newest version of each package of the Brand, newest package first, with the account and the Variant it is of. Narrowed
--- to one Storyboard Version (a Variant's packages) or to one package when asked. shortcut: the first 200, no paging; page
--- it when a Brand outgrows that.
+-- to one Storyboard Version (a Variant's packages) or to one package when asked. intent_status is the live Publication Intent
+-- of that version, else its newest, '' without one. shortcut: the first 200, no paging; page it when a Brand outgrows that.
 SELECT p.id, p.video_version_id, vv.version AS video_version_number, vv.duration_ms, vv.storyboard_version_id,
        a.id AS account_id, a.channel, a.handle, a.mode,
        var.id AS variant_id, var.position AS variant_position, ad.id AS ad_id, ad.core_message, ca.id AS campaign_id, ca.name AS campaign_name,
        pv.id AS version_id, pv.version, pv.status, pv.caption, pv.caption_source, pv.cover_ms, pv.ai_disclosure, pv.created_at, pv.submitted_at,
-       m.version AS mandate_version, m.approval_and_qc_required, m.approval_policy
+       m.version AS mandate_version, m.approval_and_qc_required, m.approval_policy,
+       COALESCE((SELECT i.status FROM publication_intents i WHERE i.package_id = p.id AND i.brand_id = p.brand_id AND i.package_version_id = pv.id
+                 ORDER BY (i.status IN ('held', 'failed')), i.id DESC LIMIT 1), '')::text AS intent_status
 FROM publication_packages p
 JOIN LATERAL (
     SELECT x.id, x.version, x.status, x.caption, x.caption_source, x.cover_ms, x.ai_disclosure, x.created_at, x.submitted_at, x.mandate_id
@@ -52,6 +54,27 @@ WHERE p.brand_id = @brand_id
   AND (sqlc.narg('package_id')::bigint IS NULL OR p.id = sqlc.narg('package_id'))
 ORDER BY p.id DESC
 LIMIT 200;
+
+-- name: ListVariantPackageStatuses :many
+-- Every submitted package version of the given Ads' Variants with its approval state and intent_status, as ListPublicationPackages
+-- reads them. current marks what the Variant waits on now: the newest submitted version of a package of its newest packaged Video
+-- Version. The older ones are listed because deliverable_variants counts a Variant once any of them was approved.
+SELECT var.id AS variant_id,
+       (NOT EXISTS (SELECT 1 FROM publication_package_versions n WHERE n.package_id = p.id AND n.brand_id = p.brand_id AND n.status = 'submitted' AND n.version > pv.version)
+        AND vv.id = max(vv.id) OVER (PARTITION BY var.id))::boolean AS current,
+       (CASE WHEN NOT m.approval_and_qc_required THEN 'not_required'
+             WHEN EXISTS (SELECT 1 FROM package_approvals a WHERE a.package_version_id = pv.id AND a.brand_id = pv.brand_id AND a.decision = 'revision_requested') THEN 'revision_requested'
+             WHEN EXISTS (SELECT 1 FROM package_approvals a WHERE a.package_version_id = pv.id AND a.brand_id = pv.brand_id AND a.completes) THEN 'approved'
+             ELSE 'pending' END)::text AS approval,
+       COALESCE((SELECT i.status FROM publication_intents i WHERE i.package_id = p.id AND i.brand_id = p.brand_id AND i.package_version_id = pv.id
+                 ORDER BY (i.status IN ('held', 'failed')), i.id DESC LIMIT 1), '')::text AS intent_status
+FROM variants var
+JOIN storyboard_versions sv ON sv.variant_id = var.id AND sv.brand_id = var.brand_id
+JOIN video_versions vv ON vv.storyboard_version_id = sv.id AND vv.brand_id = sv.brand_id
+JOIN publication_packages p ON p.video_version_id = vv.id AND p.brand_id = vv.brand_id
+JOIN publication_package_versions pv ON pv.package_id = p.id AND pv.brand_id = p.brand_id AND pv.status = 'submitted'
+JOIN brand_mandate_versions m ON m.id = pv.mandate_id AND m.brand_id = pv.brand_id
+WHERE var.brand_id = @brand_id AND var.ad_id = ANY(@ad_ids::bigint[]);
 
 -- name: ListPackageClaims :many
 -- The Approved Claims the given package versions cite, with the text of the Claim version each cited.

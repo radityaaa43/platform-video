@@ -1941,7 +1941,7 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** The evidence file of a recorded check, streamed with the policy checked on every request. */
+        /** The evidence file of a recorded check, streamed with the policy checked on every request. Agency staff only. */
         get: operations["previewCharacterEvidence"];
         put?: never;
         post?: never;
@@ -3058,7 +3058,7 @@ export interface components {
                     measuredAt: string;
                     /** Format: date-time */
                     recordedAt: string;
-                    /** @description The email of the person who entered a manual reading. */
+                    /** @description The email of the person who entered a manual reading. Absent for a Client role. */
                     enteredBy?: string;
                     /** @description The adapter that read an api reading. */
                     adapter?: string;
@@ -3234,6 +3234,14 @@ export interface components {
             }[];
         };
         /**
+         * @description Where a Publication Package stands, from draft through approval and schedule to its Post; the one status to show for it.
+         *     approved also covers a package submitted under a mandate that waives Approval. upload_ready waits for a Publisher to
+         *     upload it by hand; uncertain means the channel may have accepted the send; on_hold means its Post was held back. A
+         *     Revision Request outranks the schedule.
+         * @enum {string}
+         */
+        PublicationStatus: "draft" | "waiting_for_approval" | "revision_requested" | "approved" | "scheduled" | "upload_ready" | "sending" | "uncertain" | "failed" | "on_hold" | "live";
+        /**
          * @description The newest version of a Publication Package: a Video Version with a caption, cover, AI Disclosure, account and channel
          *     (ADR 0004). A submitted version never changes; a change is the next version.
          */
@@ -3273,6 +3281,7 @@ export interface components {
             version: number;
             /** @enum {string} */
             status: "draft" | "submitted";
+            publicationStatus: components["schemas"]["PublicationStatus"];
             caption: string;
             /** @enum {string} */
             captionSource: "none" | "ai" | "editor";
@@ -3350,7 +3359,7 @@ export interface components {
             version: number;
             /** Format: date-time */
             createdAt: string;
-            /** @description Email of the Account Manager who wrote it; null for version 1. */
+            /** @description Email of the Account Manager who wrote it; null for version 1 and for a Client role. */
             createdBy: string | null;
             /** @description One switch for Brand Approval and human QC (ADR 0011). Off: Automated QC decides and packages need no Brand Approver. */
             approvalAndQcRequired: boolean;
@@ -3365,6 +3374,7 @@ export interface components {
             autoPublication: boolean;
             generationLimit: components["schemas"]["GenerationLimit"];
             brandApprovers: components["schemas"]["MandatePerson"][];
+            /** @description Always empty for a Client role. */
             publishers: components["schemas"]["MandatePerson"][];
         };
         BrandMandate: {
@@ -3653,8 +3663,8 @@ export interface components {
              * @description Videos only.
              */
             durationMs?: number;
-            /** @description Email of the person who imported it. */
-            importedBy: string;
+            /** @description Email of the person who imported it. Absent for a Client role. */
+            importedBy?: string;
             /** Format: date-time */
             importedAt: string;
             purgeState: components["schemas"]["PurgeState"];
@@ -3691,8 +3701,8 @@ export interface components {
              * @description How many Shots use this version; 0 until Shots exist.
              */
             usageCount: number;
-            /** @description Email of the person who uploaded it. */
-            createdBy: string;
+            /** @description Email of the person who uploaded it. Absent for a Client role. */
+            createdBy?: string;
             /** Format: date-time */
             createdAt: string;
             purgeState: components["schemas"]["PurgeState"];
@@ -3748,8 +3758,8 @@ export interface components {
             width: number;
             /** Format: int32 */
             height: number;
-            /** @description Email of the person who uploaded it. */
-            createdBy: string;
+            /** @description Email of the person who uploaded it. Absent for a Client role. */
+            createdBy?: string;
             /** Format: date-time */
             createdAt: string;
             purgeState: components["schemas"]["PurgeState"];
@@ -3793,15 +3803,17 @@ export interface components {
             locked: boolean;
             /** Format: date-time */
             lockedAt?: string;
+            /** @description Email of the person who locked it. Absent for a Client role. */
             lockedBy?: string;
-            createdBy: string;
+            /** @description Absent for a Client role. */
+            createdBy?: string;
             /** Format: date-time */
             createdAt: string;
             master?: components["schemas"]["CharacterImage"];
             angles: components["schemas"]["CharacterImage"][];
-            /** @description Every recorded check, oldest first. */
+            /** @description Every recorded check, oldest first. Always empty for a Client role. */
             checks: components["schemas"]["CharacterCheck"][];
-            /** @description The gate checks not yet satisfied; empty once the version can be locked, and always empty when it is locked. */
+            /** @description The gate checks not yet satisfied; empty once the version can be locked, and always empty when it is locked or for a Client role. */
             missing: components["schemas"]["GateGap"][];
             /** @description The noun the Prompt Templates name, such as "woman"; empty until set. Locked versions from before it existed read "person". */
             subject: string;
@@ -3891,7 +3903,8 @@ export interface components {
             name: string;
             /** @description The description of the presenter. */
             persona: string;
-            createdBy: string;
+            /** @description Absent for a Client role. */
+            createdBy?: string;
             /** Format: date-time */
             createdAt: string;
             /** @description Newest version first. */
@@ -3931,7 +3944,8 @@ export interface components {
             /** Format: int64 */
             size: number;
             sha256: string;
-            createdBy: string;
+            /** @description Absent for a Client role. */
+            createdBy?: string;
             /** Format: date-time */
             createdAt: string;
             purgeState: components["schemas"]["PurgeState"];
@@ -3970,7 +3984,8 @@ export interface components {
              * @description Exclusive.
              */
             validUntil: string;
-            createdBy: string;
+            /** @description Absent for a Client role. */
+            createdBy?: string;
             /** Format: date-time */
             createdAt: string;
         };
@@ -4302,6 +4317,12 @@ export interface components {
             /** @description The cost of the Shots this Variant owns, never the shared ones. Omitted for a role that may not see cost. */
             cost?: components["schemas"]["CostTotals"];
             video?: components["schemas"]["VariantVideo"];
+            /**
+             * @description The status of the Variant's furthest package; absent until one is submitted. The Variant counts as a delivered
+             *     Deliverable exactly when this is neither waiting_for_approval nor revision_requested. A role that may not see packages reads on_hold and failed as
+             *     approved, and upload_ready, sending and uncertain as scheduled.
+             */
+            publicationStatus?: components["schemas"]["PublicationStatus"];
         };
         /**
          * @description Where the newest Video Version of a Variant's latest Storyboard Version stands, for the Campaign production board.
@@ -5268,7 +5289,7 @@ export interface components {
              * @description null while the version is a draft.
              */
             lockedAt: string | null;
-            /** @description The email of the person who locked it. */
+            /** @description The email of the person who locked it; null for a draft and for a Client role. */
             lockedBy: string | null;
             plan: components["schemas"]["StoryboardPlan"];
             /** @description The Step 06 conditions a draft does not meet yet, the same list a refused lock returns (gate_failed). Empty when the draft can be locked. Absent for a locked version and for roles that may not lock. The lock still checks again. */
@@ -5295,8 +5316,8 @@ export interface components {
             totalSeconds: number;
             shots: components["schemas"]["Shot"][];
             options?: components["schemas"]["StoryboardOptions"];
-            /** @description The script planner drafted this version. An Editor must review and lock it before production. */
-            draftedByAi: boolean;
+            /** @description The script planner drafted this version. An Editor must review and lock it before production. Absent for a Client role. */
+            draftedByAi?: boolean;
             /** @description What the AI draft cost, information only (ADR 0013). Present only for roles that may see cost, never for a Brand Approver or Client Viewer. */
             draft?: {
                 provider: string;
@@ -8075,6 +8096,7 @@ export interface operations {
             200: components["responses"]["ReferenceContent"];
             206: components["responses"]["ReferenceContent"];
             401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
             404: components["responses"]["Error"];
             416: components["responses"]["RangeNotSatisfiable"];
         };

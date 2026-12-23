@@ -139,6 +139,7 @@ func (s *Service) GetPost(ctx context.Context, actor access.Actor, brandID, inte
 	if err != nil {
 		return Post{}, err
 	}
+	staff := access.AuthorizeBrand(brand.HeldRoles, access.ReadProductionNotes) == nil // who entered a reading is for Agency staff
 	post := Post{Brand: brand, CanEnterMetrics: access.AuthorizeBrand(brand.HeldRoles, access.EnterMetrics) == nil, Intent: intent}
 	for _, m := range Metrics {
 		mr := MetricReading{Metric: m}
@@ -147,6 +148,9 @@ func (s *Service) GetPost(ctx context.Context, actor access.Actor, brandID, inte
 				continue
 			}
 			rd := &Reading{Source: r.Source, MeasuredAt: r.MeasuredAt.Time.UTC(), RecordedAt: r.RecordedAt.Time.UTC(), EnteredBy: r.EnteredBy.String, Adapter: r.Adapter.String}
+			if !staff {
+				rd.EnteredBy = ""
+			}
 			if r.Value.Valid {
 				f, err := r.Value.Float64Value()
 				if err != nil {

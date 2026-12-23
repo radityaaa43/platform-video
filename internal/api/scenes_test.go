@@ -110,7 +110,11 @@ func TestEditorCreatesASceneAndAssignedUsersBrowseIt(t *testing.T) {
 
 	for who, b := range map[string]*browser{"Editor": editor, "Account Manager": manager, "Client Viewer": viewer} {
 		list, st := b.scenes(brandID)
-		if st != http.StatusOK || list.CanManage != (b != viewer) || len(list.Scenes) != 1 || fmt.Sprint(list.Scenes[0]) != fmt.Sprint(scene) {
+		want := fmt.Sprint(scene)
+		if b == viewer {
+			want = strings.Replace(want, v.CreatedBy, "", 1) // a Client role gets no staff email
+		}
+		if st != http.StatusOK || list.CanManage != (b != viewer) || len(list.Scenes) != 1 || fmt.Sprint(list.Scenes[0]) != want {
 			t.Fatalf("%s lists: status %d, %+v", who, st, list)
 		}
 		if st := b.scenePreview(brandID, scene.ID, 1); st != http.StatusOK || !bytes.Equal(b.raw, data) || b.header.Get("Content-Type") != "image/png" {

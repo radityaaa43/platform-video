@@ -122,6 +122,14 @@ func authorize(ctx context.Context, q *db.Queries, actor access.Actor, brandID i
 	return brand, access.AuthorizeBrand(brand.HeldRoles, action)
 }
 
+// forReader drops the emails of Agency staff, who changed the mandate and who publishes, for a Client role.
+func (v Version) forReader(brand db.GetBrandAccessRow) Version {
+	if access.AuthorizeBrand(brand.HeldRoles, access.ReadProductionNotes) != nil {
+		v.CreatedBy, v.Publishers = "", []Person{}
+	}
+	return v
+}
+
 // Get returns the version in force. Every role assigned on the Brand may read it.
 func (s *Service) Get(ctx context.Context, actor access.Actor, brandID int64) (View, error) {
 	q := db.New(s.Pool)
@@ -133,6 +141,7 @@ func (s *Service) Get(ctx context.Context, actor access.Actor, brandID int64) (V
 	if v.Version, err = InForce(ctx, q, brandID); err != nil {
 		return View{}, err
 	}
+	v.Version = v.Version.forReader(brand)
 	v.Candidates.BrandApprovers, v.Candidates.Publishers = []Person{}, []Person{}
 	if !v.CanManage {
 		return v, nil
@@ -154,7 +163,8 @@ func (s *Service) Get(ctx context.Context, actor access.Actor, brandID int64) (V
 // Versions returns every version, newest first.
 func (s *Service) Versions(ctx context.Context, actor access.Actor, brandID int64) ([]Version, error) {
 	q := db.New(s.Pool)
-	if _, err := authorize(ctx, q, actor, brandID, access.ReadMandate); err != nil {
+	brand, err := authorize(ctx, q, actor, brandID, access.ReadMandate)
+	if err != nil {
 		return nil, err
 	}
 	rows, err := q.ListMandateVersions(ctx, brandID)
@@ -167,7 +177,7 @@ func (s *Service) Versions(ctx context.Context, actor access.Actor, brandID int6
 	}
 	out := make([]Version, len(rows))
 	for i, r := range rows {
-		out[i] = toVersion(db.GetMandateInForceRow(r), people)
+		out[i] = toVersion(db.GetMandateInForceRow(r), people).forReader(brand)
 	}
 	return out, nil
 }

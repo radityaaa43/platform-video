@@ -32,7 +32,7 @@ type referenceJSON struct {
 	Width       int32     `json:"width"`
 	Height      int32     `json:"height"`
 	DurationMs  *int32    `json:"durationMs,omitempty"`
-	ImportedBy  string    `json:"importedBy"`
+	ImportedBy  string    `json:"importedBy,omitempty"`
 	ImportedAt  time.Time `json:"importedAt"`
 	PurgeState  string    `json:"purgeState"`
 }

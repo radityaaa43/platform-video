@@ -122,8 +122,12 @@ func TestEditorCreatesAVoiceAndLocksVersionsWithPreviewAudio(t *testing.T) {
 	}
 	for who, b := range map[string]*browser{"Editor": editor, "Account Manager": manager, "Client Viewer": viewer} {
 		list, st := b.voices(brandID)
+		want1, want2 := v1, v2
+		if b == viewer {
+			want1.CreatedBy, want2.CreatedBy = "", "" // a Client role gets no staff email
+		}
 		if st != http.StatusOK || list.CanManage != (b != viewer) || len(list.Voices) != 1 || len(list.Voices[0].Versions) != 2 ||
-			list.Voices[0].Versions[0] != v2 || list.Voices[0].Versions[1] != v1 {
+			list.Voices[0].Versions[0] != want2 || list.Voices[0].Versions[1] != want1 {
 			t.Fatalf("%s lists: status %d, %+v", who, st, list)
 		}
 		if st := b.voiceAudio(brandID, voice.ID, 1); st != http.StatusOK || !bytes.Equal(b.raw, audio) || b.header.Get("Content-Type") != "audio/wave" {

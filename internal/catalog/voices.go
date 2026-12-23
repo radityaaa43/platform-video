@@ -67,6 +67,7 @@ func (s *Service) ListVoices(ctx context.Context, actor access.Actor, owner Owne
 	if err != nil {
 		return VoiceLibrary{}, err
 	}
+	staff := owner.Agency || access.AuthorizeBrand(acc.Brand.HeldRoles, access.ReadProductionNotes) == nil // who did what is for Agency staff
 	out := VoiceLibrary{Brand: acc.Brand, CanManage: acc.CanManage, Voices: []Voice{}}
 	for _, r := range rows {
 		if n := len(out.Voices); n == 0 || out.Voices[n-1].ID != r.VoiceID {
@@ -78,6 +79,9 @@ func (s *Service) ListVoices(ctx context.Context, actor access.Actor, owner Owne
 				Filename: r.OriginalFilename.String, ContentType: r.ContentType.String, Size: r.SizeBytes.Int64, SHA256: r.Sha256.String,
 				CreatedBy: r.CreatedBy.String, CreatedAt: r.CreatedAt.Time, PurgeState: r.PurgeState, Provider: r.Provider.String,
 				ProviderVoiceID: r.ProviderVoiceID.String})
+			if !staff {
+				last.Versions[len(last.Versions)-1].CreatedBy = ""
+			}
 		}
 	}
 	return out, nil
