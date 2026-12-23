@@ -15,7 +15,7 @@ import { VideoPlayer } from "@/design-system/components/video-player";
 import { Alert, AlertDescription, AlertTitle } from "@/design-system/ui/alert";
 import { AspectRatio } from "@/design-system/ui/aspect-ratio";
 import { Button } from "@/design-system/ui/button";
-import { Field, FieldLabel } from "@/design-system/ui/field";
+import { Field, FieldError, FieldLabel } from "@/design-system/ui/field";
 import { toast } from "@/design-system/ui/sonner";
 import { Textarea } from "@/design-system/ui/textarea";
 import { FinalQCQueue, recordFinalReview } from "@/routes/final-qc";
@@ -42,6 +42,8 @@ const refusals: Record<number, string> = {
 
 const unknownCreator = "Anda tidak boleh meninjau Take ini. Brand mengaktifkan Segregation of Duties, dan tidak tercatat siapa yang membuat Take ini.";
 
+const reasonNeeded = "Isi alasan agar Editor tahu apa yang perlu diperbaiki.";
+
 /** Posts one Take QC decision; the queue reloads without the Take. */
 export async function qcAction({ request }: ActionFunctionArgs): Promise<SaveResult> {
   const form = await request.formData();
@@ -53,6 +55,7 @@ export async function qcAction({ request }: ActionFunctionArgs): Promise<SaveRes
   if (response.status === 401) throw redirect("/login");
   if (response.ok) return { saved: true };
   if (response.status === 403 && (error as { error?: string } | undefined)?.error === "creator_unknown") return { error: unknownCreator };
+  if ((error as { error?: string } | undefined)?.error === "reason_required") return { error: reasonNeeded };
   return { error: refusals[response.status] ?? "Keputusan belum tersimpan. Coba lagi." };
 }
 
@@ -65,8 +68,11 @@ const where = (t: QCTake) => `Variant ${t.variantPosition} · ${t.campaignName}`
 function ReviewForm({ take, fetcher, played }: { take: QCTake; fetcher: FetcherWithComponents<SaveResult>; played: boolean }) {
   const [judgement, setJudgement] = useState<Judgement>({});
   const [notes, setNotes] = useState("");
+  const [noReason, setNoReason] = useState(false);
+  const notesField = useRef<HTMLTextAreaElement>(null);
   const shown = aspectsFor(take.talking);
   const { result, missing } = outcome(judgement, take.talking);
+  const reasonMissing = noReason && result === "FAIL" && !notes.trim();
   const busy = fetcher.state !== "idle";
   const verdict =
     result === "PASS"
@@ -79,17 +85,33 @@ function ReviewForm({ take, fetcher, played }: { take: QCTake; fetcher: FetcherW
 
   return (
     <form
+      noValidate
       className="flex flex-col gap-5"
       onSubmit={(e) => {
         e.preventDefault();
         if (!result) return;
+        if (result === "FAIL" && !notes.trim()) {
+          setNoReason(true);
+          notesField.current?.focus();
+          return;
+        }
         void fetcher.submit({ brandId: String(take.brandId), takeId: String(take.id), aspects: JSON.stringify(judgement), notes }, { method: "post" });
       }}
     >
       <AspectList aspects={shown} judgement={judgement} onChange={setJudgement} allPassBlocked={played ? undefined : "Putar Take ini dulu sebelum menandai semua aspek lulus."} />
-      <Field>
-        <FieldLabel htmlFor="qc-notes">Catatan (opsional)</FieldLabel>
-        <Textarea id="qc-notes" value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={1000} rows={2} />
+      <Field data-invalid={reasonMissing ? true : undefined}>
+        <FieldLabel htmlFor="qc-notes">{result === "FAIL" ? "Alasan gagal" : "Catatan (opsional)"}</FieldLabel>
+        <Textarea
+          id="qc-notes"
+          ref={notesField}
+          value={notes}
+          onChange={(e) => setNotes(e.target.value)}
+          maxLength={1000}
+          rows={2}
+          required={result === "FAIL"}
+          {...(reasonMissing ? { "aria-invalid": true, "aria-describedby": "qc-notes-error" } : {})}
+        />
+        {reasonMissing ? <FieldError id="qc-notes-error">{reasonNeeded}</FieldError> : null}
       </Field>
       <ReviewActions verdict={verdict} error={fetcher.data?.error}>
         <Button type="submit" loading={busy} disabled={!result} className="max-md:h-11">

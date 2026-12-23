@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { lockConditions, variantStage } from "@/routes/variant-stage";
+import { lockConditions, shotQC, variantStage, type PackageView } from "@/routes/variant-stage";
 
-const shots = [{ id: 1 }, { id: 2 }];
-const take = (shotId: number, extra: { qc?: "PASS" | "FAIL"; selected?: boolean } = {}) => ({ id: shotId * 10, shotId, kind: "video" as const, source: "generated" as const, purgeState: "available" as const, createdAt: "2026-01-01T00:00:00Z", ...extra });
+const shots = [{ id: 1, position: 1 }, { id: 2, position: 2 }];
+type TakeExtra = { kind?: "image" | "video"; qc?: "PASS" | "FAIL"; selected?: boolean; qcFailed?: string[]; qcNotes?: string; qcReasons?: Record<string, string> };
+const take = (shotId: number, extra: TakeExtra = {}) => ({ id: shotId * 10, shotId, kind: "video" as const, source: "generated" as const, purgeState: "available" as const, createdAt: "2026-01-01T00:00:00Z", ...extra });
 const production = (takes: ReturnType<typeof take>[], extra: { pending?: boolean; awaiting?: boolean } = {}) => ({
   renderJobs: [],
   takes,
@@ -11,9 +12,9 @@ const production = (takes: ReturnType<typeof take>[], extra: { pending?: boolean
   shots: extra.awaiting ? [{ shotId: 1, step: "action" as const, attempts: 3, limit: 3, awaitingExtension: true, regenerationMicros: 0 }] : [],
   canExtendLimit: true,
 });
-const video = (versions: { packageable: boolean }[], extra: { assembling?: boolean } = {}) =>
-  ({ versions: versions.map((v, i) => ({ id: i + 1, ...v })), assembling: extra.assembling ?? false, pending: false, canRetry: true, canFinish: true }) as never;
-const base = { locked: true, staff: true, canManage: true, canManagePackages: true, shots, packages: [] as { status: "draft" | "submitted" }[] };
+const video = (versions: { packageable: boolean }[], extra: { assembling?: boolean; pending?: boolean } = {}) =>
+  ({ versions: versions.map((v, i) => ({ id: i + 1, ...v })), assembling: extra.assembling ?? false, pending: extra.pending ?? false, canRetry: true, canFinish: true }) as never;
+const base = { locked: true, staff: true, canManage: true, canManagePackages: true, shots, packages: [] as PackageView[] };
 const states = (r: ReturnType<typeof variantStage>) => r.stages?.map((s) => s.state).join(",");
 
 describe("variantStage", () => {
@@ -55,7 +56,9 @@ describe("variantStage", () => {
   it("finished production waits for QC, then for the Editor's selection", () => {
     const unreviewed = variantStage({ ...base, production: production([take(1), take(2)]) });
     expect(states(unreviewed)).toBe("done,done,current,upcoming,upcoming");
-    expect(unreviewed.next.title).toBe("Take menunggu QC");
+    expect(unreviewed.next.title).toBe("2 Take menunggu QC");
+    expect(unreviewed.next.detail).toContain("QC Reviewer");
+    expect(unreviewed.next.action).toBeUndefined();
     const passed = variantStage({ ...base, production: production([take(1, { qc: "PASS", selected: true }), take(2, { qc: "PASS" })]) });
     expect(passed.open).toBe("take");
     expect(passed.next.title).toBe("Pilih Selected Take untuk 1 Shot");
@@ -72,16 +75,112 @@ describe("variantStage", () => {
     expect(review.next.title).toBe("Menunggu Final Video QC");
   });
 
-  it("a passed video leads to its packages, and submitted packages finish the journey", () => {
+  it("keyframes that only wait for QC name who is awaited and offer no regeneration", () => {
+    const r = variantStage({ ...base, production: production([take(1, { kind: "image" }), take(1, { kind: "image" }), take(2, { kind: "image" })]) });
+    expect(r.open).toBe("produksi");
+    expect(r.next.title).toBe("3 gambar awal Shot menunggu QC");
+    expect(r.next.detail).toContain("QC Reviewer");
+    expect(r.next.detail).toContain("tidak perlu membuat ulang");
+    expect(r.next.action).toBeUndefined();
+    // While an automated decision is due, no person is awaited.
+    const automated = variantStage({ ...base, production: production([take(1, { kind: "image" }), take(2, { kind: "image" })]), video: video([], { pending: true }) });
+    expect(automated.next.detail).toContain("Automated QC sedang menilainya");
+    expect(automated.next.detail).not.toContain("QC Reviewer");
+  });
+
+  it("a keyframe that failed QC names the Shot, the aspect and the note, and leads to the regeneration", () => {
+    const failed = production([take(1, { kind: "image" }), take(2, { kind: "image", qc: "FAIL", qcFailed: ["anatomy"], qcNotes: "Enam jari" })]);
+    const r = variantStage({ ...base, production: failed });
+    expect(r.next.title).toBe("Gambar awal Shot 2 gagal QC");
+    expect(r.next.detail).toContain("Aspek gagal: Anatomi. Catatan QC Reviewer: Enam jari.");
+    expect(r.next.action).toEqual({ label: "Buka Produksi", target: "produksi" });
+    const reader = variantStage({ ...base, canManage: false, production: failed });
+    expect(reader.next.detail).toContain("Editor perlu membuat ulang");
+    expect(reader.next.action).toBeUndefined();
+  });
+
+  it("a failed keyframe beside one that still waits, or one that passed, asks for nothing yet", () => {
+    const other = take(2);
+    const waiting = variantStage({ ...base, production: production([other, take(1, { kind: "image", qc: "FAIL" }), take(1, { kind: "image" })]) });
+    expect(waiting.next.title).toBe("1 gambar awal Shot menunggu QC");
+    // The still passed but no video came of it: a job failed, which is not a QC matter.
+    const stopped = variantStage({ ...base, production: production([other, take(1, { kind: "image", qc: "FAIL" }), take(1, { kind: "image", qc: "PASS" })]) });
+    expect(stopped.next.title).toBe("Produksi perlu perhatian");
+  });
+
+  it("a video Take that failed QC shows Automated QC's reason and leads to the regeneration", () => {
+    const r = variantStage({ ...base, production: production([take(1, { qc: "PASS", selected: true }), take(2, { qc: "FAIL", qcFailed: ["contact"], qcReasons: { contact: "Jari menembus botol." } })]) });
+    expect(r.open).toBe("take");
+    expect(r.next.title).toBe("Take Shot 2 gagal QC");
+    expect(r.next.detail).toContain("Jari menembus botol.");
+    expect(r.next.action).toEqual({ label: "Buka Produksi", target: "produksi" });
+  });
+
+  it("several failed Shots are counted, with the first one's reason", () => {
+    const fail = { qc: "FAIL" as const, qcFailed: ["claims"], qcNotes: "Klaim salah" };
+    const r = variantStage({ ...base, production: production([take(1, fail), take(2, fail)]) });
+    expect(r.next.title).toBe("2 Shot gagal QC");
+    expect(r.next.detail).toMatch(/^Shot 1: Aspek gagal: Klaim\./);
+  });
+
+  describe("after the packages exist", () => {
+    const selected = production([take(1, { qc: "PASS", selected: true }), take(2, { qc: "PASS", selected: true })]);
+    const at = (...packages: PackageView[]) => variantStage({ ...base, production: selected, video: video([{ packageable: true }]), packages });
+    const submitted = (state: "pending" | "approved" | "not_required", publication?: PackageView["publication"]): PackageView => ({ status: "submitted", approval: { state, decisions: [] }, publication });
+    const revision: PackageView = {
+      status: "submitted",
+      approval: { state: "revision_requested", decisions: [{ decision: "approved", comment: "Bagus" }, { decision: "revision_requested", comment: "Ganti caption" }] },
+    };
+
+    it("a Revision Request is the next step, with the Brand Approver's comment, before anything else", () => {
+      const r = at({ status: "draft" }, submitted("approved", "published"), revision);
+      expect(states(r)).toBe("done,done,done,done,current");
+      expect(r.next.title).toBe("Perlu revisi (1 dari 3 Paket posting)");
+      expect(r.next.detail).toContain("Ganti caption");
+      expect(r.next.detail).not.toContain("Bagus");
+      expect(r.next.action).toEqual({ label: "Buka Paket", target: "paket" });
+    });
+
+    it.each([
+      ["Menunggu persetujuan", submitted("pending"), "current"],
+      ["Disetujui", submitted("approved"), "done"],
+      ["Siap dijadwalkan", submitted("not_required"), "done"],
+      ["Terjadwal", submitted("approved", "scheduled"), "done"],
+      ["Posting ditahan", submitted("approved", "held"), "done"],
+      ["Posting gagal dikirim", submitted("approved", "failed"), "done"],
+      ["Siap diunggah manual", submitted("approved", "upload_ready"), "done"],
+      ["Tayang", submitted("approved", "published"), "done"],
+    ])("a submitted package reads %s", (title, pack, paket) => {
+      const r = at(pack);
+      expect(r.next.title).toBe(title);
+      expect(r.next.action).toEqual({ label: "Buka Publikasi", target: "publication" });
+      expect(r.stages?.at(-1)?.state).toBe(paket);
+    });
+
+    it("the package that needs someone most decides the step", () => {
+      expect(at(submitted("approved", "published"), submitted("pending")).next.title).toBe("Menunggu persetujuan (1 dari 2 Paket posting)");
+      expect(at(submitted("pending"), submitted("approved", "held")).next.title).toBe("Posting ditahan (1 dari 2 Paket posting)");
+    });
+  });
+
+  it("a passed video leads to its packages", () => {
     const selected = production([take(1, { qc: "PASS", selected: true }), take(2, { qc: "PASS", selected: true })]);
     const passed = video([{ packageable: true }]);
-    const draft = variantStage({ ...base, production: selected, video: passed, packages: [{ status: "draft" }, { status: "submitted" }] });
+    const draft = variantStage({ ...base, production: selected, video: passed, packages: [{ status: "draft" }, { status: "submitted", approval: { state: "pending", decisions: [] } }] });
     expect(states(draft)).toBe("done,done,done,done,current");
     expect(draft.open).toBe("paket");
     expect(draft.next.title).toBe("Ajukan 1 Publication Package");
-    const done = variantStage({ ...base, production: selected, video: passed, packages: [{ status: "submitted" }] });
-    expect(states(done)).toBe("done,done,done,done,done");
-    expect(done.next.action).toEqual({ label: "Buka Publikasi", target: "publication" });
+  });
+});
+
+describe("shotQC", () => {
+  it("judges a Shot by its video Takes once it has any, else by its keyframes", () => {
+    const failedStill = take(1, { kind: "image", qc: "FAIL" });
+    expect(shotQC([], 1)).toBe("none");
+    expect(shotQC([failedStill], 1)).toBe("failed");
+    expect(shotQC([failedStill, take(1)], 1)).toBe("waiting");
+    expect(shotQC([take(1, { qc: "FAIL" }), take(1, { qc: "PASS" })], 1)).toBe("passed");
+    expect(shotQC([take(2, { qc: "FAIL" })], 1)).toBe("none");
   });
 });
 

@@ -16,8 +16,15 @@ export const aspects = [
 /** Lip-sync applies only to a Take of a Talking Shot; for any other Take the aspect is not asked for and not stored. */
 export const aspectsFor = (talking: boolean) => aspects.filter((a) => talking || a.key !== "lip_sync");
 
-/** Why a Take failed, as Automated QC said: "Label: reason" for each failed aspect, in the order of the gate. */
-export const failReasons = (reasons: Record<string, string> = {}) => aspects.filter((a) => reasons[a.key]).map((a) => `${a.label}: ${reasons[a.key]}`);
+/** Why a Take failed: "Label: reason" for each aspect Automated QC explained, else the failed aspects and the QC Reviewer's note, in the order of the gate. */
+export function failReasons({ qcFailed = [], qcReasons = {}, qcNotes }: Pick<components["schemas"]["ProductionTake"], "qcFailed" | "qcReasons" | "qcNotes">): string[] {
+  const unexplained = aspects.filter((a) => qcFailed.includes(a.key) && !qcReasons[a.key]).map((a) => a.label);
+  return [
+    ...aspects.filter((a) => qcReasons[a.key]).map((a) => `${a.label}: ${qcReasons[a.key]}`),
+    ...(unexplained.length ? [`Aspek gagal: ${unexplained.join(", ")}`] : []),
+    ...(qcNotes ? [`Catatan QC Reviewer: ${qcNotes}`] : []),
+  ];
+}
 
 /** Why an unreviewed Take or Video Version waits: the aspects Automated QC could not verify, which a QC Reviewer must check. */
 export const heldLine = (held: string[] = []) =>

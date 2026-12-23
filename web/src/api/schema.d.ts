@@ -290,8 +290,8 @@ export interface paths {
          * Records the QC decision of a video Take: PASS or FAIL for each critical aspect. A FAIL on any aspect makes the
          *     review FAIL and holds the Shot; a PASS needs every aspect that applies judged (else 400 invalid_input): all seven for a
          *     Take of a Talking Shot, and the six others for any other Take, whose lip-sync is not applicable, so it is not
-         *     accepted and not stored. The record stores the aspects, the reviewer, kind "human" and the Brand Mandate version
-         *     in force. A Take is reviewed once (409 already_reviewed); only a video Take is reviewed (409 take_not_reviewable).
+         *     accepted and not stored. A FAIL needs notes that say why (400 reason_required). The record stores the aspects, the
+         *     reviewer, kind "human" and the Brand Mandate version in force. A Take is reviewed once (409 already_reviewed); only a video Take is reviewed (409 take_not_reviewable).
          *     With Segregation of Duties on, the user who created the Take gets 403, and so does everyone when nothing records
          *     who created it (403 creator_unknown). QC Reviewer only. Records take.reviewed. Needs X-CSRF-Token.
          */
@@ -4543,6 +4543,10 @@ export interface components {
              * @enum {string}
              */
             qc?: "PASS" | "FAIL";
+            /** @description The aspects that failed its Take QC; absent unless qc is FAIL. */
+            qcFailed?: string[];
+            /** @description The QC Reviewer's note on a FAIL, so the Editor knows what to regenerate; absent otherwise. */
+            qcNotes?: string;
             /** @description Why each failed aspect failed, as Automated QC said, so the Editor knows what to regenerate; absent when nothing failed or the decision was a QC Reviewer's. */
             qcReasons?: {
                 [key: string]: string;
@@ -5901,6 +5905,7 @@ export interface operations {
                     aspects: {
                         [key: string]: "PASS" | "FAIL";
                     };
+                    /** @description Required when an aspect is FAIL. */
                     notes?: string;
                 };
             };
