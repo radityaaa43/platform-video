@@ -59,7 +59,7 @@ func packageJSON(p publication.Package) map[string]any {
 		"id": p.ID, "videoVersionId": p.VideoVersionID, "videoVersionNumber": p.VideoVersionNumber, "storyboardVersionId": p.StoryboardVersionID, "durationMs": p.DurationMs,
 		"account": map[string]any{"id": p.AccountID, "channel": p.Channel, "handle": p.Handle, "mode": p.Mode},
 		"variant": map[string]any{"id": p.VariantID, "position": p.VariantPosition, "adId": p.AdID, "coreMessage": p.CoreMessage, "campaignId": p.CampaignID, "campaignName": p.CampaignName},
-		"version": p.Version, "status": p.Status, "caption": p.Caption, "captionSource": p.CaptionSource, "claims": claims, "coverMs": p.CoverMs,
+		"version": p.Version, "status": p.Status, "publicationStatus": p.PublicationStatus(), "caption": p.Caption, "captionSource": p.CaptionSource, "claims": claims, "coverMs": p.CoverMs,
 		"aiDisclosure": p.AiDisclosure, "createdAt": p.CreatedAt.Time,
 	}
 	if p.SubmittedAt.Valid {

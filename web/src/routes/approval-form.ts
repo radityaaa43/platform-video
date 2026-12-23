@@ -1,5 +1,4 @@
 import type { components } from "@/api/schema";
-import type { Tone } from "@/design-system/components/status-badge";
 
 export type PackageApproval = components["schemas"]["PackageApproval"];
 export type PackageDetail = components["schemas"]["PublicationPackageDetail"];
@@ -7,13 +6,6 @@ export type PackageDetail = components["schemas"]["PublicationPackageDetail"];
 /** What a route action answers the decision form with. */
 export type DecisionResult = { ok: true; message: string } | { error: string; field?: "comment" };
 
-export const approvalLabel: Record<PackageApproval["state"], string> = {
-  not_required: "Tanpa persetujuan Brand",
-  pending: "Menunggu persetujuan",
-  approved: "Disetujui",
-  revision_requested: "Revisi diminta",
-};
-export const approvalTone: Record<PackageApproval["state"], Tone> = { not_required: "neutral", pending: "waiting", approved: "pass", revision_requested: "fail" };
 export const decisionLabel: Record<"approved" | "revision_requested", string> = { approved: "Menyetujui", revision_requested: "Meminta revisi" };
 export const policyLabel: Record<PackageApproval["policy"], string> = { any: "Salah satu Brand Approver", all: "Semua Brand Approver" };
 

@@ -4,9 +4,8 @@ import { api } from "@/api/client";
 import { DataList, DataListRow } from "@/design-system/components/data-list";
 import { EmptyState } from "@/design-system/components/empty-state";
 import { PageHeader } from "@/design-system/components/page-header";
+import { PublicationStatusBadge } from "@/design-system/components/publication-status-badge";
 import { Section } from "@/design-system/components/section";
-import { StatusBadge } from "@/design-system/components/status-badge";
-import { approvalLabel, approvalTone } from "@/routes/approval-form";
 import { UnselectedNotice, useUnselected } from "@/routes/mandate-selection";
 import { channelLabel, type PublicationPackage } from "@/routes/publication-form";
 
@@ -19,7 +18,6 @@ export async function approvalsLoader({ params }: LoaderFunctionArgs) {
 }
 
 const row = (brandId: number, p: PublicationPackage) => {
-  const approval = p.approval!;
   return (
     <DataListRow
       key={p.id}
@@ -28,7 +26,7 @@ const row = (brandId: number, p: PublicationPackage) => {
       meta={
         <span className="flex flex-col items-start gap-1.5">
           {`${p.variant.campaignName}, Variant ${p.variant.position}, ${channelLabel[p.account.channel]} @${p.account.handle}, versi ${p.version}`}
-          <StatusBadge tone={approvalTone[approval.state]}>{approvalLabel[approval.state]}</StatusBadge>
+          <PublicationStatusBadge status={p.publicationStatus} />
         </span>
       }
     />

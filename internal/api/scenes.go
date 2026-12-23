@@ -21,7 +21,7 @@ type sceneVersionJSON struct {
 	Width       int32     `json:"width"`
 	Height      int32     `json:"height"`
 	UsageCount  int32     `json:"usageCount"`
-	CreatedBy   string    `json:"createdBy"`
+	CreatedBy   string    `json:"createdBy,omitempty"`
 	CreatedAt   time.Time `json:"createdAt"`
 	PurgeState  string    `json:"purgeState"`
 }

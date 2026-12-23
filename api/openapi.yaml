@@ -2074,11 +2074,12 @@ paths:
       - { name: checkId, in: path, required: true, schema: { type: integer, format: int64 } }
     get:
       operationId: previewCharacterEvidence
-      summary: The evidence file of a recorded check, streamed with the policy checked on every request.
+      summary: The evidence file of a recorded check, streamed with the policy checked on every request. Agency staff only.
       responses:
         "200": { $ref: "#/components/responses/ReferenceContent" }
         "206": { $ref: "#/components/responses/ReferenceContent" }
         "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
         "416": { $ref: "#/components/responses/RangeNotSatisfiable" }
   /brands/{brandId}/characters/{characterId}/versions/{version}/lock:
@@ -3485,7 +3486,7 @@ components:
                   source: { type: string, enum: [manual, api] }
                   measuredAt: { type: string, format: date-time }
                   recordedAt: { type: string, format: date-time }
-                  enteredBy: { type: string, description: "The email of the person who entered a manual reading." }
+                  enteredBy: { type: string, description: "The email of the person who entered a manual reading. Absent for a Client role." }
                   adapter: { type: string, description: "The adapter that read an api reading." }
     PerformanceReport:
       type: object
@@ -3566,7 +3567,7 @@ components:
         to upload it and record proof; shown as "Siap diunggah manual"), sent (the channel accepted it), published (live;
         externalPostId is set; for a manual channel only after manualProof is recorded), failed (the channel refused it or could not
         process it) or uncertain (the outcome of a send is unknown and is reconciled before any retry).
-      required: [id, packageId, packageVersionId, version, account, variant, localTime, timeZone, scheduledAt, status, operationId, createdAt, automatic, holds, takedownTasks, attempts]
+      required: [id, packageId, packageVersionId, version, account, variant, localTime, timeZone, scheduledAt, status, publicationStatus, operationId, createdAt, automatic, holds, takedownTasks, attempts]
       properties:
         id: { type: integer, format: int64 }
         automatic: { type: boolean, description: "Made by Auto Publication when the package passed QC and Approval, with no Publisher; it is sent at once (timeZone UTC)." }
@@ -3594,6 +3595,7 @@ components:
         timeZone: { type: string, example: Asia/Jakarta }
         scheduledAt: { type: string, format: date-time, description: "The same moment in UTC." }
         status: { type: string, enum: [scheduled, held, upload_ready, sent, published, failed, uncertain] }
+        publicationStatus: { $ref: "#/components/schemas/PublicationStatus" }
         operationId: { type: string, description: "The key every send of this intent carries, so the channel can be asked whether a send reached it." }
         externalPostId: { type: string, description: "The channel's ID of the post, stored before the intent counts as published." }
         createdAt: { type: string, format: date-time }
@@ -3642,12 +3644,20 @@ components:
               outcome: { type: string, enum: [accepted, refused, unknown] }
               startedAt: { type: string, format: date-time }
               finishedAt: { type: string, format: date-time }
+    PublicationStatus:
+      type: string
+      enum: [draft, waiting_for_approval, revision_requested, approved, scheduled, upload_ready, sending, uncertain, failed, on_hold, live]
+      description: |
+        Where a Publication Package stands, from draft through approval and schedule to its Post; the one status to show for it.
+        approved also covers a package submitted under a mandate that waives Approval. upload_ready waits for a Publisher to
+        upload it by hand; uncertain means the channel may have accepted the send; on_hold means its Post was held back. A
+        Revision Request outranks the schedule.
     PublicationPackage:
       type: object
       description: |
         The newest version of a Publication Package: a Video Version with a caption, cover, AI Disclosure, account and channel
         (ADR 0004). A submitted version never changes; a change is the next version.
-      required: [id, videoVersionId, videoVersionNumber, storyboardVersionId, durationMs, account, variant, version, status, caption, captionSource, claims, coverMs, aiDisclosure, createdAt]
+      required: [id, videoVersionId, videoVersionNumber, storyboardVersionId, durationMs, account, variant, version, status, publicationStatus, caption, captionSource, claims, coverMs, aiDisclosure, createdAt]
       properties:
         id: { type: integer, format: int64 }
         videoVersionId: { type: integer, format: int64 }
@@ -3674,6 +3684,7 @@ components:
             campaignName: { type: string }
         version: { type: integer }
         status: { type: string, enum: [draft, submitted] }
+        publicationStatus: { $ref: "#/components/schemas/PublicationStatus" }
         caption: { type: string }
         captionSource: { type: string, enum: [none, ai, editor] }
         claims:
@@ -3756,7 +3767,7 @@ components:
       properties:
         version: { type: integer, minimum: 1 }
         createdAt: { type: string, format: date-time }
-        createdBy: { type: [string, "null"], description: "Email of the Account Manager who wrote it; null for version 1." }
+        createdBy: { type: [string, "null"], description: "Email of the Account Manager who wrote it; null for version 1 and for a Client role." }
         approvalAndQcRequired: { type: boolean, description: "One switch for Brand Approval and human QC (ADR 0011). Off: Automated QC decides and packages need no Brand Approver." }
         approvalPolicy: { type: string, enum: [any, all], description: Whether one or every authorized Brand Approver must approve. Kept but unused while approvalAndQcRequired is off. }
         segregationOfDuties: { type: boolean, description: A QC Reviewer may not pass a Take they created. Applies to human QC only. }
@@ -3767,6 +3778,7 @@ components:
           items: { $ref: "#/components/schemas/MandatePerson" }
         publishers:
           type: array
+          description: Always empty for a Client role.
           items: { $ref: "#/components/schemas/MandatePerson" }
     BrandMandate:
       type: object
@@ -4076,7 +4088,7 @@ components:
         name: { type: string }
     ReferenceFile:
       type: object
-      required: [version, kind, filename, contentType, size, sha256, width, height, importedBy, importedAt, purgeState]
+      required: [version, kind, filename, contentType, size, sha256, width, height, importedAt, purgeState]
       properties:
         version: { type: integer, format: int32, description: Starts at 1 for each SKU; never reused or changed. }
         kind: { type: string, enum: [image, video] }
@@ -4087,7 +4099,7 @@ components:
         width: { type: integer, format: int32 }
         height: { type: integer, format: int32 }
         durationMs: { type: integer, format: int32, description: Videos only. }
-        importedBy: { type: string, description: Email of the person who imported it. }
+        importedBy: { type: string, description: "Email of the person who imported it. Absent for a Client role." }
         importedAt: { type: string, format: date-time }
         purgeState: { $ref: "#/components/schemas/PurgeState" }
     ReferenceList:
@@ -4101,7 +4113,7 @@ components:
           items: { $ref: "#/components/schemas/ReferenceFile" }
     SceneVersion:
       type: object
-      required: [version, filename, contentType, size, sha256, width, height, usageCount, createdBy, createdAt, purgeState]
+      required: [version, filename, contentType, size, sha256, width, height, usageCount, createdAt, purgeState]
       properties:
         version: { type: integer, format: int32, description: Starts at 1 for each Scene; never reused or changed. }
         filename: { type: string, description: The name the image was uploaded with. }
@@ -4111,7 +4123,7 @@ components:
         width: { type: integer, format: int32 }
         height: { type: integer, format: int32 }
         usageCount: { type: integer, format: int32, description: How many Shots use this version; 0 until Shots exist. }
-        createdBy: { type: string, description: Email of the person who uploaded it. }
+        createdBy: { type: string, description: "Email of the person who uploaded it. Absent for a Client role." }
         createdAt: { type: string, format: date-time }
         purgeState: { $ref: "#/components/schemas/PurgeState" }
     Scene:
@@ -4159,7 +4171,7 @@ components:
           items: { $ref: "#/components/schemas/GateGap" }
     CharacterImage:
       type: object
-      required: [id, kind, filename, contentType, size, sha256, width, height, createdBy, createdAt, purgeState]
+      required: [id, kind, filename, contentType, size, sha256, width, height, createdAt, purgeState]
       properties:
         id: { type: integer, format: int64 }
         kind: { type: string, enum: [master, angle] }
@@ -4169,7 +4181,7 @@ components:
         sha256: { type: string }
         width: { type: integer, format: int32 }
         height: { type: integer, format: int32 }
-        createdBy: { type: string, description: Email of the person who uploaded it. }
+        createdBy: { type: string, description: "Email of the person who uploaded it. Absent for a Client role." }
         createdAt: { type: string, format: date-time }
         purgeState: { $ref: "#/components/schemas/PurgeState" }
     CharacterCheck:
@@ -4191,14 +4203,14 @@ components:
         purgeState: { $ref: "#/components/schemas/PurgeState" }
     CharacterVersion:
       type: object
-      required: [id, version, locked, createdBy, createdAt, angles, checks, missing, subject, pronouns]
+      required: [id, version, locked, createdAt, angles, checks, missing, subject, pronouns]
       properties:
         id: { type: integer, format: int64 }
         version: { type: integer, format: int32 }
         locked: { type: boolean, description: A locked version never changes again. }
         lockedAt: { type: string, format: date-time }
-        lockedBy: { type: string }
-        createdBy: { type: string }
+        lockedBy: { type: string, description: "Email of the person who locked it. Absent for a Client role." }
+        createdBy: { type: string, description: "Absent for a Client role." }
         createdAt: { type: string, format: date-time }
         master: { $ref: "#/components/schemas/CharacterImage" }
         angles:
@@ -4206,11 +4218,11 @@ components:
           items: { $ref: "#/components/schemas/CharacterImage" }
         checks:
           type: array
-          description: Every recorded check, oldest first.
+          description: Every recorded check, oldest first. Always empty for a Client role.
           items: { $ref: "#/components/schemas/CharacterCheck" }
         missing:
           type: array
-          description: The gate checks not yet satisfied; empty once the version can be locked, and always empty when it is locked.
+          description: The gate checks not yet satisfied; empty once the version can be locked, and always empty when it is locked or for a Client role.
           items: { $ref: "#/components/schemas/GateGap" }
         subject: { type: string, description: 'The noun the Prompt Templates name, such as "woman"; empty until set. Locked versions from before it existed read "person".' }
         pronouns: { type: string, enum: ["", she_her, he_him, they_them], description: Empty until chosen. }
@@ -4261,12 +4273,12 @@ components:
           items: { $ref: "#/components/schemas/CharacterStudy" }
     Character:
       type: object
-      required: [id, name, persona, createdBy, createdAt, versions]
+      required: [id, name, persona, createdAt, versions]
       properties:
         id: { type: integer, format: int64 }
         name: { type: string }
         persona: { type: string, description: The description of the presenter. }
-        createdBy: { type: string }
+        createdBy: { type: string, description: "Absent for a Client role." }
         createdAt: { type: string, format: date-time }
         versions:
           type: array
@@ -4292,7 +4304,7 @@ components:
           items: { $ref: "#/components/schemas/Character" }
     VoiceVersion:
       type: object
-      required: [id, version, language, filename, contentType, size, sha256, createdBy, createdAt, purgeState, provider, providerVoiceId]
+      required: [id, version, language, filename, contentType, size, sha256, createdAt, purgeState, provider, providerVoiceId]
       properties:
         id: { type: integer, format: int64 }
         version: { type: integer, format: int32, description: Starts at 1 for each Voice; never reused or changed. }
@@ -4303,7 +4315,7 @@ components:
         contentType: { type: string, enum: [audio/wave, audio/mpeg] }
         size: { type: integer, format: int64 }
         sha256: { type: string }
-        createdBy: { type: string }
+        createdBy: { type: string, description: "Absent for a Client role." }
         createdAt: { type: string, format: date-time }
         purgeState: { $ref: "#/components/schemas/PurgeState" }
     Voice:
@@ -4329,7 +4341,7 @@ components:
           items: { $ref: "#/components/schemas/Voice" }
     MusicTrack:
       type: object
-      required: [id, filename, contentType, size, sha256, license, validFrom, validUntil, createdBy, createdAt]
+      required: [id, filename, contentType, size, sha256, license, validFrom, validUntil, createdAt]
       properties:
         id: { type: integer, format: int64 }
         filename: { type: string }
@@ -4339,7 +4351,7 @@ components:
         license: { type: string, description: The licence note. }
         validFrom: { type: string, format: date-time }
         validUntil: { type: string, format: date-time, description: Exclusive. }
-        createdBy: { type: string }
+        createdBy: { type: string, description: "Absent for a Client role." }
         createdAt: { type: string, format: date-time }
     MusicLibrary:
       type: object
@@ -4692,6 +4704,12 @@ components:
           description: The cost of the Shots this Variant owns, never the shared ones. Only for an Agency Admin; omitted for everyone else.
           allOf: [{ $ref: "#/components/schemas/CostTotals" }]
         video: { $ref: "#/components/schemas/VariantVideo" }
+        publicationStatus:
+          description: |
+            The status of the Variant's furthest package; absent until one is submitted. The Variant counts as a delivered
+            Deliverable exactly when this is neither waiting_for_approval nor revision_requested. A role that may not see packages reads on_hold and failed as
+            approved, and upload_ready, sending and uncertain as scheduled.
+          allOf: [{ $ref: "#/components/schemas/PublicationStatus" }]
     VariantVideo:
       type: object
       required: [id, version]
@@ -5496,11 +5514,11 @@ components:
           items: { $ref: "#/components/schemas/StoryboardGateGap" }
     StoryboardVersion:
       type: object
-      required: [brand, canManage, id, version, orderVersion, variantId, variantPosition, adId, coreMessage, campaignId, campaignName, targetSeconds, totalSeconds, lockedAt, lockedBy, plan, shots, draftedByAi]
+      required: [brand, canManage, id, version, orderVersion, variantId, variantPosition, adId, coreMessage, campaignId, campaignName, targetSeconds, totalSeconds, lockedAt, lockedBy, plan, shots]
       properties:
         orderVersion: { type: integer, description: "Goes up when the Shots the draft lists, or their order, change. A reorder sends it back as baseVersion." }
         lockedAt: { type: [string, "null"], format: date-time, description: null while the version is a draft. }
-        lockedBy: { type: [string, "null"], description: The email of the person who locked it. }
+        lockedBy: { type: [string, "null"], description: The email of the person who locked it; null for a draft and for a Client role. }
         plan: { $ref: "#/components/schemas/StoryboardPlan" }
         lockGaps:
           type: array
@@ -5524,7 +5542,7 @@ components:
           type: array
           items: { $ref: "#/components/schemas/Shot" }
         options: { $ref: "#/components/schemas/StoryboardOptions" }
-        draftedByAi: { type: boolean, description: "The script planner drafted this version. An Editor must review and lock it before production." }
+        draftedByAi: { type: boolean, description: "The script planner drafted this version. An Editor must review and lock it before production. Absent for a Client role." }
         draft:
           type: object
           description: What the AI draft cost, information only (ADR 0013). Present only for Agency staff roles, never for a Brand Approver or Client Viewer.

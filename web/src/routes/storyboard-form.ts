@@ -6,6 +6,7 @@ import { api } from "@/api/client";
 import type { components } from "@/api/schema";
 import type { Tone } from "@/design-system/components/status-badge";
 import { money } from "@/lib/money";
+import { publicationStatus } from "@/lib/publication-status";
 import { errorMessage } from "@/messages";
 
 export type Shot = components["schemas"]["Shot"];
@@ -195,50 +196,54 @@ export async function reorderShots(brandId: number, versionId: number, baseVersi
 }
 
 
+type VariantView = Pick<Variant, "state" | "video" | "publicationStatus">;
+
+/** What a Client role knows of a Variant whose packages were submitted: it is delivered or still in approval, exactly as the Deliverable count reads it. Staff see its Video Version instead. */
+function deliveryOf(v: VariantView): "delivered" | "deciding" | undefined {
+  if (v.video || !v.publicationStatus) return undefined;
+  return v.publicationStatus === "waiting_for_approval" || v.publicationStatus === "revision_requested" ? "deciding" : "delivered";
+}
+
 /** Where an Ad stands, read from its Variants: a roll-up badge ("3 video siap, 1 draf") and the one-line next step on the Campaign page. The least advanced Variant sets the tone. */
-export function adProgress(variants: Pick<Variant, "state">[], canManage: boolean): { label: string; tone: Tone; next: string } {
+export function adProgress(variants: VariantView[], canManage: boolean): { label: string; tone: Tone; next?: string } {
   const total = variants.length;
-  const count = (state: string) => variants.filter((v) => v.state === state).length;
+  const count = (stage: string) => variants.filter((v) => (deliveryOf(v) ?? v.state) === stage).length;
   const drafts = count("draft");
   const videos = count("video_ready");
-  const label = [`${videos} video siap`, `${count("locked")} produksi`, `${drafts} draf`].filter((p) => !p.startsWith("0 ")).join(", ");
+  const delivered = count("delivered");
+  const deciding = count("deciding");
+  const label = [`${delivered} terkirim`, `${deciding} dalam persetujuan`, `${videos} video siap`, `${count("locked")} produksi`, `${drafts} draf`].filter((p) => !p.startsWith("0 ")).join(", ");
   if (drafts > 0) return { label, tone: "waiting", next: canManage ? `${drafts} dari ${total} Variant belum dikunci. Lengkapi Shot, lalu kunci versinya.` : `${drafts} dari ${total} Variant menunggu Editor mengunci.` };
+  if (delivered + deciding > 0) return { label, tone: delivered === total ? "pass" : "info" };
   if (videos === total) return { label, tone: "pass", next: "Buka Variant untuk melihat Video Version." };
   return { label, tone: "info", next: videos > 0 ? `${videos} dari ${total} Variant punya Video Version.` : "Sudah dikunci dan masuk produksi." };
 }
-type VariantView = Pick<Variant, "state" | "video">;
-/** The stage of one Variant for its card, and the Variant page tab (`?tab=`) that holds the next work. A Video Version is read through QC, then approval, then publication. */
+
+/** The stage of one Variant for its card, and the Variant page tab (`?tab=`) that holds the next work. A Video Version is read through QC, then the approval its packages still need, then their status. */
 export function variantStage(v: VariantView): { label: string; tone: Tone; tab: "shot" | "produksi" | "video" | "paket" } {
-  if (v.state === "draft") return { label: "Draf", tone: "waiting", tab: "shot" };
   const video = v.video;
+  if (!video && v.publicationStatus) return { ...publicationStatus[v.publicationStatus], tab: "paket" };
+  if (v.state === "draft") return { label: "Draf", tone: "waiting", tab: "shot" };
   if (v.state === "locked" || !video) return { label: "Produksi", tone: "info", tab: "produksi" };
   if (video.qc === "FAIL") return { label: "QC gagal", tone: "fail", tab: "video" };
   if (!video.qc) return { label: "Menunggu QC", tone: "waiting", tab: "video" };
-  if (video.publication === "published") return { label: "Dipublikasikan", tone: "pass", tab: "paket" };
-  if (video.publication === "scheduled") return { label: "Terjadwal", tone: "info", tab: "paket" };
-  switch (video.approval) {
-    case "revision_requested":
-      return { label: "Revisi diminta", tone: "fail", tab: "paket" };
-    case "pending":
-      return { label: "Menunggu persetujuan", tone: "waiting", tab: "paket" };
-    case "approved":
-    case "not_required":
-      return { label: "Siap dipublikasikan", tone: "pass", tab: "paket" };
-    default:
-      return { label: "Paket belum diajukan", tone: "waiting", tab: "paket" };
-  }
+  if (!video.approval || !v.publicationStatus) return { label: "Paket belum diajukan", tone: "waiting", tab: "paket" };
+  // One package may be approved while another still waits; until something is scheduled, staff see the one that needs work.
+  if (!video.publication && video.approval === "revision_requested") return { ...publicationStatus.revision_requested, tab: "paket" };
+  if (!video.publication && video.approval === "pending") return { ...publicationStatus.waiting_for_approval, tab: "paket" };
+  return { ...publicationStatus[v.publicationStatus], tab: "paket" };
 }
 const qcText = { PASS: "Lulus", FAIL: "Gagal" } as const;
-const approvalText = { pending: "Menunggu", approved: "Disetujui", revision_requested: "Revisi diminta", not_required: "Tidak diperlukan" } as const;
-const publicationText = { scheduled: "Terjadwal", published: "Dipublikasikan" } as const;
-/** QC, approval and publication of a Variant's newest Video Version as card facts; none before it has a Video Version. */
+const approvalText = { pending: "Menunggu", approved: "Disetujui", revision_requested: "Perlu revisi", not_required: "Tidak diperlukan" } as const;
+const beforeSchedule = ["draft", "waiting_for_approval", "revision_requested", "approved"];
+/** QC and approval of a Variant's newest Video Version and the publication of its packages as card facts; none before it has a Video Version. */
 export function variantFacts(v: VariantView): { label: string; value: string }[] {
   const video = v.video;
   if (!video) return [];
   return [
     { label: "QC", value: video.qc ? qcText[video.qc] : "Belum ditinjau" },
     { label: "Persetujuan", value: video.approval ? approvalText[video.approval] : "Belum diajukan" },
-    { label: "Publikasi", value: video.publication ? publicationText[video.publication] : "Belum" },
+    { label: "Publikasi", value: v.publicationStatus && !beforeSchedule.includes(v.publicationStatus) ? publicationStatus[v.publicationStatus].label : "Belum" },
   ];
 }
 

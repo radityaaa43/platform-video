@@ -49,6 +49,7 @@ func (s *Service) ListScenes(ctx context.Context, actor access.Actor, brandID in
 	if err != nil {
 		return SceneLibrary{}, err
 	}
+	staff := access.AuthorizeBrand(brand.HeldRoles, access.ReadProductionNotes) == nil // who did what is for Agency staff
 	out := SceneLibrary{Brand: brand, CanManage: access.AuthorizeBrand(brand.HeldRoles, access.ManageCatalog) == nil, Scenes: []Scene{}}
 	for _, r := range rows {
 		if n := len(out.Scenes); n == 0 || out.Scenes[n-1].ID != r.SceneID {
@@ -58,6 +59,9 @@ func (s *Service) ListScenes(ctx context.Context, actor access.Actor, brandID in
 		last.Versions = append(last.Versions, SceneVersion{GetSceneVersionRow: db.GetSceneVersionRow{
 			Version: r.Version, ObjectKey: r.ObjectKey, OriginalFilename: r.OriginalFilename, ContentType: r.ContentType, SizeBytes: r.SizeBytes,
 			Sha256: r.Sha256, Width: r.Width, Height: r.Height, CreatedBy: r.CreatedBy, CreatedAt: r.CreatedAt, PurgeState: r.PurgeState}})
+		if !staff {
+			last.Versions[len(last.Versions)-1].CreatedBy = ""
+		}
 	}
 	return out, nil
 }

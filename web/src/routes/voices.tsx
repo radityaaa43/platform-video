@@ -166,7 +166,7 @@ export function VoicesPage() {
                           )}
                         </span>
                         <span className="block">
-                          Disimpan oleh <span className="break-all">{ver.createdBy}</span> pada {dateTime.format(new Date(ver.createdAt))}
+                          Disimpan {ver.createdBy ? <>oleh <span className="break-all">{ver.createdBy}</span> </> : null}pada {dateTime.format(new Date(ver.createdAt))}
                         </span>
                         {ver.purgeState === "available" ? (
                           <audio

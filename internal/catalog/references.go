@@ -52,9 +52,13 @@ func (s *Service) ListReferences(ctx context.Context, actor access.Actor, brandI
 	if err != nil {
 		return false, nil, err
 	}
+	staff := access.AuthorizeBrand(brand.HeldRoles, access.ReadProductionNotes) == nil // who did what is for Agency staff
 	refs = make([]ReferenceFile, len(rows))
 	for i, r := range rows {
 		refs[i] = ReferenceFile(r)
+		if !staff {
+			refs[i].ImportedBy = ""
+		}
 	}
 	return access.AuthorizeBrand(brand.HeldRoles, access.ManageCatalog) == nil, refs, nil
 }

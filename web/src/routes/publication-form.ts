@@ -7,7 +7,6 @@ export type BrandAccount = components["schemas"]["BrandAccount"];
 export type PackageResult = { ok: true; message: string } | { error: string; field?: "handle" | "localTime" | "postLink" };
 
 export const channelLabel: Record<string, string> = { instagram: "Instagram", tiktok: "TikTok" };
-export const statusLabel: Record<PublicationPackage["status"], string> = { draft: "Draf", submitted: "Diajukan" };
 export const captionSourceLabel: Record<PublicationPackage["captionSource"], string> = { none: "Belum ada caption", ai: "Draf AI", editor: "Ditulis Editor" };
 
 export const maxCaption = 2200;
@@ -112,26 +111,6 @@ export function splitSuperseded(packages: PublicationPackage[]): { current: Publ
   const isCurrent = (p: PublicationPackage) => p.videoVersionNumber === newest.get(p.variant.id);
   return { current: packages.filter(isCurrent), previous: packages.filter((p) => !isCurrent(p)) };
 }
-
-export const intentStatusLabel: Record<PublicationIntent["status"], string> = {
-  scheduled: "Terjadwal",
-  held: "Ditahan",
-  upload_ready: "Siap diunggah manual",
-  sent: "Dikirim",
-  published: "Tayang",
-  failed: "Gagal",
-  uncertain: "Belum pasti",
-};
-
-export const intentStatusTone: Record<PublicationIntent["status"], "info" | "waiting" | "pass" | "fail" | "neutral"> = {
-  scheduled: "info",
-  held: "waiting",
-  upload_ready: "waiting",
-  sent: "info",
-  published: "pass",
-  failed: "fail",
-  uncertain: "waiting",
-};
 
 export const intentStatusNote: Partial<Record<PublicationIntent["status"], string>> = {
   held: "Tidak dikirim karena pemeriksaan terakhir gagal. Perbaiki penyebabnya, lalu jadwalkan lagi.",

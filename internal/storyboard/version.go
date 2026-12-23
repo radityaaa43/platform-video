@@ -83,7 +83,7 @@ type Options struct {
 }
 
 // VersionView is one Storyboard Version with its Shots in order. Options is nil for roles that may not edit and for a
-// locked version. LockedAt and LockedBy (an email) are empty for a draft. Plan is what the lock implies for production.
+// locked version. LockedAt and LockedBy (an email) are empty for a draft, and LockedBy for a Client role. Plan is what the lock implies for production.
 type VersionView struct {
 	LockedAt                        *time.Time
 	LockedBy                        string
@@ -100,8 +100,9 @@ type VersionView struct {
 	// Production is the Render Jobs and Takes of a locked version's Shots. It is nil for a draft and for roles without
 	// access.ReadProduction: vendor, Provider and the price of a job stay with Agency staff.
 	Production *Production
-	// DraftedByAI marks a version the script planner drafted: an Editor must review and lock it before production.
-	DraftedByAI bool
+	// DraftedByAI marks a version the script planner drafted: an Editor must review and lock it before production. nil for a
+	// Client role, which is not told.
+	DraftedByAI *bool
 	Draft       *Draft // what the draft cost; nil for roles without access.ReadProduction
 	// LockGaps are the Step 06 conditions the draft does not meet yet, the same list a refused lock returns. It is nil for a
 	// locked version and for roles that may not lock; empty when the draft can be locked.
@@ -286,7 +287,11 @@ func versionView(ctx context.Context, q *db.Queries, brand db.GetBrandAccessRow,
 	out := VersionView{
 		Brand: brand, CanManage: canDo(brand, access.ManageStoryboards), ID: v.ID, VariantID: v.VariantID, AdID: v.AdID, CampaignID: v.CampaignID,
 		Version: v.Version, OrderVersion: v.OrderVersion, VariantPosition: v.VariantPosition, CoreMessage: v.CoreMessage, CampaignName: v.CampaignName,
-		TargetSeconds: v.TargetDurationSeconds, Shots: shots, DraftedByAI: v.DraftedByAi,
+		TargetSeconds: v.TargetDurationSeconds, Shots: shots,
+	}
+	staff := canDo(brand, access.ReadProductionNotes)
+	if staff {
+		out.DraftedByAI = &v.DraftedByAi
 	}
 	if v.DraftedByAi && canDo(brand, access.ReadProduction) {
 		d, err := q.GetAdDraft(ctx, db.GetAdDraftParams{AdID: pgtype.Int8{Int64: v.AdID, Valid: true}, BrandID: brand.ID})
@@ -296,7 +301,10 @@ func versionView(ctx context.Context, q *db.Queries, brand db.GetBrandAccessRow,
 		out.Draft = &Draft{Provider: d.Provider, Model: d.Model, EstimatedMicros: d.EstimatedCostMicros, ActualMicros: d.ActualCostMicros.Int64}
 	}
 	if v.LockedAt.Valid {
-		out.LockedAt, out.LockedBy = &v.LockedAt.Time, v.LockedBy.String
+		out.LockedAt = &v.LockedAt.Time
+		if staff {
+			out.LockedBy = v.LockedBy.String
+		}
 	}
 	for _, sh := range shots {
 		out.TotalSeconds += sh.DurationSeconds

@@ -240,7 +240,8 @@ func reloadVersion(ctx context.Context, q *db.Queries, owner Owner, characterID 
 	return CharacterVersion{}, access.ErrNotVisible
 }
 
-// ListCharacters returns the owner's Characters by name, each with its versions.
+// ListCharacters returns the owner's Characters by name, each with its versions. A Client role gets them without what Agency
+// staff keep to themselves: the physical description, the prompts, the gate and who did what.
 func (s *Service) ListCharacters(ctx context.Context, actor access.Actor, owner Owner) (CharacterLibrary, error) {
 	q := db.New(s.Pool)
 	acc, err := authorizeOwner(ctx, q, actor, owner, access.ReadCatalog)
@@ -249,10 +250,19 @@ func (s *Service) ListCharacters(ctx context.Context, actor access.Actor, owner 
 	}
 	chars, err := loadCharacters(ctx, q, owner)
 	if !owner.Agency && access.AuthorizeBrand(acc.Brand.HeldRoles, access.ReadProductionNotes) != nil {
-		for _, c := range chars {
+		for n, c := range chars {
+			chars[n].CreatedBy = ""
 			for i := range c.Versions {
-				c.Versions[i].PhysicalDescription = nil
-				c.Versions[i].Prompts = nil
+				v := &c.Versions[i]
+				v.PhysicalDescription, v.Prompts = nil, nil
+				v.Checks, v.Missing = []CharacterCheck{}, []GateGap{}
+				v.CreatedBy, v.LockedBy = "", ""
+				if v.Master != nil {
+					v.Master.CreatedBy = ""
+				}
+				for j := range v.Angles {
+					v.Angles[j].CreatedBy = ""
+				}
 			}
 		}
 	}
@@ -524,10 +534,10 @@ func (s *Service) OpenCharacterImage(ctx context.Context, actor access.Actor, ow
 	return row.ContentType, &objectReader{ctx: ctx, store: s.Storage, key: row.ObjectKey, size: row.SizeBytes}, nil
 }
 
-// OpenCharacterEvidence runs the policy and opens the evidence file of a recorded check for streaming.
+// OpenCharacterEvidence runs the policy and opens the evidence file of a recorded check for streaming, to Agency staff only.
 func (s *Service) OpenCharacterEvidence(ctx context.Context, actor access.Actor, owner Owner, characterID int64, version int32, checkID int64) (string, io.ReadSeekCloser, error) {
 	q := db.New(s.Pool)
-	if _, err := authorizeOwner(ctx, q, actor, owner, access.ReadCatalog); err != nil {
+	if _, err := authorizeOwner(ctx, q, actor, owner, access.ReadProductionNotes); err != nil {
 		return "", nil, err
 	}
 	row, err := q.GetCharacterEvidence(ctx, db.GetCharacterEvidenceParams{ID: checkID, CharacterID: characterID, Version: version, BrandID: owner.column()})

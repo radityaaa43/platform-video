@@ -23,6 +23,7 @@ import (
 	"github.com/radityaaa43/platform-video/internal/db"
 	"github.com/radityaaa43/platform-video/internal/production"
 	"github.com/radityaaa43/platform-video/internal/provider"
+	"github.com/radityaaa43/platform-video/internal/publication"
 )
 
 // MaxVariants is the most Variants one "Buat storyboard" creates; MaxShots the most Shots one Storyboard Version holds.
@@ -141,6 +142,7 @@ type VariantSummary struct {
 	Cost                                   *cost.Totals  // its own Shots only; nil for anyone but an Agency Admin
 	State                                  string        // StateDraft, StateLocked or StateVideoReady, of its latest Storyboard Version
 	Video                                  *VideoSummary // its newest Video Version; nil without one, and for a role that may not see video
+	PublicationStatus                      string        // the furthest of its packages (publication.VariantStatuses); "" until one is submitted
 }
 
 // VideoSummary is where a Variant's newest Video Version stands. QC is "PASS", "FAIL" or "" (not reviewed). Approval is the
@@ -221,7 +223,7 @@ func (s *Service) List(ctx context.Context, actor access.Actor, brandID, campaig
 	if _, err := q.GetStoryboardCampaign(ctx, db.GetStoryboardCampaignParams{ID: campaignID, BrandID: brandID}); err != nil {
 		return AdList{}, notFound(err)
 	}
-	ads, err := summaries(ctx, q, brandID, campaignID, 0, canDo(brand, access.ReadVideo))
+	ads, err := summaries(ctx, q, brand, campaignID, 0)
 	if err == nil && access.SeesCostTotals(actor) {
 		err = addCosts(ctx, q, brandID, campaignID, ads)
 	}
@@ -237,7 +239,8 @@ func (s *Service) List(ctx context.Context, actor access.Actor, brandID, campaig
 }
 
 // summaries loads the Ads of a Campaign (or just adID when it is not zero) with their Variants.
-func summaries(ctx context.Context, q *db.Queries, brandID, campaignID, adID int64, video bool) ([]AdSummary, error) {
+func summaries(ctx context.Context, q *db.Queries, brand db.GetBrandAccessRow, campaignID, adID int64) ([]AdSummary, error) {
+	brandID, video := brand.ID, canDo(brand, access.ReadVideo)
 	rows, err := q.ListCampaignAds(ctx, db.ListCampaignAdsParams{CampaignID: campaignID, BrandID: brandID})
 	if err != nil {
 		return nil, err
@@ -249,6 +252,10 @@ func summaries(ctx context.Context, q *db.Queries, brandID, campaignID, adID int
 		}
 	}
 	variants, err := q.ListAdVariants(ctx, db.ListAdVariantsParams{BrandID: brandID, AdIds: ids})
+	if err != nil {
+		return nil, err
+	}
+	statuses, err := publication.VariantStatuses(ctx, q, brand, ids)
 	if err != nil {
 		return nil, err
 	}
@@ -277,7 +284,7 @@ func summaries(ctx context.Context, q *db.Queries, brandID, campaignID, adID int
 				if v.HasVideo && video {
 					state = StateVideoReady
 				}
-				a.Variants = append(a.Variants, VariantSummary{ID: v.ID, StoryboardVersionID: v.StoryboardVersionID, Position: v.Position, Version: v.Version, TotalSeconds: v.TotalSeconds, Shots: v.ShotCount, State: state, Video: videos[v.ID]})
+				a.Variants = append(a.Variants, VariantSummary{ID: v.ID, StoryboardVersionID: v.StoryboardVersionID, Position: v.Position, Version: v.Version, TotalSeconds: v.TotalSeconds, Shots: v.ShotCount, State: state, Video: videos[v.ID], PublicationStatus: statuses[v.ID]})
 			}
 		}
 		out = append(out, a)
@@ -321,7 +328,7 @@ func adView(ctx context.Context, q *db.Queries, actor access.Actor, brand db.Get
 	if err != nil {
 		return AdView{}, notFound(err)
 	}
-	ads, err := summaries(ctx, q, brand.ID, campaignID, adID, canDo(brand, access.ReadVideo))
+	ads, err := summaries(ctx, q, brand, campaignID, adID)
 	if err == nil && access.SeesCostTotals(actor) {
 		err = addCosts(ctx, q, brand.ID, campaignID, ads)
 	}

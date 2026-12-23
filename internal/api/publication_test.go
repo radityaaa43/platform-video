@@ -47,11 +47,12 @@ type packageJSON struct {
 		Position   int   `json:"position"`
 		CampaignID int64 `json:"campaignId"`
 	} `json:"variant"`
-	Version       int    `json:"version"`
-	Status        string `json:"status"`
-	Caption       string `json:"caption"`
-	CaptionSource string `json:"captionSource"`
-	Claims        []struct {
+	Version           int    `json:"version"`
+	Status            string `json:"status"`
+	PublicationStatus string `json:"publicationStatus"`
+	Caption           string `json:"caption"`
+	CaptionSource     string `json:"captionSource"`
+	Claims            []struct {
 		ID      int64  `json:"id"`
 		Version int    `json:"version"`
 		Text    string `json:"text"`

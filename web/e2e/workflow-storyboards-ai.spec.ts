@@ -49,7 +49,7 @@ async function openCampaign(page: Page) {
   await expect(page.getByRole("heading", { name: "Peluncuran Serum Rose", level: 1 })).toBeVisible();
 }
 
-test("an Editor drafts a storyboard with AI, retries after a Provider failure, and a Client Viewer sees the draft without cost", async ({ browser }) => {
+test("an Editor drafts a storyboard with AI, retries after a Provider failure, and a Client Viewer sees the draft without the AI notice or cost", async ({ browser }) => {
   const e = await newPerson(browser, editorEmail);
   await openCampaign(e);
   await e.getByRole("button", { name: "Buat Storyboard" }).first().click();
@@ -114,7 +114,9 @@ test("an Editor drafts a storyboard with AI, retries after a Provider failure, a
   const v = await newPerson(browser, viewerEmail);
   await openCampaign(v);
   await v.getByRole("link", { name: new RegExp(message) }).click();
-  await expect(v.getByText("Draf dari AI", { exact: true })).toBeVisible();
+  await expect(v.getByRole("heading", { name: message, level: 1 })).toBeVisible();
+  await expect(v.getByText("Draf dari AI", { exact: true })).toHaveCount(0);
+  await expect(v.getByRole("region", { name: "Langkah berikutnya" })).toHaveCount(0);
   await expect(v.getByRole("spinbutton")).toHaveCount(0);
   await expect(v.getByText(/biaya|cost|US\$|\bRp\b/i)).toHaveCount(0);
   await expectNoAxeViolations(v);
