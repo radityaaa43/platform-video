@@ -2931,7 +2931,13 @@ export interface paths {
          */
         put: operations["updateShot"];
         post?: never;
-        delete?: never;
+        /**
+         * Takes the Shot off this draft and closes the gap, so an order based on the old list answers 409 storyboard_changed.
+         *     Every other version that lists the Shot keeps it, with its Render Jobs, Takes, Selected Take and recorded costs. 409
+         *     last_shot when it is the only Shot left, version_locked once locked. Editor and Account Manager only. Records
+         *     shot.removed. Needs X-CSRF-Token.
+         */
+        delete: operations["removeShot"];
         options?: never;
         head?: never;
         patch?: never;
@@ -5687,7 +5693,7 @@ export interface components {
          *     already_assigned, user_not_found, cannot_disable_self, mandate_changed,
          *     forbidden, not_found, name_taken, already_revoked, too_many_attempts, internal_error, and for a rejected reference
          *     import: file_too_large, unsupported_type, invalid_image, invalid_video, invalid_audio. Library locks: gate_failed,
-         *     version_locked, character_version_not_locked. Storyboards: shot_limit, version_locked, storyboard_changed, draft_provider_failed, draft_outcome_unknown, draft_invalid_plan, planner_unavailable. Publication Packages: account_exists, package_not_draft, caption_in_flight, caption_required, captioner_unavailable, caption_provider_failed, caption_outcome_unknown, caption_invalid_caption. Approval: package_not_submitted, approval_not_required, already_decided, package_revision_requested, comment_required. Publishing: package_not_approved, already_scheduled, not_retryable, not_connected, send_started, schedule_ended.
+         *     version_locked, character_version_not_locked. Storyboards: shot_limit, last_shot, version_locked, storyboard_changed, draft_provider_failed, draft_outcome_unknown, draft_invalid_plan, planner_unavailable. Publication Packages: account_exists, package_not_draft, caption_in_flight, caption_required, captioner_unavailable, caption_provider_failed, caption_outcome_unknown, caption_invalid_caption. Approval: package_not_submitted, approval_not_required, already_decided, package_revision_requested, comment_required. Publishing: package_not_approved, already_scheduled, not_retryable, not_connected, send_started, schedule_ended.
          */
         Error: {
             headers: {
@@ -9899,6 +9905,32 @@ export interface operations {
                 };
             };
             400: components["responses"]["InvalidCampaign"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    removeShot: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                versionId: number;
+                shotId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];

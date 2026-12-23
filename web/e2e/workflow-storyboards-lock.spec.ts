@@ -137,7 +137,7 @@ test("an Editor locks a Variant only when the Step 06 gate holds, reads it as lo
   await e.getByRole("tab", { name: "Shot", exact: true }).click(); // the lock notice shows on the Shot tab only, and the page may already have moved to Produksi
   await expect(e.getByRole("alert").filter({ hasText: "Dikunci pada" })).toContainText(`Oleh ${editorEmail}`);
   await expect(e.getByText(/Versi 1 (terkunci|dikunci)/)).toHaveCount(1); // the notice only: no second lock badge in the header
-  await expect(e.getByRole("button", { name: /^(Ubah|Duplikat|Naikkan|Turunkan|Kunci)/ })).toHaveCount(0);
+  await expect(e.getByRole("button", { name: /^(Ubah|Duplikat|Hapus|Naikkan|Turunkan|Kunci)/ })).toHaveCount(0);
   await e.getByRole("tab", { name: "Produksi", exact: true }).click(); // locked and producing: the default view moves to Produksi
   await expect(e.getByRole("region", { name: "Produksi" })).toBeVisible(); // production started with the lock; the plan list is only for the confirmation
   await expectNoAxeViolations(e);
@@ -286,7 +286,7 @@ test("a Client Viewer reads a locked Storyboard Version with no control and no c
   if (await shotTab.count()) await shotTab.click(); // a Viewer sees the tab list only once a second view exists
   await expect(v.getByRole("region", { name: "Shot" })).toBeVisible();
   await expect(v.getByText(/dikunci pada/)).toHaveCount(0); // who locked it and when is for staff
-  await expect(v.getByRole("button", { name: /^(Ubah|Duplikat|Naikkan|Turunkan|Kunci)/ })).toHaveCount(0);
+  await expect(v.getByRole("button", { name: /^(Ubah|Duplikat|Hapus|Naikkan|Turunkan|Kunci)/ })).toHaveCount(0);
   await expect(v.getByText(/biaya|cost|US\$|\bRp\b|proses pembuatan/i)).toHaveCount(0);
   await expectNoAxeViolations(v);
 });

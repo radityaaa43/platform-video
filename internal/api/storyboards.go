@@ -408,6 +408,14 @@ func (s *server) duplicateShot(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, toShotJSON(sh))
 }
 
+func (s *server) removeShot(w http.ResponseWriter, r *http.Request) {
+	if err := s.sb.RemoveShot(r.Context(), actor(r), brandID(r), pathID(r, "versionID"), pathID(r, "shotID")); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 func (s *server) reorderShots(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		BaseVersion int32   `json:"baseVersion"`

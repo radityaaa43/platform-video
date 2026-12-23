@@ -35,6 +35,9 @@ const (
 // ErrTooManyShots means a Storyboard Version already holds MaxShots Shots.
 var ErrTooManyShots = errors.New("storyboard version is full")
 
+// ErrLastShot means the Shot is the only one its Storyboard Version lists, so it cannot be removed.
+var ErrLastShot = errors.New("storyboard version would be empty")
+
 // InvalidError lists the input fields that failed validation, by their JSON names.
 type InvalidError struct{ Fields []string }
 
