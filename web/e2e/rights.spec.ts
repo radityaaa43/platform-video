@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 import { libraryEnv as serverEnv } from "../playwright.config";
 import { expectNoAxeViolations } from "./axe";
-import { call, picture, signIn, tone } from "./seed";
+import { picture, tone } from "./seed";
 
 // Runs after products-skus.spec.ts (files run alphabetically, one worker): Brand Katalog, its manager and viewer,
 // and the SKU "Rose Lipstick / Rose 02" exist by now.
@@ -129,11 +129,6 @@ test("an Account Manager records, versions and revokes Approved Claims that a Cl
 });
 
 test("an Agency Admin records Usage Grants and revokes the face and the Voice separately", async ({ browser }) => {
-  // No page makes an Agency-owned Character yet, so it comes in over the API.
-  const api = await signIn(browser, serverEnv, adminEmail);
-  await call(api, "POST", "/agency/characters", { multipart: { name: "Maya", file: picture("maya.png", "testsrc=size=512x640") } });
-  await api.page.context().close();
-
   const admin = await signedIn(browser, adminEmail);
   const a = admin.page;
 
@@ -145,7 +140,7 @@ test("an Agency Admin records Usage Grants and revokes the face and the Voice se
     await expect(a.locator("[data-sidebar='sidebar'] [aria-current]")).toHaveText("Library Agency");
     await expect(a.getByText("Brand hanya bisa memakainya lewat izin pakai")).toBeVisible();
     await expect(a.getByText("Belum ada Voice")).toBeVisible();
-    await expect(a.getByRole("link", { name: "Desain suara di Character" })).toHaveCount(0); // a Brand's page, not the Agency's
+    await expect(a.getByRole("link", { name: "Desain suara di Character" })).toHaveAttribute("href", "/agency/characters");
     await expectNoAxeViolations(a);
 
     await a.getByRole("button", { name: "Tambah Voice" }).click();
@@ -170,11 +165,73 @@ test("an Agency Admin records Usage Grants and revokes the face and the Voice se
     await expectNoAxeViolations(a);
   });
 
+  await test.step("the Agency Admin creates a Character, tests it in two settings and locks it", async () => {
+    const portrait = picture("maya.png", "testsrc=size=512x640");
+    const dialog = a.getByRole("dialog");
+    await a.getByRole("link", { name: "Desain suara di Character" }).click();
+    await expect(a).toHaveURL(/\/agency\/characters$/);
+    await expect(a.getByText("Belum ada Character")).toBeVisible();
+    await expect(a.locator("[data-sidebar='sidebar'] [aria-current]")).toHaveText("Library Agency");
+    await expect(a.getByRole("link", { name: "Voice milik Agency" })).toHaveAttribute("href", "/agency/voices");
+    await expectNoAxeViolations(a);
+
+    await a.getByRole("button", { name: "Tambah Character" }).click();
+    await dialog.getByLabel("Nama Character").fill("Maya");
+    await dialog.getByLabel("Potret master").setInputFiles(portrait);
+    await dialog.getByRole("button", { name: "Simpan Character" }).click();
+    await expect(dialog).toBeHidden();
+    await a.getByRole("link", { name: "Buka Maya" }).click();
+    await expect(a.getByRole("heading", { name: "Maya", level: 1 })).toBeVisible();
+    await expect(a.getByRole("navigation", { name: "Breadcrumb" })).toContainText("Library AgencyCharacterMaya");
+    await expect(a.getByRole("img", { name: "Potret master Maya" })).toHaveJSProperty("naturalWidth", 512);
+    await expect(a.getByText("dicatat sebagai Overhead Agency, bukan biaya Brand")).toBeVisible();
+
+    await a.getByRole("button", { name: "Ubah identitas" }).click();
+    await dialog.getByLabel("Subjek").fill("woman");
+    await dialog.getByRole("combobox", { name: "Kata ganti" }).click();
+    await a.getByRole("option", { name: "she/her" }).click();
+    await expect(a.getByRole("listbox")).toBeHidden();
+    await dialog.getByRole("button", { name: "Simpan identitas" }).click();
+    await expect(dialog).toBeHidden();
+
+    const record = async (title: string, fill: () => Promise<void>) => {
+      await a.getByRole("button", { name: new RegExp(`^Catat (ulang )?${title}$`) }).click();
+      await fill();
+      await dialog.getByRole("button", { name: "Catat pemeriksaan" }).click();
+      await expect(dialog).toBeHidden();
+    };
+    const evidence = () => dialog.getByLabel("Berkas bukti").setInputFiles(portrait);
+    for (const title of ["Tekstur kulit realistis", "Sudut referensi", "Uji lip-sync"]) await record(title, evidence);
+    await record("Voice Version tersimpan", async () => {
+      await dialog.getByRole("combobox", { name: "Voice Version" }).click();
+      await expect(a.getByRole("option")).toHaveText(["Suara Agency, versi 1 (id-ID)"]); // no Brand's Voice
+      await a.getByRole("option").click();
+      await expect(a.getByRole("listbox")).toBeHidden();
+    });
+    // The same setting twice is one test, so the version still cannot be locked; a second setting completes it.
+    for (const [setting, count] of [["kafe", 1], ["Kafe", 1], ["pantai", 2]] as const) {
+      await record("Uji di dua latar berbeda", async () => {
+        await dialog.getByLabel("Latar yang diuji").fill(setting);
+        await evidence();
+      });
+      await expect(a.getByText(`${count} dari 2 latar`)).toBeVisible();
+      if (setting !== "Kafe") continue;
+      await a.getByRole("button", { name: "Kunci Character Version" }).click();
+      await dialog.getByRole("button", { name: "Kunci versi" }).click();
+      await expect(a.getByRole("alert")).toContainText("Uji di sedikitnya dua latar berbeda belum dicatat.");
+    }
+    await expectNoAxeViolations(a);
+    await a.getByRole("button", { name: "Kunci Character Version" }).click();
+    await dialog.getByRole("button", { name: "Kunci versi" }).click();
+    await expect(a.getByText("Versi 1 terkunci").first()).toBeVisible();
+    await expectNoAxeViolations(a);
+  });
+
   await test.step("a Client Viewer finds no Library Agency, and its address answers like a page that does not exist", async () => {
     const viewer = await signedIn(browser, viewerEmail);
     await expect(viewer.page.getByRole("navigation", { name: "Navigasi utama" })).toBeVisible();
     await expect(viewer.page.getByRole("link", { name: "Library Agency" })).toHaveCount(0);
-    for (const path of ["/agency", "/agency/voices"]) {
+    for (const path of ["/agency", "/agency/voices", "/agency/characters", "/agency/characters/1"]) {
       await viewer.page.goto(path);
       await expect(viewer.page.getByRole("heading", { name: "Halaman tidak ditemukan", level: 1 })).toBeVisible();
       await expect(viewer.page).toHaveTitle("Studio"); // nor do the title and the breadcrumb name it

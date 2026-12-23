@@ -1,14 +1,15 @@
-import { PlusIcon } from "lucide-react";
+import { AudioLinesIcon, PlusIcon } from "lucide-react";
 import { Link, redirect, useLoaderData, type ActionFunctionArgs, type LoaderFunctionArgs } from "react-router";
 
 import { api } from "@/api/client";
+import type { components } from "@/api/schema";
 import { EmptyState } from "@/design-system/components/empty-state";
 import { EntityGrid } from "@/design-system/components/entity-card";
 import { PageHeader } from "@/design-system/components/page-header";
 import { PurgedMedia } from "@/design-system/components/purged-media";
 import { StatusBadge } from "@/design-system/components/status-badge";
 import { AspectRatio } from "@/design-system/ui/aspect-ratio";
-import { Button } from "@/design-system/ui/button";
+import { Button, buttonVariants } from "@/design-system/ui/button";
 import { Card, CardAction, CardDescription, CardFooter, CardHeader, CardTitle } from "@/design-system/ui/card";
 import { errorMessage } from "@/messages";
 import { FormDialog, type FieldSpec, type FormResult } from "@/routes/library-dialog";
@@ -19,11 +20,17 @@ const invalidName = "Isi nama Character, paling banyak 100 karakter.";
 const invalidPersona = "Deskripsi persona paling banyak 2.000 karakter.";
 const maxPersona = 2000;
 
-export async function charactersLoader({ params }: LoaderFunctionArgs) {
-  const { data, response } = await api.GET("/brands/{brandId}/characters", { params: { path: { brandId: Number(params.brandId) } } });
+type CharacterLibrary = components["schemas"]["CharacterLibrary"];
+
+/** The owner is the Brand in the address, or the Agency on /agency/characters, whose address names none. */
+export async function charactersLoader({ params }: LoaderFunctionArgs): Promise<Omit<CharacterLibrary, "brand"> & Partial<Pick<CharacterLibrary, "brand">>> {
+  const { data, response } = params.brandId
+    ? await api.GET("/brands/{brandId}/characters", { params: { path: { brandId: Number(params.brandId) } } })
+    : await api.GET("/agency/characters");
   if (response.status === 401) throw redirect("/login");
   if (!data) throw new Response(null, { status: response.status });
-  return data;
+  // Whoever may open the Agency's page may also change it (ManageAgencyLibrary).
+  return { canManage: true, ...data };
 }
 
 export async function charactersAction({ params, request }: ActionFunctionArgs): Promise<FormResult> {
@@ -36,12 +43,13 @@ export async function charactersAction({ params, request }: ActionFunctionArgs):
   if (!(file instanceof File)) return file;
 
   // The API reads "name" and "persona" before "file", so the text goes in first.
-  const upload = uploadBody({ name, persona }, file);
-  const { error, response } = await api.POST("/brands/{brandId}/characters", {
-    params: { path: { brandId: Number(params.brandId) } },
+  const upload = {
     body: { name, file: "" }, // the typed body only names the fields; the serializer sends the real ones
-    bodySerializer: () => upload,
-  });
+    bodySerializer: () => uploadBody({ name, persona }, file),
+  };
+  const { error, response } = params.brandId
+    ? await api.POST("/brands/{brandId}/characters", { params: { path: { brandId: Number(params.brandId) } }, ...upload })
+    : await api.POST("/agency/characters", upload);
   if (response.status === 401) throw redirect("/login");
   if (!error) return { ok: true };
   if (error.error === "name_taken") return { error: errorMessage("name_taken"), field: "name" };
@@ -55,35 +63,46 @@ export const characterFields: FieldSpec[] = [
   { type: "file", name: "file", label: "Potret master", accept: "image/png,image/jpeg", hint: "Gambar PNG atau JPEG dengan sisi 256 sampai 8192 px. Ukuran paling besar 50 MB." },
 ];
 
-/** A Brand's Characters as a gallery; without `canManage` it is read-only. */
+/** A Brand's Characters, or the Agency's, as a gallery; without `canManage` it is read-only. */
 export function CharactersPage() {
   const { brand, canManage, characters } = useLoaderData<typeof charactersLoader>();
+  const home = brand ? `/brands/${brand.id}` : "/agency"; // the page's address, and the API's under /api/v1
   return (
     <div className="flex w-full flex-col gap-6">
       <PageHeader
-        back={{ to: `/brands/${brand.id}`, label: brand.name }}
+        back={brand && { to: home, label: brand.name }}
         title="Character"
         description={
-          canManage
-            ? `Presenter sintetis milik ${brand.name}. Versi Character baru bisa dikunci setelah lulus lima pemeriksaan.`
-            : `Anda hanya bisa melihat Character milik ${brand.name}.`
+          !brand
+            ? "Presenter sintetis milik Agency. Brand hanya bisa memakainya lewat izin pakai yang dicatat di Brand tersebut. Versi Character baru bisa dikunci setelah lulus lima pemeriksaan."
+            : canManage
+              ? `Presenter sintetis milik ${brand.name}. Versi Character baru bisa dikunci setelah lulus lima pemeriksaan.`
+              : `Anda hanya bisa melihat Character milik ${brand.name}.`
         }
         actions={
           canManage ? (
-            <FormDialog
-              title="Tambah Character"
-              description={`Character baru dibuat di ${brand.name} dengan Character Version 1 berstatus draf.`}
-              submitLabel="Simpan Character"
-              savedMessage="Character tersimpan."
-              hidden={{ intent: "create" }}
-              fields={characterFields}
-              trigger={
-                <Button className="max-md:h-11">
-                  <PlusIcon data-icon="inline-start" />
-                  Tambah Character
-                </Button>
-              }
-            />
+            <>
+              {brand ? null : (
+                <Link to="/agency/voices" className={buttonVariants({ variant: "outline", className: "max-md:h-11" })}>
+                  <AudioLinesIcon data-icon="inline-start" />
+                  Voice milik Agency
+                </Link>
+              )}
+              <FormDialog
+                title="Tambah Character"
+                description={`Character baru dibuat di ${brand?.name ?? "Library Agency"} dengan Character Version 1 berstatus draf.`}
+                submitLabel="Simpan Character"
+                savedMessage="Character tersimpan."
+                hidden={{ intent: "create" }}
+                fields={characterFields}
+                trigger={
+                  <Button className="max-md:h-11">
+                    <PlusIcon data-icon="inline-start" />
+                    Tambah Character
+                  </Button>
+                }
+              />
+            </>
           ) : undefined
         }
       />
@@ -109,7 +128,7 @@ export function CharactersPage() {
                       <PurgedMedia />
                     ) : latest.master ? (
                       <img
-                        src={`/api/v1/brands/${brand.id}/characters/${c.id}/versions/${latest.version}/images/${latest.master.id}/preview`}
+                        src={`/api/v1${home}/characters/${c.id}/versions/${latest.version}/images/${latest.master.id}/preview`}
                         alt={`Potret master ${c.name}`}
                         className="absolute inset-0 size-full object-cover"
                       />
@@ -123,7 +142,7 @@ export function CharactersPage() {
                     </CardAction>
                   </CardHeader>
                   <CardFooter className="mt-auto flex-wrap items-center gap-2">
-                    <Button variant="outline" size="sm" className="max-md:h-11" aria-label={`Buka ${c.name}`} render={<Link to={`/brands/${brand.id}/characters/${c.id}`} />}>
+                    <Button variant="outline" size="sm" className="max-md:h-11" aria-label={`Buka ${c.name}`} render={<Link to={`${home}/characters/${c.id}`} />}>
                       Buka
                     </Button>
                     <span className="text-meta text-muted-foreground">

@@ -71,7 +71,7 @@ const versionFields: FieldSpec[] = [
 /** A Brand's Voices, or the Agency's, each with its locked versions and their preview audio. Without `canManage` it is read-only. */
 export function VoicesPage() {
   const { brand, canManage, voices } = useLoaderData<typeof voicesLoader>();
-  const charactersPath = brand && `/brands/${brand.id}/characters`; // a voice is designed on a Character's draft; the Agency has no Character page
+  const charactersPath = `${brand ? `/brands/${brand.id}` : "/agency"}/characters`; // a voice is designed on a draft of its owner's Character
   return (
     <div className="flex w-full flex-col gap-8">
       <PageHeader
@@ -87,12 +87,10 @@ export function VoicesPage() {
         actions={
           canManage ? (
             <>
-              {charactersPath ? (
-                <Link to={charactersPath} className={buttonVariants({ className: "max-md:h-11" })}>
-                  <AudioLinesIcon data-icon="inline-start" />
-                  Desain suara di Character
-                </Link>
-              ) : null}
+              <Link to={charactersPath} className={buttonVariants({ className: "max-md:h-11" })}>
+                <AudioLinesIcon data-icon="inline-start" />
+                Desain suara di Character
+              </Link>
               <NameDialog
                 title="Tambah Voice"
                 description={`Voice baru dibuat di ${brand?.name ?? "Library Agency"}. Simpan Voice Version pertamanya setelah itu.`}
@@ -101,7 +99,7 @@ export function VoicesPage() {
                 savedMessage="Voice tersimpan."
                 hidden={{ intent: "create" }}
                 trigger={
-                  <Button variant={brand ? "outline" : "default"} className="max-md:h-11">
+                  <Button variant="outline" className="max-md:h-11">
                     <PlusIcon data-icon="inline-start" />
                     Tambah Voice
                   </Button>
@@ -116,11 +114,9 @@ export function VoicesPage() {
         <EmptyState
           title="Belum ada Voice"
           description={
-            !brand
-              ? "Voice yang Anda tambahkan akan tampil di sini, lengkap dengan versi dan audio pratinjaunya."
-              : canManage
-                ? "Desain suara dari potret master di halaman Character. Jika Anda sudah punya suara di ElevenLabs, tambahkan Voice lalu simpan Voice Version dengan ID-nya."
-                : "Voice yang ditambahkan Editor akan tampil di sini."
+            canManage
+              ? "Desain suara dari potret master di halaman Character. Jika Anda sudah punya suara di ElevenLabs, tambahkan Voice lalu simpan Voice Version dengan ID-nya."
+              : "Voice yang ditambahkan Editor akan tampil di sini."
           }
         />
       ) : (
@@ -134,16 +130,11 @@ export function VoicesPage() {
                   title={`Simpan Voice Version untuk ${voice.name}`}
                   description={
                     <>
-                      {charactersPath ? (
-                        <>
-                          Belum punya suara di ElevenLabs?{" "}
-                          <Link to={charactersPath} className="font-medium text-primary underline underline-offset-4">
-                            Desain suara di Character
-                          </Link>
-                          , lalu Studio mengisi ID-nya.{" "}
-                        </>
-                      ) : null}
-                      Voice Version terkunci sejak disimpan dan tidak bisa diubah; perubahan berarti versi baru.
+                      Belum punya suara di ElevenLabs?{" "}
+                      <Link to={charactersPath} className="font-medium text-primary underline underline-offset-4">
+                        Desain suara di Character
+                      </Link>
+                      , lalu Studio mengisi ID-nya. Voice Version terkunci sejak disimpan dan tidak bisa diubah; perubahan berarti versi baru.
                     </>
                   }
                   submitLabel="Simpan Voice Version"

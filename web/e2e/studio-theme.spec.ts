@@ -204,6 +204,20 @@ for (const theme of themes) {
           await expect(page.getByRole("dialog")).toBeHidden();
         });
 
+        await test.step("the Agency's Characters, and one draft with its Scene test dialog", async () => {
+          await page.goto("/agency/characters");
+          await expect(page.getByRole("img", { name: "Potret master Maya" })).toBeVisible();
+          await check(page, shot("agency-characters"));
+          await page.getByRole("link", { name: "Buka Maya" }).click();
+          await expect(page.getByText("dicatat sebagai Overhead Agency")).toBeVisible();
+          await check(page, shot("agency-character"));
+          await page.getByRole("button", { name: "Catat Uji di dua latar berbeda" }).click();
+          await expect(page.getByRole("dialog")).toBeVisible();
+          await check(page, shot("agency-character-setting"));
+          await page.keyboard.press("Escape");
+          await expect(page.getByRole("dialog")).toBeHidden();
+        });
+
         await test.step("not found", async () => {
           await page.goto("/clients/999999");
           await expect(page.getByRole("heading", { name: "Halaman tidak ditemukan" })).toBeVisible();
