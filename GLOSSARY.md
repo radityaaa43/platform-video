@@ -97,11 +97,11 @@ A synthetic persona (face and voice) that appears as the presenter in videos. Ow
 _Avoid_: avatar, model, AI influencer, persona (persona is the description field of a Character, not a separate concept)
 
 **Character Version**:
-A locked snapshot of a **Character**'s subject (for example "woman" or "older man"), pronouns, physical description, master portrait and angle references, locked only after the Character acceptance gate passes: realistic skin texture, reference angles, a test in at least two **Scenes**, a saved **Voice Version** and a lip-sync test. A **Campaign** pins one Character Version as its default; a **Variant** may override it with another Character Version available to the same **Brand**. Updates happen only explicitly.
+A locked snapshot of a **Character**'s subject (for example "woman" or "older man"), pronouns, physical description, master portrait and angle references, locked only after the Character acceptance gate passes: realistic skin texture, reference angles, a test in at least two **Scenes** (for an **Agency**-owned **Character**, two different settings, because the Agency has no Scenes), a saved **Voice Version** of the same owner and a lip-sync test. A **Campaign** pins one Character Version as its default; a **Variant** may override it with another Character Version available to the same **Brand**. Updates happen only explicitly.
 _Avoid_: revisi karakter, karakter terbaru
 
 **Character Study**:
-One immutable result generated in Studio while preparing a draft **Character Version**: a master portrait, an angle, a **Scene** test, a voice preview or a lip-sync test. An **Editor** may choose it as the master portrait, an angle, a **Voice Version** or evidence for the Character acceptance gate; imported files serve the same roles.
+One immutable result generated in Studio while preparing a draft **Character Version**: a master portrait, an angle, a **Scene** test, a voice preview or a lip-sync test. An **Editor** may choose it as the master portrait, an angle, a **Voice Version** or evidence for the Character acceptance gate; imported files serve the same roles. A cross-scene Study (café, beach) can be the Scene test of an **Agency**-owned **Character** only.
 _Avoid_: candidate, kandidat, draft image
 
 **Voice**:

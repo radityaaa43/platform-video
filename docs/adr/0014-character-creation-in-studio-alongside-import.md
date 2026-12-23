@@ -11,6 +11,8 @@
 - Studies are outside the Generation Limit, which is defined per Shot. Each action asks for 1 to 4 results and shows its estimate.
 - A Study's Cost Entry is attributed to the Character's Brand, or to Agency Overhead for an Agency-owned Character, and to the Character Version; it has no Campaign, Variant or Shot (ADR-0013).
 
+- A cross-scene Study (café, beach) is only compared for a Brand's Character, whose Scene test names a Scene. For an Agency-owned Character it can be chosen as the Scene test, because that test names a setting (ADR-0008).
+
 **Alternatives considered.**
 - Outside only (plan §3.3 as written): keeps the SOP's vendor UIs but leaves no record of prompts, models or costs, and every operator retypes the prompts.
 - Inside only: forces the Agency to drop vendor tools it already uses well.
