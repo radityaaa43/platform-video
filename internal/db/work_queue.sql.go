@@ -127,12 +127,21 @@ WITH mine AS (
     WHERE k.decides AND k.status = 'submitted' AND k.approval_required AND NOT k.revised AND NOT k.approved
       AND NOT EXISTS (SELECT 1 FROM package_approvals d WHERE d.package_version_id = k.version_id AND d.approver_id = $4::bigint)
     UNION ALL
+    -- A send whose result is unknown, until a retry or the channel settles it. It comes before a Publication Hold, which is known not to
+    -- be posted: this one's time has passed and it may be live or missed. For the same reason a newer Video Version does not hide it.
+    -- With an open Takedown Task it is listed once, as that task.
+    SELECT 3, 'publication_uncertain', i.brand_id, iv.campaign_id, iv.variant_id, i.package_id, i.id, 1
+    FROM mine
+    JOIN publication_intents i ON i.brand_id = mine.brand_id AND i.status = 'uncertain'
+    JOIN intent_variants iv ON iv.intent_id = i.id
+    WHERE mine.publishes AND NOT EXISTS (SELECT 1 FROM takedown_tasks t WHERE t.intent_id = i.id AND t.status = 'open')
+    UNION ALL
     -- A Publication Hold nobody has scheduled again.
-    SELECT 3, 'publication_hold', k.brand_id, NULL, k.variant_id, k.id, k.intent_id, 1
+    SELECT 4, 'publication_hold', k.brand_id, NULL, k.variant_id, k.id, k.intent_id, 1
     FROM packages k WHERE k.publishes AND k.current AND k.intent_status = 'held'
     UNION ALL
     -- A due TikTok package to upload by hand and record.
-    SELECT 4, 'manual_upload', i.brand_id, iv.campaign_id, iv.variant_id, i.package_id, i.id, 1
+    SELECT 5, 'manual_upload', i.brand_id, iv.campaign_id, iv.variant_id, i.package_id, i.id, 1
     FROM mine
     JOIN publication_intents i ON i.brand_id = mine.brand_id AND i.status = 'upload_ready'
     JOIN intent_variants iv ON iv.intent_id = i.id
@@ -140,21 +149,21 @@ WITH mine AS (
     UNION ALL
     -- Approved (or Approval waived), on a connected Instagram or a manual TikTok account, and never scheduled, cancelled or refused by the channel. An
     -- expired token does not hide it: the person has to reconnect the account, not be told there is nothing to do.
-    SELECT 5, 'package_to_schedule', k.brand_id, NULL, k.variant_id, k.id, NULL, 1
+    SELECT 6, 'package_to_schedule', k.brand_id, NULL, k.variant_id, k.id, NULL, 1
     FROM packages k
     WHERE k.publishes AND k.current AND k.status = 'submitted' AND k.deliverable
       AND (NOT k.approval_required OR k.approved AND NOT k.revised)
       AND (k.intent_status IS NULL OR k.intent_status IN ('failed', 'cancelled'))
     UNION ALL
     -- A Revision Request no newer version answers.
-    SELECT 6, 'revision_requested', k.brand_id, NULL, k.variant_id, k.id, NULL, 1
+    SELECT 7, 'revision_requested', k.brand_id, NULL, k.variant_id, k.id, NULL, 1
     FROM packages k WHERE k.edits AND k.current AND k.status = 'submitted' AND k.revised
     UNION ALL
-    SELECT 7, 'package_to_submit', k.brand_id, NULL, k.variant_id, k.id, NULL, 1
+    SELECT 8, 'package_to_submit', k.brand_id, NULL, k.variant_id, k.id, NULL, 1
     FROM packages k WHERE k.edits AND k.current AND k.status = 'draft'
     UNION ALL
     -- Per Variant, the Shots of its latest Storyboard Version, when locked, with a PASS video Take and no Selected Take.
-    SELECT 8, 'take_to_select', sv.brand_id, NULL, sv.variant_id, NULL, NULL, count(*)
+    SELECT 9, 'take_to_select', sv.brand_id, NULL, sv.variant_id, NULL, NULL, count(*)
     FROM mine
     JOIN storyboard_versions sv ON sv.brand_id = mine.brand_id AND sv.locked_at IS NOT NULL
     JOIN storyboard_shots ss ON ss.storyboard_version_id = sv.id
@@ -164,7 +173,7 @@ WITH mine AS (
       AND EXISTS (SELECT 1 FROM takes t JOIN take_reviews r ON r.take_id = t.id AND r.result = 'PASS' WHERE t.shot_id = ss.shot_id AND t.kind = 'video')
     GROUP BY sv.brand_id, sv.variant_id
     UNION ALL
-    SELECT 9, 'campaign_without_storyboard', c.brand_id, c.id, NULL, NULL, NULL, 1
+    SELECT 10, 'campaign_without_storyboard', c.brand_id, c.id, NULL, NULL, NULL, 1
     FROM mine
     JOIN campaigns c ON c.brand_id = mine.brand_id
     WHERE mine.storyboards AND NOT EXISTS (SELECT 1 FROM ads x WHERE x.campaign_id = c.id)

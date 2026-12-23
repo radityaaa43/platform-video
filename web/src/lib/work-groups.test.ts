@@ -52,6 +52,12 @@ describe("groupWork", () => {
     expect(groupWork([stuck(1), lock(1, 2)], false).map((g) => g.campaignId)).toEqual([2, 1]);
   });
 
+  it("gives each post with an unknown result a group of its own, after a takedown and before a hold", () => {
+    const post = (kind: WorkItem["kind"], intentId: number): WorkItem => ({ ...pack(kind, intentId), intentId });
+    const items = [post("publication_hold", 1), post("publication_uncertain", 2), post("publication_uncertain", 3), post("takedown_task", 4)];
+    for (const reviewer of [true, false]) expect(groupWork(items, reviewer).map((g) => g.first.intentId)).toEqual([4, 2, 3, 1]);
+  });
+
   it("gives each package to decide a group of its own, and each publishing job one group per Brand", () => {
     const groups = groupWork([pack("package_to_decide", 1), pack("package_to_decide", 2), pack("package_to_schedule", 3, 1), pack("package_to_schedule", 4, 2), pack("takedown_task", 5)], false);
     expect(groups.map((g) => [g.first.kind, g.total])).toEqual([
@@ -75,7 +81,7 @@ describe("workLink", () => {
     expect(link(pack("revision_requested", 7))).toBe(`${variant}&tab=paket`);
     expect(link(pack("package_to_decide", 7))).toBe("/brands/1/approvals/7");
     expect(link(pack("package_to_schedule", 7))).toBe("/brands/1/publication?jadwalkan=7");
-    for (const kind of ["publication_hold", "manual_upload", "takedown_task"] as const) expect(link({ ...pack(kind, 7), intentId: 9 })).toBe("/brands/1/publication#intent-9");
+    for (const kind of ["publication_uncertain", "publication_hold", "manual_upload", "takedown_task"] as const) expect(link({ ...pack(kind, 7), intentId: 9 })).toBe("/brands/1/publication#intent-9");
     expect(link(qc(1))).toBe("/qc");
   });
 

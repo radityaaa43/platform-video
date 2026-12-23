@@ -129,6 +129,9 @@ export function splitSuperseded(packages: PublicationPackage[]): { current: Publ
   return { current: packages.filter(isCurrent), previous: packages.filter((p) => !isCurrent(p)) };
 }
 
+/** Why a person may retry a post whose result is unknown. */
+export const retryIsSafe = "Coba ulang memeriksa channel lebih dulu, jadi tidak tayang dua kali.";
+
 export const intentStatusNote: Partial<Record<PublicationIntent["status"], string>> = {
   held: "Tidak dikirim karena pemeriksaan terakhir gagal. Perbaiki penyebabnya, lalu jadwalkan lagi.",
   upload_ready: "Belum ada yang tayang. Unduh paket postingnya, unggah sendiri ke TikTok, lalu catat tautan dan waktu posting sebagai bukti.",

@@ -170,7 +170,7 @@ func TestTheWorkQueueListsVideoVersionsWaitingForFinalVideoQCForTheQCReviewerOnl
 // Ticket #252: the queue covers every handoff between roles, so "all done" is only said when nothing waits.
 
 // handoffKinds are the kinds ListHandoffs answers.
-var handoffKinds = []string{"takedown_task", "package_to_decide", "publication_hold", "manual_upload", "package_to_schedule", "revision_requested", "package_to_submit", "take_to_select", "campaign_without_storyboard"}
+var handoffKinds = []string{"takedown_task", "package_to_decide", "publication_uncertain", "publication_hold", "manual_upload", "package_to_schedule", "revision_requested", "package_to_submit", "take_to_select", "campaign_without_storyboard"}
 
 // handoffs returns the person's items of the handoff kinds, by kind; a kind that does not wait is absent.
 func (b *browser) handoffs() map[string][]workItemJSON {
@@ -221,7 +221,7 @@ func TestTheWorkQueueGivesEachHandoffToThePeopleWhoMayActOnItInTheirBrandOnly(t 
 	// Both Brands hold one of each handoff but the Take to select, which needs a produced Shot. A Variant has an Instagram package on a
 	// manual account, which nobody can schedule, and where the handoff needs it a TikTok one.
 	const tiktok = 1
-	type seeded struct{ campaign, empty, intentHeld, intentReady, intentLive int64 }
+	type seeded struct{ campaign, empty, intentUncertain, intentHeld, intentReady, intentLive int64 }
 	want := map[int64]seeded{}
 	for _, b := range brands {
 		var s seeded
@@ -232,6 +232,8 @@ func TestTheWorkQueueGivesEachHandoffToThePeopleWhoMayActOnItInTheirBrandOnly(t 
 		f.variant(b.ID, s.campaign, 1, "")                                 // to decide
 		f.variant(b.ID, s.campaign, 1, "revision_requested")               // to revise
 		f.variant(b.ID, s.campaign, 2, "approved")                         // the TikTok one to schedule
+		_, v = f.variant(b.ID, s.campaign, 2, "approved")                  // sent without an answer
+		s.intentUncertain = f.intent(b.ID, v[tiktok], "uncertain")         //
 		_, v = f.variant(b.ID, s.campaign, 2, "approved")                  // held
 		s.intentHeld = f.intent(b.ID, v[tiktok], "held")                   //
 		f.hold(b.ID, s.intentHeld, "claim_revoked", "account_unavailable") // two reasons, one item
@@ -246,7 +248,7 @@ func TestTheWorkQueueGivesEachHandoffToThePeopleWhoMayActOnItInTheirBrandOnly(t 
 	}
 
 	maker := []string{"campaign_without_storyboard", "package_to_submit", "revision_requested"}
-	publish := []string{"manual_upload", "package_to_schedule", "publication_hold", "takedown_task"}
+	publish := []string{"manual_upload", "package_to_schedule", "publication_hold", "publication_uncertain", "takedown_task"}
 	for _, b := range brands {
 		s := want[b.ID]
 		for _, p := range []struct {
@@ -270,10 +272,10 @@ func TestTheWorkQueueGivesEachHandoffToThePeopleWhoMayActOnItInTheirBrandOnly(t 
 				if len(items) != 1 || i.Count != 1 || i.BrandID != b.ID || i.BrandName != b.Name || i.CampaignID != campaign {
 					t.Errorf("%s of %s, %s: %+v, want one item of their own Brand", p.role, b.Name, kind, items)
 				}
-				if kind != "campaign_without_storyboard" && (i.AdID == 0 || i.VariantID == 0 || i.PackageID == 0 || i.CoreMessage != "Pesan" || i.AccountHandle != "lumbung") {
+				if kind != "campaign_without_storyboard" && (i.AdID == 0 || i.VariantID == 0 || i.VariantPosition == 0 || i.PackageID == 0 || i.CoreMessage != "Pesan" || i.AccountHandle != "lumbung") {
 					t.Errorf("%s: %+v does not say which package", kind, i)
 				}
-				if intent := map[string]int64{"publication_hold": s.intentHeld, "manual_upload": s.intentReady, "takedown_task": s.intentLive}[kind]; i.IntentID != intent {
+				if intent := map[string]int64{"publication_uncertain": s.intentUncertain, "publication_hold": s.intentHeld, "manual_upload": s.intentReady, "takedown_task": s.intentLive}[kind]; i.IntentID != intent {
 					t.Errorf("%s points at intent %d, want %d", kind, i.IntentID, intent)
 				}
 			}
@@ -325,7 +327,8 @@ func TestAPackageMovesFromPersonToPersonInTheWorkQueue(t *testing.T) {
 	}
 	has("approved", b.approver, "package_to_decide", false)
 	has("approved", b.publisher, "package_to_schedule", true)
-	has("approved, a Publisher the mandate does not select", e.joined(admin, b.ID, "publisher2@kopi.test", "publisher"), "package_to_schedule", false)
+	unselected := e.joined(admin, b.ID, "publisher2@kopi.test", "publisher")
+	has("approved, a Publisher the mandate does not select", unselected, "package_to_schedule", false)
 
 	// A scheduled one waits for nobody; a held one is a hold, not also a package to schedule; the next schedule settles the hold; a refused one is
 	// free to schedule again.
@@ -347,6 +350,14 @@ func TestAPackageMovesFromPersonToPersonInTheWorkQueue(t *testing.T) {
 		) INSERT INTO publication_packages (brand_id, video_version_id, account_id) SELECT $1, vv.id, p.account_id FROM vv, publication_packages p WHERE p.id = $3`, b.ID, variantID, packageID)
 	f.exec(`INSERT INTO publication_package_versions (brand_id, package_id, version, status, created_by) SELECT $1, max(id), 1, 'draft', $2 FROM publication_packages`, b.ID, e.userID("editor@kopi.test"))
 	has("superseded", b.publisher, "package_to_schedule", false)
+
+	// A send the channel did not answer may be live, so the newer Video Version does not hide it. It leaves once its result is known.
+	f.exec(`UPDATE publication_intents SET status = 'uncertain' WHERE id = $1`, intent)
+	has("not answered", b.publisher, "publication_uncertain", true)
+	has("not answered", b.manager, "publication_uncertain", true)
+	has("not answered, a Publisher the mandate does not select", unselected, "publication_uncertain", false)
+	f.exec(`UPDATE publication_intents SET status = 'failed' WHERE id = $1`, intent)
+	has("failed", b.publisher, "publication_uncertain", false)
 }
 
 func TestTheWorkQueueListsShotsWithAPassTakeAndNoSelectedTakeForTheEditor(t *testing.T) {

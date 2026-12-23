@@ -179,3 +179,31 @@ for (const screen of screens) {
     await shot(p, `schedule-${screen.width}`);
   });
 }
+
+// No fake channel here loses an answer, so the queue's answer is stubbed: which posts are in it is proved in internal/api. The post is real.
+for (const colorScheme of ["light", "dark"] as const) {
+  for (const screen of screens) {
+    test(`a post with an unknown result says so on the Dashboard and opens on Publikasi, ${colorScheme} theme, ${screen.width} px`, async ({ browser }) => {
+      const p = await newPerson(browser, managerEmail, screen);
+      await p.emulateMedia({ colorScheme });
+      const brandId = await katalogId(p);
+      const { intents } = await call<{ intents: { id: number; account: { channel: string } }[] }>(p, "GET", `/brands/${brandId}/publication-intents`);
+      const intentId = intents.find((i) => i.account.channel === "tiktok")!.id;
+      await p.route("**/api/v1/work-queue", (route) =>
+        route.fulfill({
+          json: {
+            items: [
+              {
+                kind: "publication_uncertain", count: 1, brandId, brandName: "Brand Katalog", campaignId: 1, campaignName: "Serum", adId: 1, variantId: 1, variantPosition: 2,
+                packageId: 1, intentId, coreMessage: "Pesan", channel: "instagram", accountHandle: "lumbung.oat",
+              },
+            ],
+          },
+        }),
+      );
+      await openJob(p, /Hasil kiriman belum diketahui.*Brand Katalog, Serum, Instagram @lumbung\.oat, Variant 2\. Coba ulang memeriksa channel lebih dulu/);
+      await expect(p).toHaveURL(new RegExp(`/publication#intent-${intentId}$`));
+      await expect(tiktokRow(p)).toBeInViewport();
+    });
+  }
+}

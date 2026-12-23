@@ -192,6 +192,10 @@ describe("variantStage", () => {
       expect(r.stages?.at(-1)?.state).toBe(paket);
     });
 
+    it("a post with an unknown result says who may retry it and that a retry is safe", () => {
+      expect(at(submitted("uncertain")).next.detail).toBe("Hasil kiriman belum diketahui. Account Manager atau Publisher bisa mencoba ulang di Publikasi. Coba ulang memeriksa channel lebih dulu, jadi tidak tayang dua kali.");
+    });
+
     it("the package that needs someone most decides the step", () => {
       expect(at(submitted("live"), submitted("waiting_for_approval", "pending")).next.title).toBe("Menunggu persetujuan (1 dari 2 paket posting)");
       expect(at(submitted("waiting_for_approval", "pending"), submitted("on_hold")).next.title).toBe("Posting ditahan (1 dari 2 paket posting)");
