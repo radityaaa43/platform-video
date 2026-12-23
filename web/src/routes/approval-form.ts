@@ -1,6 +1,6 @@
 import type { components } from "@/api/schema";
 import { errorMessage } from "@/messages";
-import { accountName, accountNames, type PublicationPackage } from "@/routes/publication-form";
+import { accountName, accountNames, byAccount, type PublicationPackage } from "@/routes/publication-form";
 
 export type PackageApproval = components["schemas"]["PackageApproval"];
 export type PackageDetail = components["schemas"]["PublicationPackageDetail"];
@@ -37,8 +37,9 @@ const recorded = {
   revision_requested: (accounts: string) => `Permintaan revisi untuk ${accounts} tercatat.`,
 };
 
-/** The answer to an action on several accounts: the ones it was recorded for by name, and each refused one with its reason. */
-export function videoOutcome(action: keyof typeof recorded, results: PackageResults): DecisionResult {
+/** The answer to an action on several accounts: the ones it was recorded for by name, and each refused one with its reason, in the order the page shows them. */
+export function videoOutcome(action: keyof typeof recorded, answer: PackageResults): DecisionResult {
+  const results = [...answer].sort((a, b) => byAccount(a.package, b.package));
   const done = results.filter((r) => r.outcome !== "refused").map((r) => r.package);
   return {
     ok: true,

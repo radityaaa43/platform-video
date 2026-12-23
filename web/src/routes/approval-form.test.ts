@@ -46,6 +46,12 @@ describe("videoOutcome", () => {
     });
   });
 
+  it("names the accounts in the order the page shows them, not the order of the answer", () => {
+    expect(videoOutcome("approved", [{ outcome: "recorded", package: pack(1, "tiktok") }, { outcome: "recorded", package: pack(2, "instagram") }])).toMatchObject({
+      message: "Persetujuan Anda untuk Instagram @lumbung.oat dan TikTok @lumbung.oat tercatat.",
+    });
+  });
+
   it("counts what was on record already as recorded, and claims nothing when every account is refused", () => {
     expect(videoOutcome("submitted", [{ outcome: "already_recorded", package: pack(1, "instagram") }])).toMatchObject({ message: "Paket posting untuk Instagram @lumbung.oat diajukan.", refused: [] });
     expect(videoOutcome("revision_requested", [{ outcome: "refused", error: "already_decided", package: pack(1, "instagram") }])).toMatchObject({ message: undefined });
