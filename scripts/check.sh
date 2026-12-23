@@ -14,8 +14,11 @@ unformatted=$(git ls-files -z '*.go' | xargs -0 gofmt -l) # tracked files only: 
 [ -z "$unformatted" ] || { echo "$unformatted"; exit 1; }
 
 step "docs are English"
-# Indonesian function words appear only in Indonesian prose; quoted UI copy (nouns, labels) passes.
-if git ls-files -z '*.md' | xargs -0 grep -nwiE 'yang|dan|untuk|dengan|tidak|adalah'; then
+# Indonesian function words appear only in Indonesian prose; quoted UI copy (nouns, labels) passes,
+# and so do the rows of the UI label table in GLOSSARY.md.
+prose=$(git ls-files -z '*.md' | xargs -0 grep -nwiE 'yang|dan|untuk|dengan|tidak|adalah' | grep -v '^GLOSSARY\.md:[0-9]*:|' || true)
+if [ -n "$prose" ]; then
+	echo "$prose"
 	echo "Docs must be English (AGENTS.md). Translate the lines above."
 	exit 1
 fi
