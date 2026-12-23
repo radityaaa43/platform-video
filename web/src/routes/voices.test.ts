@@ -13,10 +13,8 @@ async function saveVersion(providerVoiceId: string) {
 }
 
 describe("voicesAction", () => {
-  it.each(["", "Suara Sekar", "Sekar!", "voices/21m00Tcm4TlvDq8ikWAM"])("refuses %j as an ElevenLabs voice ID and says where to find one", async (id) => {
-    const result = await saveVersion(id);
-    expect(result).toMatchObject({ field: "providerVoiceId" });
-    expect(result).toHaveProperty("error", expect.stringMatching(/My Voices.*Copy voice ID/));
+  it.each(["", "Suara Sekar", "Sekar!", "voices/21m00Tcm4TlvDq8ikWAM"])("refuses %j as an ElevenLabs voice ID and says what one looks like", async (id) => {
+    expect(await saveVersion(id)).toMatchObject({ field: "providerVoiceId", error: expect.stringContaining("tanpa spasi, misalnya 21m00Tcm4TlvDq8ikWAM") });
   });
 
   it("goes on to the audio file once the ID can be valid", async () => {

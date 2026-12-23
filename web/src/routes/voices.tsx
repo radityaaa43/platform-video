@@ -51,12 +51,11 @@ const dateTime = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeSty
 const number = new Intl.NumberFormat("id-ID", { maximumFractionDigits: 1 });
 const formatSize = (bytes: number) => (bytes < 1024 * 1024 ? `${number.format(bytes / 1024)} KB` : `${number.format(bytes / 1024 / 1024)} MB`);
 
-const voiceIdSource = "Di ElevenLabs, buka My Voices, klik More actions (tiga titik), lalu Copy voice ID.";
-const voiceIdMessage = `Isi ElevenLabs voice ID dengan huruf, angka, - atau _ tanpa spasi, misalnya 21m00Tcm4TlvDq8ikWAM. ${voiceIdSource}`;
+const voiceIdMessage = "Isi ElevenLabs voice ID dengan huruf, angka, - atau _ tanpa spasi, misalnya 21m00Tcm4TlvDq8ikWAM.";
 
 const versionFields: FieldSpec[] = [
   { type: "text", name: "language", label: "Bahasa", defaultValue: "id-ID", hint: "Kode bahasa, misalnya id-ID atau en-US." },
-  { type: "text", name: "providerVoiceId", label: "ElevenLabs voice ID", hint: `Kode suara yang mengucapkan Shot, bukan nama Voice. ${voiceIdSource}` },
+  { type: "text", name: "providerVoiceId", label: "ElevenLabs voice ID", hint: "Kode suara yang mengucapkan Shot, bukan nama Voice. Di ElevenLabs, buka My Voices, klik More actions (tiga titik), lalu Copy voice ID." },
   { type: "file", name: "file", label: "Audio pratinjau", accept: "audio/wav,audio/x-wav,audio/mpeg", hint: "Audio WAV atau MP3. Ukuran paling besar 50 MB." },
 ];
 

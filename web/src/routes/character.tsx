@@ -13,6 +13,7 @@ import { StatusBadge } from "@/design-system/components/status-badge";
 import { AspectRatio } from "@/design-system/ui/aspect-ratio";
 import { Alert, AlertDescription, AlertTitle } from "@/design-system/ui/alert";
 import { Button, buttonVariants } from "@/design-system/ui/button";
+import { cn } from "@/lib/utils";
 import { errorMessage } from "@/messages";
 import { pronounOptions, saveIdentity } from "@/routes/character-identity-form";
 import { PromptPanel } from "@/routes/character-prompts";
@@ -319,7 +320,7 @@ function GateRow({ g, v, brandId, base, editable, hidden, scenes, voices }: { g:
             {g.key === "scene_test" ? `${Math.min(recorded.length, 2)} dari 2 Scene` : satisfied ? "Tercatat" : "Belum"}
           </StatusBadge>
           {missingPrerequisite && g.key === "voice_version" ? (
-            <a href="#desain-suara" className={buttonVariants({ variant: "outline", size: "sm", className: "max-md:h-11" })}>
+            <a href="#desain-suara" className={cn(buttonVariants({ variant: "outline", size: "sm" }), "max-md:h-11")}>
               Desain suara dulu
             </a>
           ) : missingPrerequisite ? (
