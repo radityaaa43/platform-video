@@ -1,4 +1,4 @@
-import { BellIcon, ClapperboardIcon, ClipboardCheckIcon, FilmIcon, LockIcon, Trash2Icon } from "lucide-react";
+import { BellIcon, CalendarClockIcon, CirclePauseIcon, ClapperboardIcon, ClipboardCheckIcon, FilmIcon, ListChecksIcon, LockIcon, PencilIcon, PlusIcon, SendIcon, Trash2Icon, TriangleAlertIcon, UploadIcon } from "lucide-react";
 import { useState } from "react";
 import { Link, redirect, useLoaderData, useRouteLoaderData, useSearchParams, type LoaderFunctionArgs } from "react-router";
 
@@ -18,16 +18,13 @@ import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectVa
 import { Switch } from "@/design-system/ui/switch";
 import { dashboardQuery, dashboardSearch } from "@/lib/dashboard-filter";
 import { money } from "@/lib/money";
-import { groupWork, type WorkGroup, type WorkItem } from "@/lib/work-groups";
+import { groupWork, workLink, type WorkGroup, type WorkItem } from "@/lib/work-groups";
 import type { appLoader } from "@/routes/app-layout";
 import { formatDeadline } from "@/routes/campaign-form";
 import { channelLabel } from "@/routes/publication-form";
 
 /** Rows shown before "Lihat semua". */
 const GROUP_LIMIT = 5;
-
-/** The Variant page a work item points at (the Storyboard route keeps the Variant in ?variant=). */
-const variantPage = (i: WorkItem) => `/brands/${i.brandId}/campaigns/${i.campaignId}/storyboards/${i.adId}?variant=${i.variantId}`;
 
 /** How each kind of work item reads when it is counted. Brand scoping and roles are the API's: this only words what it returns. */
 const phrase = (i: WorkItem, n: number) => {
@@ -45,28 +42,57 @@ const phrase = (i: WorkItem, n: number) => {
       return `${n} batas generasi tercapai`;
     case "purge_overdue":
       return `${n} Video Version melewati Purge Deadline, belum di-Purge`;
+    case "campaign_without_storyboard":
+      return "Belum ada Storyboard";
+    case "take_to_select":
+      return `${n} Shot menunggu Anda memilih Take`;
+    case "package_to_submit":
+      return `${n} paket posting belum diajukan`;
+    case "package_to_decide":
+      return "menunggu keputusan Anda";
+    case "revision_requested":
+      return `${n} paket posting perlu direvisi`;
+    case "package_to_schedule":
+      return `${n} paket posting siap dijadwalkan`;
+    case "publication_hold":
+      return `${n} posting ditahan`;
+    case "manual_upload":
+      return `${n} unggahan TikTok belum dicatat`;
+    case "takedown_task":
+      return `${n} posting harus diturunkan`;
   }
 };
 
-/** One row: a Campaign with what waits in it, or the QC item of a Brand. A lone item links to its own page, a Campaign with several to the Campaign. */
+const icons: Record<WorkItem["kind"], typeof LockIcon> = {
+  take_qc: ClipboardCheckIcon,
+  final_video_qc: ClapperboardIcon,
+  storyboard_draft: LockIcon,
+  shot_without_pass: FilmIcon,
+  notification: BellIcon,
+  purge_overdue: Trash2Icon,
+  campaign_without_storyboard: PlusIcon,
+  take_to_select: ListChecksIcon,
+  package_to_submit: SendIcon,
+  package_to_decide: ClipboardCheckIcon,
+  revision_requested: PencilIcon,
+  package_to_schedule: CalendarClockIcon,
+  publication_hold: CirclePauseIcon,
+  manual_upload: UploadIcon,
+  takedown_task: TriangleAlertIcon,
+};
+
+/** One row: a Campaign with what waits in it, the QC or publishing job of a Brand, or a package to decide. */
 function describe(g: WorkGroup) {
   const { first } = g;
   const sums = new Map<WorkItem["kind"], { item: WorkItem; count: number }>();
   for (const i of g.items) sums.set(i.kind, { item: i, count: (sums.get(i.kind)?.count ?? 0) + i.count });
   const text = [...sums.values()].map((s) => phrase(s.item, s.count)).join(", ");
-  if (!g.campaignId) return { icon: first.kind === "take_qc" ? ClipboardCheckIcon : ClapperboardIcon, title: text, meta: g.brandName, to: "/qc" };
-  const icon = { storyboard_draft: LockIcon, shot_without_pass: FilmIcon, notification: BellIcon, purge_overdue: Trash2Icon }[first.kind as "storyboard_draft"] ?? LockIcon;
-  const to =
-    g.items.length > 1
-      ? `/brands/${g.brandId}/campaigns/${g.campaignId}`
-      : first.kind === "shot_without_pass"
-        ? `${variantPage(first)}&tab=take`
-        : first.kind === "notification"
-          ? `${variantPage(first)}#shot-${first.shotId}`
-          : first.kind === "purge_overdue"
-            ? `${variantPage(first)}&tab=video`
-            : variantPage(first);
-  return { icon, title: g.campaignName, meta: `${g.brandName}, ${text}`, to };
+  const row = { icon: icons[first.kind], to: workLink(g) };
+  // Which package: only a row that stands for one can say.
+  const pack = first.channel && g.items.length === 1 ? `${first.campaignName}, ${channelLabel[first.channel]} @${first.accountHandle}` : undefined;
+  if (first.kind === "package_to_decide") return { ...row, title: first.coreMessage, meta: `${g.brandName}, ${pack}, ${text}` };
+  if (g.key.startsWith("campaign-")) return { ...row, title: g.campaignName, meta: `${g.brandName}, ${text}` };
+  return { ...row, title: text, meta: pack ? `${g.brandName}, ${pack}` : g.brandName };
 }
 
 /** The cost box is the Agency Admin's: the page asks for cost only for that role. The API still decides what each role may read. */
@@ -80,18 +106,7 @@ export async function dashboardLoader({ request }: LoaderFunctionArgs) {
     api.GET("/brands"),
     api.GET("/dashboard/campaigns", { params: { query } }),
   ]);
-  // Packages waiting for this person's decision, on the Brands where they are a Brand Approver: each links straight to its page.
-  const approvals = (
-    await Promise.all(
-      (brands.data?.brands ?? [])
-        .filter((b) => b.roles.includes("brand_approver"))
-        .map(async (b) => {
-          const { data } = await api.GET("/brands/{brandId}/publication-packages", { params: { path: { brandId: b.id } } });
-          return (data?.packages ?? []).filter((p) => p.approval?.canDecide && p.approval.state === "pending").map((p) => ({ ...p, brandId: b.id, brandName: b.name }));
-        }),
-    )
-  ).flat();
-  return { costs: clients?.data ?? null, board: board.data ?? null, brands: brands.data?.brands ?? [], query, approvals };
+  return { costs: clients?.data ?? null, board: board.data ?? null, brands: brands.data?.brands ?? [], query };
 }
 
 type Board = NonNullable<Awaited<ReturnType<typeof dashboardLoader>>["board"]>;
@@ -236,22 +251,11 @@ export function DashboardPage() {
   // The Client list is for Agency staff; everyone else starts from their Brands.
   const app = useRouteLoaderData<typeof appLoader>("app");
   const staff = Boolean(app?.user.agencyRole);
-  const { costs, board, brands, query, approvals } = useLoaderData<typeof dashboardLoader>();
+  const { costs, board, brands, query } = useLoaderData<typeof dashboardLoader>();
   const queue = app?.workQueue;
   const [all, setAll] = useState(false);
   const groups = queue ? groupWork(queue, Boolean(app?.brands.some((b) => b.roles.includes("qc_reviewer")))) : [];
-  // Packages waiting for a decision come first: for a Brand Approver they are the whole job.
-  const rows = [
-    ...approvals.map((p) => ({
-      key: `package-${p.id}`,
-      icon: ClipboardCheckIcon,
-      title: p.variant.coreMessage,
-      meta: `${p.brandName}, ${p.variant.campaignName}, ${channelLabel[p.account.channel]} @${p.account.handle}, menunggu keputusan Anda`,
-      to: `/brands/${p.brandId}/approvals/${p.id}`,
-      trailing: undefined as string | undefined,
-    })),
-    ...groups.map((g) => ({ key: g.key, ...describe(g), trailing: g.total > 1 ? `${g.total} hal` : undefined })),
-  ];
+  const rows = groups.map((g) => ({ key: g.key, ...describe(g), trailing: g.total > 1 ? `${g.total} hal` : undefined }));
   const shown = all ? rows : rows.slice(0, GROUP_LIMIT);
   return (
     <div className="flex w-full flex-col gap-6">

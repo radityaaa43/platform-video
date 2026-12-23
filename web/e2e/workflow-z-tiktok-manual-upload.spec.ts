@@ -69,6 +69,12 @@ async function openPublication(page: Page) {
   await expect(page.getByRole("heading", { name: "Publikasi", level: 1 })).toBeVisible();
 }
 
+/** The Dashboard row of a publishing job: it leads to the place on the Publikasi page where the job is done. */
+async function openJob(page: Page, name: RegExp) {
+  await page.goto("/dashboard");
+  await page.getByRole("region", { name: "Perlu tindakan Anda" }).getByRole("link", { name }).click();
+}
+
 const schedule = (page: Page) => page.getByRole("region", { name: "Jadwal publikasi" });
 const tiktokRow = (page: Page) => schedule(page).getByRole("listitem").filter({ hasText: "TikTok @lumbung.oat" });
 
@@ -91,8 +97,8 @@ test("the TikTok package of the newest Video Version is approved", async ({ brow
 test("the Account Manager schedules it, and once due it waits as a package for manual upload", async ({ browser }) => {
   test.setTimeout(240_000);
   const p = await newPerson(browser, managerEmail);
-  await openPublication(p);
-  await p.getByRole("button", { name: "Jadwalkan" }).click();
+  await openJob(p, /1 paket posting siap dijadwalkan/);
+  await expect(p).toHaveURL(/\/publication\?jadwalkan=\d+$/); // the form is open on that package
   const dialog = p.getByRole("dialog", { name: "Jadwalkan publikasi" });
   await expect(dialog.getByRole("combobox", { name: "Package" })).toContainText("@lumbung.oat");
   // The form takes whole minutes: the first one at least 15 s away, so the row reads Terjadwal before the worker acts on it.
@@ -131,7 +137,9 @@ test("an Editor sees the package wait but cannot download or prove it", async ({
 
 test("the Account Manager records the manual proof and only then is the post live", async ({ browser }) => {
   const p = await newPerson(browser, managerEmail);
-  await openPublication(p);
+  await openJob(p, /1 unggahan TikTok belum dicatat/);
+  await expect(p).toHaveURL(/\/publication#intent-\d+$/);
+  await expect(tiktokRow(p)).toBeInViewport();
   await tiktokRow(p).getByRole("button", { name: /Catat bukti unggah/ }).click();
   const dialog = p.getByRole("dialog", { name: "Catat bukti unggah" });
 
@@ -152,6 +160,9 @@ test("the Account Manager records the manual proof and only then is the post liv
   await expect(row.getByRole("link", { name: /Unduh paket/ })).toHaveCount(0);
   await expectNoAxeViolations(p);
   await shot(p, "published-1440");
+  await p.goto("/dashboard");
+  await expect(p.getByRole("heading", { name: "Dashboard", level: 1 })).toBeVisible();
+  await expect(p.getByRole("link", { name: /unggahan TikTok belum dicatat/ })).toHaveCount(0);
 });
 
 for (const screen of screens) {

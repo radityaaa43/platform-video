@@ -71,6 +71,187 @@ func (q *Queries) ListDraftStoryboardVersions(ctx context.Context, arg ListDraft
 	return items, nil
 }
 
+const listHandoffs = `-- name: ListHandoffs :many
+WITH mine AS (
+    SELECT ba.brand_id,
+           bool_or(ba.role = ANY($1::text[])) AS storyboards,
+           bool_or(ba.role = ANY($2::text[])) AS packages,
+           bool_or(ba.role = ANY($3::text[])) AS publishes, -- who may publish is decided here and nowhere below
+           bool_or(ba.role = ANY($4::text[])) AND EXISTS (
+               SELECT 1 FROM brand_mandate_authorized au
+               WHERE au.user_id = $5::bigint AND au.role = 'brand_approver'
+                 AND au.mandate_id = (SELECT m.id FROM brand_mandate_versions m WHERE m.brand_id = ba.brand_id ORDER BY m.version DESC LIMIT 1)
+           ) AS decides
+    FROM brand_assignments ba
+    WHERE ba.user_id = $5::bigint
+    GROUP BY ba.brand_id
+), packages AS (
+    SELECT p.id, p.brand_id, sv.variant_id, pv.id AS version_id, pv.status, mine.packages AS edits, mine.publishes, mine.decides,
+           vv.purge_state = 'available' AND vv.id = max(vv.id) OVER (PARTITION BY sv.variant_id) AS current,
+           COALESCE(m.approval_and_qc_required, true) AS approval_required,
+           EXISTS (SELECT 1 FROM package_approvals d WHERE d.package_version_id = pv.id AND d.decision = 'revision_requested') AS revised,
+           EXISTS (SELECT 1 FROM package_approvals d WHERE d.package_version_id = pv.id AND d.completes) AS approved,
+           (a.channel = 'instagram' AND a.mode = 'api' OR a.channel = 'tiktok' AND a.mode = 'manual') AS deliverable,
+           last.id AS intent_id, last.status AS intent_status
+    FROM mine
+    JOIN publication_packages p ON p.brand_id = mine.brand_id
+    JOIN LATERAL (
+        SELECT x.id, x.status, x.mandate_id FROM publication_package_versions x WHERE x.package_id = p.id ORDER BY x.version DESC LIMIT 1
+    ) pv ON true
+    JOIN brand_accounts a ON a.id = p.account_id
+    JOIN video_versions vv ON vv.id = p.video_version_id
+    JOIN storyboard_versions sv ON sv.id = vv.storyboard_version_id
+    LEFT JOIN brand_mandate_versions m ON m.id = pv.mandate_id
+    LEFT JOIN LATERAL (
+        SELECT i.id, i.status FROM publication_intents i WHERE i.package_id = p.id AND i.package_version_id = pv.id ORDER BY i.id DESC LIMIT 1
+    ) last ON true
+    WHERE mine.packages OR mine.publishes OR mine.decides
+), handoffs (urgency, kind, brand_id, campaign_id, variant_id, package_id, intent_id, amount) AS (
+    -- A live or possibly live Post a person has to take down.
+    SELECT 1, 'takedown_task', t.brand_id, iv.campaign_id, iv.variant_id, i.package_id, i.id, 1
+    FROM mine
+    JOIN takedown_tasks t ON t.brand_id = mine.brand_id AND t.status = 'open'
+    JOIN publication_intents i ON i.id = t.intent_id
+    JOIN intent_variants iv ON iv.intent_id = i.id
+    WHERE mine.publishes
+    UNION ALL
+    -- A submitted package the person is authorized to decide on and has not.
+    SELECT 2, 'package_to_decide', k.brand_id, NULL, k.variant_id, k.id, NULL, 1
+    FROM packages k
+    WHERE k.decides AND k.status = 'submitted' AND k.approval_required AND NOT k.revised AND NOT k.approved
+      AND NOT EXISTS (SELECT 1 FROM package_approvals d WHERE d.package_version_id = k.version_id AND d.approver_id = $5::bigint)
+    UNION ALL
+    -- A Publication Hold nobody has scheduled again.
+    SELECT 3, 'publication_hold', k.brand_id, NULL, k.variant_id, k.id, k.intent_id, 1
+    FROM packages k WHERE k.publishes AND k.current AND k.intent_status = 'held'
+    UNION ALL
+    -- A due TikTok package to upload by hand and record.
+    SELECT 4, 'manual_upload', i.brand_id, iv.campaign_id, iv.variant_id, i.package_id, i.id, 1
+    FROM mine
+    JOIN publication_intents i ON i.brand_id = mine.brand_id AND i.status = 'upload_ready'
+    JOIN intent_variants iv ON iv.intent_id = i.id
+    WHERE mine.publishes
+    UNION ALL
+    -- What the schedule form offers: approved (or Approval waived), on an account that can be sent to, never scheduled or refused by the channel.
+    SELECT 5, 'package_to_schedule', k.brand_id, NULL, k.variant_id, k.id, NULL, 1
+    FROM packages k
+    WHERE k.publishes AND k.current AND k.status = 'submitted' AND k.deliverable
+      AND (NOT k.approval_required OR k.approved AND NOT k.revised)
+      AND (k.intent_status IS NULL OR k.intent_status = 'failed')
+    UNION ALL
+    -- A Revision Request no newer version answers.
+    SELECT 6, 'revision_requested', k.brand_id, NULL, k.variant_id, k.id, NULL, 1
+    FROM packages k WHERE k.edits AND k.current AND k.status = 'submitted' AND k.revised
+    UNION ALL
+    SELECT 7, 'package_to_submit', k.brand_id, NULL, k.variant_id, k.id, NULL, 1
+    FROM packages k WHERE k.edits AND k.current AND k.status = 'draft'
+    UNION ALL
+    -- Per Variant, the Shots of its latest Storyboard Version, when locked, with a PASS video Take and no Selected Take.
+    SELECT 8, 'take_to_select', sv.brand_id, NULL, sv.variant_id, NULL, NULL, count(*)
+    FROM mine
+    JOIN storyboard_versions sv ON sv.brand_id = mine.brand_id AND sv.locked_at IS NOT NULL
+    JOIN storyboard_shots ss ON ss.storyboard_version_id = sv.id
+    WHERE mine.storyboards
+      AND sv.version = (SELECT max(x.version) FROM storyboard_versions x WHERE x.variant_id = sv.variant_id)
+      AND NOT EXISTS (SELECT 1 FROM selected_takes st WHERE st.storyboard_version_id = sv.id AND st.shot_id = ss.shot_id)
+      AND EXISTS (SELECT 1 FROM takes t JOIN take_reviews r ON r.take_id = t.id AND r.result = 'PASS' WHERE t.shot_id = ss.shot_id AND t.kind = 'video')
+    GROUP BY sv.brand_id, sv.variant_id
+    UNION ALL
+    SELECT 9, 'campaign_without_storyboard', c.brand_id, c.id, NULL, NULL, NULL, 1
+    FROM mine
+    JOIN campaigns c ON c.brand_id = mine.brand_id
+    WHERE mine.storyboards AND NOT EXISTS (SELECT 1 FROM ads x WHERE x.campaign_id = c.id)
+)
+SELECT h.kind::text AS kind, h.amount::int AS amount, h.brand_id, b.name AS brand_name, ca.id AS campaign_id, ca.name AS campaign_name,
+       COALESCE(ad.id, 0)::bigint AS ad_id, COALESCE(ad.core_message, '')::text AS core_message,
+       COALESCE(var.id, 0)::bigint AS variant_id, COALESCE(var.position, 0)::int AS variant_position,
+       COALESCE(h.package_id, 0)::bigint AS package_id, COALESCE(h.intent_id, 0)::bigint AS intent_id,
+       COALESCE(a.channel, '')::text AS channel, COALESCE(a.handle, '')::text AS account_handle
+FROM handoffs h
+JOIN brands b ON b.id = h.brand_id
+LEFT JOIN variants var ON var.id = h.variant_id AND var.brand_id = h.brand_id
+LEFT JOIN ads ad ON ad.id = var.ad_id AND ad.brand_id = h.brand_id
+JOIN campaigns ca ON ca.id = COALESCE(h.campaign_id, ad.campaign_id) AND ca.brand_id = h.brand_id
+LEFT JOIN publication_packages p ON p.id = h.package_id AND p.brand_id = h.brand_id
+LEFT JOIN brand_accounts a ON a.id = p.account_id AND a.brand_id = h.brand_id
+ORDER BY h.urgency, COALESCE(h.intent_id, h.package_id, h.variant_id, h.campaign_id) DESC
+LIMIT 200
+`
+
+type ListHandoffsParams struct {
+	StoryboardRoles []string
+	PackageRoles    []string
+	PublishRoles    []string
+	DecideRoles     []string
+	UserID          int64
+}
+
+type ListHandoffsRow struct {
+	Kind            string
+	Amount          int32
+	BrandID         int64
+	BrandName       string
+	CampaignID      int64
+	CampaignName    string
+	AdID            int64
+	CoreMessage     string
+	VariantID       int64
+	VariantPosition int32
+	PackageID       int64
+	IntentID        int64
+	Channel         string
+	AccountHandle   string
+}
+
+// Everything handed from one person to the next that waits for @user_id, in one query over their Brands: what each kind means is
+// said where it is picked below. mine is the one place that says what the person may do in a Brand, from the roles the access
+// policy gives for each action, so no row of a Brand without such a role is ever read.
+// packages is the newest version of each package with the newest Publication Intent of that version (a version has at most one live
+// intent, and only a held or failed one is followed by another). current is false once a newer Video Version of the Variant has
+// packages, or the video is Purged: the older package is then no work to submit, revise or schedule. A Brand Approver is
+// still asked about it, as on the Persetujuan ("Approvals") page.
+// shortcut: the first 200 only, most urgent kind first, and no paging; page it when a person has more waiting than that.
+func (q *Queries) ListHandoffs(ctx context.Context, arg ListHandoffsParams) ([]ListHandoffsRow, error) {
+	rows, err := q.db.Query(ctx, listHandoffs,
+		arg.StoryboardRoles,
+		arg.PackageRoles,
+		arg.PublishRoles,
+		arg.DecideRoles,
+		arg.UserID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListHandoffsRow
+	for rows.Next() {
+		var i ListHandoffsRow
+		if err := rows.Scan(
+			&i.Kind,
+			&i.Amount,
+			&i.BrandID,
+			&i.BrandName,
+			&i.CampaignID,
+			&i.CampaignName,
+			&i.AdID,
+			&i.CoreMessage,
+			&i.VariantID,
+			&i.VariantPosition,
+			&i.PackageID,
+			&i.IntentID,
+			&i.Channel,
+			&i.AccountHandle,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listOverduePurges = `-- name: ListOverduePurges :many
 SELECT vv.id AS video_version_id, vv.version, b.id AS brand_id, b.name AS brand_name, c.id AS campaign_id, c.name AS campaign_name,
        a.id AS ad_id, var.id AS variant_id, var.position AS variant_position

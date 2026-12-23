@@ -1,5 +1,5 @@
 // Package workqueue answers "what do I do now": the work waiting for a person, per role, each item with the page that
-// holds it. It owns no data; it reads what QC, storyboards and notifications already keep, and only in the Brands where the
+// holds it. It owns no data; it reads what QC, storyboards, publication and notifications already keep, and only in the Brands where the
 // person holds a Brand Assignment whose role may act on it.
 package workqueue
 
@@ -23,6 +23,17 @@ const (
 	ShotWithoutPass = "shot_without_pass" // Shots of a locked Variant without a PASS Take, one item per Variant
 	UnreadNotice    = "notification"      // an unread generation-limit notification, one item per notification
 	PurgeOverdue    = "purge_overdue"     // a Video Version past its Purge Deadline and not Purged, one item per Video Version, for an Agency Admin
+
+	// The handoffs between roles (db/queries/work_queue.sql says when each one waits). One item per package or Publication Intent unless said otherwise.
+	TakedownTask              = "takedown_task"               // an open Takedown Task, for who may publish
+	PackageToDecide           = "package_to_decide"           // a submitted package waiting for this Brand Approver
+	PublicationHold           = "publication_hold"            // a held Publication Intent nobody scheduled again, for who may publish
+	ManualUpload              = "manual_upload"               // an upload-ready TikTok package to post and record, for who may publish
+	PackageToSchedule         = "package_to_schedule"         // an approved package, for who may publish
+	RevisionRequested         = "revision_requested"          // a Revision Request to answer with a new version
+	PackageToSubmit           = "package_to_submit"           // a draft package
+	TakeToSelect              = "take_to_select"              // Shots of a locked Variant with a PASS Take but no Selected Take, one item per Variant
+	CampaignWithoutStoryboard = "campaign_without_storyboard" // one item per Campaign
 )
 
 // Item is one thing to do. The Campaign, Ad, Variant and Shot fields are zero for a kind that does not point at one.
@@ -35,6 +46,8 @@ type Item struct {
 	More                                         bool // QC kinds only: more wait than the QC queue lists, so Count is a lower bound
 	VideoVersionID                               int64
 	VideoVersion                                 int32 // PurgeOverdue only: the Video Version's number
+	PackageID, IntentID                          int64 // the package kinds; IntentID only where the item is a Publication Intent
+	CoreMessage, Channel, AccountHandle          string
 }
 
 type Service struct {
@@ -43,8 +56,8 @@ type Service struct {
 	Notes *notification.Service
 }
 
-// Queue lists the actor's work: the Takes and Video Versions they may review, the drafts and Shots an Editor or Account Manager works on, and
-// their unread notifications. A role that may do none of it gets an empty list.
+// Queue lists the actor's work: the Takes and Video Versions they may review, the drafts and Shots an Editor or Account Manager works on,
+// every handoff from one role to the next that waits for them, and their unread notifications. A role that may do none of it gets an empty list.
 func (s *Service) Queue(ctx context.Context, actor access.Actor) ([]Item, error) {
 	out := []Item{}
 	q := db.New(s.Pool)
@@ -95,6 +108,17 @@ func (s *Service) Queue(ctx context.Context, actor access.Actor) ([]Item, error)
 	for _, v := range stuck {
 		out = append(out, Item{Kind: ShotWithoutPass, Count: int(v.Shots), BrandID: v.BrandID, BrandName: v.BrandName, CampaignID: v.CampaignID, CampaignName: v.CampaignName,
 			AdID: v.AdID, VariantID: v.VariantID, VariantPosition: int32(v.VariantPosition)})
+	}
+
+	handoffs, err := q.ListHandoffs(ctx, db.ListHandoffsParams{UserID: actor.UserID, StoryboardRoles: roles, PackageRoles: access.RolesFor(access.ManagePackages),
+		PublishRoles: access.RolesFor(access.SchedulePublication), DecideRoles: access.RolesFor(access.DecidePackages)})
+	if err != nil {
+		return nil, err
+	}
+	for _, h := range handoffs {
+		out = append(out, Item{Kind: h.Kind, Count: int(h.Amount), BrandID: h.BrandID, BrandName: h.BrandName, CampaignID: h.CampaignID, CampaignName: h.CampaignName,
+			AdID: h.AdID, VariantID: h.VariantID, VariantPosition: h.VariantPosition, PackageID: h.PackageID, IntentID: h.IntentID,
+			CoreMessage: h.CoreMessage, Channel: h.Channel, AccountHandle: h.AccountHandle})
 	}
 
 	inbox, err := s.Notes.List(ctx, actor)

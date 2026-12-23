@@ -1,6 +1,6 @@
 import { CalendarClockIcon, DownloadIcon } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
-import { Link, redirect, useFetcher, useLoaderData, type ActionFunctionArgs, type LoaderFunctionArgs } from "react-router";
+import { Link, redirect, useFetcher, useLoaderData, useLocation, useSearchParams, type ActionFunctionArgs, type LoaderFunctionArgs } from "react-router";
 
 import { api } from "@/api/client";
 import { DataList, DataListRow } from "@/design-system/components/data-list";
@@ -101,6 +101,11 @@ export function PublicationPage() {
   const { brand, canSchedule, autoPublication, accounts, packages, intents } = useLoaderData<typeof publicationLoader>();
   const skipped = autoPublication ? autoSkipped(packages, intents, accounts) : [];
   const { current, previous } = splitSuperseded(packages);
+  // The router does not scroll to the #intent-<id> of a Dashboard link.
+  const { hash } = useLocation();
+  useEffect(() => {
+    if (hash) document.getElementById(hash.slice(1))?.scrollIntoView();
+  }, [hash]);
   const channels = (["instagram", "tiktok"] as const).filter((c) => packages.some((p) => p.account.channel === c));
   return (
     <div className="flex w-full flex-col gap-10">
@@ -209,6 +214,7 @@ function IntentRow({ brandId, intent, canSchedule }: { brandId: number; intent: 
   const note = intentStatusNote[intent.status];
   return (
     <DataListRow
+      id={`intent-${intent.id}`}
       title={intent.variant.coreMessage}
       meta={
         <>
@@ -371,7 +377,10 @@ function TakedownTask({ task, channel, canSchedule }: { task: PublicationIntent[
 
 /** A button that opens the form scheduling one approved package at a local time. */
 function ScheduleDialog({ packages }: { packages: PublicationPackage[] }) {
-  const [open, setOpen] = useState(false);
+  // A Dashboard link names the package to schedule (?jadwalkan=<id>): the form opens on it, unless it no longer waits.
+  const [params] = useSearchParams();
+  const asked = packages.find((p) => String(p.id) === params.get("jadwalkan"));
+  const [open, setOpen] = useState(asked !== undefined);
   const onDone = useCallback((message: string) => {
     setOpen(false);
     toast(message);
@@ -394,14 +403,14 @@ function ScheduleDialog({ packages }: { packages: PublicationPackage[] }) {
           <DialogTitle>Jadwalkan publikasi</DialogTitle>
           <DialogDescription>Pilih package yang sudah disetujui dan waktu setempat. Hak dan klaim diperiksa ulang tepat sebelum dikirim; jika gagal, publikasi ditahan.</DialogDescription>
         </DialogHeader>
-        <ScheduleForm packages={packages} onDone={onDone} />
+        <ScheduleForm packages={packages} initial={asked} onDone={onDone} />
       </DialogContent>
     </Dialog>
   );
 }
 
 // Mounted only while the dialog is open, so each opening starts with a fresh fetcher and an empty form.
-function ScheduleForm({ packages, onDone }: { packages: PublicationPackage[]; onDone: (message: string) => void }) {
+function ScheduleForm({ packages, initial = packages[0], onDone }: { packages: PublicationPackage[]; initial?: PublicationPackage; onDone: (message: string) => void }) {
   const fetcher = useFetcher<PackageResult>();
   const submitting = fetcher.state !== "idle";
   const result = fetcher.state === "idle" ? fetcher.data : undefined;
@@ -418,7 +427,7 @@ function ScheduleForm({ packages, onDone }: { packages: PublicationPackage[]; on
       <FieldGroup>
         <Field>
           <FieldLabel htmlFor="schedule-package">Package</FieldLabel>
-          <Select name="packageId" items={options} defaultValue={options[0]?.value}>
+          <Select name="packageId" items={options} defaultValue={initial && String(initial.id)}>
             <SelectTrigger id="schedule-package" className="w-full max-md:h-11">
               <SelectValue />
             </SelectTrigger>

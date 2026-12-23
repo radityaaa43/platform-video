@@ -2,19 +2,30 @@ import type { components } from "@/api/schema";
 
 export type WorkItem = components["schemas"]["WorkItem"];
 
-/** What one row of "Perlu tindakan" stands for: every item of one Campaign, or the QC item of one Brand. */
+/** What one row of "Perlu tindakan" stands for: every item of one Campaign, the items of one QC or publishing kind of one Brand, or one package to decide. */
 export type WorkGroup = { key: string; brandId: number; brandName: string; campaignId?: number; campaignName?: string; first: WorkItem; items: WorkItem[]; total: number };
 
-// Most urgent first. A QC Reviewer clears the queue before anything else; everyone else works their drafts and Shots first, after an overdue Purge (a Purge Deadline has passed).
-const reviewerOrder: WorkItem["kind"][] = ["take_qc", "final_video_qc", "shot_without_pass", "storyboard_draft", "notification", "purge_overdue"];
-const makerOrder: WorkItem["kind"][] = ["purge_overdue", "storyboard_draft", "shot_without_pass", "notification", "take_qc", "final_video_qc"];
+// Most urgent first. A Post to take down, then a package that waits for this Brand Approver, come before anything else. A QC Reviewer clears the
+// queue next; everyone else first does what a Purge Deadline or a schedule waits for, then their drafts and Shots.
+const publishing: WorkItem["kind"][] = ["publication_hold", "manual_upload", "package_to_schedule"];
+const making: WorkItem["kind"][] = ["revision_requested", "package_to_submit", "take_to_select"];
+const reviewerOrder: WorkItem["kind"][] = ["takedown_task", "package_to_decide", "take_qc", "final_video_qc", ...publishing, ...making, "shot_without_pass", "storyboard_draft", "campaign_without_storyboard", "notification", "purge_overdue"];
+const makerOrder: WorkItem["kind"][] = ["takedown_task", "package_to_decide", "purge_overdue", ...publishing, ...making, "storyboard_draft", "shot_without_pass", "campaign_without_storyboard", "notification", "take_qc", "final_video_qc"];
 
-/** Groups the work queue by Campaign (the two QC kinds by Brand), most urgent for this role first, bigger groups before smaller ones. */
+/** The kinds worked on the Publikasi page of a Brand, whatever the Campaign. */
+const onPublication = (i: WorkItem) => i.kind === "takedown_task" || publishing.includes(i.kind);
+
+const groupKey = (i: WorkItem) => {
+  if (i.kind === "package_to_decide") return `package-${i.packageId}`;
+  return i.campaignId && !onPublication(i) ? `campaign-${i.campaignId}` : `${i.kind}-${i.brandId}`;
+};
+
+/** Groups the work queue by Campaign (the QC and publishing kinds by Brand), most urgent for this role first, bigger groups before smaller ones. */
 export function groupWork(items: WorkItem[], qcReviewer: boolean): WorkGroup[] {
   const order = qcReviewer ? reviewerOrder : makerOrder;
   const groups = new Map<string, WorkGroup>();
   for (const i of items) {
-    const key = i.campaignId ? `campaign-${i.campaignId}` : `${i.kind}-${i.brandId}`;
+    const key = groupKey(i);
     const g = groups.get(key) ?? { key, brandId: i.brandId, brandName: i.brandName, campaignId: i.campaignId, campaignName: i.campaignName, first: i, items: [], total: 0 };
     g.items.push(i);
     g.total += i.count;
@@ -22,4 +33,44 @@ export function groupWork(items: WorkItem[], qcReviewer: boolean): WorkGroup[] {
   }
   const rank = (g: WorkGroup) => Math.min(...g.items.map((i) => order.indexOf(i.kind)));
   return [...groups.values()].sort((a, b) => rank(a) - rank(b) || b.total - a.total);
+}
+
+/** The page, and the place on it, where one item is done. */
+function itemLink(i: WorkItem): string {
+  const campaign = `/brands/${i.brandId}/campaigns/${i.campaignId}`;
+  const variant = `${campaign}/storyboards/${i.adId}?variant=${i.variantId}`; // the Storyboard route keeps the Variant in ?variant=
+  switch (i.kind) {
+    case "take_qc":
+    case "final_video_qc":
+      return "/qc";
+    case "campaign_without_storyboard":
+      return campaign;
+    case "storyboard_draft":
+      return variant;
+    case "shot_without_pass":
+    case "take_to_select":
+      return `${variant}&tab=take`;
+    case "notification":
+      return `${variant}#shot-${i.shotId}`;
+    case "purge_overdue":
+      return `${variant}&tab=video`;
+    case "package_to_submit":
+    case "revision_requested":
+      return `${variant}&tab=paket`;
+    case "package_to_decide":
+      return `/brands/${i.brandId}/approvals/${i.packageId}`;
+    case "package_to_schedule":
+      return `/brands/${i.brandId}/publication?jadwalkan=${i.packageId}`;
+    case "publication_hold":
+    case "manual_upload":
+    case "takedown_task":
+      return `/brands/${i.brandId}/publication#intent-${i.intentId}`;
+  }
+}
+
+/** Where a row leads: the exact place when all its items are done there, else the Campaign or Publikasi page that lists them. */
+export function workLink(g: WorkGroup): string {
+  const link = itemLink(g.first);
+  if (g.items.every((i) => itemLink(i) === link)) return link;
+  return onPublication(g.first) ? `/brands/${g.brandId}/publication` : `/brands/${g.brandId}/campaigns/${g.campaignId}`;
 }
