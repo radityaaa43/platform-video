@@ -151,6 +151,7 @@ type shotJSON struct {
 	SourceAssets    []assetJSON      `json:"sourceAssets"`
 	Claims          []claimRefJSON   `json:"claims"`
 	ProductState    *string          `json:"productState"`
+	Version         int32            `json:"version"`
 }
 
 type claimRefJSON struct {
@@ -163,7 +164,7 @@ func toShotJSON(s storyboard.Shot) shotJSON {
 		ID: s.ID, VariantID: s.VariantID, ParentShotID: s.ParentShotID, Role: s.Role, Position: s.Position, UsedBy: s.UsedBy, DurationSeconds: s.DurationSeconds,
 		Framing: s.Framing, Action: s.Action, Dialogue: s.Dialogue, AudioMode: s.AudioMode, ProductionRoute: s.ProductionRoute,
 		SuggestedRoute: s.SuggestedRoute, RouteChosen: s.RouteChosen, SourceAssets: make([]assetJSON, len(s.SourceAssets)),
-		Claims: make([]claimRefJSON, len(s.Claims)), ProductState: s.ProductState,
+		Claims: make([]claimRefJSON, len(s.Claims)), ProductState: s.ProductState, Version: s.Version,
 	}
 	for i, c := range s.Claims {
 		out.Claims[i] = claimRefJSON(c)
@@ -228,7 +229,7 @@ func versionJSON(v storyboard.VersionView) map[string]any {
 	}
 	out := map[string]any{
 		"brand": brandJSON{ID: v.Brand.ID, ClientID: v.Brand.ClientID, Name: v.Brand.Name}, "canManage": v.CanManage,
-		"id": v.ID, "version": v.Version, "variantId": v.VariantID, "variantPosition": v.VariantPosition, "adId": v.AdID,
+		"id": v.ID, "version": v.Version, "orderVersion": v.OrderVersion, "variantId": v.VariantID, "variantPosition": v.VariantPosition, "adId": v.AdID,
 		"coreMessage": v.CoreMessage, "campaignId": v.CampaignID, "campaignName": v.CampaignName,
 		"targetSeconds": v.TargetSeconds, "totalSeconds": v.TotalSeconds, "shots": shots, "draftedByAi": v.DraftedByAI, "lockedAt": v.LockedAt, "lockedBy": nil, "plan": planJSON(v.Plan),
 	}
@@ -344,6 +345,7 @@ type shotInput struct {
 	SourceAssetIDs  []int64 `json:"sourceAssetIds"`
 	ClaimIDs        []int64 `json:"claimIds"`
 	ProductState    *string `json:"productState"`
+	BaseVersion     int32   `json:"baseVersion"`
 }
 
 func (s *server) updateShot(w http.ResponseWriter, r *http.Request) {
@@ -383,12 +385,13 @@ func (s *server) duplicateShot(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) reorderShots(w http.ResponseWriter, r *http.Request) {
 	var in struct {
-		ShotIDs []int64 `json:"shotIds"`
+		BaseVersion int32   `json:"baseVersion"`
+		ShotIDs     []int64 `json:"shotIds"`
 	}
 	if !decode(w, r, &in) {
 		return
 	}
-	v, err := s.sb.Reorder(r.Context(), actor(r), brandID(r), pathID(r, "versionID"), in.ShotIDs)
+	v, err := s.sb.Reorder(r.Context(), actor(r), brandID(r), pathID(r, "versionID"), in.BaseVersion, in.ShotIDs)
 	if err != nil {
 		s.fail(w, r, err)
 		return

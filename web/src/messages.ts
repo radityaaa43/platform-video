@@ -31,6 +31,7 @@ const messages: Record<string, string> = {
   study_saved: "Preview ini sudah disimpan sebagai Voice Version. Muat ulang halaman untuk melihatnya.",
   voice_rejected: "ElevenLabs menolak membuat suara dari preview ini. Desain preview baru, lalu simpan lagi.",
   version_locked: "Versi ini sudah terkunci dan tidak bisa diubah lagi. Muat ulang halaman untuk melihat keadaan terbarunya.",
+  storyboard_changed: "Storyboard ini sudah diubah orang lain. Halaman memuat versi terbarunya; ulangi perubahan Anda di sana.",
   shot_limit: "Storyboard ini sudah berisi 20 Shot, batas maksimalnya. Ubah Shot yang ada, bukan menambah yang baru.",
   claim_not_approved:
     "Draf AI menyebut klaim yang bukan Approved Claim berlaku untuk SKU Campaign ini, jadi draf tidak disimpan. Coba lagi, atau pilih Tulis sendiri.",

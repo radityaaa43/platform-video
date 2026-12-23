@@ -610,6 +610,7 @@ type Shot struct {
 	UpdatedAt       pgtype.Timestamptz
 	ParentShotID    pgtype.Int8
 	ProductState    pgtype.Text
+	Version         int32
 }
 
 type ShotClaim struct {
@@ -672,15 +673,16 @@ type StoryboardShot struct {
 }
 
 type StoryboardVersion struct {
-	ID          int64
-	BrandID     int64
-	VariantID   int64
-	Version     int32
-	CreatedBy   int64
-	CreatedAt   pgtype.Timestamptz
-	DraftedByAi bool
-	LockedAt    pgtype.Timestamptz
-	LockedBy    pgtype.Int8
+	ID           int64
+	BrandID      int64
+	VariantID    int64
+	Version      int32
+	CreatedBy    int64
+	CreatedAt    pgtype.Timestamptz
+	DraftedByAi  bool
+	LockedAt     pgtype.Timestamptz
+	LockedBy     pgtype.Int8
+	OrderVersion int32
 }
 
 type Take struct {

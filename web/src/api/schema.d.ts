@@ -2686,7 +2686,8 @@ export interface paths {
         };
         get?: never;
         /**
-         * Sets the order of the Shots of this draft (409 version_locked once locked). `shotIds` must list exactly the Shots it holds (else 400 invalid_input,
+         * Sets the order of the Shots of this draft (409 version_locked once locked), based on the order the caller saw:
+         *     `baseVersion` is the version's `orderVersion`, and 409 storyboard_changed answers when it has moved on. `shotIds` must list exactly the Shots it holds (else 400 invalid_input,
          *     field shotIds). The order belongs to this Variant alone: a shared Shot keeps its place in every other Variant.
          *     Editor and Account Manager only. Records storyboard.reordered. Needs X-CSRF-Token.
          */
@@ -2747,7 +2748,9 @@ export interface paths {
          *     lists, and one owned by the Ad, is edited in place and shows in every draft that lists it. A locked version
          *     answers 409 version_locked. An empty `productionRoute` follows the suggestion from the action's
          *     risk. The SKU must be one of the Ad's; a SKU asset or source asset must be a reference file of that SKU; the Scene
-         *     version must be the Brand's. 400 invalid_input lists the invalid fields. Editor and Account Manager only.
+         *     version must be the Brand's. 400 invalid_input lists the invalid fields. `baseVersion` is the Shot's `version`
+         *     the edit was based on: 409 storyboard_changed, and nothing changes, when the Shot was saved or forked in this
+         *     version since. Editor and Account Manager only.
          *     Records shot.updated, or shot.forked for a fork. Needs X-CSRF-Token.
          */
         put: operations["updateShot"];
@@ -4404,6 +4407,8 @@ export interface components {
         Shot: {
             /** Format: int64 */
             id: number;
+            /** @description Goes up with every save of the Shot, in any Variant that lists it. Send it back as baseVersion. */
+            version: number;
             /**
              * Format: int64
              * @description The Shot this one was forked from; null for a Shot that is not a fork.
@@ -4451,6 +4456,8 @@ export interface components {
             productState: "closed" | "open" | "in_use" | null;
         };
         ShotInput: {
+            /** @description The version of the Shot the edit was made from. */
+            baseVersion: number;
             durationSeconds: number;
             /** @enum {string} */
             framing: "" | "wide" | "medium" | "close_up";
@@ -5280,6 +5287,8 @@ export interface components {
             missing?: components["schemas"]["StoryboardGateGap"][];
         };
         StoryboardVersion: {
+            /** @description Goes up when the Shots the draft lists, or their order, change. A reorder sends it back as baseVersion. */
+            orderVersion: number;
             /**
              * Format: date-time
              * @description null while the version is a draft.
@@ -5369,7 +5378,7 @@ export interface components {
          *     already_assigned, user_not_found, cannot_disable_self, mandate_changed,
          *     forbidden, not_found, name_taken, already_revoked, too_many_attempts, internal_error, and for a rejected reference
          *     import: file_too_large, unsupported_type, invalid_image, invalid_video, invalid_audio. Library locks: gate_failed,
-         *     version_locked, character_version_not_locked. Storyboards: shot_limit, version_locked, draft_provider_failed, draft_outcome_unknown, draft_invalid_plan, planner_unavailable. Publication Packages: account_exists, package_not_draft, caption_in_flight, caption_required, captioner_unavailable, caption_provider_failed, caption_outcome_unknown, caption_invalid_caption. Approval: package_not_submitted, approval_not_required, already_decided, package_revision_requested, comment_required. Publishing: package_not_approved, already_scheduled, not_retryable, not_connected.
+         *     version_locked, character_version_not_locked. Storyboards: shot_limit, version_locked, storyboard_changed, draft_provider_failed, draft_outcome_unknown, draft_invalid_plan, planner_unavailable. Publication Packages: account_exists, package_not_draft, caption_in_flight, caption_required, captioner_unavailable, caption_provider_failed, caption_outcome_unknown, caption_invalid_caption. Approval: package_not_submitted, approval_not_required, already_decided, package_revision_requested, comment_required. Publishing: package_not_approved, already_scheduled, not_retryable, not_connected.
          */
         Error: {
             headers: {
@@ -9256,6 +9265,8 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /** @description The orderVersion the new order was made from. */
+                    baseVersion: number;
                     shotIds: number[];
                 };
             };
