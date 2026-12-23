@@ -15,6 +15,7 @@ import (
 	"github.com/radityaaa43/platform-video/internal/audit"
 	"github.com/radityaaa43/platform-video/internal/db"
 	"github.com/radityaaa43/platform-video/internal/mandate"
+	"github.com/radityaaa43/platform-video/internal/notification"
 )
 
 // Automated QC (ADR 0011): when the Brand Mandate in force waives Approval and human QC, an Automated QC Provider judges the
@@ -168,6 +169,11 @@ func (s *Service) RecordAutomatedTake(ctx context.Context, tx pgx.Tx, brandID, t
 			"mandate_version": fmt.Sprint(mv.Number), "failed_aspects": strings.Join(failed, ",")}}); err != nil {
 		return AutoTake{}, err
 	}
+	if result == "FAIL" {
+		if err := notification.Tell(ctx, q, notification.Handoff{Kind: notification.TakeFailed, BrandID: brandID, TakeID: takeID}); err != nil {
+			return AutoTake{}, err
+		}
+	}
 	if take.Kind == "image" {
 		if result == "PASS" {
 			return out, s.queueAnimation(ctx, tx, brandID, takeID, take.Kind, result)
@@ -286,6 +292,11 @@ func (s *Service) RecordAutomatedFinal(ctx context.Context, tx pgx.Tx, brandID, 
 		Actor: access.Actor{UserID: at.LockedBy.Int64}}
 	if result == "PASS" && s.Packages != nil {
 		if out.Packages, err = s.Packages.CreatePackages(ctx, q, out.Actor.UserID, brandID, videoVersionID); err != nil {
+			return AutoFinal{}, err
+		}
+	}
+	if result == "FAIL" {
+		if err := notification.Tell(ctx, q, notification.Handoff{Kind: notification.VideoFailed, BrandID: brandID, VideoVersionID: videoVersionID}); err != nil {
 			return AutoFinal{}, err
 		}
 	}

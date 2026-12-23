@@ -4849,12 +4849,20 @@ export interface components {
          * @description generation_limit_reached points at a Shot (versionId, shotId, shotPosition and step are present). purge_deadline is a Purge
          *     Deadline reminder for an Agency Admin and points at a Video Version (videoVersionId, videoVersion and stage are present):
          *     day_5 five days after its first Post went live, overdue once the Purge Deadline has passed.
+         *
+         *     The other kinds are handoffs: an event that gives the next person something to do. Each active person is told once per event, and never of
+         *     one they caused. The Editors are told of take_failed (a Take failed QC; versionId, shotId and shotPosition are present), video_failed (a
+         *     Video Version failed Final Video QC; videoVersionId and videoVersion are present) and revision_requested. The Brand Approvers the Brand
+         *     Mandate in force selects are told of package_to_decide (submitted). Whoever may schedule, the Account Managers and the Publishers the
+         *     mandate selects, is told of package_to_schedule (approved, unless Auto Publication scheduled it), publication_hold, manual_upload (a TikTok
+         *     package is upload-ready) and takedown_task. These package kinds carry packageId, channel and accountHandle; the last three also intentId.
+         *     A handoff never carries a QC reason, a comment or an email.
          */
         Notification: {
             /** Format: int64 */
             id: number;
             /** @enum {string} */
-            kind: "generation_limit_reached" | "purge_deadline";
+            kind: "generation_limit_reached" | "purge_deadline" | "take_failed" | "video_failed" | "revision_requested" | "package_to_decide" | "package_to_schedule" | "publication_hold" | "manual_upload" | "takedown_task";
             /** Format: int64 */
             brandId: number;
             brandName: string;
@@ -4868,15 +4876,15 @@ export interface components {
             variantPosition: number;
             /**
              * Format: int64
-             * @description The Storyboard Version whose page shows the Shot. Only for generation_limit_reached.
+             * @description The Storyboard Version whose page shows the Shot. Only for generation_limit_reached and take_failed.
              */
             versionId?: number;
             /**
              * Format: int64
-             * @description Only for generation_limit_reached.
+             * @description Only for generation_limit_reached and take_failed.
              */
             shotId?: number;
-            /** @description Only for generation_limit_reached. */
+            /** @description Only for generation_limit_reached and take_failed. */
             shotPosition?: number;
             /**
              * @description Only for generation_limit_reached.
@@ -4885,11 +4893,28 @@ export interface components {
             step?: "keyframe" | "action" | "talking";
             /**
              * Format: int64
-             * @description Only for purge_deadline.
+             * @description Only for purge_deadline and video_failed.
              */
             videoVersionId?: number;
-            /** @description The Video Version's number. Only for purge_deadline. */
+            /** @description The Video Version's number. Only for purge_deadline and video_failed. */
             videoVersion?: number;
+            /**
+             * Format: int64
+             * @description Only for the package kinds.
+             */
+            packageId?: number;
+            /**
+             * Format: int64
+             * @description Only for publication_hold, manual_upload and takedown_task.
+             */
+            intentId?: number;
+            /**
+             * @description Only for the package kinds.
+             * @enum {string}
+             */
+            channel?: "instagram" | "tiktok";
+            /** @description Only for the package kinds. */
+            accountHandle?: string;
             /**
              * @description Only for purge_deadline.
              * @enum {string}

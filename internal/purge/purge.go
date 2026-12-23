@@ -19,6 +19,7 @@ import (
 	"github.com/radityaaa43/platform-video/internal/access"
 	"github.com/radityaaa43/platform-video/internal/audit"
 	"github.com/radityaaa43/platform-video/internal/db"
+	"github.com/radityaaa43/platform-video/internal/notification"
 	"github.com/radityaaa43/platform-video/internal/storage"
 )
 
@@ -251,6 +252,9 @@ func begin(ctx context.Context, tx pgx.Tx, actor access.Actor, brandID int64, sc
 				return nil, err
 			} else if n == 0 {
 				return nil, errors.New("purge: a locked intent changed status")
+			}
+			if err := notification.Tell(ctx, q, notification.Handoff{Kind: notification.PublicationHold, BrandID: brandID, ActorID: actor.UserID, IntentID: id}); err != nil {
+				return nil, err
 			}
 			if err := audit.Record(ctx, q, audit.Event{Actor: actor.UserID, Action: "publication_intent.held", Brand: brandID, SubjectType: "publication_intent", SubjectID: id,
 				Metadata: map[string]string{"reasons": ReasonPurged}}); err != nil {

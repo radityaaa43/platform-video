@@ -14,6 +14,7 @@ import (
 	"github.com/radityaaa43/platform-video/internal/audit"
 	"github.com/radityaaa43/platform-video/internal/db"
 	"github.com/radityaaa43/platform-video/internal/mandate"
+	"github.com/radityaaa43/platform-video/internal/notification"
 )
 
 // FinalAspects are the critical aspects of Final Video QC, in the order a reviewer works through them. They judge the whole
@@ -137,6 +138,11 @@ func (s *Service) RecordFinal(ctx context.Context, actor access.Actor, brandID, 
 		out = FinalReview{ID: row.ID, VideoVersionID: videoVersionID, Result: result, MandateVersion: mv.Number, CreatedAt: row.CreatedAt.Time}
 		if result == "PASS" && s.Packages != nil {
 			if packages, err = s.Packages.CreatePackages(ctx, q, actor.UserID, brandID, videoVersionID); err != nil {
+				return err
+			}
+		}
+		if result == "FAIL" {
+			if err := notification.Tell(ctx, q, notification.Handoff{Kind: notification.VideoFailed, BrandID: brandID, ActorID: actor.UserID, VideoVersionID: videoVersionID}); err != nil {
 				return err
 			}
 		}

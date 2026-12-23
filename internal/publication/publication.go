@@ -23,6 +23,7 @@ import (
 	"github.com/radityaaa43/platform-video/internal/audit"
 	"github.com/radityaaa43/platform-video/internal/db"
 	"github.com/radityaaa43/platform-video/internal/mandate"
+	"github.com/radityaaa43/platform-video/internal/notification"
 	"github.com/radityaaa43/platform-video/internal/provider"
 	"github.com/radityaaa43/platform-video/internal/purge"
 	"github.com/radityaaa43/platform-video/internal/rights"
@@ -576,7 +577,7 @@ func (s *Service) submit(ctx context.Context, tx pgx.Tx, q *db.Queries, actorID,
 	if !inForce.ApprovalAndQCRequired { // submitting is the final passed state when Approval is waived
 		return s.autoSchedule(ctx, tx, q, actorID, brandID, packageID, newest.ID)
 	}
-	return nil
+	return notification.Tell(ctx, q, notification.Handoff{Kind: notification.PackageToDecide, BrandID: brandID, ActorID: actorID, PackageVersionID: newest.ID})
 }
 
 // DraftCaption asks the caption writer for the newest version of a package, which must be a draft. The call is paid: it is
@@ -821,9 +822,9 @@ func (s *Service) Decide(ctx context.Context, actor access.Actor, brandID, packa
 		} else if err != nil {
 			return err
 		}
-		action := "publication_package.approved"
+		action, next := "publication_package.approved", notification.Handoff{BrandID: brandID, ActorID: actor.UserID, PackageVersionID: newest.ID}
 		if decision == "revision_requested" {
-			action = "publication_package.revision_requested"
+			action, next.Kind = "publication_package.revision_requested", notification.RevisionRequested
 		}
 		if err := audit.Record(ctx, q, audit.Event{Actor: actor.UserID, Action: action, Brand: brandID, SubjectType: "publication_package", SubjectID: packageID,
 			Metadata: map[string]string{"version": itoa(int64(newest.Version)), "mandateVersion": itoa(int64(newest.MandateVersion.Int32)), "policy": newest.ApprovalPolicy.String, "completes": strconv.FormatBool(completes)}}); err != nil {
@@ -831,6 +832,12 @@ func (s *Service) Decide(ctx context.Context, actor access.Actor, brandID, packa
 		}
 		if completes {
 			if err := s.autoSchedule(ctx, tx, q, actor.UserID, brandID, packageID, newest.ID); err != nil {
+				return err
+			}
+			next.Kind = notification.PackageToSchedule // after autoSchedule: a version it scheduled waits for nobody
+		}
+		if next.Kind != "" {
+			if err := notification.Tell(ctx, q, next); err != nil {
 				return err
 			}
 		}

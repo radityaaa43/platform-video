@@ -297,8 +297,11 @@ func TestAtTheLimitTheShotWaitsForAnEditorExtension(t *testing.T) {
 	if s := f.shotProduction(f.vs[0].ID, reveal); s.Attempts != 2 {
 		t.Errorf("%+v", s)
 	}
-	if n := f.other.notifications(); n.Unread != 1 || n.Notifications[0].ShotID != reveal {
-		t.Errorf("the Editor is told once: %+v", n)
+	if n := f.other.notifications(); n.Unread != 3 || n.Notifications[0].Kind != "generation_limit_reached" || n.Notifications[0].ShotID != reveal {
+		t.Errorf("the Editor is told once of the limit: %+v", n)
+	}
+	if got := f.other.notices("take_failed"); len(got) != 2 || got[0].ShotID != reveal || got[1].ShotID != reveal { // Automated QC failed both attempts
+		t.Errorf("the Editor is told of each FAIL: %+v", got)
 	}
 	if n := f.e.count(`SELECT count(*) FROM selected_takes WHERE shot_id = $1`, reveal); n != 0 {
 		t.Error("a failed Take was selected")
@@ -333,6 +336,7 @@ func TestAnAutomatedFinalFailMakesNoPackage(t *testing.T) {
 	if n := f.e.count(`SELECT count(*) FROM publication_packages`); n != 0 {
 		t.Errorf("%d packages for a failed Video Version, want none", n)
 	}
+	told(t, "failed by Automated QC", "video_failed", 1, map[string]*browser{"Editor": f.other})
 	if vvs := f.videoVersions(f.vs[0]); len(vvs) != 1 || vvs[0].QC == nil || vvs[0].QC.Aspects["audio"] != "FAIL" || vvs[0].Packageable {
 		t.Errorf("the failed Video Version: %+v", vvs)
 	}

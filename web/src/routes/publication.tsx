@@ -106,6 +106,7 @@ export function PublicationPage() {
   const readOnly = useIsReadOnly(brand.id);
   const skipped = autoPublication && !readOnly ? autoSkipped(packages, intents, accounts) : [];
   const { current, previous } = splitSuperseded(packages);
+  const [params] = useSearchParams(); // the bell can name another package while this page is open: its form opens then too
   // The router does not scroll to the #intent-<id> of a Dashboard link.
   const { hash } = useLocation();
   useEffect(() => {
@@ -140,7 +141,7 @@ export function PublicationPage() {
         )}
       </Section>
 
-      <Section title="Jadwal publikasi" action={canSchedule ? <ScheduleDialog packages={schedulable(packages, intents)} /> : undefined}>
+      <Section title="Jadwal publikasi" action={canSchedule ? <ScheduleDialog key={params.get("jadwalkan")} packages={schedulable(packages, intents)} /> : undefined}>
         {unselected && mandate ? <UnselectedNotice role="publisher" accountManagers={mandate.accountManagers} /> : null}
         {intents.length === 0 ? (
           <EmptyState

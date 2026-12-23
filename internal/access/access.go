@@ -211,6 +211,10 @@ func AuthorizeScheduling(held []string, selected bool) error {
 	return nil
 }
 
+// IsEditor reports whether a person with the roles in held is one of the Brand's Editors, who are told when their work comes back: a QC
+// FAIL or a Revision Request. An Account Manager may do the same work but is not told.
+func IsEditor(held []string) bool { return slices.Contains(held, "editor") }
+
 // AuthorizeReport checks reading the Performance Report of a Brand where the actor holds the roles in held. A report holds only
 // published Posts and their Metric Snapshots, never production material or cost, so the Agency Admin reads any Brand with no
 // assignment; every other actor needs an assignment in any role, Client Viewer and Brand Approver included (ADR 0008). It is not a

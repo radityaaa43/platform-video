@@ -20,6 +20,7 @@ import (
 	"github.com/radityaaa43/platform-video/internal/audit"
 	"github.com/radityaaa43/platform-video/internal/db"
 	"github.com/radityaaa43/platform-video/internal/mandate"
+	"github.com/radityaaa43/platform-video/internal/notification"
 	"github.com/radityaaa43/platform-video/internal/purge"
 )
 
@@ -438,6 +439,9 @@ func openTakedownTask(ctx context.Context, q *db.Queries, in db.LockIntentRow, r
 	if errors.Is(err, pgx.ErrNoRows) {
 		return 0, ErrTakedownExists
 	} else if err != nil {
+		return 0, err
+	}
+	if err := notification.Tell(ctx, q, notification.Handoff{Kind: notification.TakedownTask, BrandID: in.BrandID, ActorID: actorID, IntentID: in.ID}); err != nil {
 		return 0, err
 	}
 	return id, audit.Record(ctx, q, audit.Event{Actor: actorID, Action: "takedown_task.created", Brand: in.BrandID, SubjectType: "takedown_task", SubjectID: id,

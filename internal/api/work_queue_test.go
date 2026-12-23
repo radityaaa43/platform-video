@@ -64,6 +64,10 @@ func TestTheWorkQueueListsEachRolesOwnItemsOfItsOwnBrandsOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// Newer notifications, however many, never push an unread limit out of the queue.
+	f.e.exec(`INSERT INTO notifications (user_id, brand_id, kind, shot_id, version_id, step, read_at)
+		SELECT user_id, brand_id, kind, shot_id, version_id, step, now() FROM notifications, generate_series(1, 20) WHERE user_id = $1`, editorID)
+
 	// The Editor works on drafts, Shots without a PASS Take and notifications, never on QC.
 	items := f.other.workQueue()
 	if got, _ := ofKind(items, "take_qc"); len(got) != 0 {
