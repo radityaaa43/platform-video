@@ -177,6 +177,7 @@ test("an Agency Admin records Usage Grants and revokes the face and the Voice se
     for (const path of ["/agency", "/agency/voices"]) {
       await viewer.page.goto(path);
       await expect(viewer.page.getByRole("heading", { name: "Halaman tidak ditemukan", level: 1 })).toBeVisible();
+      await expect(viewer.page).toHaveTitle("Studio"); // nor do the title and the breadcrumb name it
     }
     await viewer.context.close();
   });
