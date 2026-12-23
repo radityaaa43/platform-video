@@ -6,6 +6,7 @@ import { api } from "@/api/client";
 import { DataList, DataListRow } from "@/design-system/components/data-list";
 import { DetailList } from "@/design-system/components/detail-list";
 import { PageHeader } from "@/design-system/components/page-header";
+import { PublicationStatusBadge } from "@/design-system/components/publication-status-badge";
 import { Section } from "@/design-system/components/section";
 import { StatusBadge } from "@/design-system/components/status-badge";
 import { VideoPlayer } from "@/design-system/components/video-player";
@@ -18,7 +19,7 @@ import { Textarea } from "@/design-system/ui/textarea";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useBrandRoles } from "@/lib/brand-roles";
 import { errorMessage } from "@/messages";
-import { approvalLabel, approvalTone, decisionLabel, policyLabel, readDecision, type DecisionResult, type PackageApproval } from "@/routes/approval-form";
+import { decisionLabel, policyLabel, readDecision, type DecisionResult, type PackageApproval } from "@/routes/approval-form";
 import { captionSourceLabel, channelLabel, coverSeconds } from "@/routes/publication-form";
 import { roleLabels } from "@/routes/storyboard-form";
 
@@ -62,7 +63,7 @@ export function ApprovalPage() {
         back={{ to: `/brands/${brandId}/approvals`, label: "Persetujuan" }}
         title={p.variant.coreMessage}
         description={`${p.variant.campaignName}, Variant ${p.variant.position}, versi ${p.version}`}
-        actions={approval ? <StatusBadge tone={approvalTone[approval.state]}>{approvalLabel[approval.state]}</StatusBadge> : undefined}
+        actions={<PublicationStatusBadge status={p.publicationStatus} />}
       />
       <div className="grid gap-8 lg:grid-cols-[minmax(0,18rem)_minmax(0,1fr)]">
         <VideoPlayer src={`${base}/video`} captions={`${base}/subtitles`} label={`Video ${p.variant.coreMessage}`} className="mx-auto max-w-72 lg:mx-0" />

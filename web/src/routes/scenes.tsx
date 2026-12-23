@@ -201,7 +201,7 @@ function VersionsDialog({ scene, preview }: { scene: Scene; preview: (scene: Sce
                     {v.width}×{v.height}, {formatSize(v.size)}
                   </span>
                   <span className="block">
-                    Diunggah oleh <span className="break-all">{v.createdBy}</span> pada {dateTime.format(new Date(v.createdAt))}
+                    Diunggah {v.createdBy ? <>oleh <span className="break-all">{v.createdBy}</span> </> : null}pada {dateTime.format(new Date(v.createdAt))}
                   </span>
                   {v.purgeState === "available" ? null : (
                     <span className="mt-1 block">

@@ -23,7 +23,7 @@ import { LockPanel } from "@/routes/storyboard-lock";
 import { TakeSelection } from "@/routes/take-selection";
 import { VideoVersionSection } from "@/routes/video-version";
 import { lockConditions, variantStage, type StageKey } from "@/routes/variant-stage";
-import { audioLabels, createStoryboard, draftCostText, duplicateShot, lockStoryboard, reorderShots, roleLabels, routeLabels, saveShot, type CreateResult, type LockResult, type MoveResult, type Shot, type ShotResult } from "@/routes/storyboard-form";
+import { audioLabels, createStoryboard, draftCostText, duplicateShot, lockStoryboard, reorderShots, roleLabels, routeLabels, saveShot, variantStage as cardStage, type CreateResult, type LockResult, type MoveResult, type Shot, type ShotResult } from "@/routes/storyboard-form";
 
 const POLL_MS = 2000;
 
@@ -85,6 +85,7 @@ export function StoryboardPage() {
   const shots = version.shots;
   const options = version.options;
   const locked = version.lockedAt != null;
+  const status = cardStage(variant);
   // A Client Viewer or Brand Approver sees what each Shot says, not how it is produced or shared between Variants.
   const readOnly = useIsReadOnly(brand.id);
 
@@ -154,7 +155,7 @@ export function StoryboardPage() {
       <PageHeader
         back={{ to: `/brands/${brand.id}/campaigns/${campaign.id}`, label: campaign.name }}
         title={ad.coreMessage}
-        actions={locked ? undefined : <StatusBadge tone="waiting">{`Versi ${version.version}, draf`}</StatusBadge>}
+        actions={readOnly ? <StatusBadge tone={status.tone}>{status.label}</StatusBadge> : locked ? undefined : <StatusBadge tone="waiting">{`Versi ${version.version}, draf`}</StatusBadge>}
         description={`Storyboard, ${ad.variants.length} Variant, target ${campaign.targetDurationSeconds} detik.`}
       />
 
@@ -172,7 +173,7 @@ export function StoryboardPage() {
         ))}
       </nav>
 
-      <StageStrip stages={stages ?? undefined} label="Tahap Variant" next={{ ...next, action: nextAction }} />
+      {readOnly ? null : <StageStrip stages={stages ?? undefined} label="Tahap Variant" next={{ ...next, action: nextAction }} />}
 
       {version.draftedByAi ? (
         <Alert role="status">
@@ -198,7 +199,7 @@ export function StoryboardPage() {
 
         <TabsContent value="shot" className="flex flex-col gap-6">
           {/* The lock notice sits only where a Shot can be edited; the other tabs keep their first screen for their own content. */}
-          {locked ? <LockPanel versionId={version.id} version={version.version} locked lockedAt={version.lockedAt} lockedBy={version.lockedBy} editable={canManage} plan={version.plan} shots={shots} /> : null}
+          {locked && !readOnly ? <LockPanel versionId={version.id} version={version.version} locked lockedAt={version.lockedAt} lockedBy={version.lockedBy} editable={canManage} plan={version.plan} shots={shots} /> : null}
           <Section title="Linimasa">
             <DurationTimeline segments={shots.map((s) => ({ id: s.id, label: `${roleLabels[s.role]}`, seconds: s.durationSeconds }))} targetSeconds={campaign.targetDurationSeconds} />
           </Section>

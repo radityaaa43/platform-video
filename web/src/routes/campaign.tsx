@@ -12,6 +12,7 @@ import { StatGrid, StatTile } from "@/design-system/components/stat-tile";
 import { StatusBadge } from "@/design-system/components/status-badge";
 import { VideoCard, VideoCardGrid } from "@/design-system/components/video-card";
 import { Button } from "@/design-system/ui/button";
+import { useIsReadOnly } from "@/lib/brand-roles";
 import { money } from "@/lib/money";
 import { CampaignDialog } from "@/routes/campaign-dialog";
 import { adProgress, variantFacts, variantStage } from "@/routes/storyboard-form";
@@ -37,6 +38,7 @@ export async function campaignAction({ params, request }: ActionFunctionArgs): P
 /** One Campaign: its brief, deadline, Deliverables, default Character and SKUs. Read-only without `canManage`. */
 export function CampaignPage() {
   const { brand, canManage, campaign: c, options, storyboards } = useLoaderData<typeof campaignLoader>();
+  const readOnly = useIsReadOnly(brand.id);
   return (
     <div className="flex w-full flex-col gap-6">
       <PageHeader
@@ -110,7 +112,7 @@ export function CampaignPage() {
                       trailing={<StatusBadge tone={progress.tone}>{progress.label}</StatusBadge>}
                       meta={
                         <>
-                          <span className="block">{progress.next}</span>
+                          {readOnly ? null : <span className="block">{progress.next}</span>}
                           {`${a.variants.length} Variant, target ${c.targetDurationSeconds} detik`}
                           {hasCost(a.cost) ? (
                             <>

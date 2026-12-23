@@ -7,6 +7,7 @@ import { DataList, DataListRow } from "@/design-system/components/data-list";
 import { EmptyState } from "@/design-system/components/empty-state";
 import { FoldedGroup } from "@/design-system/components/folded-group";
 import { PageHeader } from "@/design-system/components/page-header";
+import { PublicationStatusBadge } from "@/design-system/components/publication-status-badge";
 import { Section } from "@/design-system/components/section";
 import { StatusBadge } from "@/design-system/components/status-badge";
 import { Button, buttonVariants } from "@/design-system/ui/button";
@@ -20,9 +21,8 @@ import { AutoPublicationNote } from "@/routes/package-panel";
 import {
   autoSkipped,
   channelLabel,
-  intentStatusLabel,
+  intentPublicationStatus,
   intentStatusNote,
-  intentStatusTone,
   localWhen,
   readiness,
   readProof,
@@ -30,7 +30,6 @@ import {
   schedulable,
   showAttempts,
   splitSuperseded,
-  statusLabel,
   timeZones,
   type PackageResult,
   type PublicationIntent,
@@ -238,7 +237,7 @@ function IntentRow({ brandId, intent, canSchedule }: { brandId: number; intent: 
       }
       trailing={
         <>
-          <StatusBadge tone={intentStatusTone[intent.status]}>{intentStatusLabel[intent.status]}</StatusBadge>
+          <PublicationStatusBadge status={intentPublicationStatus[intent.status]} />
           {intent.status === "published" ? (
             <Link to={`/brands/${brandId}/posts/${intent.id}`} className={buttonVariants({ variant: "outline", size: "sm", className: "max-md:h-11" })}>
               Lihat postingan
@@ -484,8 +483,13 @@ function PackageRow({ brandId, pack: p, withChannel }: { brandId: number; pack: 
     <DataListRow
       to={packageLink(brandId, p)}
       title={p.variant.coreMessage}
-      meta={`${p.variant.campaignName}, Variant ${p.variant.position}, Video Version ${p.videoVersionNumber}, ${withChannel ? `${channelLabel[p.account.channel]} ` : ""}@${p.account.handle}`}
-      trailing={<StatusBadge tone={p.status === "submitted" ? "pass" : "waiting"}>{`${statusLabel[p.status]}, versi ${p.version}`}</StatusBadge>}
+      meta={
+        // Under the text, as on the approvals page: beside it, the longer statuses cut the title off on a phone.
+        <span className="flex flex-col items-start gap-1.5">
+          {`${p.variant.campaignName}, Variant ${p.variant.position}, Video Version ${p.videoVersionNumber}, ${withChannel ? `${channelLabel[p.account.channel]} ` : ""}@${p.account.handle}`}
+          <PublicationStatusBadge status={p.publicationStatus} version={p.version} />
+        </span>
+      }
     />
   );
 }

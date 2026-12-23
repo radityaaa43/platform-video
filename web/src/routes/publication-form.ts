@@ -1,4 +1,5 @@
 import type { components } from "@/api/schema";
+import type { PublicationStatus } from "@/lib/publication-status";
 
 export type PublicationPackage = components["schemas"]["PublicationPackage"];
 export type BrandAccount = components["schemas"]["BrandAccount"];
@@ -7,7 +8,6 @@ export type BrandAccount = components["schemas"]["BrandAccount"];
 export type PackageResult = { ok: true; message: string } | { error: string };
 
 export const channelLabel: Record<string, string> = { instagram: "Instagram", tiktok: "TikTok" };
-export const statusLabel: Record<PublicationPackage["status"], string> = { draft: "Draf", submitted: "Diajukan" };
 export const captionSourceLabel: Record<PublicationPackage["captionSource"], string> = { none: "Belum ada caption", ai: "Draf AI", editor: "Ditulis Editor" };
 
 export const maxCaption = 2200;
@@ -113,24 +113,15 @@ export function splitSuperseded(packages: PublicationPackage[]): { current: Publ
   return { current: packages.filter(isCurrent), previous: packages.filter((p) => !isCurrent(p)) };
 }
 
-export const intentStatusLabel: Record<PublicationIntent["status"], string> = {
-  scheduled: "Terjadwal",
-  held: "Ditahan",
-  upload_ready: "Siap diunggah manual",
-  sent: "Dikirim",
-  published: "Tayang",
-  failed: "Gagal",
-  uncertain: "Belum pasti",
-};
-
-export const intentStatusTone: Record<PublicationIntent["status"], "info" | "waiting" | "pass" | "fail" | "neutral"> = {
-  scheduled: "info",
-  held: "waiting",
-  upload_ready: "waiting",
-  sent: "info",
-  published: "pass",
-  failed: "fail",
-  uncertain: "waiting",
+/** An intent's own state in the words its package uses. */
+export const intentPublicationStatus: Record<PublicationIntent["status"], PublicationStatus> = {
+  scheduled: "scheduled",
+  held: "on_hold",
+  upload_ready: "upload_ready",
+  sent: "sending",
+  published: "live",
+  failed: "failed",
+  uncertain: "uncertain",
 };
 
 export const intentStatusNote: Partial<Record<PublicationIntent["status"], string>> = {

@@ -353,7 +353,7 @@ test("flow 1: the QC Reviewer passes Final Video QC and the Editor submits the p
   for (const pack of [ig, tt]) {
     await pack.getByRole("button", { name: "Ajukan" }).focus();
     await e.keyboard.press("Enter");
-    await expect(pack.getByText("Diajukan, versi 1")).toBeVisible();
+    await expect(pack.getByText("Menunggu persetujuan, versi 1")).toBeVisible();
   }
   await inspect(e, "f1-packages");
 });
@@ -417,14 +417,14 @@ test("flow 1: on a phone the Brand Approver is refused a revision without a comm
   await openVariant(e, 1);
   await openTab(e, "Paket");
   const tt = e.getByRole("region", { name: "TikTok @lumbung.oat" });
-  await expect(tt.getByText("Revisi diminta")).toBeVisible();
+  await expect(tt.getByText("Perlu revisi")).toBeVisible();
   await expect(tt.getByText(/Perjelas ajakan beli/)).toBeVisible();
   await tt.getByRole("button", { name: "Buat versi baru" }).click();
   await tt.getByLabel("Caption", { exact: true }).fill(`${flow1.message}. Beli sekarang di toko resmi.`);
   await tt.getByRole("button", { name: "Simpan versi baru" }).click();
   await expect(tt.getByText("Draf, versi 2")).toBeVisible();
   await tt.getByRole("button", { name: "Ajukan" }).click();
-  await expect(tt.getByText("Diajukan, versi 2")).toBeVisible();
+  await expect(tt.getByText("Menunggu persetujuan, versi 2")).toBeVisible();
 });
 
 /** "YYYY-MM-DDTHH:MM" of a moment on the wall clock of a zone. */
@@ -541,7 +541,7 @@ test("flow 2: on a waived Brand with Auto Publication nobody reviews, approves o
   await expect(async () => {
     await e.reload();
     await openTab(e, "Paket");
-    for (const pack of [ig, tt]) await expect(pack.getByText("Diajukan, versi 1")).toBeVisible({ timeout: 3000 });
+    for (const pack of [ig, tt]) await expect(pack.getByText(/^(Disetujui|Terjadwal|Siap diunggah manual|Sedang dikirim|Tayang), versi 1$/)).toBeVisible({ timeout: 3000 }); // no Approval to wait for: it moves on by itself
   }).toPass({ timeout: 60_000, intervals: [2000] });
   await expect(e.getByRole("button", { name: "Ajukan" })).toHaveCount(0);
   await inspect(e, "f2-packages");
@@ -608,7 +608,7 @@ test("failure state: revoking the Approved Claim holds the upload-ready packages
   for (const message of [flow1.message, flow2.message]) {
     const row = intentRow(m, "TikTok @lumbung.oat", message);
     await expect(row).toContainText("Publication Hold: Approved Claim dicabut atau kedaluwarsa.");
-    await expect(row.getByText("Ditahan", { exact: true })).toBeVisible();
+    await expect(row.getByText("Posting ditahan", { exact: true })).toBeVisible();
     await expect(row.getByRole("link", { name: /Unduh paket/ })).toHaveCount(0); // a held package is not offered for upload
   }
   // Instagram was already sent for the waived Brand: nothing is deleted, a person takes the post down.

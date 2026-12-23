@@ -284,7 +284,8 @@ test("a Client Viewer reads a locked Storyboard Version with no control and no c
   await openStoryboard(v);
   const shotTab = v.getByRole("tab", { name: "Shot", exact: true });
   if (await shotTab.count()) await shotTab.click(); // a Viewer sees the tab list only once a second view exists
-  await expect(v.getByText(/Versi 1 dikunci pada/).first()).toBeVisible();
+  await expect(v.getByRole("region", { name: "Shot" })).toBeVisible();
+  await expect(v.getByText(/dikunci pada/)).toHaveCount(0); // who locked it and when is for staff
   await expect(v.getByRole("button", { name: /^(Ubah|Duplikat|Naikkan|Turunkan|Kunci)/ })).toHaveCount(0);
   await expect(v.getByText(/biaya|cost|US\$|\bRp\b|Render Job/i)).toHaveCount(0);
   await expectNoAxeViolations(v);

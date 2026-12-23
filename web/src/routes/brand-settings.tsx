@@ -162,7 +162,7 @@ export function BrandSettingsPage() {
       />
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-meta text-muted-foreground">
         <Badge variant="secondary">Versi {version.version}</Badge>
-        <span>{version.createdBy ? `Diubah oleh ${version.createdBy} pada ${dateTime.format(new Date(version.createdAt))}` : "Pengaturan awal Brand"}</span>
+        <span>{version.version === 1 ? "Pengaturan awal Brand" : `Diubah ${version.createdBy ? `oleh ${version.createdBy} ` : ""}pada ${dateTime.format(new Date(version.createdAt))}`}</span>
       </div>
       {canManage ? null : (
         <Alert role="status">
@@ -233,7 +233,8 @@ function MandateForm({ mandate, error }: { mandate: Mandate; error: string | und
   ] as const;
   const people = [
     { key: "brandApproverIds", legend: "Brand Approver yang berwenang", list: candidates.brandApprovers, current: version.brandApprovers },
-    { key: "publisherIds", legend: "Publisher yang berwenang", list: candidates.publishers, current: version.publishers },
+    // Publishers are staff, so a Client role gets no list of them.
+    ...(reduced ? [] : [{ key: "publisherIds", legend: "Publisher yang berwenang", list: candidates.publishers, current: version.publishers } as const]),
   ] as const;
   return (
     <Form method="post" className="flex flex-col gap-8" noValidate>

@@ -135,7 +135,7 @@ test("a submitted package cannot be edited; a change is the next version, a draf
   const ig = instagram(p);
   await ig.getByRole("button", { name: "Ajukan" }).click();
   await expect(p.getByText("Package diajukan.")).toBeVisible();
-  await expect(ig.getByText("Diajukan, versi 1")).toBeVisible();
+  await expect(ig.getByText("Menunggu persetujuan, versi 1")).toBeVisible();
   await expect(ig.getByLabel("Caption", { exact: true })).toHaveCount(0);
   await expect(ig.getByRole("button", { name: "Ajukan" })).toHaveCount(0);
   await expect(ig.getByText("AI Disclosure")).toBeVisible();

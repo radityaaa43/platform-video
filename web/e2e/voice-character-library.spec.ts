@@ -287,6 +287,9 @@ test("an Account Manager builds a Voice and a Character, passes the five checks 
     await expect(v.getByText("woman", { exact: true })).toBeVisible();
     await expect(v.getByText("Deskripsi fisik")).toHaveCount(0);
     await expect(v.getByText(/warm olive skin/)).toHaveCount(0);
+    // Nor the gate evidence, nor who recorded and locked it.
+    await expect(v.getByRole("region", { name: "Pemeriksaan sebelum dikunci" })).toHaveCount(0);
+    await expect(v.getByRole("main")).not.toContainText(managerEmail);
     await expectNoAxeViolations(v);
     await v.getByRole("navigation", { name: "Library" }).getByRole("link", { name: "Voice", exact: true }).click();
     await expect(v.getByText("Anda hanya bisa melihat Voice milik Brand Katalog.")).toBeVisible();

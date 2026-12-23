@@ -100,7 +100,7 @@ export function SkuPage() {
                   </CardAction>
                 </CardHeader>
                 <CardContent className="text-sm text-muted-foreground">
-                  Diimpor oleh <span className="break-all text-foreground">{r.importedBy}</span> pada {dateTime.format(new Date(r.importedAt))}
+                  Diimpor {r.importedBy ? <>oleh <span className="break-all text-foreground">{r.importedBy}</span> </> : null}pada {dateTime.format(new Date(r.importedAt))}
                 </CardContent>
                 {r.purgeState === "available" ? (
                   <CardFooter className="mt-auto">
