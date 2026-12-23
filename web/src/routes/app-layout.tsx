@@ -5,6 +5,7 @@ import { AppShell } from "@/design-system/components/app-shell";
 import { NotificationBell } from "@/design-system/components/notification-bell";
 import { buildCrumbs, buildTitle } from "@/lib/crumbs";
 import { useLastBrand } from "@/lib/last-brand";
+import { forgetAll, LeaveGuard } from "@/lib/unsaved-work";
 import { brandRoleLabel, roleLabel } from "@/messages";
 import { AssignmentDialog } from "@/routes/assignment-dialog";
 import type { brandLoader } from "@/routes/brand";
@@ -43,6 +44,7 @@ export async function signOutAction() {
   // 401: the session had already ended. Anything else leaves it live, so say so instead of pretending.
   if (!response.ok && response.status !== 401) throw new Response(null, { status: response.status });
   setCsrfToken("");
+  forgetAll();
   return redirect("/login");
 }
 
@@ -111,6 +113,7 @@ export function AppLayout() {
       }
     >
       <title>{buildTitle(crumbs, brand?.name)}</title>
+      <LeaveGuard />
       <Outlet />
     </AppShell>
   );

@@ -11,7 +11,7 @@ Gotchas that cost a debugging session each. Read before writing or fixing a spec
   - `production`: the locked Storyboard, regeneration and Take QC.
   - `video`: cost, Video Versions, Final Video QC, packages and Approval.
   - `publication`: publication, metrics, Auto Publication, the Campaign board, Performance Report, the Publikasi layout, M4 acceptance and Purge.
-  - `views`: the Variant tabs and role views.
+  - `views`: the Variant tabs, role views and the question before unsaved changes are dropped.
   - `journey`: workflow-zzz-acceptance, the Campaign-to-publication acceptance gate.
 - **A group runs alone, from an empty database:** `npx playwright test --project=<group>` starts only that group's servers. CI runs every group in parallel, one job each. `npm run e2e` runs them all, one after another.
 - **Inside a group, specs are still a chain.** They run in file-name order, one worker, each building on rows earlier specs of the group made. A spec cannot run alone, and `--repeat-each` fails on its second pass. To run one spec, run its group.

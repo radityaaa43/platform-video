@@ -14,6 +14,7 @@ import { RadioGroup, RadioGroupItem } from "@/design-system/ui/radio-group";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/design-system/ui/select";
 import { toast } from "@/design-system/ui/sonner";
 import { Textarea } from "@/design-system/ui/textarea";
+import { UnsavedWork, useKept, type UnsavedWorkRef } from "@/lib/unsaved-work";
 import { channelLabels, channelsText, characterLabel, formatDeadline, languageLabels, readCampaign, type Campaign, type CampaignField, type CampaignOptions, type CampaignResult } from "@/routes/campaign-form";
 
 type Props = {
@@ -29,7 +30,11 @@ type Props = {
 
 /** A button that opens the Campaign brief form, which posts to the current route's action. */
 export function CampaignDialog({ trigger, ...form }: Props) {
-  const [open, setOpen] = useState(false);
+  const { brandId } = useParams();
+  const item = form.from ? `campaign:${form.from.id}` : `new-campaign:${brandId}`;
+  // After a session that ended with this form open, the form opens again with what was typed.
+  const [open, setOpen] = useState(useKept(item) !== null);
+  const unsaved = useRef<UnsavedWorkRef>(null);
   const { savedMessage } = form;
   // A new Campaign pins a Character and SKUs, so a Brand without them is told before the first field, not after ten.
   const missing = form.from ? [] : missingPrerequisites(form.options);
@@ -38,14 +43,14 @@ export function CampaignDialog({ trigger, ...form }: Props) {
     toast(savedMessage);
   }, [savedMessage]);
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog open={open} onOpenChange={(next) => (!next && unsaved.current ? unsaved.current.leave(() => setOpen(false)) : setOpen(next))}>
       <DialogTrigger render={trigger} />
       <DialogContent className="max-h-[calc(100svh-2rem)] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>{form.title}</DialogTitle>
           <DialogDescription>{form.description}</DialogDescription>
         </DialogHeader>
-        {missing.length > 0 ? <MissingPrerequisites missing={missing} /> : <CampaignForm {...form} onDone={onDone} />}
+        {missing.length > 0 ? <MissingPrerequisites missing={missing} /> : <CampaignForm {...form} item={item} unsaved={unsaved} onDone={onDone} />}
       </DialogContent>
     </Dialog>
   );
@@ -106,7 +111,9 @@ type Errors = Partial<Record<CampaignField | "form", string>>;
 
 // Mounted only while the dialog is open, so each opening starts with a fresh fetcher and the right starting values.
 // All three steps stay in the form (the other two are hidden), so one submit posts the whole brief.
-function CampaignForm({ submitLabel, options, from, onDone }: Omit<Props, "trigger" | "title" | "description" | "savedMessage"> & { onDone: () => void }) {
+function CampaignForm({ submitLabel, options, from, item, unsaved, onDone }: Omit<Props, "trigger" | "title" | "description" | "savedMessage"> & { item: string; unsaved: React.Ref<UnsavedWorkRef>; onDone: () => void }) {
+  const kept = useKept(item);
+  const was = kept?.values;
   const fetcher = useFetcher<CampaignResult>();
   const submitting = fetcher.state !== "idle";
   const done = fetcher.state === "idle" && fetcher.data && "ok" in fetcher.data;
@@ -143,11 +150,11 @@ function CampaignForm({ submitLabel, options, from, onDone }: Omit<Props, "trigg
   const characters = [...options.characters];
   if (from && !characters.some((c) => c.versionId === from.defaultCharacter.versionId)) characters.push(from.defaultCharacter);
   const items = characters.map((c) => ({ value: String(c.versionId), label: characterLabel(c) }));
-  const [version, setVersion] = useState<string | null>(from ? String(from.defaultCharacter.versionId) : null);
+  const [version, setVersion] = useState<string | null>(was ? was.get("defaultCharacterVersionId") || null : from ? String(from.defaultCharacter.versionId) : null);
 
   const bad = (f: CampaignField) => (errors[f] ? ({ "aria-invalid": true, "aria-describedby": `campaign-${f}-error` } as const) : {});
   const message = (f: CampaignField) => (errors[f] ? <FieldError id={`campaign-${f}-error`}>{errors[f]}</FieldError> : null);
-  const chosenSkus = new Set(from?.skus.map((k) => k.id));
+  const chosenSkus = new Set(was ? was.getAll("skuId").map(Number) : from?.skus.map((k) => k.id));
 
   const go = (to: number) => {
     moved.current = true;
@@ -196,6 +203,7 @@ function CampaignForm({ submitLabel, options, from, onDone }: Omit<Props, "trigg
         next();
       }}
     >
+      <UnsavedWork ref={unsaved} item={item} kept={kept} saved={fetcher.data && "ok" in fetcher.data} />
       <Stepper steps={steps} current={step} label="Langkah membuat Campaign" />
       <h3 ref={headingRef} tabIndex={-1} className="text-section outline-none">
         Langkah {step + 1} dari {steps.length}: {steps[step]!.label}
@@ -213,21 +221,21 @@ function CampaignForm({ submitLabel, options, from, onDone }: Omit<Props, "trigg
           <FieldLabel htmlFor="campaign-name" required>
             Nama Campaign
           </FieldLabel>
-          <Input id="campaign-name" name="name" defaultValue={from?.name} maxLength={100} autoComplete="off" autoFocus aria-required="true" className="max-md:h-11" {...bad("name")} />
+          <Input id="campaign-name" name="name" defaultValue={was?.get("name") ?? from?.name} maxLength={100} autoComplete="off" autoFocus aria-required="true" className="max-md:h-11" {...bad("name")} />
           {message("name")}
         </Field>
         <Field data-invalid={errors.goal ? true : undefined}>
           <FieldLabel htmlFor="campaign-goal" required>
             Tujuan
           </FieldLabel>
-          <Textarea id="campaign-goal" name="goal" defaultValue={from?.goal} maxLength={1000} aria-required="true" {...bad("goal")} />
+          <Textarea id="campaign-goal" name="goal" defaultValue={was?.get("goal") ?? from?.goal} maxLength={1000} aria-required="true" {...bad("goal")} />
           {message("goal")}
         </Field>
         <Field data-invalid={errors.audience ? true : undefined}>
           <FieldLabel htmlFor="campaign-audience" required>
             Audiens
           </FieldLabel>
-          <Textarea id="campaign-audience" name="audience" defaultValue={from?.audience} maxLength={1000} aria-required="true" {...bad("audience")} />
+          <Textarea id="campaign-audience" name="audience" defaultValue={was?.get("audience") ?? from?.audience} maxLength={1000} aria-required="true" {...bad("audience")} />
           {message("audience")}
         </Field>
         <FieldSet data-invalid={errors.channels ? true : undefined}>
@@ -236,7 +244,7 @@ function CampaignForm({ submitLabel, options, from, onDone }: Omit<Props, "trigg
           </FieldLegend>
           {Object.entries(channelLabels).map(([value, label]) => (
             <Field key={value} orientation="horizontal">
-              <Checkbox id={`campaign-channel-${value}`} name="channel" value={value} defaultChecked={from?.channels.includes(value as "instagram" | "tiktok")} {...bad("channels")} />
+              <Checkbox id={`campaign-channel-${value}`} name="channel" value={value} defaultChecked={was ? was.has("channel", value) : from?.channels.includes(value as "instagram" | "tiktok")} {...bad("channels")} />
               <FieldLabel htmlFor={`campaign-channel-${value}`} className="font-normal">
                 {label}
               </FieldLabel>
@@ -249,26 +257,26 @@ function CampaignForm({ submitLabel, options, from, onDone }: Omit<Props, "trigg
             <FieldLabel htmlFor="campaign-duration" required>
               Durasi target (detik)
             </FieldLabel>
-            <Input id="campaign-duration" name="targetDurationSeconds" type="number" inputMode="numeric" min={5} max={180} defaultValue={from?.targetDurationSeconds ?? 30} aria-required="true" className="max-md:h-11" {...bad("targetDurationSeconds")} />
+            <Input id="campaign-duration" name="targetDurationSeconds" type="number" inputMode="numeric" min={5} max={180} defaultValue={was?.get("targetDurationSeconds") ?? from?.targetDurationSeconds ?? 30} aria-required="true" className="max-md:h-11" {...bad("targetDurationSeconds")} />
             {message("targetDurationSeconds")}
           </Field>
           <Field data-invalid={errors.deliverableTarget ? true : undefined}>
             <FieldLabel htmlFor="campaign-deliverables" required>
               Jumlah Deliverable
             </FieldLabel>
-            <Input id="campaign-deliverables" name="deliverableTarget" type="number" inputMode="numeric" min={1} max={1000} defaultValue={from?.deliverableTarget} aria-required="true" className="max-md:h-11" {...bad("deliverableTarget")} />
+            <Input id="campaign-deliverables" name="deliverableTarget" type="number" inputMode="numeric" min={1} max={1000} defaultValue={was?.get("deliverableTarget") ?? from?.deliverableTarget} aria-required="true" className="max-md:h-11" {...bad("deliverableTarget")} />
             {message("deliverableTarget")}
           </Field>
           <Field data-invalid={errors.deadline ? true : undefined}>
             <FieldLabel htmlFor="campaign-deadline" required>
               Tenggat
             </FieldLabel>
-            <Input id="campaign-deadline" name="deadline" type="date" defaultValue={from?.deadline} aria-required="true" className="max-md:h-11" {...bad("deadline")} />
+            <Input id="campaign-deadline" name="deadline" type="date" defaultValue={was?.get("deadline") ?? from?.deadline} aria-required="true" className="max-md:h-11" {...bad("deadline")} />
             {message("deadline")}
           </Field>
           <FieldSet data-invalid={errors.language ? true : undefined}>
             <FieldLegend variant="label">Bahasa video</FieldLegend>
-            <RadioGroup name="language" defaultValue={from?.language ?? "id"} aria-label="Bahasa video">
+            <RadioGroup name="language" defaultValue={was?.get("language") ?? from?.language ?? "id"} aria-label="Bahasa video">
               {Object.entries(languageLabels).map(([value, label]) => (
                 <Field key={value} orientation="horizontal">
                   <RadioGroupItem id={`campaign-language-${value}`} value={value} />
@@ -284,14 +292,14 @@ function CampaignForm({ submitLabel, options, from, onDone }: Omit<Props, "trigg
             <FieldLabel htmlFor="campaign-tone" required>
               Tone
             </FieldLabel>
-            <Input id="campaign-tone" name="tone" defaultValue={from?.tone} maxLength={300} autoComplete="off" aria-required="true" className="max-md:h-11" {...bad("tone")} />
+            <Input id="campaign-tone" name="tone" defaultValue={was?.get("tone") ?? from?.tone} maxLength={300} autoComplete="off" aria-required="true" className="max-md:h-11" {...bad("tone")} />
             {message("tone")}
           </Field>
           <Field data-invalid={errors.cta ? true : undefined}>
             <FieldLabel htmlFor="campaign-cta" required>
               CTA
             </FieldLabel>
-            <Input id="campaign-cta" name="cta" defaultValue={from?.cta} maxLength={300} autoComplete="off" aria-required="true" className="max-md:h-11" {...bad("cta")} />
+            <Input id="campaign-cta" name="cta" defaultValue={was?.get("cta") ?? from?.cta} maxLength={300} autoComplete="off" aria-required="true" className="max-md:h-11" {...bad("cta")} />
             {message("cta")}
           </Field>
         </div>
