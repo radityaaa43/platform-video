@@ -3,6 +3,7 @@ import { useState } from "react";
 
 import type { components } from "@/api/schema";
 import { DataList, DataListRow } from "@/design-system/components/data-list";
+import { FoldedGroup } from "@/design-system/components/folded-group";
 import { Section } from "@/design-system/components/section";
 import { Button } from "@/design-system/ui/button";
 
@@ -19,17 +20,19 @@ export function PromptPanel({ prompts }: { prompts?: FilledPrompt[] }) {
           : "Prompt Langkah 01 sampai 05 sudah terisi untuk versi ini, siap disalin ke tool vendor. Ganti [space] dan [place] dengan Scene yang dipakai."}
       </p>
       {prompts.length > 0 ? (
-        <DataList>
-          {prompts.map((p) => (
-            <PromptRow key={`${p.templateId}@${p.version}:${p.text}`} p={p} />
-          ))}
-        </DataList>
+        <FoldedGroup title={`Prompt siap disalin (${prompts.length})`}>
+          <DataList>
+            {prompts.map((p) => (
+              <PromptRow key={`${p.templateId}@${p.version}:${p.text}`} p={p} />
+            ))}
+          </DataList>
+        </FoldedGroup>
       ) : null}
     </Section>
   );
 }
 
-function PromptRow({ p }: { p: FilledPrompt }) {
+export function PromptRow({ p }: { p: FilledPrompt }) {
   const [copied, setCopied] = useState(false);
   const ref = `${p.templateId}@${p.version}`;
   return (

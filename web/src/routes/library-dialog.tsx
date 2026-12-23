@@ -27,7 +27,7 @@ export type FieldSpec = {
 
 type Props = {
   title: string;
-  description: string;
+  description: React.ReactNode;
   submitLabel: string;
   trigger: React.ReactElement;
   fields: FieldSpec[];

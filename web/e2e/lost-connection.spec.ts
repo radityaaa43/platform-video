@@ -5,7 +5,7 @@ import { expectNoAxeViolations } from "./axe";
 const password = "correct horse battery";
 
 async function signIn(page: Page) {
-  await page.goto("/login");
+  await page.goto("/clients");
   await page.getByLabel("Email").fill("admin@agency.test");
   await page.getByLabel("Kata sandi", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Masuk" }).click();
