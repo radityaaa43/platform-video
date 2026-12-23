@@ -235,9 +235,11 @@ test("an Account Manager builds a Voice and a Character, passes the five checks 
 
     for (const [i, scene] of ["Studio uji A", "Studio uji B"].entries()) {
       await m.getByRole("button", { name: /(Catat|Catat ulang) Uji di dua Scene berbeda/ }).click();
-      // The first test picks its Scene; the second finds the untested one already chosen.
-      if (i === 0) await choose(m, "Scene yang diuji", scene);
-      await expect(m.getByRole("dialog").getByRole("combobox", { name: "Scene yang diuji" })).toContainText(scene);
+      const picker = m.getByRole("dialog").getByRole("combobox", { name: "Scene yang diuji" });
+      // The second test finds an untested Scene already chosen: which one depends on the Scenes other specs of this group added.
+      if (i === 1) await expect(picker).toContainText(/Studio uji B|Dapur pagi/);
+      await choose(m, "Scene yang diuji", scene);
+      await expect(picker).toContainText(scene);
       await m.getByRole("dialog").getByLabel("Berkas bukti").setInputFiles(evidence);
       await m.getByRole("dialog").getByRole("button", { name: "Catat pemeriksaan" }).click();
       await expect(m.getByRole("dialog")).toBeHidden();

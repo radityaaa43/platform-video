@@ -63,7 +63,15 @@ function SidebarScroll({ children }: { children: React.ReactNode }) {
   const { pathname } = useLocation();
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    ref.current?.querySelector("[aria-current]")?.scrollIntoView({ block: "nearest" }); // newer Chrome returns a Promise here: never return it as the cleanup
+    const box = ref.current;
+    const item = box?.querySelector("[aria-current]");
+    if (!box || !item) return;
+    // Not scrollIntoView: Chrome then starts the next Tab at the item, past the skip link.
+    const gap = 24; // the box's scroll-py-6
+    const { top, bottom } = box.getBoundingClientRect();
+    const at = item.getBoundingClientRect();
+    if (at.top < top + gap) box.scrollTop -= top + gap - at.top;
+    else if (at.bottom > bottom - gap) box.scrollTop += at.bottom - bottom + gap;
   }, [pathname]);
   return (
     <SidebarContent ref={ref} className="scroll-cue scroll-py-6">
