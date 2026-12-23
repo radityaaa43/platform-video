@@ -13,7 +13,7 @@ async function saveVersion(providerVoiceId: string) {
 }
 
 describe("voicesAction", () => {
-  it.each(["", "Suara Sekar", "Sekar!", "voices/21m00Tcm4TlvDq8ikWAM"])("refuses %j as an ElevenLabs voice ID and says what one looks like", async (id) => {
+  it.each(["", "Suara Sekar", "Sekar", "Sekar!", "voices/21m00Tcm4TlvDq8ikWAM"])("refuses %j as an ElevenLabs voice ID and says what one looks like", async (id) => {
     expect(await saveVersion(id)).toMatchObject({ field: "providerVoiceId", error: expect.stringContaining("tanpa spasi, misalnya 21m00Tcm4TlvDq8ikWAM") });
   });
 

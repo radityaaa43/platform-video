@@ -2382,7 +2382,7 @@ paths:
               required: [language, providerVoiceId, file]
               properties:
                 language: { type: string, example: id-ID }
-                providerVoiceId: { type: string, pattern: "^[A-Za-z0-9_-]{1,64}$", example: 21m00Tcm4TlvDq8ikWAM }
+                providerVoiceId: { type: string, pattern: "^[A-Za-z0-9_-]{16,64}$", example: 21m00Tcm4TlvDq8ikWAM }
                 file: { type: string, format: binary }
       responses:
         "201":

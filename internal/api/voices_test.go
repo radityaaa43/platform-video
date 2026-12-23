@@ -156,6 +156,7 @@ func TestVoiceInputIsValidatedAndRefusedFilesLeaveNothingBehind(t *testing.T) {
 		"no ElevenLabs voice ID":             {"id-ID", "  ", wavFile(3), http.StatusBadRequest},
 		"a voice ID that is not a vendor ID": {"id-ID", "voices/../x", wavFile(3), http.StatusBadRequest},
 		"a voice name with a space":          {"id-ID", "Suara Sekar", wavFile(3), http.StatusBadRequest},
+		"a voice name without a space":       {"id-ID", "Sekar", wavFile(3), http.StatusBadRequest},
 		"an image":                           {"id-ID", testVoiceID, pngFile(t, 300, 300, 1), http.StatusBadRequest},
 		"text":                               {"id-ID", testVoiceID, []byte("not audio"), http.StatusBadRequest},
 	} {

@@ -34,7 +34,7 @@ export async function voicesAction({ params, request }: ActionFunctionArgs): Pro
   const language = String(form.get("language") ?? "").trim();
   if (!/^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$/.test(language)) return fileFailure("invalid_input", audioMessages, "language");
   const providerVoiceId = String(form.get("providerVoiceId") ?? "").trim();
-  if (!/^[A-Za-z0-9_-]{1,64}$/.test(providerVoiceId)) return { error: voiceIdMessage, field: "providerVoiceId" };
+  if (!/^[A-Za-z0-9_-]{16,64}$/.test(providerVoiceId)) return { error: voiceIdMessage, field: "providerVoiceId" };
   const file = pickFile(form, audioMessages);
   if (!(file instanceof File)) return file;
   const { error, response } = await api.POST("/brands/{brandId}/voices/{voiceId}/versions", {
@@ -51,7 +51,7 @@ const dateTime = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeSty
 const number = new Intl.NumberFormat("id-ID", { maximumFractionDigits: 1 });
 const formatSize = (bytes: number) => (bytes < 1024 * 1024 ? `${number.format(bytes / 1024)} KB` : `${number.format(bytes / 1024 / 1024)} MB`);
 
-const voiceIdMessage = "Isi ElevenLabs voice ID dengan huruf, angka, - atau _ tanpa spasi, misalnya 21m00Tcm4TlvDq8ikWAM.";
+const voiceIdMessage = "Isi ElevenLabs voice ID dengan minimal 16 huruf, angka, - atau _ tanpa spasi, misalnya 21m00Tcm4TlvDq8ikWAM.";
 
 const versionFields: FieldSpec[] = [
   { type: "text", name: "language", label: "Bahasa", defaultValue: "id-ID", hint: "Kode bahasa, misalnya id-ID atau en-US." },

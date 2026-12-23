@@ -105,7 +105,7 @@ test("an Account Manager builds a Voice and a Character, passes the five checks 
     await dialog.getByLabel("ElevenLabs voice ID").fill("Suara Sekar");
     await dialog.getByLabel("Audio pratinjau").setInputFiles(portrait);
     await dialog.getByRole("button", { name: "Simpan Voice Version" }).click();
-    await expect(dialog.getByLabel("ElevenLabs voice ID")).toHaveAccessibleDescription(/Isi ElevenLabs voice ID dengan huruf, angka, - atau _/);
+    await expect(dialog.getByLabel("ElevenLabs voice ID")).toHaveAccessibleDescription(/Isi ElevenLabs voice ID dengan minimal 16 huruf, angka, - atau _/);
     await dialog.getByLabel("ElevenLabs voice ID").fill("21m00Tcm4TlvDq8ikWAM");
     await dialog.getByLabel("Audio pratinjau").setInputFiles(portrait);
     await dialog.getByRole("button", { name: "Simpan Voice Version" }).click();
