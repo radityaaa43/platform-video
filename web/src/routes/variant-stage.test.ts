@@ -158,14 +158,15 @@ describe("variantStage", () => {
   describe("after the packages exist", () => {
     const selected = production([take(1, { qc: "PASS", selected: true }), take(2, { qc: "PASS", selected: true })]);
     const at = (...packages: PackageView[]) => variantStage({ ...base, production: selected, video: video([{ packageable: true }]), packages });
-    const submitted = (state: "pending" | "approved" | "not_required", publication?: PackageView["publication"]): PackageView => ({ status: "submitted", approval: { state, decisions: [] }, publication });
+    const submitted = (publicationStatus: PackageView["publicationStatus"], state: "pending" | "approved" | "not_required" = "approved"): PackageView => ({ status: "submitted", approval: { state, decisions: [] }, publicationStatus });
     const revision: PackageView = {
       status: "submitted",
+      publicationStatus: "revision_requested",
       approval: { state: "revision_requested", decisions: [{ decision: "approved", comment: "Bagus" }, { decision: "revision_requested", comment: "Ganti caption" }] },
     };
 
     it("a Revision Request is the next step, with the Brand Approver's comment, before anything else", () => {
-      const r = at({ status: "draft" }, submitted("approved", "published"), revision);
+      const r = at({ status: "draft", publicationStatus: "draft" }, submitted("live"), revision);
       expect(states(r)).toBe("done,done,done,done,current");
       expect(r.next.title).toBe("Perlu revisi (1 dari 3 Paket posting)");
       expect(r.next.detail).toContain("Ganti caption");
@@ -174,16 +175,16 @@ describe("variantStage", () => {
     });
 
     it.each([
-      ["Menunggu persetujuan", submitted("pending"), "current"],
+      ["Menunggu persetujuan", submitted("waiting_for_approval", "pending"), "current"],
       ["Disetujui", submitted("approved"), "done"],
-      ["Siap dijadwalkan", submitted("not_required"), "done"],
-      ["Terjadwal", submitted("approved", "scheduled"), "done"],
-      ["Posting ditahan", submitted("approved", "held"), "done"],
-      ["Posting gagal dikirim", submitted("approved", "failed"), "done"],
-      ["Siap diunggah manual", submitted("approved", "upload_ready"), "done"],
-      ["Status posting belum pasti", submitted("approved", "uncertain"), "done"],
-      ["Posting sedang dikirim", submitted("approved", "sent"), "done"],
-      ["Tayang", submitted("approved", "published"), "done"],
+      ["Siap dijadwalkan", submitted("approved", "not_required"), "done"],
+      ["Terjadwal", submitted("scheduled"), "done"],
+      ["Posting ditahan", submitted("on_hold"), "done"],
+      ["Posting gagal dikirim", submitted("failed"), "done"],
+      ["Siap diunggah manual", submitted("upload_ready"), "done"],
+      ["Status posting belum pasti", submitted("uncertain"), "done"],
+      ["Posting sedang dikirim", submitted("sending"), "done"],
+      ["Tayang", submitted("live"), "done"],
     ])("a submitted package reads %s", (title, pack, paket) => {
       const r = at(pack);
       expect(r.next.title).toBe(title);
@@ -192,15 +193,15 @@ describe("variantStage", () => {
     });
 
     it("the package that needs someone most decides the step", () => {
-      expect(at(submitted("approved", "published"), submitted("pending")).next.title).toBe("Menunggu persetujuan (1 dari 2 Paket posting)");
-      expect(at(submitted("pending"), submitted("approved", "held")).next.title).toBe("Posting ditahan (1 dari 2 Paket posting)");
+      expect(at(submitted("live"), submitted("waiting_for_approval", "pending")).next.title).toBe("Menunggu persetujuan (1 dari 2 Paket posting)");
+      expect(at(submitted("waiting_for_approval", "pending"), submitted("on_hold")).next.title).toBe("Posting ditahan (1 dari 2 Paket posting)");
     });
   });
 
   it("a passed video leads to its packages", () => {
     const selected = production([take(1, { qc: "PASS", selected: true }), take(2, { qc: "PASS", selected: true })]);
     const passed = video([{ packageable: true }]);
-    const draft = variantStage({ ...base, production: selected, video: passed, packages: [{ status: "draft" }, { status: "submitted", approval: { state: "pending", decisions: [] } }] });
+    const draft = variantStage({ ...base, production: selected, video: passed, packages: [{ status: "draft", publicationStatus: "draft" }, { status: "submitted", publicationStatus: "waiting_for_approval", approval: { state: "pending", decisions: [] } }] });
     expect(states(draft)).toBe("done,done,done,done,current");
     expect(draft.open).toBe("paket");
     expect(draft.next.title).toBe("Ajukan 1 Publication Package");

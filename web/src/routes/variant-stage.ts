@@ -38,11 +38,11 @@ type Input = {
   packages: PackageView[];
 };
 
-/** A Publication Package as the next step reads it: its approval, and the status of its version's newest Publication Intent. */
+/** A Publication Package as the next step reads it: its approval, and the one status the server derives for it. */
 export type PackageView = {
   status: "draft" | "submitted";
   approval?: { state: Approval["state"]; decisions: Pick<Approval["decisions"][number], "decision" | "comment">[] };
-  publication?: components["schemas"]["PublicationIntent"]["status"];
+  publicationStatus: components["schemas"]["PublicationStatus"];
 };
 
 /** The Takes QC decides a Shot's progress on: its video Takes once it has any, its keyframes before that. */
@@ -68,20 +68,20 @@ const sentence = (s: string) => (/[.!?]$/.test(s) ? s : `${s}.`);
 /** The step after a package is submitted, the one that needs a person most first. A mix of packages shows the first that applies. */
 const packageSteps = [
   { state: "revision_requested", title: "Perlu revisi", detail: "" }, // the detail is the Brand Approver's comment
-  { state: "held", title: "Posting ditahan", detail: "Pemeriksaan sebelum tayang menemukan masalah. Lihat sebabnya di Publikasi." },
+  { state: "on_hold", title: "Posting ditahan", detail: "Pemeriksaan sebelum tayang menemukan masalah. Lihat sebabnya di Publikasi." },
   { state: "failed", title: "Posting gagal dikirim", detail: "Lihat sebabnya di Publikasi." },
-  { state: "pending", title: "Menunggu persetujuan", detail: "Brand Approver belum memutuskan. Anda akan melihat keputusannya di sini." },
+  { state: "waiting_for_approval", title: "Menunggu persetujuan", detail: "Brand Approver belum memutuskan. Anda akan melihat keputusannya di sini." },
   { state: "approved", title: "Disetujui", detail: "Account Manager atau Publisher bisa menjadwalkannya di Publikasi." },
   { state: "not_required", title: "Siap dijadwalkan", detail: "Brand ini tidak mewajibkan persetujuan. Account Manager atau Publisher bisa menjadwalkannya di Publikasi." },
   { state: "upload_ready", title: "Siap diunggah manual", detail: "Unduh paketnya di Publikasi, unggah ke channel, lalu catat buktinya." },
   { state: "uncertain", title: "Status posting belum pasti", detail: "Sistem masih memeriksa hasil pengirimannya. Pantau di Publikasi." },
-  { state: "sent", title: "Posting sedang dikirim", detail: "Channel sedang memproses posting ini." },
+  { state: "sending", title: "Posting sedang dikirim", detail: "Channel sedang memproses posting ini." },
   { state: "scheduled", title: "Terjadwal", detail: "Lihat waktu tayangnya di Publikasi." },
-  { state: "published", title: "Tayang", detail: "Lihat posting dan hasilnya di Publikasi." },
+  { state: "live", title: "Tayang", detail: "Lihat posting dan hasilnya di Publikasi." },
 ] as const;
 
-/** A version blocked by a Revision Request or still waiting for Approval has no intent, so the intent decides only after that. */
-const packageState = (p: PackageView) => p.publication ?? p.approval?.state ?? "pending";
+/** The package's status, except that a waived Approval is not worded as one given. */
+const packageState = (p: PackageView) => (p.publicationStatus === "approved" && p.approval?.state === "not_required" ? "not_required" : p.publicationStatus);
 
 /** What the Brand Approvers wrote on the packages they sent back; a Revision Request always carries a comment. */
 function revisionDetail(packages: PackageView[]) {
@@ -110,7 +110,7 @@ export function variantStage(i: Input): { stages: Stage[] | null; open: StageKey
   const packageable = video?.versions.some((v) => v.packageable) ?? false;
   const drafts = i.packages.filter((p) => p.status === "draft").length;
   const submitted = i.packages.filter((p) => p.status === "submitted");
-  const approved = drafts === 0 && submitted.length > 0 && !submitted.some((p) => ["pending", "revision_requested"].includes(packageState(p)));
+  const approved = drafts === 0 && submitted.length > 0 && !submitted.some((p) => ["waiting_for_approval", "revision_requested"].includes(packageState(p)));
   const done = [true, produced, produced && unselected.length === 0, packageable, packageable && approved];
   const current = done.indexOf(false);
   const open = order[current === -1 ? 4 : current]!.key;

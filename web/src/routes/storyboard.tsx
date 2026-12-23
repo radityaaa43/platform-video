@@ -42,10 +42,7 @@ export async function storyboardLoader({ params, request }: LoaderFunctionArgs) 
   // Client Viewer may not see packages (403), so the tab is simply absent for them.
   const packages = await api.GET("/brands/{brandId}/publication-packages", { params: { path: { brandId: path.brandId }, query: { storyboardVersionId: variant.storyboardVersionId } } });
   if (!packages.data && packages.response.status !== 403) throw new Response(null, { status: packages.response.status });
-  // Only a submitted package can be scheduled, held or live. shortcut: the API lists the Brand's newest 200 intents, so an older one reads as approved; filter by Variant when a Brand gets there.
-  const intents = packages.data?.packages.some((p) => p.status === "submitted") ? await api.GET("/brands/{brandId}/publication-intents", { params: { path: { brandId: path.brandId } } }) : undefined;
-  if (intents && !intents.data) throw new Response(null, { status: intents.response.status });
-  return { ...ad.data, variant, version: version.data, packages: packages.data?.packages ?? [], intents: intents?.data?.intents ?? [], canManagePackages: packages.data?.canManage ?? false, autoPublication: packages.data?.autoPublication ?? false, autoSubmit: packages.data?.autoSubmit ?? false };
+  return { ...ad.data, variant, version: version.data, packages: packages.data?.packages ?? [], canManagePackages: packages.data?.canManage ?? false, autoPublication: packages.data?.autoPublication ?? false, autoSubmit: packages.data?.autoSubmit ?? false };
 }
 
 /** The form's `intent` says which request this is: save a Shot, duplicate one, set a new order, spread the duration, or lock the version. */
@@ -83,7 +80,7 @@ const snippet = (s: string) => (s.length > 90 ? `${s.slice(0, 90)}...` : s);
 
 /** One Ad: a switch between its Variants, the timeline of the chosen Variant's draft and its Shots in order. */
 export function StoryboardPage() {
-  const { brand, canManage, campaign, ad, variant, version, character, skus, packages, intents, canManagePackages, autoPublication, autoSubmit } = useLoaderData<typeof storyboardLoader>();
+  const { brand, canManage, campaign, ad, variant, version, character, skus, packages, canManagePackages, autoPublication, autoSubmit } = useLoaderData<typeof storyboardLoader>();
   const fetcher = useFetcher<MoveResult>();
   const busy = fetcher.state !== "idle";
   const shots = version.shots;
@@ -128,7 +125,7 @@ export function StoryboardPage() {
     shots,
     production: version.production,
     video: version.video,
-    packages: splitSuperseded(packages).current.map((p) => ({ ...p, publication: intents.find((i) => i.packageId === p.id && i.version === p.version)?.status })),
+    packages: splitSuperseded(packages).current,
   });
   // Without a pick the page opens on the current stage (a tab that does not exist for this role falls back to Video, then Shot).
   let fallback: Tab = [stage, "video", "shot"].find((t): t is Tab => tabs.includes(t as Tab)) ?? "shot";
