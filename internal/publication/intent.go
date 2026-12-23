@@ -48,6 +48,10 @@ var (
 	ErrTakedownExists = errors.New("publication intent has a takedown task already")
 	// ErrNotLive: only a published intent (a Post) has material to take down. HTTP 409.
 	ErrNotLive = errors.New("publication intent is not live")
+	// ErrSendStarted: the post is being sent, uncertain or live, or its package waits for a manual upload, so its schedule no longer changes. HTTP 409.
+	ErrSendStarted = errors.New("publication intent has started to be sent")
+	// ErrScheduleEnded: the intent was held, refused by the channel or cancelled; its package is scheduled anew instead. HTTP 409.
+	ErrScheduleEnded = errors.New("publication intent has ended")
 )
 
 // queue holds the insert-only River client that scheduling uses; the publish worker has its own (Publisher).
@@ -125,8 +129,8 @@ type ScheduleInput struct {
 	TimeZone  string
 }
 
-// at reads the input as the UTC instant it means and the local time to store, or ErrInvalidInput.
-func (in ScheduleInput) at() (time.Time, time.Time, error) {
+// at reads the input as the UTC instant it means, which must be after now, and the local time to store, or ErrInvalidInput.
+func (in ScheduleInput) at(now time.Time) (time.Time, time.Time, error) {
 	loc, err := time.LoadLocation(strings.TrimSpace(in.TimeZone))
 	if err != nil || strings.TrimSpace(in.TimeZone) == "" || strings.EqualFold(in.TimeZone, "local") {
 		return time.Time{}, time.Time{}, ErrInvalidInput
@@ -140,7 +144,11 @@ func (in ScheduleInput) at() (time.Time, time.Time, error) {
 	if err != nil {
 		return time.Time{}, time.Time{}, ErrInvalidInput
 	}
-	return time.Date(local.Year(), local.Month(), local.Day(), local.Hour(), local.Minute(), local.Second(), 0, loc).UTC(), local, nil
+	at := time.Date(local.Year(), local.Month(), local.Day(), local.Hour(), local.Minute(), local.Second(), 0, loc).UTC()
+	if !at.After(now) {
+		return time.Time{}, time.Time{}, ErrInvalidInput
+	}
+	return at, local, nil
 }
 
 // authorizeScheduling checks that the actor may schedule, retry, hand over a manual upload and close Takedown Tasks on the Brand.
@@ -163,12 +171,9 @@ func timestamptz(t time.Time) pgtype.Timestamptz { return pgtype.Timestamptz{Tim
 // approved (or need no Approval), and its account connected through the API. The River job that sends it is queued in the same
 // transaction, to run at the scheduled instant.
 func (s *Service) Schedule(ctx context.Context, actor access.Actor, brandID, packageID int64, in ScheduleInput) (Intent, error) {
-	at, local, err := in.at()
+	at, local, err := in.at(s.now())
 	if err != nil {
 		return Intent{}, err
-	}
-	if !at.After(s.now()) {
-		return Intent{}, ErrInvalidInput
 	}
 	rc, err := s.river()
 	if err != nil {
@@ -189,26 +194,9 @@ func (s *Service) Schedule(ctx context.Context, actor access.Actor, brandID, pac
 		if err != nil {
 			return err
 		}
-		c, err := q.GetVersionPublishContext(ctx, db.GetVersionPublishContextParams{VersionID: newest.ID, BrandID: brandID})
+		c, err := s.checkSchedule(ctx, q, brandID, newest.ID, at)
 		if err != nil {
 			return err
-		}
-		switch {
-		case c.VideoPurgeState != "available":
-			return ErrVideoPurged
-		case c.VersionStatus != "submitted":
-			return ErrNotSubmitted
-		case c.ApprovalRequired && (c.Revised || !c.Approved):
-			return ErrNotApproved
-		case !s.deliverable(c):
-			return ErrNotConnected
-		}
-		firstLive, err := q.GetVideoVersionFirstLive(ctx, db.GetVideoVersionFirstLiveParams{VideoVersionID: c.VideoVersionID, BrandID: brandID})
-		if err != nil {
-			return err
-		}
-		if firstLive.Valid && at.After(purge.Deadline(firstLive.Time)) {
-			return ErrAfterPurgeDeadline
 		}
 		id, err = q.InsertIntent(ctx, db.InsertIntentParams{BrandID: brandID, PackageID: packageID, PackageVersionID: newest.ID, AccountID: c.AccountID,
 			LocalTime: pgtype.Timestamp{Time: local, Valid: true}, TimeZone: strings.TrimSpace(in.TimeZone), ScheduledAt: timestamptz(at), CreatedBy: actor.UserID})
@@ -228,6 +216,119 @@ func (s *Service) Schedule(ctx context.Context, actor access.Actor, brandID, pac
 		return Intent{}, err
 	}
 	return s.oneIntent(ctx, brandID, id)
+}
+
+// checkSchedule says why a package version cannot go out at the given time, for a new schedule and for a moved one.
+func (s *Service) checkSchedule(ctx context.Context, q *db.Queries, brandID, versionID int64, at time.Time) (db.GetVersionPublishContextRow, error) {
+	c, err := q.GetVersionPublishContext(ctx, db.GetVersionPublishContextParams{VersionID: versionID, BrandID: brandID})
+	if err != nil {
+		return c, err
+	}
+	switch {
+	case c.VideoPurgeState != "available":
+		return c, ErrVideoPurged
+	case c.VersionStatus != "submitted":
+		return c, ErrNotSubmitted
+	case c.ApprovalRequired && (c.Revised || !c.Approved):
+		return c, ErrNotApproved
+	case !s.deliverable(c):
+		return c, ErrNotConnected
+	}
+	firstLive, err := q.GetVideoVersionFirstLive(ctx, db.GetVideoVersionFirstLiveParams{VideoVersionID: c.VideoVersionID, BrandID: brandID})
+	if err != nil {
+		return c, err
+	}
+	if firstLive.Valid && at.After(purge.Deadline(firstLive.Time)) {
+		return c, ErrAfterPurgeDeadline
+	}
+	return c, nil
+}
+
+// lockUnsent locks an intent whose schedule a person changes. The publish worker writes an attempt under the same lock before it
+// calls the channel, so an intent that has none was never sent and cannot be until the lock is released.
+func lockUnsent(ctx context.Context, q *db.Queries, brandID, intentID int64) (db.LockIntentRow, error) {
+	in, err := q.LockIntent(ctx, db.LockIntentParams{ID: intentID, BrandID: brandID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return in, access.ErrNotVisible
+	} else if err != nil {
+		return in, err
+	}
+	switch in.Status {
+	case "scheduled":
+		if _, err := q.GetLatestAttempt(ctx, db.GetLatestAttemptParams{IntentID: intentID, BrandID: brandID}); err == nil {
+			return in, ErrSendStarted
+		} else if !errors.Is(err, pgx.ErrNoRows) {
+			return in, err
+		}
+		return in, nil
+	case "held", "failed", "cancelled":
+		return in, ErrScheduleEnded
+	}
+	return in, ErrSendStarted
+}
+
+// Reschedule moves a scheduled intent to another time, under the checks of Schedule, and queues the job of the new time. The job of
+// the old time stays queued and does nothing when it runs (Args.Reschedules).
+func (s *Service) Reschedule(ctx context.Context, actor access.Actor, brandID, intentID int64, input ScheduleInput) (Intent, error) {
+	at, local, err := input.at(s.now())
+	if err != nil {
+		return Intent{}, err
+	}
+	rc, err := s.river()
+	if err != nil {
+		return Intent{}, err
+	}
+	err = pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
+		q := db.New(tx)
+		if err := authorizeScheduling(ctx, q, actor, brandID); err != nil {
+			return err
+		}
+		in, err := lockUnsent(ctx, q, brandID, intentID)
+		if err != nil {
+			return err
+		}
+		if _, err := s.checkSchedule(ctx, q, brandID, in.PackageVersionID, at); err != nil {
+			return err
+		}
+		zone := strings.TrimSpace(input.TimeZone)
+		moves, err := q.RescheduleIntent(ctx, db.RescheduleIntentParams{ID: intentID, BrandID: brandID, LocalTime: pgtype.Timestamp{Time: local, Valid: true}, TimeZone: zone, ScheduledAt: timestamptz(at), Now: timestamptz(s.now())})
+		if err != nil {
+			return err
+		}
+		if _, err := rc.InsertTx(ctx, tx, Args{IntentID: intentID, Reschedules: moves}, &river.InsertOpts{ScheduledAt: at}); err != nil {
+			return err
+		}
+		return audit.Record(ctx, q, audit.Event{Actor: actor.UserID, Action: "publication_intent.rescheduled", Brand: brandID, SubjectType: "publication_intent", SubjectID: intentID,
+			Metadata: map[string]string{"from": in.ScheduledAt.Time.UTC().Format(time.RFC3339), "local_time": input.LocalTime, "time_zone": zone, "scheduled_at": at.Format(time.RFC3339)}})
+	})
+	if err != nil {
+		return Intent{}, err
+	}
+	return s.oneIntent(ctx, brandID, intentID)
+}
+
+// Cancel ends an intent before anything is sent; its package version can then be scheduled again. An upload-ready package can be
+// cancelled too, for the platform has posted nothing. The queued job finds the intent cancelled and does nothing.
+func (s *Service) Cancel(ctx context.Context, actor access.Actor, brandID, intentID int64) (Intent, error) {
+	err := pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
+		q := db.New(tx)
+		if err := authorizeScheduling(ctx, q, actor, brandID); err != nil {
+			return err
+		}
+		in, err := lockUnsent(ctx, q, brandID, intentID)
+		if err != nil && !(errors.Is(err, ErrSendStarted) && in.Status == "upload_ready") {
+			return err
+		}
+		if err := Transition(ctx, q, db.TransitionIntentParams{ID: intentID, BrandID: brandID, ToStatus: "cancelled", FromStatuses: []string{"scheduled", "upload_ready"}, Now: timestamptz(s.now())}); err != nil {
+			return err
+		}
+		return audit.Record(ctx, q, audit.Event{Actor: actor.UserID, Action: "publication_intent.cancelled", Brand: brandID, SubjectType: "publication_intent", SubjectID: intentID,
+			Metadata: map[string]string{"status": in.Status, "scheduled_at": in.ScheduledAt.Time.UTC().Format(time.RFC3339)}})
+	})
+	if err != nil {
+		return Intent{}, err
+	}
+	return s.oneIntent(ctx, brandID, intentID)
 }
 
 // deliverable says whether the account of a package version can be sent to: an Instagram account connected through the API with a
@@ -387,7 +488,7 @@ func (s *Service) Retry(ctx context.Context, actor access.Actor, brandID, intent
 		if !slices.Contains([]string{"uncertain", "failed"}, in.Status) {
 			return ErrNotRetryable
 		}
-		if _, err := rc.InsertTx(ctx, tx, Args{IntentID: intentID, Retry: true}, nil); err != nil {
+		if _, err := rc.InsertTx(ctx, tx, Args{IntentID: intentID, Retry: true, Reschedules: in.Reschedules}, nil); err != nil {
 			return err
 		}
 		return audit.Record(ctx, q, audit.Event{Actor: actor.UserID, Action: "publication_intent.retry_requested", Brand: brandID, SubjectType: "publication_intent", SubjectID: intentID,

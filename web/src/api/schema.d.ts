@@ -1072,7 +1072,7 @@ export interface paths {
          *     the publish worker acts on (400 invalid_input for a time that is not in the future, a zone that is not an IANA name or a
          *     local time that is not "YYYY-MM-DDTHH:MM"). The version must be submitted (409 package_not_submitted) and approved, or
          *     need no Approval (409 package_not_approved), and its account must be an Instagram account connected through the API or a
-         *     manual TikTok account (409 not_connected); a due TikTok intent becomes upload_ready, not sent. A time after the Video Version's Purge Deadline (7 days after its first Post went live) is refused (409 after_purge_deadline), and a Purged Video Version too (409 video_version_purged). A version has one live intent at a time (409 already_scheduled); one that is held or failed leaves
+         *     manual TikTok account (409 not_connected); a due TikTok intent becomes upload_ready, not sent. A time after the Video Version's Purge Deadline (7 days after its first Post went live) is refused (409 after_purge_deadline), and a Purged Video Version too (409 video_version_purged). A version has one live intent at a time (409 already_scheduled); one that is held, failed or cancelled leaves
          *     room for a new intent. The worker revalidates just before sending. Account Manager and Publisher only. Records
          *     publication_intent.scheduled. Needs X-CSRF-Token.
          */
@@ -1099,6 +1099,55 @@ export interface paths {
         get: operations["listPublicationIntents"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/brands/{brandId}/publication-intents/{intentId}/schedule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                intentId: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Moves a scheduled intent to another local time, under the same checks and errors as schedulePublicationPackage. 409
+         *     send_started once its post is being sent, uncertain or live, or its package is upload_ready; 409 schedule_ended for an
+         *     intent that is held, failed or cancelled. Account Manager and Publisher only. Records publication_intent.rescheduled.
+         *     Needs X-CSRF-Token.
+         */
+        put: operations["reschedulePublicationIntent"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/brands/{brandId}/publication-intents/{intentId}/cancellations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                intentId: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancels an intent that is scheduled or upload_ready: nothing is sent, and its package version can be scheduled again. 409
+         *     send_started once its post is being sent, uncertain or live; 409 schedule_ended for an intent that is held, failed or
+         *     cancelled already. Account Manager and Publisher only. Records publication_intent.cancelled. Needs X-CSRF-Token.
+         */
+        post: operations["cancelPublicationIntent"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3212,7 +3261,8 @@ export interface components {
          *     failed: see holds), upload_ready (a manual channel, TikTok until the Direct Post audit passes: the package waits for a person
          *     to upload it and record proof; shown as "Siap diunggah manual"), sent (the channel accepted it), published (live;
          *     externalPostId is set; for a manual channel only after manualProof is recorded), failed (the channel refused it or could not
-         *     process it) or uncertain (the outcome of a send is unknown and is reconciled before any retry).
+         *     process it), uncertain (the outcome of a send is unknown and is reconciled before any retry) or cancelled (a person ended it
+         *     before anything was sent).
          */
         PublicationIntent: {
             /** Format: int64 */
@@ -3255,7 +3305,7 @@ export interface components {
              */
             scheduledAt: string;
             /** @enum {string} */
-            status: "scheduled" | "held" | "upload_ready" | "sent" | "published" | "failed" | "uncertain";
+            status: "scheduled" | "held" | "upload_ready" | "sent" | "published" | "failed" | "uncertain" | "cancelled";
             publicationStatus: components["schemas"]["PublicationStatus"];
             /** @description The key every send of this intent carries, so the channel can be asked whether a send reached it. */
             operationId: string;
@@ -3311,11 +3361,11 @@ export interface components {
         /**
          * @description Where a Publication Package stands, from draft through approval and schedule to its Post; the one status to show for it.
          *     approved also covers a package submitted under a mandate that waives Approval. upload_ready waits for a Publisher to
-         *     upload it by hand; uncertain means the channel may have accepted the send; on_hold means its Post was held back. A
-         *     Revision Request outranks the schedule.
+         *     upload it by hand; uncertain means the channel may have accepted the send; on_hold means its Post was held back;
+         *     cancelled is only ever the status of an intent, for its package is approved again. A Revision Request outranks the schedule.
          * @enum {string}
          */
-        PublicationStatus: "draft" | "waiting_for_approval" | "revision_requested" | "approved" | "scheduled" | "upload_ready" | "sending" | "uncertain" | "failed" | "on_hold" | "live";
+        PublicationStatus: "draft" | "waiting_for_approval" | "revision_requested" | "approved" | "scheduled" | "upload_ready" | "sending" | "uncertain" | "failed" | "on_hold" | "live" | "cancelled";
         /**
          * @description The newest version of a Publication Package: a Video Version with a caption, cover, AI Disclosure, account and channel
          *     (ADR 0004). A submitted version never changes; a change is the next version.
@@ -5543,7 +5593,7 @@ export interface components {
          *     already_assigned, user_not_found, cannot_disable_self, mandate_changed,
          *     forbidden, not_found, name_taken, already_revoked, too_many_attempts, internal_error, and for a rejected reference
          *     import: file_too_large, unsupported_type, invalid_image, invalid_video, invalid_audio. Library locks: gate_failed,
-         *     version_locked, character_version_not_locked. Storyboards: shot_limit, version_locked, storyboard_changed, draft_provider_failed, draft_outcome_unknown, draft_invalid_plan, planner_unavailable. Publication Packages: account_exists, package_not_draft, caption_in_flight, caption_required, captioner_unavailable, caption_provider_failed, caption_outcome_unknown, caption_invalid_caption. Approval: package_not_submitted, approval_not_required, already_decided, package_revision_requested, comment_required. Publishing: package_not_approved, already_scheduled, not_retryable, not_connected.
+         *     version_locked, character_version_not_locked. Storyboards: shot_limit, version_locked, storyboard_changed, draft_provider_failed, draft_outcome_unknown, draft_invalid_plan, planner_unavailable. Publication Packages: account_exists, package_not_draft, caption_in_flight, caption_required, captioner_unavailable, caption_provider_failed, caption_outcome_unknown, caption_invalid_caption. Approval: package_not_submitted, approval_not_required, already_decided, package_revision_requested, comment_required. Publishing: package_not_approved, already_scheduled, not_retryable, not_connected, send_started, schedule_ended.
          */
         Error: {
             headers: {
@@ -7100,6 +7150,76 @@ export interface operations {
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
+        };
+    };
+    reschedulePublicationIntent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                intentId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * @description The wall-clock time in timeZone, as YYYY-MM-DDTHH:MM.
+                     * @example 2026-12-15T10:00
+                     */
+                    localTime: string;
+                    /**
+                     * @description An IANA zone name.
+                     * @example Asia/Jakarta
+                     */
+                    timeZone: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The Publication Intent at its new time. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicationIntent"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    cancelPublicationIntent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                intentId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The Publication Intent, cancelled. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicationIntent"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
         };
     };
     retryPublicationIntent: {

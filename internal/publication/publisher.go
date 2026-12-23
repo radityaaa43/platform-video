@@ -26,9 +26,11 @@ const QueueName = "publish"
 
 // Args is the River job that sends one Publication Intent at its scheduled time. Retry marks a person's request to settle an
 // uncertain or failed intent (Service.Retry); without it the worker only reconciles an uncertain intent and never sends again.
+// Reschedules is how often the intent had been moved when the job was queued: a job of an earlier time does nothing.
 type Args struct {
-	IntentID int64 `json:"intent_id"`
-	Retry    bool  `json:"retry,omitempty"`
+	IntentID    int64 `json:"intent_id"`
+	Retry       bool  `json:"retry,omitempty"`
+	Reschedules int32 `json:"reschedules,omitempty"`
 }
 
 func (Args) Kind() string { return "publication_intent" }
@@ -142,6 +144,8 @@ func (p *Publisher) advance(ctx context.Context, a Args) (bool, error) {
 		return false, err
 	}
 	switch {
+	case row.Reschedules != a.Reschedules:
+		return false, nil // the job of a time the intent was moved away from
 	case row.Status == "scheduled":
 		return p.send(ctx, row)
 	case row.Status == "sent":
@@ -149,7 +153,7 @@ func (p *Publisher) advance(ctx context.Context, a Args) (bool, error) {
 	case row.Status == "uncertain" || row.Status == "failed" && a.Retry:
 		return p.reconcile(ctx, row, a.Retry)
 	}
-	return false, nil // held, published, or failed without a person asking
+	return false, nil // held, cancelled, published, or failed without a person asking
 }
 
 // adapter is the adapter of a channel and whether it is manual (see Channel).
@@ -182,7 +186,7 @@ func (p *Publisher) send(ctx context.Context, row db.GetIntentRow) (again bool, 
 	err = pgx.BeginFunc(ctx, p.Pool, func(tx pgx.Tx) error {
 		q := db.New(tx)
 		in, err := q.LockIntent(ctx, db.LockIntentParams{ID: row.ID, BrandID: row.BrandID})
-		if err != nil || in.Status != "scheduled" {
+		if err != nil || in.Status != "scheduled" || in.Reschedules != row.Reschedules { // cancelled or moved while this waited for the lock
 			return err
 		}
 		now := p.now()
