@@ -12,7 +12,7 @@ import { Input } from "@/design-system/ui/input";
 import { RadioGroup, RadioGroupItem } from "@/design-system/ui/radio-group";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/design-system/ui/select";
 import { Textarea } from "@/design-system/ui/textarea";
-import { assetKindLabel, type GrantErrors, type GrantResult } from "@/routes/rights-format";
+import { assetKindLabel, assetKindName, type GrantErrors, type GrantResult } from "@/routes/rights-format";
 
 type Asset = components["schemas"]["GrantableAsset"];
 
@@ -51,7 +51,7 @@ function GrantForm({ assets, onDone }: { assets: Asset[]; onDone: () => void }) 
 
   const [kind, setKind] = useState<string>("character");
   const [assetId, setAssetId] = useState<string | null>(null);
-  const kindName = kind === "voice" ? "Voice" : "Character";
+  const kindName = assetKindName[kind];
   const choices = assets.filter((a) => a.assetKind === kind);
   const items = choices.map((a) => ({ value: String(a.assetId), label: a.name }));
   const chosen = choices.find((a) => String(a.assetId) === assetId);

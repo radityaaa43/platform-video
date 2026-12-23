@@ -10,7 +10,7 @@ import { Button } from "@/design-system/ui/button";
 import { errorMessage } from "@/messages";
 import { GrantDialog } from "@/routes/grant-dialog";
 import { RevokeDialog } from "@/routes/revoke-dialog";
-import { assetKindLabel, formatPeriod, fromLocalInput, rightsStatusLabel, rightsStatusTone, type GrantErrors, type GrantResult } from "@/routes/rights-format";
+import { assetKindLabel, assetKindName, formatPeriod, fromLocalInput, rightsStatusLabel, rightsStatusTone, type GrantErrors, type GrantResult } from "@/routes/rights-format";
 
 export async function grantsLoader({ params }: LoaderFunctionArgs) {
   const { data, response } = await api.GET("/brands/{brandId}/usage-grants", { params: { path: { brandId: Number(params.brandId) } } });
@@ -36,7 +36,7 @@ export async function grantsAction({ params, request }: ActionFunctionArgs): Pro
   const validUntil = fromLocalInput(form.get("validUntil"));
   if (!assetKind) return { error: errorMessage("invalid_input") };
   const errors: GrantErrors = {};
-  if (!assetId) errors.assetId = `Pilih satu ${assetKind === "voice" ? "Voice" : "Character"}.`;
+  if (!assetId) errors.assetId = `Pilih satu ${assetKindName[assetKind]}.`;
   if (!scope) errors.scope = "Isi lingkup izin.";
   if (!validFrom) errors.validFrom = "Isi tanggal mulai.";
   if (!validUntil) errors.validUntil = "Isi tanggal berakhir.";
@@ -44,6 +44,8 @@ export async function grantsAction({ params, request }: ActionFunctionArgs): Pro
   if (Object.keys(errors).length > 0 || !validFrom || !validUntil) return { errors };
   const { error, response } = await api.POST("/brands/{brandId}/usage-grants", { params: { path: { brandId } }, body: { assetKind, assetId, scope, validFrom, validUntil } });
   if (response.status === 401) throw redirect("/login");
+  // The other fields are checked above, so what the server refuses as invalid is the asset.
+  if (error?.error === "invalid_input") return { errors: { assetId: `${assetKindName[assetKind]} ini tidak bisa dipilih. Pilih yang lain.` } };
   return error ? { error: errorMessage(error.error) } : { ok: true };
 }
 

@@ -1,8 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
+import { api } from "@/api/client";
 import { claimsAction } from "./claims";
 import { formatPeriod } from "./rights-format";
 import { grantsAction } from "./usage-grants";
+
+vi.mock("@/api/client", () => ({ api: { POST: vi.fn() } }));
 
 function submit<T extends (args: never) => unknown>(action: T, fields: Record<string, string | string[]>): Promise<unknown> {
   const body = new FormData();
@@ -52,6 +55,11 @@ describe("grantsAction", () => {
 
   it("refuses an end that is not after the start", async () => {
     expect(await submit(grantsAction, { ...grant, validUntil: grant.validFrom })).toEqual({ errors: { validUntil: "Pilih tanggal berakhir setelah tanggal mulai." } });
+  });
+
+  it("puts an asset the server refuses beside the asset field", async () => {
+    vi.mocked(api.POST).mockResolvedValue({ error: { error: "invalid_input" }, response: new Response(null, { status: 400 }) } as never);
+    expect(await submit(grantsAction, grant)).toEqual({ errors: { assetId: "Voice ini tidak bisa dipilih. Pilih yang lain." } });
   });
 });
 

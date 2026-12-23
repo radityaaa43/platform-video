@@ -39,6 +39,8 @@ export const rightsStatusTone = { active: "pass", scheduled: "waiting", expired:
 
 export const assetKindLabel: Record<string, string> = { character: "Character (wajah)", voice: "Voice (suara)" };
 
+export const assetKindName: Record<string, string> = { character: "Character", voice: "Voice" };
+
 /** What a Brand route's action answers a rights dialog with. */
 export type RightsResult = { ok: true } | { error: string };
 
