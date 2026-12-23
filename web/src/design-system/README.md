@@ -148,7 +148,7 @@ Motion explains a change of state; it does not decorate.
 
 ### Do:
 - **Do** use only the semantic tokens (`bg-card`, `text-muted-foreground`, `border-input`, `bg-primary`); a component never contains a raw colour and never has a `dark:` override.
-- **Do** write UI copy in Indonesian, address the user as "Anda", and keep domain terms (Client, Brand, SKU, Take, Shot) in English.
+- **Do** write UI copy in Indonesian, address the user as "Anda", keep trade terms (Client, Brand, SKU, Take, Shot) in English, and use the Indonesian label for the terms in GLOSSARY.md "UI labels".
 - **Do** use verbs that state the consequence: "Pilih Take 02" (Select Take 02) changes the draft selection, additional cost Rp0; "Buat Take baru · estimasi Rp15.000" (Create new Take, estimate Rp15.000) sends a paid job after validation and shows attempts and the remaining cap.
 - **Do** show "Menunggu konfirmasi Provider. Biaya masih dicadangkan." (Waiting for Provider confirmation. Cost is still reserved.) with the time of the last update, hide resend until the status is known, and never show an artificial progress percentage.
 - **Do** keep the current Client and Brand visible, and keep irreversible or paid actions deliberate.
