@@ -29,7 +29,11 @@ func TestClientRolesReceiveNoStaffEmailFromAnyBrandPage(t *testing.T) {
 	if _, st := f.other.importRef(f.brandID, f.skuID, "rose.png", pngFile(t, 300, 300, 5)); st != http.StatusCreated {
 		t.Fatalf("reference: status %d, %s", st, f.other.body)
 	}
-	body := defaultMandate(2)
+	cur, st := f.manager.mandate(f.brandID)
+	if st != http.StatusOK {
+		t.Fatalf("read the mandate: status %d", st)
+	}
+	body := defaultMandate(cur.Version.Version)
 	body.BrandApproverIDs, body.PublisherIDs = []int64{f.e.userID(f.emails[0])}, []int64{f.e.userID("publisher@mitra.test")}
 	if _, st := f.manager.putMandate(f.brandID, body); st != http.StatusOK {
 		t.Fatalf("mandate: status %d, %s", st, f.manager.body)
