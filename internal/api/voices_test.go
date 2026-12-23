@@ -77,8 +77,13 @@ func (b *browser) lockVoiceVersion(brandID, voiceID int64, language, filename st
 
 func (b *browser) importVoiceVersion(brandID, voiceID int64, fields map[string]string, filename string, content []byte) (voiceVersionJSON, int) {
 	b.e.t.Helper()
+	return b.importVoiceVersionAt(voicesPath(brandID), voiceID, fields, filename, content)
+}
+
+func (b *browser) importVoiceVersionAt(path string, voiceID int64, fields map[string]string, filename string, content []byte) (voiceVersionJSON, int) {
+	b.e.t.Helper()
 	var v voiceVersionJSON
-	st := b.uploadForm(fmt.Sprintf("%s/%d/versions", voicesPath(brandID), voiceID), fields, filename, content, &v)
+	st := b.uploadForm(fmt.Sprintf("%s/%d/versions", path, voiceID), fields, filename, content, &v)
 	return v, st
 }
 

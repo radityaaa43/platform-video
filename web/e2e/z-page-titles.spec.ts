@@ -44,6 +44,7 @@ test("every page sets its own document title, Brand pages name their Brand", asy
   await expectTitle(`/brands/${brandId}/scenes`, "Scene, Brand Judul, Studio");
   await expectTitle(`/brands/${brandId}/publication`, "Publikasi, Brand Judul, Studio");
   await expectTitle(`/brands/${brandId}/settings`, "Pengaturan Brand, Brand Judul, Studio");
+  await expectTitle("/agency/voices", "Voice, Library Agency, Studio");
   await expectTitle("/qc", "Antrean QC, Studio");
   await expectNoAxeViolations(page);
 

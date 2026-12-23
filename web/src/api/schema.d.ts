@@ -2569,6 +2569,25 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/agency/voices/{voiceId}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                voiceId: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Like lockVoiceVersion, for a Voice the Agency owns. Agency Admin and Account Manager only. */
+        post: operations["lockAgencyVoiceVersion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/agency/voices/{voiceId}/versions/{version}/audio": {
         parameters: {
             query?: never;
@@ -9384,6 +9403,43 @@ export interface operations {
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             409: components["responses"]["Error"];
+        };
+    };
+    lockAgencyVoiceVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                voiceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** @example id-ID */
+                    language: string;
+                    /** @example 21m00Tcm4TlvDq8ikWAM */
+                    providerVoiceId: string;
+                    /** Format: binary */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Saved and locked. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VoiceVersion"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
         };
     };
     previewAgencyVoiceVersion: {

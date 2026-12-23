@@ -257,6 +257,20 @@ const router: DataRouter = createBrowserRouter([
           },
         ],
       },
+      {
+        path: "agency",
+        loader: agencyStaffLoader, // the roles that hold ManageAgencyLibrary
+        // No data means refused: the breadcrumb and title then name nothing, as for an unknown address.
+        handle: { crumb: (data) => (data === undefined ? undefined : "Library Agency") } satisfies CrumbHandle,
+        children: [
+          { index: true, loader: () => redirect("/agency/voices") },
+          {
+            path: "voices",
+            lazy: () => import("@/routes/voices").then((m) => ({ Component: m.VoicesPage, loader: m.voicesLoader, action: m.voicesAction })),
+            handle: { crumb: (data) => (data === undefined ? undefined : "Voice") } satisfies CrumbHandle,
+          },
+        ],
+      },
       { path: "search", lazy: () => import("@/routes/search").then((m) => ({ Component: m.SearchPage, loader: m.searchLoader })), handle: { crumb: () => "Cari" } satisfies CrumbHandle },
       { path: "qc", lazy: () => import("@/routes/qc").then((m) => ({ Component: m.QCPage, loader: m.qcLoader, action: m.qcAction })), handle: { crumb: () => "Antrean QC" } satisfies CrumbHandle },
       { path: "audit", lazy: () => import("@/routes/audit").then((m) => ({ Component: m.AuditPage, loader: m.auditLoader })), handle: { crumb: () => "Jejak audit" } satisfies CrumbHandle },
