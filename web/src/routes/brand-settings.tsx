@@ -23,6 +23,7 @@ import { MusicSection } from "@/routes/brand-music";
 import { musicFailure, readMusic } from "@/routes/brand-music-form";
 import type { FormResult } from "@/routes/library-dialog";
 import { uploadBody } from "@/routes/library-upload";
+import { missingSelections, MissingSelectionWarning } from "@/routes/mandate-selection";
 import { PurgeBrand } from "@/routes/purge";
 import { accountHandle, invalidHandle, maxHandle, publicationSummary, type PackageResult } from "@/routes/publication-form";
 
@@ -174,6 +175,11 @@ export function BrandSettingsPage() {
           </AlertDescription>
         </Alert>
       )}
+      {missingSelections(mandate)
+        .filter((role) => role === "brand_approver" || !reduced)
+        .map((role) => (
+          <MissingSelectionWarning key={role} role={role} mandate={mandate} />
+        ))}
       {reduced ? null : (
         <Alert role="note">
           <InfoIcon />

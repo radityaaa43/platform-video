@@ -17,6 +17,7 @@ import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectVa
 import { toast } from "@/design-system/ui/sonner";
 import { errorMessage, holdReason } from "@/messages";
 import { AutoPublicationNote } from "@/routes/package-panel";
+import { UnselectedNotice, useUnselected } from "@/routes/mandate-selection";
 import {
   autoSkipped,
   channelLabel,
@@ -39,10 +40,11 @@ import {
 
 export async function publicationLoader({ params }: LoaderFunctionArgs) {
   const path = { brandId: Number(params.brandId) };
-  const [accounts, packages, intents] = await Promise.all([
+  const [accounts, packages, intents, mandate] = await Promise.all([
     api.GET("/brands/{brandId}/accounts", { params: { path } }),
     api.GET("/brands/{brandId}/publication-packages", { params: { path } }),
     api.GET("/brands/{brandId}/publication-intents", { params: { path } }),
+    api.GET("/brands/{brandId}/mandate", { params: { path } }),
   ]);
   if (accounts.response.status === 401) throw redirect("/login");
   if (!accounts.data || !packages.data || !intents.data) throw new Response(null, { status: [accounts, packages, intents].find((r) => !r.data)!.response.status });
@@ -53,6 +55,7 @@ export async function publicationLoader({ params }: LoaderFunctionArgs) {
     accounts: accounts.data.accounts,
     packages: packages.data.packages,
     intents: intents.data.intents,
+    mandate: mandate.data,
   };
 }
 
@@ -98,7 +101,8 @@ const packageLink = (brandId: number, p: PublicationPackage) => `/brands/${brand
 
 /** A Brand's accounts at a glance and the Publication Packages made for them; the accounts themselves are managed in the Brand settings. */
 export function PublicationPage() {
-  const { brand, canSchedule, autoPublication, accounts, packages, intents } = useLoaderData<typeof publicationLoader>();
+  const { brand, canSchedule, autoPublication, accounts, packages, intents, mandate } = useLoaderData<typeof publicationLoader>();
+  const unselected = useUnselected(brand.id, "publisher", mandate) && !canSchedule; // an Account Manager who is also a Publisher may schedule
   const skipped = autoPublication ? autoSkipped(packages, intents, accounts) : [];
   const { current, previous } = splitSuperseded(packages);
   const channels = (["instagram", "tiktok"] as const).filter((c) => packages.some((p) => p.account.channel === c));
@@ -131,6 +135,7 @@ export function PublicationPage() {
       </Section>
 
       <Section title="Jadwal publikasi" action={canSchedule ? <ScheduleDialog packages={schedulable(packages, intents)} /> : undefined}>
+        {unselected && mandate ? <UnselectedNotice role="publisher" accountManagers={mandate.accountManagers} /> : null}
         {intents.length === 0 ? (
           <EmptyState
             title="Belum ada jadwal"

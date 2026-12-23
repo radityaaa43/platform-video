@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { ChevronRightIcon } from "lucide-react";
-import { Link, redirect, useFetcher, useLoaderData, useParams, type ActionFunctionArgs, type FetcherWithComponents, type LoaderFunctionArgs } from "react-router";
+import { Link, redirect, useFetcher, useLoaderData, useParams, useRouteLoaderData, type ActionFunctionArgs, type FetcherWithComponents, type LoaderFunctionArgs } from "react-router";
 
 import { api } from "@/api/client";
 import { DataList, DataListRow } from "@/design-system/components/data-list";
@@ -16,18 +16,22 @@ import { Field, FieldDescription, FieldError, FieldLabel } from "@/design-system
 import { toast } from "@/design-system/ui/sonner";
 import { Textarea } from "@/design-system/ui/textarea";
 import { useIsMobile } from "@/hooks/use-mobile";
-import { useBrandRoles } from "@/lib/brand-roles";
 import { errorMessage } from "@/messages";
+import type { appLoader } from "@/routes/app-layout";
 import { approvalLabel, approvalTone, decisionLabel, policyLabel, readDecision, type DecisionResult, type PackageApproval } from "@/routes/approval-form";
+import { UnselectedNotice, useUnselected, type BrandMandate } from "@/routes/mandate-selection";
 import { captionSourceLabel, channelLabel, coverSeconds } from "@/routes/publication-form";
 import { roleLabels } from "@/routes/storyboard-form";
 
 export async function approvalLoader({ params }: LoaderFunctionArgs) {
   const path = { brandId: Number(params.brandId), packageId: Number(params.packageId) };
-  const { data, response } = await api.GET("/brands/{brandId}/publication-packages/{packageId}", { params: { path } });
+  const [{ data, response }, mandate] = await Promise.all([
+    api.GET("/brands/{brandId}/publication-packages/{packageId}", { params: { path } }),
+    api.GET("/brands/{brandId}/mandate", { params: { path: { brandId: path.brandId } } }),
+  ]);
   if (response.status === 401) throw redirect("/login");
   if (!data) throw new Response(null, { status: response.status });
-  return data;
+  return { ...data, mandate: mandate.data };
 }
 
 /** "Setujui" and "Minta revisi" post here, each with its own `decision`. A Revision Request without a comment is refused before anything is sent. */
@@ -106,7 +110,7 @@ export function ApprovalPage() {
               </ol>
             )}
           </Section>
-          {approval ? <Decision brandId={brandId} approval={approval} fetcher={fetcher} sending={sending} /> : null}
+          {approval ? <Decision brandId={brandId} approval={approval} mandate={p.mandate} fetcher={fetcher} sending={sending} /> : null}
         </div>
       </div>
       {/* On a phone the decision stays at the bottom of the screen, so it never waits below the Script. It lives here, not in the form, so it can stick for the whole page. */}
@@ -119,8 +123,9 @@ export function ApprovalPage() {
   );
 }
 
-function Decision({ brandId, approval, fetcher, sending }: { brandId: number; approval: PackageApproval; fetcher: FetcherWithComponents<DecisionResult>; sending: string | null }) {
-  const isApprover = useBrandRoles(brandId).includes("brand_approver");
+function Decision({ brandId, approval, mandate, fetcher, sending }: { brandId: number; approval: PackageApproval; mandate: BrandMandate | undefined; fetcher: FetcherWithComponents<DecisionResult>; sending: string | null }) {
+  const unselected = useUnselected(brandId, "brand_approver", mandate);
+  const me = useRouteLoaderData<typeof appLoader>("app")?.user.email;
   const mobile = useIsMobile();
   return (
     <Section title="Keputusan">
@@ -156,10 +161,12 @@ function Decision({ brandId, approval, fetcher, sending }: { brandId: number; ap
         <DecisionForm fetcher={fetcher} sending={sending} />
       ) : (
         <>
-          {isApprover && approval.state === "pending" ? (
-            <Alert>
-              <AlertDescription>Anda sudah memutuskan package ini, atau Brand Mandate belum menunjuk Anda sebagai Brand Approver. Hubungi Account Manager jika ini keliru.</AlertDescription>
+          {approval.state !== "pending" ? null : approval.decisions.some((d) => d.approver === me) ? (
+            <Alert role="status">
+              <AlertDescription>Anda sudah memutuskan paket posting ini. Keputusan Brand Approver lain masih ditunggu.</AlertDescription>
             </Alert>
+          ) : unselected && mandate ? (
+            <UnselectedNotice role="brand_approver" accountManagers={mandate.accountManagers} />
           ) : null}
           <div>
             <Button variant="outline" className="max-md:h-11" render={<Link to={`/brands/${brandId}/approvals`} />}>

@@ -15,6 +15,7 @@ import { Badge } from "@/design-system/ui/badge";
 import { Button } from "@/design-system/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/design-system/ui/dropdown-menu";
 import { toast } from "@/design-system/ui/sonner";
+import { useBrandRoles } from "@/lib/brand-roles";
 import { money } from "@/lib/money";
 import { brandRoleLabel, errorMessage, invitationStatusLabel } from "@/messages";
 import type { appLoader } from "@/routes/app-layout";
@@ -53,14 +54,15 @@ export async function brandAction({ params, request }: ActionFunctionArgs): Prom
   const role = String(form.get("role") ?? "");
   if (!/^[^\s@]+@[^\s@]+$/.test(email)) return { error: "Isi alamat email yang valid, misalnya nama@perusahaan.com.", field: "email" };
   if (!(role in brandRoleLabel)) return { error: "Pilih satu peran.", field: "role" };
+  const body = { email, role: role as BrandRole, selectInMandate: form.get("selectInMandate") === "on" };
   if (form.get("intent") === "grant") {
-    const { error, response } = await api.POST("/brands/{brandId}/assignments", { params: { path: { brandId } }, body: { email, role: role as BrandRole } });
+    const { error, response } = await api.POST("/brands/{brandId}/assignments", { params: { path: { brandId } }, body });
     if (response.status === 401) throw redirect("/login");
     return error ? { error: errorMessage(error.error), ...(error.error === "user_not_found" ? { field: "email" as const } : {}) } : { ok: true };
   }
   const { data, error, response } = await api.POST("/brands/{brandId}/invitations", {
     params: { path: { brandId } },
-    body: { email, role: role as BrandRole },
+    body,
   });
   if (response.status === 401) throw redirect("/login");
   if (error || !data?.link) return { error: errorMessage(error?.error) };
@@ -76,7 +78,8 @@ export function BrandPage() {
   const clientName = useRouteLoaderData<typeof clientLoader>("client")?.name ?? "Client";
   const me = useRouteLoaderData<typeof appLoader>("app")?.user;
   // With no member yet the empty state carries this button, so the page never shows two.
-  const invite = <InviteDialog roles={invitableRoles} brandName={brand.name} />;
+  const canManageMandate = useBrandRoles(brand.id).includes("account_manager");
+  const invite = <InviteDialog roles={invitableRoles} brandName={brand.name} canManageMandate={canManageMandate} />;
   // The two secondary actions sit in a menu and open their dialogs from there.
   const [dialog, setDialog] = useState<"grant" | "self" | null>(null);
   const dialogProps = (which: "grant" | "self") => ({ open: dialog === which, onOpenChange: (open: boolean) => setDialog(open ? which : null) });
@@ -112,7 +115,7 @@ export function BrandPage() {
                 ) : null}
               </DropdownMenuContent>
             </DropdownMenu>
-            <AssignmentDialog roles={invitableRoles} brandName={brand.name} {...dialogProps("grant")} />
+            <AssignmentDialog roles={invitableRoles} brandName={brand.name} canManageMandate={canManageMandate} {...dialogProps("grant")} />
             {me?.agencyRole === "agency_admin" ? (
               <AssignmentDialog roles={invitableRoles.filter((r) => r !== "account_manager")} brandName={brand.name} self={{ email: me.email }} {...dialogProps("self")} />
             ) : null}
