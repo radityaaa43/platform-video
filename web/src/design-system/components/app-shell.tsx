@@ -62,7 +62,9 @@ function CloseNavOnNavigate() {
 function SidebarScroll({ children }: { children: React.ReactNode }) {
   const { pathname } = useLocation();
   const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => ref.current?.querySelector("[aria-current]")?.scrollIntoView({ block: "nearest" }), [pathname]);
+  useEffect(() => {
+    ref.current?.querySelector("[aria-current]")?.scrollIntoView({ block: "nearest" }); // newer Chrome returns a Promise here: never return it as the cleanup
+  }, [pathname]);
   return (
     <SidebarContent ref={ref} className="scroll-cue scroll-py-6">
       {children}
