@@ -74,6 +74,14 @@ describe("a page that answers 401", () => {
     expect(signInPage(router)).toEqual({ pathname: "/login", next: "/brands/7", expired: "1" });
   });
 
+  it("asks for a sign-in, not an error page, when the session ends halfway through a page's requests", async () => {
+    setCsrfToken("csrf");
+    const router = await open("/brands", [{ path: "brands" }, { path: "brands/:brandId", loader: () => Promise.reject(new Response(null, { status: 401 })) }]);
+    await router.navigate("/brands/7?tab=paket");
+    expect(signInPage(router)).toEqual({ pathname: "/login", next: "/brands/7?tab=paket", expired: "1" });
+    expect(router.state.errors).toBeNull();
+  });
+
   it("comes back to the page a link asked for, not the one it was on", async () => {
     const router = await open("/brands", [{ path: "brands" }, { path: "qc", loader: signedOut }]);
     await router.navigate("/qc");

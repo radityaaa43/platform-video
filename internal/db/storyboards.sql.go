@@ -1207,12 +1207,28 @@ type LockStoryboardVersionRow struct {
 	LockedAt pgtype.Timestamptz
 }
 
-// Serializes the edits of one draft (reorder, duplicate, lock) so positions never collide; locked_at tells a locked one.
+// Serializes the edits of one draft (reorder, duplicate, remove, lock) so positions never collide; locked_at tells a locked one.
 func (q *Queries) LockStoryboardVersion(ctx context.Context, arg LockStoryboardVersionParams) (LockStoryboardVersionRow, error) {
 	row := q.db.QueryRow(ctx, lockStoryboardVersion, arg.ID, arg.BrandID)
 	var i LockStoryboardVersionRow
 	err := row.Scan(&i.ID, &i.LockedAt)
 	return i, err
+}
+
+const removeStoryboardShot = `-- name: RemoveStoryboardShot :exec
+DELETE FROM storyboard_shots WHERE storyboard_version_id = $1 AND brand_id = $2 AND shot_id = $3
+`
+
+type RemoveStoryboardShotParams struct {
+	VersionID int64
+	BrandID   int64
+	ShotID    int64
+}
+
+// The draft stops listing the Shot. Its shots row stays: other versions, Render Jobs, Takes, Cost Entries and forks refer to it.
+func (q *Queries) RemoveStoryboardShot(ctx context.Context, arg RemoveStoryboardShotParams) error {
+	_, err := q.db.Exec(ctx, removeStoryboardShot, arg.VersionID, arg.BrandID, arg.ShotID)
+	return err
 }
 
 const reorderStoryboardShots = `-- name: ReorderStoryboardShots :exec

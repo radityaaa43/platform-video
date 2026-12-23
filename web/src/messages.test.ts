@@ -8,7 +8,7 @@ const recordedActions = [
   "brand_assignment.self_assigned", "brand_mandate.changed", "campaign.created", "campaign.updated", "character.check_recorded", "character.created", "character.image_added", "character.studies_requested", "character.study_chosen", "character.study_voice_saved",
   "character.version_locked", "claim.created", "claim.revoked", "claim.versioned", "client.created", "client.renamed", "client.retention_policy_changed",
   "invitation.accepted", "invitation.created", "invitation.issued", "invitation.revoked", "product.created", "reference.downloaded",
-  "reference.imported", "scene.created", "scene.version_created", "shot.duplicated", "shot.forked", "shot.limit_extended", "shot.updated",
+  "reference.imported", "scene.created", "scene.version_created", "shot.duplicated", "shot.forked", "shot.limit_extended", "shot.removed", "shot.updated",
   "sku.created", "storyboard.created", "storyboard.draft_failed", "storyboard.locked", "storyboard.reordered", "take.imported",
   "take.qc_held", "take.reviewed", "take.selected", "usage_grant.created", "usage_grant.revoked", "user.agency_role_granted", "user.disabled",
   "video_version.assembled", "video_version.assembly_failed", "video_version.downloaded", "video_version.external_finish_uploaded",

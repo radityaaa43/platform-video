@@ -333,6 +333,13 @@ func (p *pilot) actions(t *testing.T) []pilotAction {
 		{"duplicate another Brand's Shot through this Brand", changes(http.StatusNotFound), func(p *pilot, who *browser, b string) int {
 			return statusOf(who.duplicateShot(p.id(b), p.sbs[otherBrand(b)], p.shots[otherBrand(b)]))
 		}},
+		{"remove a Shot", changes(http.StatusNoContent), func(p *pilot, who *browser, b string) int {
+			copied, _ := p.seeders[b].duplicateShot(p.id(b), p.sbs[b], p.shots[b])
+			return who.removeShot(p.id(b), p.sbs[b], copied.ID)
+		}},
+		{"remove another Brand's Shot through this Brand", changes(http.StatusNotFound), func(p *pilot, who *browser, b string) int {
+			return who.removeShot(p.id(b), p.sbs[otherBrand(b)], p.shots[otherBrand(b)])
+		}},
 		{"reorder Shots", changes(http.StatusOK), func(p *pilot, who *browser, b string) int {
 			current, _ := p.seeders[b].storyboard(p.id(b), p.sbs[b])
 			ids := current.shotIDs()

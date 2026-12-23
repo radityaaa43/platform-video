@@ -1,4 +1,4 @@
-import type { DataRouter, DataStrategyResult, MiddlewareFunction } from "react-router";
+import { redirect, type DataRouter, type DataStrategyResult, type MiddlewareFunction } from "react-router";
 
 import { hadSession } from "@/api/client";
 
@@ -20,12 +20,15 @@ export function returnPath(next: string | null): string {
 
 /**
  * Loaders and actions answer a 401 with redirect("/login"). This adds, in one place, the page to come back to and whether
- * a session ended, which the sign-in page explains.
+ * a session ended, which the sign-in page explains. A session can also end between two requests of one loader, whose 401 then
+ * arrives as the page's error: shown as such it would take a half-filled form off the screen and lose it.
  */
 export function askToSignIn(router: () => Pick<DataRouter, "state">): MiddlewareFunction {
   return async (_, next) => {
     const results = (await next()) as Record<string, DataStrategyResult>;
-    for (const { result } of Object.values(results)) {
+    for (const entry of Object.values(results)) {
+      if (entry.result instanceof Response && entry.result.status === 401) entry.result = redirect("/login");
+      const { result } = entry;
       if (!(result instanceof Response) || result.headers.get("Location") !== "/login") continue;
       const { navigation, location } = router().state;
       // A link is on its way to the page asked for. An action or a background load may have no page of its own: stay with the open one.

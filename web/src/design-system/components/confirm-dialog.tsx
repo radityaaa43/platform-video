@@ -8,6 +8,7 @@ import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, Di
 export function ConfirmDialog({
   open,
   onOpenChange,
+  onOpenChangeComplete,
   trigger,
   title,
   description,
@@ -17,6 +18,8 @@ export function ConfirmDialog({
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** Runs once the dialog has faded in or out; after closing, the focus is on its way back to the trigger. */
+  onOpenChangeComplete?: (open: boolean) => void;
   /** Left out when something other than a button opens it. */
   trigger?: React.ReactElement;
   title: string;
@@ -26,7 +29,7 @@ export function ConfirmDialog({
   onConfirm: () => void;
 }) {
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={onOpenChange} onOpenChangeComplete={onOpenChangeComplete}>
       {trigger ? <DialogTrigger render={trigger} /> : null}
       <DialogContent className="max-h-[calc(100svh-2rem)] overflow-y-auto">
         <DialogHeader>

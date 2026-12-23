@@ -37,6 +37,7 @@ const messages: Record<string, string> = {
   version_locked: "Versi ini sudah terkunci dan tidak bisa diubah lagi. Muat ulang halaman untuk melihat keadaan terbarunya.",
   storyboard_changed: "Storyboard ini sudah diubah orang lain. Halaman memuat versi terbarunya; ulangi perubahan Anda di sana.",
   shot_limit: "Storyboard ini sudah berisi 20 Shot, batas maksimalnya. Ubah Shot yang ada, bukan menambah yang baru.",
+  last_shot: "Storyboard harus berisi minimal satu Shot, jadi Shot terakhir tidak bisa dihapus.",
   duration_unreachable: "Target durasi tidak bisa dicapai, karena setiap Shot hanya boleh 1 sampai 60 detik. Ubah target durasi Campaign, atau duplikat Shot jika totalnya masih kurang.",
   claim_not_approved:
     "Draf AI menyebut klaim di luar klaim yang disetujui untuk SKU Campaign ini, jadi draf tidak disimpan. Coba lagi, atau pilih Tulis sendiri.",
@@ -202,6 +203,7 @@ const auditActions: Record<string, string> = {
   "shot.duplicated": "Shot diduplikat",
   "shot.forked": "Shot di-fork",
   "shot.limit_extended": "Batas generasi Shot diperpanjang",
+  "shot.removed": "Shot dihapus dari draf",
   "shot.updated": "Shot diubah",
   "sku.created": "SKU dibuat",
   "storyboard.created": "Storyboard dibuat",
@@ -382,6 +384,7 @@ const auditDetails: Record<string, (m: Metadata, subjectId?: number | null) => s
   "shot.duplicated": () => "Shot disalin.",
   "shot.forked": () => "Shot dibuat dari spesifikasi kreatif yang diubah.",
   "shot.limit_extended": (m) => `Batas generasi tahap ${generationSteps[m.step ?? ""] ?? "ini"} diperpanjang.`,
+  "shot.removed": () => "Shot dihapus dari draf Storyboard Version. Biaya yang sudah tercatat tetap dihitung.",
   "sku.created": created("SKU"),
   "storyboard.created": (m) => `${m.mode === "ai" ? "Draf AI" : "Ditulis sendiri"}, ${m.variants} Variant.`,
   "storyboard.draft_failed": () => "Draf AI tidak disimpan.",

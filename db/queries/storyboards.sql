@@ -120,7 +120,7 @@ LEFT JOIN users lu ON lu.id = sv.locked_by
 WHERE sv.id = @id AND sv.brand_id = @brand_id;
 
 -- name: LockStoryboardVersion :one
--- Serializes the edits of one draft (reorder, duplicate, lock) so positions never collide; locked_at tells a locked one.
+-- Serializes the edits of one draft (reorder, duplicate, remove, lock) so positions never collide; locked_at tells a locked one.
 SELECT id, locked_at FROM storyboard_versions WHERE id = @id AND brand_id = @brand_id FOR UPDATE;
 
 -- name: ListStoryboardShots :many
@@ -208,6 +208,10 @@ WHERE storyboard_version_id = @version_id AND brand_id = @brand_id AND position 
 
 -- name: ListStoryboardShotIDs :many
 SELECT shot_id FROM storyboard_shots WHERE storyboard_version_id = @version_id AND brand_id = @brand_id ORDER BY position;
+
+-- name: RemoveStoryboardShot :exec
+-- The draft stops listing the Shot. Its shots row stays: other versions, Render Jobs, Takes, Cost Entries and forks refer to it.
+DELETE FROM storyboard_shots WHERE storyboard_version_id = @version_id AND brand_id = @brand_id AND shot_id = @shot_id;
 
 -- name: BumpStoryboardOrder :exec
 -- The draft now lists other Shots or another order, so an order based on what it listed before is stale.

@@ -193,6 +193,17 @@ for (const theme of themes) {
           await expect(page.getByRole("dialog")).toBeHidden();
         });
 
+        await test.step("the Agency's Voices and the dialog for a new version", async () => {
+          await page.goto("/agency/voices");
+          await expect(page.getByLabel("Pratinjau Suara Maya, versi 1")).toBeVisible();
+          await check(page, shot("agency-voices"));
+          await page.getByRole("button", { name: "Simpan Voice Version untuk Suara Maya" }).click();
+          await expect(page.getByRole("dialog")).toBeVisible();
+          await check(page, shot("agency-voices-version"));
+          await page.keyboard.press("Escape");
+          await expect(page.getByRole("dialog")).toBeHidden();
+        });
+
         await test.step("not found", async () => {
           await page.goto("/clients/999999");
           await expect(page.getByRole("heading", { name: "Halaman tidak ditemukan" })).toBeVisible();

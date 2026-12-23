@@ -204,6 +204,87 @@ func TestAgencyOwnedCharactersAndVoicesBelongToNoBrand(t *testing.T) {
 	}
 }
 
+func TestAgencyVoiceVersionsAreSavedByAgencyStaffAndNeverReachABrandsVoice(t *testing.T) {
+	const agencyVoices = "/api/v1/agency/voices"
+	e := newEnv(t)
+	brandID, _, admin, editor, viewer := e.catalogWithEditor()
+	manager := e.joined(admin, brandID, "manager@mitra.test", "account_manager")
+	fields := map[string]string{"language": "id-ID", "providerVoiceId": testVoiceID}
+	audio := wavFile(1)
+	voice, st := manager.createVoiceAt(agencyVoices, "Suara Agency")
+	if st != http.StatusCreated {
+		t.Fatalf("create an Agency Voice: status %d", st)
+	}
+	own, _ := editor.createVoice(brandID, "Suara Brand")
+	if _, st := editor.lockVoiceVersion(brandID, own.ID, "id-ID", "brand.wav", audio); st != http.StatusCreated {
+		t.Fatalf("save the Brand's Voice Version: status %d", st)
+	}
+
+	// Every role outside ManageAgencyLibrary is refused, also for an id that does not exist, and nothing is stored.
+	outsiders := map[string]*browser{"Editor": editor, "Client Viewer": viewer}
+	for _, role := range []string{"qc_reviewer", "publisher", "brand_approver"} {
+		outsiders[role] = e.joined(admin, brandID, role+"@mitra.test", role)
+	}
+	for who, b := range outsiders {
+		for _, id := range []int64{voice.ID, own.ID, 999999} {
+			if _, st := b.importVoiceVersionAt(agencyVoices, id, fields, "x.wav", audio); st != http.StatusForbidden {
+				t.Errorf("%s saves a version of Voice %d on the Agency route: status %d, want 403", who, id, st)
+			}
+		}
+	}
+	if files := strings.Join(e.storedFiles(), ","); strings.Contains(files, "agency/voices/") {
+		t.Errorf("a refused upload was stored: %s", files)
+	}
+
+	// Both roles save, with the checks of a Brand's Voice; the Agency Admin holds no Brand Assignment.
+	for i, b := range []*browser{manager, admin} {
+		v, st := b.importVoiceVersionAt(agencyVoices, voice.ID, fields, "maya.wav", audio)
+		if st != http.StatusCreated || v.Version != int32(i+1) || v.Language != "id-ID" || v.ProviderVoiceID != testVoiceID || v.SHA256 != sha(audio) {
+			t.Fatalf("save version %d: status %d, %+v", i+1, st, v)
+		}
+		if st := b.send("GET", fmt.Sprintf("%s/%d/versions/%d/audio", agencyVoices, voice.ID, i+1), "", nil, nil, nil); st != http.StatusOK {
+			t.Errorf("play version %d: status %d, want 200", i+1, st)
+		}
+	}
+	for name, bad := range map[string]struct {
+		fields map[string]string
+		file   []byte
+	}{
+		"a language that is no code":     {map[string]string{"language": "Indonesia", "providerVoiceId": testVoiceID}, audio},
+		"a name instead of the voice ID": {map[string]string{"language": "id-ID", "providerVoiceId": "Maya"}, audio},
+		"a file that is no audio":        {fields, []byte("not audio")},
+	} {
+		if _, st := manager.importVoiceVersionAt(agencyVoices, voice.ID, bad.fields, "x.wav", bad.file); st < 400 || st >= 500 {
+			t.Errorf("%s: status %d, want a refusal", name, st)
+		}
+	}
+
+	// Neither route reaches the other owner's Voice: it is as missing as an unknown one.
+	for _, id := range []int64{own.ID, 999999} {
+		if _, st := manager.importVoiceVersionAt(agencyVoices, id, fields, "x.wav", audio); st != http.StatusNotFound {
+			t.Errorf("save a version of Voice %d on the Agency route: status %d, want 404", id, st)
+		}
+	}
+	if st := manager.send("GET", fmt.Sprintf("%s/%d/versions/1/audio", agencyVoices, own.ID), "", nil, nil, nil); st != http.StatusNotFound {
+		t.Errorf("play a Brand's Voice on the Agency route: status %d, want 404", st)
+	}
+	if _, st := manager.lockVoiceVersion(brandID, voice.ID, "id-ID", "x.wav", audio); st != http.StatusNotFound {
+		t.Errorf("save a version of the Agency's Voice through a Brand: status %d, want 404", st)
+	}
+
+	var list voiceListJSON
+	manager.send("GET", agencyVoices, "", nil, nil, &list)
+	if len(list.Voices) != 1 || len(list.Voices[0].Versions) != 2 {
+		t.Errorf("the Agency's Voices after all this: %+v, want one with two versions", list.Voices)
+	}
+	if n := e.count(`SELECT count(*) FROM audit_events WHERE action = 'voice.version_locked' AND brand_id IS NULL`); n != 2 {
+		t.Errorf("%d Agency-level voice.version_locked entries, want 2", n)
+	}
+	if g, st := manager.createGrant(brandID, grantBody("voice", voice.ID)); st != http.StatusCreated || g.AssetID != voice.ID {
+		t.Errorf("record a Usage Grant for the new Voice: status %d, %+v", st, g)
+	}
+}
+
 func TestLibraryEndpointsRequireSignIn(t *testing.T) {
 	e := newEnv(t)
 	brandID, _, _, _, _ := e.catalogWithEditor()
@@ -213,7 +294,7 @@ func TestLibraryEndpointsRequireSignIn(t *testing.T) {
 		{"GET", charactersPath(brandID)}, {"POST", charactersPath(brandID)},
 		{"POST", v + "/images"}, {"GET", v + "/images/1/preview"}, {"POST", v + "/checks/skin_texture"}, {"GET", v + "/checks/1/evidence"}, {"POST", v + "/lock"},
 		{"GET", voicesPath(brandID)}, {"POST", voicesPath(brandID)}, {"POST", voicesPath(brandID) + "/1/versions"}, {"GET", voicesPath(brandID) + "/1/versions/1/audio"},
-		{"GET", "/api/v1/agency/characters"}, {"POST", "/api/v1/agency/characters"}, {"GET", "/api/v1/agency/voices"}, {"POST", "/api/v1/agency/voices"},
+		{"GET", "/api/v1/agency/characters"}, {"POST", "/api/v1/agency/characters"}, {"GET", "/api/v1/agency/voices"}, {"POST", "/api/v1/agency/voices"}, {"POST", "/api/v1/agency/voices/1/versions"},
 		{"GET", "/api/v1/agency/characters/1/versions/1/images/1/preview"}, {"GET", "/api/v1/agency/voices/1/versions/1/audio"},
 	} {
 		if st := signedOut.send(call.method, call.path, "", nil, nil, nil); st != http.StatusUnauthorized {

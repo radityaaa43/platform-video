@@ -66,6 +66,7 @@ function ffmpeg(name: string, mimeType: string, ...args: string[]): File {
   return { name, mimeType, buffer: readFileSync(out) };
 }
 export const picture = (name: string, source: string) => ffmpeg(name, "image/png", "-i", source, "-frames:v", "1");
+export const tone = (name: string) => ffmpeg(name, "audio/wav", "-i", "sine=frequency=440:duration=1", "-ar", "8000");
 const clip = (name: string) =>
   ffmpeg(name, "video/mp4", "-i", "testsrc=size=320x256:rate=10:duration=2", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-movflags", "+faststart");
 
@@ -94,7 +95,7 @@ export async function seedKatalog(browser: Browser, env: Env, people: [email: st
   }
   const voice = await call<{ id: number }>(manager, "POST", `/brands/${brandId}/voices`, { data: { name: "Nadia Indonesia" } });
   const voiceVersion = await call<{ id: number }>(manager, "POST", `/brands/${brandId}/voices/${voice.id}/versions`, {
-    multipart: { language: "id-ID", providerVoiceId: "21m00Tcm4TlvDq8ikWAM", file: ffmpeg("nadia.wav", "audio/wav", "-i", "sine=frequency=440:duration=1", "-ar", "8000") },
+    multipart: { language: "id-ID", providerVoiceId: "21m00Tcm4TlvDq8ikWAM", file: tone("nadia.wav") },
   });
 
   const character = await call<{ id: number }>(manager, "POST", `/brands/${brandId}/characters`, {
