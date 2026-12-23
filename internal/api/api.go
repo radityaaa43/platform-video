@@ -712,6 +712,8 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 		writeError(w, http.StatusBadRequest, "invalid_input")
 	case errors.Is(err, storyboard.ErrVersionLocked):
 		writeError(w, http.StatusConflict, "version_locked")
+	case errors.Is(err, storyboard.ErrChanged):
+		writeError(w, http.StatusConflict, "storyboard_changed")
 	case errors.Is(err, storyboard.ErrTooManyShots):
 		writeError(w, http.StatusConflict, "shot_limit")
 	case errors.Is(err, campaign.ErrVersionNotLocked):

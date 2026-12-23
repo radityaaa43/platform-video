@@ -11,6 +11,21 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const bumpStoryboardOrder = `-- name: BumpStoryboardOrder :exec
+UPDATE storyboard_versions SET order_version = order_version + 1 WHERE id = $1 AND brand_id = $2
+`
+
+type BumpStoryboardOrderParams struct {
+	ID      int64
+	BrandID int64
+}
+
+// The draft now lists other Shots or another order, so an order based on what it listed before is stale.
+func (q *Queries) BumpStoryboardOrder(ctx context.Context, arg BumpStoryboardOrderParams) error {
+	_, err := q.db.Exec(ctx, bumpStoryboardOrder, arg.ID, arg.BrandID)
+	return err
+}
+
 const completeStoryboardDraft = `-- name: CompleteStoryboardDraft :exec
 UPDATE storyboard_drafts SET model = $1, actual_cost_micros = $2, cost_source = $3 WHERE id = $4 AND brand_id = $5
 `
@@ -382,7 +397,7 @@ func (q *Queries) GetStoryboardShotPosition(ctx context.Context, arg GetStoryboa
 }
 
 const getStoryboardVersion = `-- name: GetStoryboardVersion :one
-SELECT sv.id, sv.version, sv.drafted_by_ai, sv.variant_id, v.position AS variant_position, v.ad_id,
+SELECT sv.id, sv.version, sv.order_version, sv.drafted_by_ai, sv.variant_id, v.position AS variant_position, v.ad_id,
        a.core_message, a.campaign_id, c.name AS campaign_name, c.target_duration_seconds,
        sv.locked_at, lu.email AS locked_by
 FROM storyboard_versions sv
@@ -401,6 +416,7 @@ type GetStoryboardVersionParams struct {
 type GetStoryboardVersionRow struct {
 	ID                    int64
 	Version               int32
+	OrderVersion          int32
 	DraftedByAi           bool
 	VariantID             int64
 	VariantPosition       int32
@@ -419,6 +435,7 @@ func (q *Queries) GetStoryboardVersion(ctx context.Context, arg GetStoryboardVer
 	err := row.Scan(
 		&i.ID,
 		&i.Version,
+		&i.OrderVersion,
 		&i.DraftedByAi,
 		&i.VariantID,
 		&i.VariantPosition,
@@ -1032,7 +1049,7 @@ func (q *Queries) ListStoryboardShotIDs(ctx context.Context, arg ListStoryboardS
 }
 
 const listStoryboardShots = `-- name: ListStoryboardShots :many
-SELECT s.id, s.ad_id, s.variant_id, s.parent_shot_id, s.role, ss.position, s.duration_seconds, s.framing, s.action, s.dialogue,
+SELECT s.id, s.version, s.ad_id, s.variant_id, s.parent_shot_id, s.role, ss.position, s.duration_seconds, s.framing, s.action, s.dialogue,
        s.audio_mode, s.production_route, s.route_chosen, s.product_state,
        s.sku_id, k.name AS sku_name, p.name AS product_name,
        s.sku_asset_id, r.version AS sku_asset_version, r.kind AS sku_asset_kind,
@@ -1056,6 +1073,7 @@ type ListStoryboardShotsParams struct {
 
 type ListStoryboardShotsRow struct {
 	ID              int64
+	Version         int32
 	AdID            int64
 	VariantID       pgtype.Int8
 	ParentShotID    pgtype.Int8
@@ -1093,6 +1111,7 @@ func (q *Queries) ListStoryboardShots(ctx context.Context, arg ListStoryboardSho
 		var i ListStoryboardShotsRow
 		if err := rows.Scan(
 			&i.ID,
+			&i.Version,
 			&i.AdID,
 			&i.VariantID,
 			&i.ParentShotID,
@@ -1235,7 +1254,7 @@ UPDATE shots
 SET duration_seconds = $1, framing = $2, action = $3, dialogue = $4, audio_mode = $5,
     production_route = $6, route_chosen = $7, product_state = $8,
     sku_id = $9, sku_asset_id = $10, scene_version_id = $11,
-    updated_at = $12
+    updated_at = $12, version = version + 1
 WHERE id = $13 AND brand_id = $14
 `
 

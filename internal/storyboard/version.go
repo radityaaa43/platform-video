@@ -35,6 +35,9 @@ type ClaimRef struct {
 // ErrVersionLocked means the Storyboard Version is locked, so nothing about it may change (HTTP 409).
 var ErrVersionLocked = errors.New("storyboard version is locked")
 
+// ErrChanged means the Shot or the order moved on since the version the edit was based on (HTTP 409).
+var ErrChanged = errors.New("storyboard changed")
+
 type SceneRef struct {
 	VersionID, SceneID int64
 	Name               string
@@ -57,6 +60,7 @@ type Shot struct {
 	Scene                                *SceneRef
 	SourceAssets                         []Asset
 	Claims                               []ClaimRef
+	Version                              int32 // counts its saves; an edit names the one it was based on
 }
 
 type OptionSKU struct {
@@ -88,6 +92,7 @@ type VersionView struct {
 	CanManage                       bool
 	ID, VariantID, AdID, CampaignID int64
 	Version, VariantPosition        int32
+	OrderVersion                    int32 // counts the changes to which Shots the draft lists and their order; a reorder names it
 	CoreMessage, CampaignName       string
 	TargetSeconds, TotalSeconds     int32
 	Shots                           []Shot
@@ -275,7 +280,7 @@ func versionView(ctx context.Context, q *db.Queries, brand db.GetBrandAccessRow,
 	}
 	out := VersionView{
 		Brand: brand, CanManage: canDo(brand, access.ManageStoryboards), ID: v.ID, VariantID: v.VariantID, AdID: v.AdID, CampaignID: v.CampaignID,
-		Version: v.Version, VariantPosition: v.VariantPosition, CoreMessage: v.CoreMessage, CampaignName: v.CampaignName,
+		Version: v.Version, OrderVersion: v.OrderVersion, VariantPosition: v.VariantPosition, CoreMessage: v.CoreMessage, CampaignName: v.CampaignName,
 		TargetSeconds: v.TargetDurationSeconds, Shots: shots, DraftedByAI: v.DraftedByAi,
 	}
 	if v.DraftedByAi && canDo(brand, access.ReadCost) {
@@ -318,7 +323,7 @@ func loadShots(ctx context.Context, q *db.Queries, brandID, versionID int64) ([]
 			ID: r.ID, Role: r.Role, Position: r.Position, DurationSeconds: r.DurationSeconds, UsedBy: r.UsedBy,
 			Framing: r.Framing, Action: r.Action, Dialogue: r.Dialogue, AudioMode: r.AudioMode,
 			ProductionRoute: r.ProductionRoute, SuggestedRoute: SuggestRoute(r.Action), RouteChosen: r.RouteChosen,
-			SourceAssets: []Asset{}, Claims: []ClaimRef{},
+			SourceAssets: []Asset{}, Claims: []ClaimRef{}, Version: r.Version,
 		}
 		if r.VariantID.Valid {
 			sh.VariantID = &r.VariantID.Int64
@@ -400,7 +405,7 @@ func options(ctx context.Context, q *db.Queries, brandID, adID int64) (*Options,
 
 // ShotInput is the specification of one Shot as the Editor writes it. A nil SKU, SKU asset or Scene version means
 // none yet. An empty ProductionRoute follows the suggestion from the action's risk (SuggestRoute). ClaimIDs are the
-// Approved Claims the script cites.
+// Approved Claims the script cites. BaseVersion is the Shot's Version the edit was based on.
 type ShotInput struct {
 	DurationSeconds                      int
 	Framing, Action, Dialogue, AudioMode string
@@ -409,6 +414,7 @@ type ShotInput struct {
 	SourceAssetIDs                       []int64
 	ClaimIDs                             []int64
 	ProductState                         *string
+	BaseVersion                          int32
 }
 
 func sameID[T comparable](have, want *T) bool {
@@ -459,7 +465,8 @@ func ptrText(v *string) pgtype.Text {
 // the change shows in every draft that lists it. A Shot is used once a locked Storyboard Version lists it: changing
 // its creative specification then never edits it. The change forks it, a new Shot recording the original as its
 // parent, which takes the original's place in this version alone; every other version keeps the original. An
-// unchanged specification is no change.
+// unchanged specification is no change. It fails with ErrChanged when the Shot was saved, or replaced by a fork, since
+// the version the caller based the edit on.
 func (s *Service) UpdateShot(ctx context.Context, actor access.Actor, brandID, versionID, shotID int64, in ShotInput) (Shot, error) {
 	var out Shot
 	err := pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
@@ -473,6 +480,11 @@ func (s *Service) UpdateShot(ctx context.Context, actor access.Actor, brandID, v
 			return err
 		}
 		if _, err := q.GetStoryboardShotPosition(ctx, db.GetStoryboardShotPositionParams{VersionID: versionID, ShotID: shotID, BrandID: brandID}); err != nil {
+			if shots, loadErr := loadShots(ctx, q, brandID, versionID); loadErr != nil {
+				return loadErr
+			} else if slices.ContainsFunc(shots, func(sh Shot) bool { return sh.ParentShotID != nil && *sh.ParentShotID == shotID }) {
+				return ErrChanged
+			}
 			return notFound(err)
 		}
 		in.Action, in.Dialogue = strings.TrimSpace(in.Action), strings.TrimSpace(in.Dialogue)
@@ -491,8 +503,12 @@ func (s *Service) UpdateShot(ctx context.Context, actor access.Actor, brandID, v
 		}
 		target, action := shotID, "shot.updated"
 		// Serialises with a lock of any version listing the Shot, so "used" cannot turn true after this reads it.
-		if err := q.LockShot(ctx, db.LockShotParams{ID: shotID, BrandID: brandID}); err != nil {
+		version, err := q.LockShot(ctx, db.LockShotParams{ID: shotID, BrandID: brandID})
+		if err != nil {
 			return err
+		}
+		if version != in.BaseVersion {
+			return ErrChanged
 		}
 		used, err := q.CountLockedStoryboardUses(ctx, db.CountLockedStoryboardUsesParams{ShotID: shotID, BrandID: brandID})
 		if err != nil {
@@ -512,6 +528,9 @@ func (s *Service) UpdateShot(ctx context.Context, actor access.Actor, brandID, v
 				return err
 			}
 			if err := q.ReplaceStoryboardShot(ctx, db.ReplaceStoryboardShotParams{NewShotID: target, VersionID: versionID, BrandID: brandID, ShotID: shotID}); err != nil {
+				return err
+			}
+			if err := q.BumpStoryboardOrder(ctx, db.BumpStoryboardOrderParams{ID: versionID, BrandID: brandID}); err != nil {
 				return err
 			}
 			action, meta = "shot.forked", map[string]string{"from": strconv.FormatInt(shotID, 10)}
@@ -547,6 +566,9 @@ func (s *Service) UpdateShot(ctx context.Context, actor access.Actor, brandID, v
 // check names the fields of in that are out of range or point at something the Ad or Brand does not have.
 func (s *Service) check(ctx context.Context, q *db.Queries, brandID, adID int64, in ShotInput) ([]string, error) {
 	var bad []string
+	if in.BaseVersion < 1 {
+		bad = append(bad, "baseVersion")
+	}
 	if in.DurationSeconds < 1 || in.DurationSeconds > 60 {
 		bad = append(bad, "durationSeconds")
 	}
@@ -691,6 +713,9 @@ func (s *Service) DuplicateShot(ctx context.Context, actor access.Actor, brandID
 		if err := q.InsertStoryboardShot(ctx, db.InsertStoryboardShotParams{StoryboardVersionID: versionID, BrandID: brandID, ShotID: copyID, Position: pos + 1}); err != nil {
 			return err
 		}
+		if err := q.BumpStoryboardOrder(ctx, db.BumpStoryboardOrderParams{ID: versionID, BrandID: brandID}); err != nil {
+			return err
+		}
 		if err := audit.Record(ctx, q, audit.Event{Actor: actor.UserID, Action: "shot.duplicated", Brand: brandID, SubjectType: "shot", SubjectID: copyID, Metadata: map[string]string{"from": strconv.FormatInt(shotID, 10)}}); err != nil {
 			return err
 		}
@@ -701,8 +726,9 @@ func (s *Service) DuplicateShot(ctx context.Context, actor access.Actor, brandID
 }
 
 // Reorder sets the order of the Shots of a draft Storyboard Version. shotIDs must list exactly the Shots it holds.
-// The order belongs to this Variant's version alone; shared Shots keep their place in every other Variant.
-func (s *Service) Reorder(ctx context.Context, actor access.Actor, brandID, versionID int64, shotIDs []int64) (VersionView, error) {
+// The order belongs to this Variant's version alone; shared Shots keep their place in every other Variant. It fails with
+// ErrChanged when baseVersion is no longer the draft's OrderVersion.
+func (s *Service) Reorder(ctx context.Context, actor access.Actor, brandID, versionID int64, baseVersion int32, shotIDs []int64) (VersionView, error) {
 	var out VersionView
 	err := pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
 		q := db.New(tx)
@@ -710,8 +736,15 @@ func (s *Service) Reorder(ctx context.Context, actor access.Actor, brandID, vers
 		if err != nil {
 			return err
 		}
-		if _, err := draftVersion(ctx, q, brandID, versionID); err != nil {
+		v, err := draftVersion(ctx, q, brandID, versionID)
+		if err != nil {
 			return err
+		}
+		if baseVersion < 1 {
+			return &InvalidError{Fields: []string{"baseVersion"}}
+		}
+		if v.OrderVersion != baseVersion {
+			return ErrChanged
 		}
 		have, err := q.ListStoryboardShotIDs(ctx, db.ListStoryboardShotIDsParams{VersionID: versionID, BrandID: brandID})
 		if err != nil {
@@ -721,6 +754,9 @@ func (s *Service) Reorder(ctx context.Context, actor access.Actor, brandID, vers
 			return &InvalidError{Fields: []string{"shotIds"}}
 		}
 		if err := q.ReorderStoryboardShots(ctx, db.ReorderStoryboardShotsParams{VersionID: versionID, BrandID: brandID, ShotIds: shotIDs}); err != nil {
+			return err
+		}
+		if err := q.BumpStoryboardOrder(ctx, db.BumpStoryboardOrderParams{ID: versionID, BrandID: brandID}); err != nil {
 			return err
 		}
 		if err := audit.Record(ctx, q, audit.Event{Actor: actor.UserID, Action: "storyboard.reordered", Brand: brandID, SubjectType: "storyboard_version", SubjectID: versionID}); err != nil {
