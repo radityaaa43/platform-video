@@ -37,7 +37,7 @@ export function InviteDialog({ roles, brandName, canManageMandate }: { roles: st
 
 function InviteForm({ roles, brandName, canManageMandate, onDone }: { roles: string[]; brandName: string; canManageMandate: boolean; onDone: () => void }) {
   const fetcher = useFetcher<InviteResult>();
-  const [role, setRole] = useState(roles.includes("editor") ? "editor" : (roles[0] ?? ""));
+  const [selectedRole, setSelectedRole] = useState(roles.includes("editor") ? "editor" : (roles[0] ?? ""));
   const result = fetcher.data;
   if (result && "invited" in result) return <InviteLink {...result.invited} brandName={brandName} onDone={onDone} />;
 
@@ -72,7 +72,7 @@ function InviteForm({ roles, brandName, canManageMandate, onDone }: { roles: str
           </Field>
           <FieldSet data-invalid={invalid?.field === "role" || undefined}>
             <FieldLegend variant="label">Peran</FieldLegend>
-            <RadioGroup name="role" value={role} onValueChange={(v) => setRole(String(v))} aria-label="Peran">
+            <RadioGroup name="role" value={selectedRole} onValueChange={(v) => setSelectedRole(String(v))} aria-label="Peran">
               {roles.map((role) => (
                 <Field key={role} orientation="horizontal">
                   <RadioGroupItem id={`role-${role}`} value={role} aria-describedby={`role-${role}-hint`} />
@@ -85,7 +85,7 @@ function InviteForm({ roles, brandName, canManageMandate, onDone }: { roles: str
             </RadioGroup>
             {invalid?.field === "role" ? <FieldError>{invalid.error}</FieldError> : null}
           </FieldSet>
-          <SelectInMandate id="invite-select" role={role} canManage={canManageMandate} invited />
+          <SelectInMandate id="invite-select" role={selectedRole} canManage={canManageMandate} invited />
         </FieldGroup>
         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <DialogClose render={<Button variant="outline" className="max-md:h-11" />}>Batal</DialogClose>

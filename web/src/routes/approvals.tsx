@@ -39,6 +39,7 @@ const row = (brandId: number, p: PublicationPackage) => {
 export function ApprovalsPage() {
   const { brand, packages, mandate } = useLoaderData<typeof approvalsLoader>();
   const unselected = useUnselected(brand.id, "brand_approver", mandate);
+  const decisionsNeeded = mandate?.version.approvalAndQcRequired || packages.some((p) => p.approval!.state === "pending");
   const mine = packages.filter((p) => p.approval!.canDecide && p.approval!.state === "pending");
   const rest = packages.filter((p) => !mine.includes(p));
   return (
@@ -49,7 +50,7 @@ export function ApprovalsPage() {
         description="Periksa video, script, Approved Claim, dan caption setiap Publication Package, lalu setujui atau minta revisi."
       />
       <Section title="Menunggu keputusan Anda">
-        {unselected && mandate ? (
+        {unselected && mandate && decisionsNeeded ? (
           <UnselectedNotice role="brand_approver" accountManagers={mandate.accountManagers} />
         ) : mine.length === 0 ? (
           <EmptyState title="Tidak ada package yang menunggu Anda" description="Package yang diajukan Editor dan perlu keputusan Anda muncul di sini." />

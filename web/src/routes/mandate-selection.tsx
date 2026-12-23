@@ -76,7 +76,7 @@ export function SelectInMandate({ id, role, canManage, invited = false }: { id: 
       <FieldContent>
         <FieldLabel htmlFor={id}>Pilih juga di Aturan persetujuan Brand</FieldLabel>
         <FieldDescription id={`${id}-hint`}>
-          Tanpa ini, orang ini belum bisa {role === "publisher" ? "menjadwalkan posting" : "memberi keputusan"}. Pilihan ini tersimpan sebagai versi baru{invited ? " setelah undangan diterima" : ""}.
+          Tanpa ini, orang ini belum bisa {role === "publisher" ? "menjadwalkan posting" : "memberi keputusan"}, kecuali sudah tercantum di sana. Pilihan ini tersimpan sebagai versi baru{invited ? " setelah undangan diterima" : ""}.
         </FieldDescription>
       </FieldContent>
     </Field>

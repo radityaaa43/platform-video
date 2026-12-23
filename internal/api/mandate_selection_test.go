@@ -1,11 +1,13 @@
 package api_test
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"slices"
 	"sync"
 	"testing"
+	"time"
 )
 
 // Ticket #261: giving someone the Brand Approver or Publisher role can also select them in the Brand Mandate, always as a new
@@ -99,6 +101,60 @@ func TestAssigningARoleCanSelectThePersonInTheMandateAsANewVersion(t *testing.T)
 		t.Errorf("a refused grant changed the roles: %v, want %v", after, before)
 	}
 	manager.wantMandate(brand.ID, 4, []string{"ana@agency.test"}, []string{"budi@agency.test"})
+
+	// The next version leaves out whoever lost the role, so granting it again without the offer selects nobody.
+	e.joined(admin, brand.ID, "citra@agency.test", "editor")
+	if st := manager.unassign(brand.ID, e.userID("budi@agency.test"), "publisher"); st != http.StatusNoContent {
+		t.Fatalf("revoke: status %d", st)
+	}
+	if st := manager.grantAndSelect(brand.ID, "citra@agency.test", "publisher"); st != http.StatusNoContent {
+		t.Fatalf("grant and select another Publisher: status %d, %s", st, manager.body)
+	}
+	if st := manager.grant(brand.ID, "budi@agency.test", "publisher"); st != http.StatusNoContent {
+		t.Fatalf("grant without selecting: status %d", st)
+	}
+	manager.wantMandate(brand.ID, 5, []string{"ana@agency.test"}, []string{"citra@agency.test"})
+}
+
+// A mandate change locks the Brand, then its author through the foreign key. Accepting must not hold the inviter while it
+// waits for the Brand, or the two deadlock.
+func TestAcceptingAnInvitationDoesNotDeadlockWithAMandateChangeByItsInviter(t *testing.T) {
+	e := newEnv(t)
+	admin := e.bootstrapAdmin()
+	admin.signIn(adminEmail, adminPassword)
+	brand := admin.createBrand(admin.createClient("Acme").ID, "Aurora")
+	manager := e.joined(admin, brand.ID, "am@agency.test", "account_manager")
+	inv, st := manager.inviteAndSelect(brand.ID, "publisher@agency.test", "publisher")
+	if st != http.StatusCreated {
+		t.Fatalf("invite: status %d, %s", st, manager.body)
+	}
+
+	tx, err := e.pool.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(context.Background())
+	var pid int
+	if err := tx.QueryRow(t.Context(), `SELECT pg_backend_pid() FROM brands WHERE id = $1 FOR NO KEY UPDATE`, brand.ID).Scan(&pid); err != nil {
+		t.Fatal(err)
+	}
+	accepted, invitee := make(chan int, 1), e.browser()
+	go func() { accepted <- invitee.accept(inv.Link, adminPassword) }()
+	for deadline := time.Now().Add(30 * time.Second); e.count(`SELECT count(*) FROM pg_stat_activity WHERE $1::int = ANY(pg_blocking_pids(pid))`, pid) == 0; time.Sleep(20 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("the acceptance never waited for the Brand")
+		}
+	}
+	if _, err := tx.Exec(t.Context(), `SELECT 1 FROM users WHERE id = $1 FOR KEY SHARE NOWAIT`, e.userID("am@agency.test")); err != nil {
+		t.Errorf("the waiting acceptance holds the inviter: %v", err)
+	}
+	if err := tx.Rollback(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if st := <-accepted; st != http.StatusNoContent {
+		t.Errorf("accept: status %d", st)
+	}
+	manager.wantMandate(brand.ID, 2, []string{}, []string{"publisher@agency.test"})
 }
 
 func TestParallelSelectionsAllEndUpInTheMandate(t *testing.T) {

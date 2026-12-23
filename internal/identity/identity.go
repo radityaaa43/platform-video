@@ -244,6 +244,10 @@ func (s *Service) accept(ctx context.Context, q *db.Queries, inv db.Invitation, 
 // selectAsInviter selects userID in the Brand Mandate on behalf of the inviter, who chose it when inviting. An inviter who was
 // disabled or may no longer manage the mandate selects nobody: the person still gets the role, and the Brand settings warn.
 func selectAsInviter(ctx context.Context, q *db.Queries, inv db.Invitation, userID int64) error {
+	// The Brand before the user, the order in which a mandate change locks them: the other way round the two can deadlock.
+	if _, err := q.LockBrandForMandate(ctx, inv.BrandID.Int64); err != nil {
+		return err
+	}
 	inviter, err := q.LockUser(ctx, inv.InvitedBy.Int64)
 	if err != nil || inviter.DisabledAt.Valid {
 		return err

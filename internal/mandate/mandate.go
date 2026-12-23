@@ -278,9 +278,10 @@ func insert(ctx context.Context, q *db.Queries, actorID, brandID int64, cur Vers
 	})
 }
 
-// Select adds userID in role, one of access.MandateRoles, to the mandate in force as its next version by actorID, and changes
-// nothing else; someone already selected needs no version. It runs in the transaction that gives userID the role. The caller
-// has checked that actorID may manage the mandate.
+// Select adds userID in role, one of access.MandateRoles, to the mandate in force as its next version by actorID; someone
+// already selected needs no version. Like Change, the new version names only active people who hold the role: anyone else
+// leaves the list, so a later grant cannot quietly make them active again. It runs in the transaction that gives userID the
+// role. The caller has checked that actorID may manage the mandate.
 func Select(ctx context.Context, q *db.Queries, actorID, brandID, userID int64, role string) error {
 	if _, err := q.LockBrandForMandate(ctx, brandID); err != nil {
 		return err
@@ -289,8 +290,12 @@ func Select(ctx context.Context, q *db.Queries, actorID, brandID, userID int64, 
 	if err != nil {
 		return err
 	}
+	cands, err := q.ListMandateCandidates(ctx, brandID)
+	if err != nil {
+		return err
+	}
 	next := Change{ApprovalAndQCRequired: cur.ApprovalAndQCRequired, ApprovalPolicy: cur.ApprovalPolicy, SegregationOfDuties: cur.SegregationOfDuties,
-		AutoPublication: cur.AutoPublication, GenerationLimit: cur.GenerationLimit, BrandApproverIDs: idsOf(cur.BrandApprovers), PublisherIDs: idsOf(cur.Publishers)}
+		AutoPublication: cur.AutoPublication, GenerationLimit: cur.GenerationLimit, BrandApproverIDs: stillHolding(cands, "brand_approver", cur.BrandApprovers), PublisherIDs: stillHolding(cands, "publisher", cur.Publishers)}
 	selected := &next.PublisherIDs
 	if role == "brand_approver" {
 		selected = &next.BrandApproverIDs
@@ -304,6 +309,13 @@ func Select(ctx context.Context, q *db.Queries, actorID, brandID, userID int64, 
 }
 
 // idsOf returns the people's IDs in ascending order.
+// stillHolding returns the IDs of the people in ps who are candidates holding role.
+func stillHolding(cands []db.ListMandateCandidatesRow, role string, ps []Person) []int64 {
+	return slices.DeleteFunc(idsOf(ps), func(id int64) bool {
+		return !slices.ContainsFunc(cands, func(c db.ListMandateCandidatesRow) bool { return c.ID == id && c.Role == role })
+	})
+}
+
 func idsOf(ps []Person) []int64 {
 	out := make([]int64, len(ps))
 	for i, p := range ps {

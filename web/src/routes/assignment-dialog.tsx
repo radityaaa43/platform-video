@@ -66,7 +66,7 @@ export function AssignmentDialog({ roles, brandName, action, canManageMandate = 
 
 function AssignmentForm({ roles, self, action, canManageMandate, onDone }: { roles: string[]; self?: { email: string }; action?: string; canManageMandate: boolean; onDone: () => void }) {
   const fetcher = useFetcher<AssignResult>();
-  const [role, setRole] = useState(roles.includes("editor") ? "editor" : (roles[0] ?? ""));
+  const [selectedRole, setSelectedRole] = useState(roles.includes("editor") ? "editor" : (roles[0] ?? ""));
   const submitting = fetcher.state !== "idle";
   const result = fetcher.data && "error" in fetcher.data ? fetcher.data : undefined;
   const done = fetcher.state === "idle" && fetcher.data && "ok" in fetcher.data;
@@ -102,7 +102,7 @@ function AssignmentForm({ roles, self, action, canManageMandate, onDone }: { rol
           )}
           <FieldSet data-invalid={result?.field === "role" || undefined}>
             <FieldLegend variant="label">Peran</FieldLegend>
-            <RadioGroup name="role" value={role} onValueChange={(v) => setRole(String(v))} aria-label="Peran">
+            <RadioGroup name="role" value={selectedRole} onValueChange={(v) => setSelectedRole(String(v))} aria-label="Peran">
               {roles.map((role) => (
                 <Field key={role} orientation="horizontal">
                   <RadioGroupItem id={`assign-role-${role}`} value={role} aria-describedby={`assign-role-${role}-hint`} />
@@ -115,7 +115,7 @@ function AssignmentForm({ roles, self, action, canManageMandate, onDone }: { rol
             </RadioGroup>
             {result?.field === "role" ? <FieldError>{result.error}</FieldError> : null}
           </FieldSet>
-          <SelectInMandate id="assign-select" role={role} canManage={canManageMandate} />
+          <SelectInMandate id="assign-select" role={selectedRole} canManage={canManageMandate} />
         </FieldGroup>
         <Button type="submit" loading={submitting} className="max-md:h-11">
           {self ? "Tetapkan diri saya" : "Beri akses"}
