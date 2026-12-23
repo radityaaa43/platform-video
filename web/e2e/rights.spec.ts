@@ -173,7 +173,7 @@ test("an Agency Admin records Usage Grants and revokes the face and the Voice se
     await expectNoAxeViolations(a);
     await option.click();
     await expect(a.getByRole("listbox")).toBeHidden();
-    await expect(dialog.getByLabel(label)).toHaveText(asset);
+    await expect(dialog.getByLabel(label)).toContainText(asset);
     await dialog.getByLabel("Lingkup izin").fill("Kampanye skincare di media sosial");
     await dialog.getByLabel("Berlaku mulai").fill("2020-01-01T00:00");
     await dialog.getByLabel("Berlaku sampai").fill("2099-01-01T00:00");

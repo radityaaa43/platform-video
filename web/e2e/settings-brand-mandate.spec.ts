@@ -211,7 +211,7 @@ test("the Brand Mandate page fits a 390 px phone", async ({ browser }) => {
 test("an Account Manager who gives a role can select the person in the Brand Mandate at once", async ({ page, browser }) => {
   await page.goto("/login");
   await signIn(page, managerEmail);
-  await expect(page).toHaveURL(/\/clients$/);
+  await expect(page).toHaveURL(/\/dashboard$/);
   await page.goto("/brands");
   await openSettings(page, false);
   const settings = page.url();

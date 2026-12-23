@@ -267,7 +267,7 @@ for (const [role, email, theme] of [
     const main = p.getByRole("main");
     await expect(main.getByText("Disetujui", { exact: true })).toBeVisible();
     await expect(p.getByRole("region", { name: "Langkah berikutnya" })).toHaveCount(0);
-    await expect(main).not.toContainText("@katalog.test");
+    await expect(main).not.toContainText(/(?<!approver)@katalog\.test/); // the Client's own Brand Approver may show, staff may not
     for (const screen of screens) {
       await p.setViewportSize(screen);
       await expectNoHorizontalOverflow(p);
