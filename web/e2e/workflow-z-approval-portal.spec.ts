@@ -204,7 +204,7 @@ test("the Brand Approver approves the Instagram package on a phone", async ({ br
   });
 
   await test.step("after playing the video the warning is gone, and confirming records the approval", async () => {
-    await p.getByLabel(`Video ${message}`).evaluate((v: HTMLVideoElement) => v.play().catch(() => undefined));
+    await p.getByLabel(`Video ${message}`).evaluate((v: HTMLVideoElement) => void v.play().catch(() => undefined)); // not awaited: play() never settles when the browser cannot load the file
     await p.getByRole("button", { name: "Setujui" }).click();
     await expect(dialog).toBeVisible();
     await expect(notPlayed).toHaveCount(0);
