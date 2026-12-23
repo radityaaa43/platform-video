@@ -4809,7 +4809,7 @@ components:
         purgeState: { type: string, enum: [available, purge_pending, purged], description: "Anything but available: the Take's file is gone or going (410 media_purged), so it is not played." }
     QCTake:
       type: object
-      required: [id, kind, brandId, brandName, clientName, shotId, shotRole, framing, action, dialogue, durationSeconds, campaignName, coreMessage, source, durationMs, createdAt, canReview, shotPosition, variantPosition, takeNumber, talking]
+      required: [id, kind, brandId, brandName, clientName, shotId, shotRole, framing, action, dialogue, durationSeconds, campaignName, coreMessage, source, durationMs, createdAt, canReview, shotPosition, variantPosition, takeNumber, talking, references]
       description: A video Take or keyframe still waiting for QC, with the Shot it answers and where it belongs.
       properties:
         id: { type: integer, format: int64 }
@@ -4834,6 +4834,17 @@ components:
         takeNumber: { type: integer, description: "The Take's number among the Takes of its kind of its Shot, oldest first." }
         talking: { type: boolean, description: "True for a Take of a Talking Shot, the only kind lip-sync applies to; a PASS needs no lip-sync for any other Take." }
         posterUrl: { type: string, description: "The Take's poster (a JPEG frame), under the same policy as its stream. Absent when it has none." }
+        references: { type: array, items: { $ref: "#/components/schemas/QCReference" }, description: "The Character, then the SKU reference file if the Shot pins one." }
+    QCReference:
+      type: object
+      required: [kind, name, version, media]
+      description: What a QC Reviewer compares the video with, in the version the Ad or the Shot pinned, never the latest.
+      properties:
+        kind: { type: string, enum: [character, sku] }
+        name: { type: string }
+        version: { type: integer, description: "The Character Version, or the version of the SKU's reference file." }
+        media: { type: string, enum: [image, video] }
+        previewUrl: { type: string, description: "The Character's master portrait or the SKU's reference file, under the policy of its library. Absent when the Brand cannot open it: Purged, or the portrait of an Agency-owned Character (ADR-0008)." }
     TakeReview:
       type: object
       required: [id, takeId, kind, result, mandateVersion]
@@ -5194,7 +5205,7 @@ components:
         height: { type: integer, description: Measured from the file. }
     QCVideoVersion:
       type: object
-      required: [id, brandId, brandName, clientName, campaignName, coreMessage, storyboardVersionId, variantPosition, version, origin, durationMs, sizeBytes, createdAt, canReview]
+      required: [id, brandId, brandName, clientName, campaignName, coreMessage, storyboardVersionId, variantPosition, version, origin, durationMs, sizeBytes, createdAt, canReview, references]
       description: A Video Version waiting for Final Video QC, with where it belongs.
       properties:
         id: { type: integer, format: int64 }
@@ -5213,6 +5224,7 @@ components:
         canReview: { type: boolean, description: "False when Segregation of Duties forbids this reviewer: they uploaded the External Finish." }
         posterUrl: { type: string, description: "The Video Version's poster (a JPEG frame), under the same policy as its stream. Absent when it has none." }
         external: { $ref: "#/components/schemas/ExternalFinish" }
+        references: { type: array, items: { $ref: "#/components/schemas/QCReference" }, description: "The Character, then each SKU reference file the Shots of its Storyboard Version pin." }
     VideoVersion:
       type: object
       required: [id, version, origin, checksum, sizeBytes, durationMs, createdAt, packageable, purgeState]

@@ -4606,6 +4606,20 @@ export interface components {
             talking: boolean;
             /** @description The Take's poster (a JPEG frame), under the same policy as its stream. Absent when it has none. */
             posterUrl?: string;
+            /** @description The Character, then the SKU reference file if the Shot pins one. */
+            references: components["schemas"]["QCReference"][];
+        };
+        /** @description What a QC Reviewer compares the video with, in the version the Ad or the Shot pinned, never the latest. */
+        QCReference: {
+            /** @enum {string} */
+            kind: "character" | "sku";
+            name: string;
+            /** @description The Character Version, or the version of the SKU's reference file. */
+            version: number;
+            /** @enum {string} */
+            media: "image" | "video";
+            /** @description The Character's master portrait or the SKU's reference file, under the policy of its library. Absent when the Brand cannot open it: Purged, or the portrait of an Agency-owned Character (ADR-0008). */
+            previewUrl?: string;
         };
         TakeReview: {
             /** Format: int64 */
@@ -5085,6 +5099,8 @@ export interface components {
             /** @description The Video Version's poster (a JPEG frame), under the same policy as its stream. Absent when it has none. */
             posterUrl?: string;
             external?: components["schemas"]["ExternalFinish"];
+            /** @description The Character, then each SKU reference file the Shots of its Storyboard Version pin. */
+            references: components["schemas"]["QCReference"][];
         };
         /**
          * @description An immutable video, numbered per Storyboard Version: assembled from its Selected Takes (it has a manifest) or an
