@@ -38,7 +38,7 @@ func intentJSON(i publication.Intent) map[string]any {
 		"variant":     map[string]any{"id": i.VariantID, "position": i.VariantPosition, "adId": i.AdID, "coreMessage": i.CoreMessage, "campaignId": i.CampaignID, "campaignName": i.CampaignName},
 		"localTime":   i.LocalTime.Time.Format("2006-01-02T15:04"),
 		"timeZone":    i.TimeZone,
-		"scheduledAt": i.ScheduledAt.Time.UTC(), "status": i.Status, "operationId": i.OperationID, "createdAt": i.CreatedAt.Time,
+		"scheduledAt": i.ScheduledAt.Time.UTC(), "status": i.Status, "publicationStatus": i.PublicationStatus(), "operationId": i.OperationID, "createdAt": i.CreatedAt.Time,
 		"holds": holds, "takedownTasks": tasks, "attempts": attempts, "automatic": i.Automatic,
 	}
 	if i.ExternalPostID.Valid {

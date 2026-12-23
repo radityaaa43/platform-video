@@ -133,6 +133,10 @@ describe("variantFacts", () => {
       { label: "Persetujuan", value: "Disetujui" },
       { label: "Publikasi", value: "Belum" },
     ]);
+    const published = (publicationStatus: PublicationStatus) => variantFacts({ state: "video_ready", video: { id: 1, version: 2 }, publicationStatus }).at(-1)!.value;
+    expect(published("approved")).toBe("Belum");
+    expect(published("upload_ready")).toBe("Siap diunggah manual");
+    expect(published("live")).toBe("Tayang");
     expect(variantFacts({ state: "video_ready", video: { id: 1, version: 1 } })).toEqual([
       { label: "QC", value: "Belum ditinjau" },
       { label: "Persetujuan", value: "Belum diajukan" },

@@ -3493,7 +3493,7 @@ components:
         to upload it and record proof; shown as "Siap diunggah manual"), sent (the channel accepted it), published (live;
         externalPostId is set; for a manual channel only after manualProof is recorded), failed (the channel refused it or could not
         process it) or uncertain (the outcome of a send is unknown and is reconciled before any retry).
-      required: [id, packageId, packageVersionId, version, account, variant, localTime, timeZone, scheduledAt, status, operationId, createdAt, automatic, holds, takedownTasks, attempts]
+      required: [id, packageId, packageVersionId, version, account, variant, localTime, timeZone, scheduledAt, status, publicationStatus, operationId, createdAt, automatic, holds, takedownTasks, attempts]
       properties:
         id: { type: integer, format: int64 }
         automatic: { type: boolean, description: "Made by Auto Publication when the package passed QC and Approval, with no Publisher; it is sent at once (timeZone UTC)." }
@@ -3521,6 +3521,7 @@ components:
         timeZone: { type: string, example: Asia/Jakarta }
         scheduledAt: { type: string, format: date-time, description: "The same moment in UTC." }
         status: { type: string, enum: [scheduled, held, upload_ready, sent, published, failed, uncertain] }
+        publicationStatus: { $ref: "#/components/schemas/PublicationStatus" }
         operationId: { type: string, description: "The key every send of this intent carries, so the channel can be asked whether a send reached it." }
         externalPostId: { type: string, description: "The channel's ID of the post, stored before the intent counts as published." }
         createdAt: { type: string, format: date-time }

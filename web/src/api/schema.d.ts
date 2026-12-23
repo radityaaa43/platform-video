@@ -3182,6 +3182,7 @@ export interface components {
             scheduledAt: string;
             /** @enum {string} */
             status: "scheduled" | "held" | "upload_ready" | "sent" | "published" | "failed" | "uncertain";
+            publicationStatus: components["schemas"]["PublicationStatus"];
             /** @description The key every send of this intent carries, so the channel can be asked whether a send reached it. */
             operationId: string;
             /** @description The channel's ID of the post, stored before the intent counts as published. */

@@ -94,7 +94,7 @@ func TestAPackageAndItsVariantHaveOneStatusThatAgreesWithTheDeliverableCount(t *
 	}
 	want := 0
 	packages, variants := map[int64]string{}, map[int64]row{}
-	names := map[int64]string{}
+	names, schedules := map[int64]string{}, map[int64]string{}
 	for _, r := range rows {
 		variantID, versions := w.variant(w.brandID, w.campaignID, 1, r.decision)
 		if r.intent != "" {
@@ -102,6 +102,12 @@ func TestAPackageAndItsVariantHaveOneStatusThatAgreesWithTheDeliverableCount(t *
 		}
 		id := w.id(`SELECT package_id FROM publication_package_versions WHERE id = $1`, versions[0])
 		packages[id], names[id], variants[variantID] = r.pkg, r.name, r
+		if r.intent != "" {
+			schedules[id] = r.pkg
+			if r.intent == "held" {
+				schedules[id] = "on_hold" // the schedule itself, also where a Revision Request decides the package
+			}
+		}
 		if r.delivered {
 			want++
 		}
@@ -116,6 +122,16 @@ func TestAPackageAndItsVariantHaveOneStatusThatAgreesWithTheDeliverableCount(t *
 			if p.PublicationStatus != packages[p.ID] {
 				t.Errorf("%s, %s: package status %q, want %q", who, names[p.ID], p.PublicationStatus, packages[p.ID])
 			}
+		}
+	}
+	// The schedule uses the same words.
+	intents, _, st := w.approver.intents(w.brandID)
+	if st != http.StatusOK || len(intents) != len(schedules) {
+		t.Fatalf("schedules: status %d, %s", st, w.approver.body)
+	}
+	for _, i := range intents {
+		if i.PublicationStatus != schedules[i.PackageID] {
+			t.Errorf("%s: schedule status %q, want %q", names[i.PackageID], i.PublicationStatus, schedules[i.PackageID])
 		}
 	}
 	// One package read alone says the same as the list.

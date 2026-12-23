@@ -193,15 +193,15 @@ export function variantStage(v: VariantView): { label: string; tone: Tone; tab: 
 }
 const qcText = { PASS: "Lulus", FAIL: "Gagal" } as const;
 const approvalText = { pending: "Menunggu", approved: "Disetujui", revision_requested: "Perlu revisi", not_required: "Tidak diperlukan" } as const;
-const publicationText = { scheduled: "Terjadwal", published: "Tayang" } as const;
-/** QC, approval and publication of a Variant's newest Video Version as card facts; none before it has a Video Version. */
+const beforeSchedule = ["draft", "waiting_for_approval", "revision_requested", "approved"];
+/** QC and approval of a Variant's newest Video Version and the publication of its packages as card facts; none before it has a Video Version. */
 export function variantFacts(v: VariantView): { label: string; value: string }[] {
   const video = v.video;
   if (!video) return [];
   return [
     { label: "QC", value: video.qc ? qcText[video.qc] : "Belum ditinjau" },
     { label: "Persetujuan", value: video.approval ? approvalText[video.approval] : "Belum diajukan" },
-    { label: "Publikasi", value: video.publication ? publicationText[video.publication] : "Belum" },
+    { label: "Publikasi", value: v.publicationStatus && !beforeSchedule.includes(v.publicationStatus) ? publicationStatus[v.publicationStatus].label : "Belum" },
   ];
 }
 

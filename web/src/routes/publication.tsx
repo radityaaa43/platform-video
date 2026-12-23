@@ -16,12 +16,12 @@ import { Field, FieldError, FieldGroup, FieldLabel } from "@/design-system/ui/fi
 import { Input } from "@/design-system/ui/input";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/design-system/ui/select";
 import { toast } from "@/design-system/ui/sonner";
+import { useIsReadOnly } from "@/lib/brand-roles";
 import { errorMessage, holdReason } from "@/messages";
 import { AutoPublicationNote } from "@/routes/package-panel";
 import {
   autoSkipped,
   channelLabel,
-  intentPublicationStatus,
   intentStatusNote,
   localWhen,
   readiness,
@@ -98,7 +98,8 @@ const packageLink = (brandId: number, p: PublicationPackage) => `/brands/${brand
 /** A Brand's accounts at a glance and the Publication Packages made for them; the accounts themselves are managed in the Brand settings. */
 export function PublicationPage() {
   const { brand, canSchedule, autoPublication, accounts, packages, intents } = useLoaderData<typeof publicationLoader>();
-  const skipped = autoPublication ? autoSkipped(packages, intents, accounts) : [];
+  const readOnly = useIsReadOnly(brand.id);
+  const skipped = autoPublication && !readOnly ? autoSkipped(packages, intents, accounts) : [];
   const { current, previous } = splitSuperseded(packages);
   const channels = (["instagram", "tiktok"] as const).filter((c) => packages.some((p) => p.account.channel === c));
   return (
@@ -205,7 +206,7 @@ function IntentRow({ brandId, intent, canSchedule }: { brandId: number; intent: 
   useEffect(() => {
     if (done) toast(done);
   }, [done]);
-  const note = intentStatusNote[intent.status];
+  const note = useIsReadOnly(brandId) ? undefined : intentStatusNote[intent.status]; // what staff do next
   return (
     <DataListRow
       title={intent.variant.coreMessage}
@@ -237,7 +238,7 @@ function IntentRow({ brandId, intent, canSchedule }: { brandId: number; intent: 
       }
       trailing={
         <>
-          <PublicationStatusBadge status={intentPublicationStatus[intent.status]} />
+          <PublicationStatusBadge status={intent.publicationStatus} />
           {intent.status === "published" ? (
             <Link to={`/brands/${brandId}/posts/${intent.id}`} className={buttonVariants({ variant: "outline", size: "sm", className: "max-md:h-11" })}>
               Lihat postingan

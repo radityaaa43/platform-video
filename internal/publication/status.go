@@ -25,7 +25,7 @@ const (
 )
 
 // statusOf is the status of a package version from its approval state ("" for a draft) and its Publication Intent ("" without
-// one). A Revision Request outranks the intent: the version cannot go live, and it is not a Deliverable.
+// one). A Revision Request outranks the intent, a live Post included: the version no longer counts as a Deliverable.
 func statusOf(approval, intent string) string {
 	switch approval {
 	case "":
@@ -61,6 +61,9 @@ func (p Package) PublicationStatus() string {
 	}
 	return statusOf(p.Approval.State, p.IntentStatus)
 }
+
+// PublicationStatus is the state of this schedule, in the words its package uses.
+func (i Intent) PublicationStatus() string { return statusOf("approved", i.Status) }
 
 // furthest orders the statuses of a Variant's packages: the Variant takes the first one any of them has.
 var furthest = []string{StatusLive, StatusSending, StatusUncertain, StatusUploadReady, StatusScheduled, StatusOnHold, StatusFailed, StatusApproved, StatusRevisionRequested, StatusWaiting}

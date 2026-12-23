@@ -1,5 +1,4 @@
 import type { components } from "@/api/schema";
-import type { PublicationStatus } from "@/lib/publication-status";
 
 export type PublicationPackage = components["schemas"]["PublicationPackage"];
 export type BrandAccount = components["schemas"]["BrandAccount"];
@@ -112,17 +111,6 @@ export function splitSuperseded(packages: PublicationPackage[]): { current: Publ
   const isCurrent = (p: PublicationPackage) => p.videoVersionNumber === newest.get(p.variant.id);
   return { current: packages.filter(isCurrent), previous: packages.filter((p) => !isCurrent(p)) };
 }
-
-/** An intent's own state in the words its package uses. */
-export const intentPublicationStatus: Record<PublicationIntent["status"], PublicationStatus> = {
-  scheduled: "scheduled",
-  held: "on_hold",
-  upload_ready: "upload_ready",
-  sent: "sending",
-  published: "live",
-  failed: "failed",
-  uncertain: "uncertain",
-};
 
 export const intentStatusNote: Partial<Record<PublicationIntent["status"], string>> = {
   held: "Tidak dikirim karena pemeriksaan terakhir gagal. Perbaiki penyebabnya, lalu jadwalkan lagi.",

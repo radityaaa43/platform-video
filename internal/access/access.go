@@ -135,7 +135,7 @@ const (
 	ConnectAccounts                          // connect, renew and revoke a Brand's Instagram account through OAuth: Account Manager and Publisher
 	SchedulePublication                      // schedule a package, retry an uncertain publish and close a Takedown Task: Account Manager and Publisher
 	EnterMetrics                             // enter Metric Snapshots by hand on a Post: Account Manager and Publisher
-	ReadProductionNotes                      // see internal production notes, such as a Character's physical description: Agency staff roles only
+	ReadProductionNotes                      // see internal production notes, such as a Character's physical description and gate evidence, and who on the staff did what: Agency staff roles only
 	ManageBrandKit                           // add licensed music to the Brand Kit: Account Manager only
 )
 
