@@ -300,7 +300,7 @@ _Avoid_: watermark, label AI
 
 ## UI labels
 
-The words the product UI shows for these terms, decided by the owner on 2026-12-23. Every other term above appears in the UI in English as written. Code, API names and docs always use the domain term, and _Avoid_ lists apply to them, not to these labels.
+The words the product UI shows for these terms, decided by the owner on 2026-12-23. Every other term keeps the wording the UI already uses: English for trade terms and roles (Client, Brand, Campaign, SKU, Shot, Take, Character, Voice, Scene, Editor), Indonesian where a label already exists (**Approval** is "Persetujuan"). Code, API names and docs always use the domain term, and _Avoid_ lists apply to them, not to these labels.
 
 | Domain term | UI label | English gloss |
 |---|---|---|
