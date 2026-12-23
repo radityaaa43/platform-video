@@ -81,7 +81,7 @@ type qcCostJSON struct {
 	AutomatedQC totalsJSON `json:"automatedQC"`
 }
 
-// qcCost is the Campaign's cost as its detail view gives it to an Account Manager.
+// qcCost is the Campaign's cost as its detail view gives it to an Agency Admin; call adminOpensCampaigns first.
 func (f *autoFixture) qcCost() qcCostJSON {
 	f.e.t.Helper()
 	var one struct {
@@ -89,8 +89,8 @@ func (f *autoFixture) qcCost() qcCostJSON {
 			Cost *qcCostJSON `json:"cost"`
 		} `json:"campaign"`
 	}
-	if st := f.manager.do("GET", fmt.Sprintf("/api/v1/brands/%d/campaigns/%d", f.brandID, f.campaignID), nil, &one); st != http.StatusOK || one.Campaign.Cost == nil {
-		f.e.t.Fatalf("Campaign detail: status %d, %s", st, f.manager.body)
+	if st := f.admin.do("GET", fmt.Sprintf("/api/v1/brands/%d/campaigns/%d", f.brandID, f.campaignID), nil, &one); st != http.StatusOK || one.Campaign.Cost == nil {
+		f.e.t.Fatalf("Campaign detail: status %d, %s", st, f.admin.body)
 	}
 	return *one.Campaign.Cost
 }
@@ -107,6 +107,7 @@ func TestALiveAutomatedQCCallIsChargedAtTheUsageClaudeReportsWithItsReview(t *te
 		t.Fatalf("%d calls to Claude for %d automated reviews", sent.Load(), reviews)
 	}
 	// Each call is priced from the usage Claude reported; the estimate, a ceiling, stays beside it.
+	f.adminOpensCampaigns()
 	c := f.qcCost()
 	if c.AutomatedQC.ActualMicros != int64(reviews)*claudeCallMicros || c.AutomatedQC.EstimatedMicros < int64(reviews)*claudeMaxAnswerMicros {
 		t.Errorf("Automated QC cost %+v for %d calls, want actual %d", c.AutomatedQC, reviews, int64(reviews)*claudeCallMicros)
@@ -123,9 +124,9 @@ func TestALiveAutomatedQCCallIsChargedAtTheUsageClaudeReportsWithItsReview(t *te
 			} `json:"variants"`
 		} `json:"ads"`
 	}
-	if st := f.manager.do("GET", fmt.Sprintf("/api/v1/brands/%d/campaigns/%d/ads", f.brandID, f.campaignID), nil, &ads); st != http.StatusOK ||
+	if st := f.admin.do("GET", fmt.Sprintf("/api/v1/brands/%d/campaigns/%d/ads", f.brandID, f.campaignID), nil, &ads); st != http.StatusOK ||
 		len(ads.Ads) != 1 || ads.Ads[0].Cost == nil || len(ads.Ads[0].Variants) != 1 || ads.Ads[0].Variants[0].Cost == nil {
-		t.Fatalf("Ad list: status %d, %s", st, f.manager.body)
+		t.Fatalf("Ad list: status %d, %s", st, f.admin.body)
 	}
 	ad := ads.Ads[0]
 	if *ad.Cost != c {
@@ -150,6 +151,7 @@ func TestAnAmbiguousAutomatedQCCallIsChargedAtItsEstimateAndNeverRetried(t *test
 	if n := f.e.count(`SELECT count(*) FROM take_reviews WHERE brand_id = $1`, f.brandID); n != 0 {
 		t.Errorf("%d reviews from calls with no answer", n)
 	}
+	f.adminOpensCampaigns()
 	if c := f.qcCost().AutomatedQC; c.ActualMicros != 0 || c.EstimatedMicros < int64(jobs)*claudeMaxAnswerMicros {
 		t.Errorf("Automated QC cost %+v for %d unanswered calls, want each at its estimate", c, jobs)
 	}
@@ -165,6 +167,7 @@ func TestAnAutomatedQCCallRefusedOverTheCeilingChargesNothing(t *testing.T) {
 	if sent.Load() != 0 {
 		t.Errorf("%d calls sent over the ceiling", sent.Load())
 	}
+	f.adminOpensCampaigns()
 	if c := f.qcCost().AutomatedQC; c != (totalsJSON{}) {
 		t.Errorf("Automated QC cost %+v, want nothing", c)
 	}

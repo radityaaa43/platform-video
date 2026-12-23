@@ -282,7 +282,7 @@ export function DashboardPage() {
         </Section>
       ) : null}
       {brands.length || Object.keys(query).length ? <CampaignSection board={board} brands={brands} query={query} /> : null}
-      {costs ? (
+      {costs?.total ? (
         <Section title="Biaya">
           <p className="max-w-[70ch] text-pretty text-muted-foreground">
             Biaya hanya informasi dan tidak pernah menghentikan produksi. Total per Client, Brand, Campaign, dan Variant ada di halamannya masing-masing.

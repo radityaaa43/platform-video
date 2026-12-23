@@ -2,7 +2,7 @@ import { PlusIcon } from "lucide-react";
 import { redirect, useLoaderData, type ActionFunctionArgs } from "react-router";
 
 import { api } from "@/api/client";
-import { CostLabel } from "@/design-system/components/cost-label";
+import { CostLabel, hasCost } from "@/design-system/components/cost-label";
 import { DataList, DataListRow } from "@/design-system/components/data-list";
 import { EmptyState } from "@/design-system/components/empty-state";
 import { Monogram, monogramTiles } from "@/design-system/components/monogram";
@@ -58,7 +58,7 @@ export function ClientsPage() {
       ) : (
         <DataList>
           {clients.map((c) => (
-            <DataListRow key={c.id} to={`/clients/${c.id}`} leading={<Monogram id={c.id} name={c.name} tile={tiles.get(c.id)} />} title={c.name} trailing={<><span>{`${c.brandCount} Brand`}</span><CostLabel totals={c.cost} /></>} />
+            <DataListRow key={c.id} to={`/clients/${c.id}`} leading={<Monogram id={c.id} name={c.name} tile={tiles.get(c.id)} />} title={c.name} trailing={<><span>{`${c.brandCount} Brand`}</span>{hasCost(c.cost) ? <CostLabel totals={c.cost} /> : null}</>} />
           ))}
         </DataList>
       )}

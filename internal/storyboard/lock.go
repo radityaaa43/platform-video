@@ -33,7 +33,7 @@ func (*GateError) Error() string { return "storyboard version gate not passed" }
 
 // PlanShot is what locking asks production to do for one Shot. RenderJobs is 0 and NotChargedAgain true when another
 // locked version already produces the Shot. RenderJobs is also 0 for a Real Footage Shot, which takes an imported clip.
-// EstimatedMicros is nil for roles that may not see cost.
+// EstimatedMicros is nil for roles that may not lock.
 type PlanShot struct {
 	ShotID          int64
 	Position        int32
@@ -50,7 +50,7 @@ type PlanEstimate struct {
 
 // Plan is the Render Jobs a Storyboard Version's lock implies: the keyframe candidates of each Shot and its action job
 // by Production Route (production.PlanFor), and none for a Shot another locked version already produces. The preview
-// is computed, never stored; the lock then creates exactly these jobs. Estimate is nil for roles that may not see cost.
+// is computed, never stored; the lock then creates exactly these jobs. Estimate is nil for roles that may not lock.
 type Plan struct {
 	RenderJobs int32
 	Estimate   *PlanEstimate
@@ -66,7 +66,6 @@ func (s *Service) plan(ctx context.Context, q *db.Queries, v VersionView) (Plan,
 	if err != nil {
 		return Plan{}, err
 	}
-	cost := canDo(v.Brand, access.ReadCost)
 	out := Plan{Shots: make([]PlanShot, len(v.Shots))}
 	var total int64
 	for i, sh := range v.Shots {
@@ -77,14 +76,14 @@ func (s *Service) plan(ctx context.Context, q *db.Queries, v VersionView) (Plan,
 			p.RenderJobs = steps.Jobs()
 			micros = steps.Micros(s.estimator(), int(sh.DurationSeconds))
 		}
-		if cost {
+		if v.CanManage {
 			p.EstimatedMicros = &micros
 		}
 		out.RenderJobs += p.RenderJobs
 		total += micros
 		out.Shots[i] = p
 	}
-	if cost {
+	if v.CanManage {
 		out.Estimate = &PlanEstimate{Currency: "USD", Micros: total}
 	}
 	return out, nil

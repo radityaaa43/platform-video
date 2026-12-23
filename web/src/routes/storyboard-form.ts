@@ -60,7 +60,7 @@ export async function createStoryboard(brandId: number, campaignId: number, form
   return { errors, retry: retryable.includes(error?.error ?? "") };
 }
 
-/** What an AI draft cost, for the roles that may see cost: the actual price and the estimate, information only. */
+/** What an AI draft cost, for Agency staff: the actual price and the estimate, information only. */
 export function draftCostText(d: { estimatedMicros: number; actualMicros: number }) {
   return `${money(d.actualMicros)} (perkiraan ${money(d.estimatedMicros)})`;
 }

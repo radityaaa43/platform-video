@@ -99,8 +99,18 @@ func newCostFixture(t *testing.T) *costFixture {
 	return f
 }
 
+// adminOpensCampaigns gives the Agency Admin the least role on the Brand: the totals come from being Agency Admin, the role
+// only opens the Campaign that carries them.
+func (f *campaignFixture) adminOpensCampaigns() {
+	f.e.t.Helper()
+	if st := f.admin.grant(f.brandID, adminEmail, "client_viewer"); st != http.StatusNoContent {
+		f.e.t.Fatalf("self-assignment: status %d, %s", st, f.admin.body)
+	}
+}
+
 func TestCostTotalsChargeASharedShotOnceAndNeverSumItIntoAVariant(t *testing.T) {
 	f := newCostFixture(t)
+	f.adminOpensCampaigns()
 	path := fmt.Sprintf("/api/v1/brands/%d/campaigns", f.brandID)
 
 	var camp struct {
@@ -108,8 +118,8 @@ func TestCostTotalsChargeASharedShotOnceAndNeverSumItIntoAVariant(t *testing.T) 
 			Cost *sharedTotalsJSON `json:"cost"`
 		} `json:"campaigns"`
 	}
-	if st := f.manager.do("GET", path, nil, &camp); st != http.StatusOK || len(camp.Campaigns) != 1 || camp.Campaigns[0].Cost == nil {
-		t.Fatalf("campaign list: status %d, %s", st, f.manager.body)
+	if st := f.admin.do("GET", path, nil, &camp); st != http.StatusOK || len(camp.Campaigns) != 1 || camp.Campaigns[0].Cost == nil {
+		t.Fatalf("campaign list: status %d, %s", st, f.admin.body)
 	}
 	if c := camp.Campaigns[0].Cost; c.totalsJSON != f.whole || c.SharedShots != f.shared {
 		t.Errorf("Campaign list total %+v, want %+v with shared Shots %+v", c, f.whole, f.shared)
@@ -119,8 +129,8 @@ func TestCostTotalsChargeASharedShotOnceAndNeverSumItIntoAVariant(t *testing.T) 
 			Cost *sharedTotalsJSON `json:"cost"`
 		} `json:"campaign"`
 	}
-	if st := f.manager.do("GET", fmt.Sprintf("%s/%d", path, f.campaignID), nil, &one); st != http.StatusOK || one.Campaign.Cost == nil || one.Campaign.Cost.totalsJSON != f.whole {
-		t.Errorf("Campaign detail: status %d, %s", st, f.manager.body)
+	if st := f.admin.do("GET", fmt.Sprintf("%s/%d", path, f.campaignID), nil, &one); st != http.StatusOK || one.Campaign.Cost == nil || one.Campaign.Cost.totalsJSON != f.whole {
+		t.Errorf("Campaign detail: status %d, %s", st, f.admin.body)
 	}
 
 	var ads struct {
@@ -132,15 +142,15 @@ func TestCostTotalsChargeASharedShotOnceAndNeverSumItIntoAVariant(t *testing.T) 
 			} `json:"variants"`
 		} `json:"ads"`
 	}
-	if st := f.other.do("GET", fmt.Sprintf("%s/%d/ads", path, f.campaignID), nil, &ads); st != http.StatusOK || len(ads.Ads) != 1 || ads.Ads[0].Cost == nil {
-		t.Fatalf("Ad list: status %d, %s", st, f.other.body)
+	if st := f.admin.do("GET", fmt.Sprintf("%s/%d/ads", path, f.campaignID), nil, &ads); st != http.StatusOK || len(ads.Ads) != 1 || ads.Ads[0].Cost == nil {
+		t.Fatalf("Ad list: status %d, %s", st, f.admin.body)
 	}
 	ad := ads.Ads[0]
 	if ad.Cost.totalsJSON != f.whole || ad.Cost.SharedShots != f.shared {
 		t.Errorf("Ad total %+v, want %+v with shared Shots %+v", ad.Cost, f.whole, f.shared)
 	}
 	if len(ad.Variants) != 2 || ad.Variants[0].Cost == nil || *ad.Variants[0].Cost != f.own1 || ad.Variants[1].Cost == nil || *ad.Variants[1].Cost != f.own2 {
-		t.Errorf("Variant totals %s, want only their own Shots %+v and %+v", f.other.body, f.own1, f.own2)
+		t.Errorf("Variant totals %s, want only their own Shots %+v and %+v", f.admin.body, f.own1, f.own2)
 	}
 	if got := ad.Variants[0].Cost.ActualMicros + ad.Variants[1].Cost.ActualMicros + ad.Cost.SharedShots.ActualMicros; got != ad.Cost.ActualMicros {
 		t.Errorf("Variants and shared Shots add up to %d, the Ad total is %d: something was counted twice or not at all", got, ad.Cost.ActualMicros)
@@ -178,13 +188,6 @@ func TestCostTotalsReachClientsBrandsAndTheBrandOverviewAndAgencyOverheadStaysAp
 	if clients.AgencyOverhead == nil || *clients.AgencyOverhead != (totalsJSON{700, 650}) {
 		t.Errorf("Agency Admin sees Agency Overhead %+v, want {700 650}", clients.AgencyOverhead)
 	}
-	var cm struct {
-		Total totalsJSON `json:"total"`
-	}
-	if st := f.manager.do("GET", "/api/v1/clients", nil, &cm); st != http.StatusOK || strings.Contains(f.manager.body, "agencyOverhead") || cm.Total != f.whole {
-		t.Errorf("Account Manager: status %d, %s", st, f.manager.body)
-	}
-
 	var detail struct {
 		Cost   *totalsJSON `json:"cost"`
 		Brands []struct {
@@ -199,68 +202,68 @@ func TestCostTotalsReachClientsBrandsAndTheBrandOverviewAndAgencyOverheadStaysAp
 		t.Errorf("Brand cards on the Client page: %s", f.admin.body)
 	}
 
+	var overview struct {
+		Cost *totalsJSON `json:"cost"`
+	}
+	if st := f.admin.do("GET", brand+"/members", nil, &overview); st != http.StatusOK || overview.Cost == nil || *overview.Cost != f.whole {
+		t.Errorf("Brand overview: status %d, %s", st, f.admin.body)
+	}
+	// The totals open no production material: without a Brand role its Campaigns stay unknown.
+	if st := f.admin.do("GET", brand+"/campaigns", nil, nil); st != http.StatusNotFound {
+		t.Errorf("Agency Admin without a role reads the Campaigns: status %d, want 404", st)
+	}
+
 	var mine struct {
 		Brands []struct {
 			Cost *totalsJSON `json:"cost"`
 		} `json:"brands"`
 	}
-	if st := f.manager.do("GET", "/api/v1/brands", nil, &mine); st != http.StatusOK || len(mine.Brands) != 1 || mine.Brands[0].Cost == nil || *mine.Brands[0].Cost != f.whole {
-		t.Errorf("my Brands: status %d, %s", st, f.manager.body)
-	}
-	var overview struct {
-		Cost *totalsJSON `json:"cost"`
-	}
-	if st := f.manager.do("GET", brand+"/members", nil, &overview); st != http.StatusOK || overview.Cost == nil || *overview.Cost != f.whole {
-		t.Errorf("Brand overview: status %d, %s", st, f.manager.body)
+	f.adminOpensCampaigns()
+	if st := f.admin.do("GET", "/api/v1/brands", nil, &mine); st != http.StatusOK || len(mine.Brands) != 1 || mine.Brands[0].Cost == nil || *mine.Brands[0].Cost != f.whole {
+		t.Errorf("my Brands: status %d, %s", st, f.admin.body)
 	}
 }
 
-func TestBrandApproverAndClientViewerResponsesCarryNoCostFieldAtAll(t *testing.T) {
+// Totals are the Agency Admin's alone (ADR 0013): for every Brand role the fields are absent, never zero. Whoever may start
+// paid generation, and nobody else, still reads its estimate first.
+func TestNoBrandRoleSeesACostTotalAndOnlyThoseWhoStartGenerationSeeItsEstimate(t *testing.T) {
 	f := newCostFixture(t)
 	brand := fmt.Sprintf("/api/v1/brands/%d", f.brandID)
 	campaign := fmt.Sprintf("%s/campaigns/%d", brand, f.campaignID)
-	for name, who := range map[string]*browser{"Brand Approver": f.approver, "Client Viewer": f.viewer} {
-		for _, path := range []string{"/api/v1/brands", brand + "/campaigns", campaign, campaign + "/ads"} {
-			if st := who.do("GET", path, nil, nil); st != http.StatusOK {
-				t.Errorf("%s GET %s: status %d", name, path, st)
+	draftAd := f.ad(f.other, "Pesan berikutnya", 1)
+	draft := storyboardPath(f.brandID, draftAd.Ad.Variants[0].StoryboardVersionID)
+	for role, c := range map[string]struct {
+		who     *browser
+		starts  bool // may create and lock a storyboard, which starts paid generation
+		clients bool // may open Clients and the Brand overview
+	}{
+		"Account Manager": {who: f.manager, starts: true, clients: true},
+		"Editor":          {who: f.other, starts: true},
+		"QC Reviewer":     {who: f.keyframeQC},
+		"Publisher":       {who: f.e.joined(f.admin, f.brandID, "publisher@mitra.test", "publisher")},
+		"Brand Approver":  {who: f.approver},
+		"Client Viewer":   {who: f.viewer},
+	} {
+		paths := []string{"/api/v1/brands", brand + "/campaigns", campaign, campaign + "/ads", fmt.Sprintf("%s/ads/%d", campaign, draftAd.Ad.ID)}
+		if c.clients {
+			paths = append(paths, "/api/v1/clients", fmt.Sprintf("/api/v1/clients/%d", f.clientID), brand+"/members")
+		} else if st := c.who.do("GET", "/api/v1/clients", nil, nil); st != http.StatusForbidden {
+			t.Errorf("%s GET /clients: status %d, want 403", role, st)
+		}
+		for _, path := range paths {
+			if st := c.who.do("GET", path, nil, nil); st != http.StatusOK {
+				t.Errorf("%s GET %s: status %d", role, path, st)
 			}
-			if strings.Contains(who.body, "cost") || strings.Contains(strings.ToLower(who.body), "micros") || strings.Contains(who.body, "sharedShots") {
-				t.Errorf("%s GET %s carries cost: %s", name, path, who.body)
+			for _, field := range []string{`"cost"`, `"total"`, `"agencyOverhead"`, `"sharedShots"`, `"actualMicros"`} {
+				if strings.Contains(c.who.body, field) {
+					t.Errorf("%s GET %s carries %s: %s", role, path, field, c.who.body)
+				}
 			}
 		}
-		var ads struct {
-			Ads []struct {
-				ID int64 `json:"id"`
-			} `json:"ads"`
+		for _, path := range []string{campaign + "/ads", draft} {
+			if st := c.who.do("GET", path, nil, nil); st != http.StatusOK || strings.Contains(c.who.body, `"estimate"`) != c.starts {
+				t.Errorf("%s GET %s: status %d, estimate shown %t, want %t", role, path, st, !c.starts, c.starts)
+			}
 		}
-		who.do("GET", campaign+"/ads", nil, &ads)
-		if len(ads.Ads) != 1 {
-			t.Fatalf("%s: %d Ads", name, len(ads.Ads))
-		}
-		if st := who.do("GET", fmt.Sprintf("%s/ads/%d", campaign, ads.Ads[0].ID), nil, nil); st != http.StatusOK || strings.Contains(strings.ToLower(who.body), "micros") || strings.Contains(who.body, "cost") {
-			t.Errorf("%s Ad detail: status %d, %s", name, st, who.body)
-		}
-		if st := who.do("GET", "/api/v1/clients", nil, nil); st != http.StatusForbidden {
-			t.Errorf("%s GET /clients: status %d, want 403", name, st)
-		}
-	}
-}
-
-func TestAnAccountManagerHoldingOnlyAnApproverRoleOnABrandSeesNoCostOnItsCard(t *testing.T) {
-	f := newCostFixture(t)
-	am := f.e.signedIn("am2@mitra.test", "account_manager")
-	if st := f.admin.grant(f.brandID, "am2@mitra.test", "brand_approver"); st >= 300 {
-		t.Fatalf("grant: status %d, %s", st, f.admin.body)
-	}
-	var detail struct {
-		Brands []struct {
-			Cost *totalsJSON `json:"cost"`
-		} `json:"brands"`
-	}
-	if st := am.do("GET", fmt.Sprintf("/api/v1/clients/%d", f.clientID), nil, &detail); st != http.StatusOK || len(detail.Brands) != 1 {
-		t.Fatalf("Client page: status %d, %s", st, am.body)
-	}
-	if detail.Brands[0].Cost != nil {
-		t.Errorf("the Brand card carries cost for a role that may not see it: %s", am.body)
 	}
 }

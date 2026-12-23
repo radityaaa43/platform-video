@@ -119,13 +119,13 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [clients, total]
+                required: [clients]
                 properties:
                   clients:
                     type: array
                     items: { $ref: "#/components/schemas/ClientSummary" }
                   total:
-                    description: The cost of every Brand the user may see cost for, Agency Overhead excluded.
+                    description: The cost of every Brand, Agency Overhead excluded. Only for an Agency Admin; omitted for everyone else.
                     allOf: [{ $ref: "#/components/schemas/CostTotals" }]
                   agencyOverhead:
                     description: Agency Overhead, which belongs to no Brand or Client. Only for an Agency Admin; omitted for everyone else.
@@ -2884,8 +2884,8 @@ paths:
       operationId: listAds
       summary: |
         The Ads of a Campaign with their Variants, newest first. Every role assigned on the Brand reads them. The
-        information-only cost estimate for a new storyboard is present only for roles that may see cost (not a Brand
-        Approver or Client Viewer). Another Brand's Campaign, or a missing one, is 404.
+        information-only cost estimate for a new storyboard is present only for roles that may create one (Editor and
+        Account Manager). Another Brand's Campaign, or a missing one, is 404.
       responses:
         "200":
           description: The Ads.
@@ -2954,8 +2954,8 @@ paths:
       summary: |
         A Storyboard Version, draft or locked: its Shots in order, the timeline total and the Campaign target. `options`
         (the Ad's SKUs with their reference files, the Brand's Scene versions and Approved Claims) is present only for roles
-        that may edit a draft. `plan` is the Render Jobs the lock implies (or implied). Cost appears in it only for roles
-        that may see cost. Every role assigned on the Brand reads it; another Brand's version is 404.
+        that may edit a draft. `plan` is the Render Jobs the lock implies (or implied). Its estimate appears only for
+        roles that may lock (Editor and Account Manager). Every role assigned on the Brand reads it; another Brand's version is 404.
       responses:
         "200":
           description: The Storyboard Version.
@@ -3794,7 +3794,7 @@ components:
       properties:
         brand: { $ref: "#/components/schemas/Brand" }
         cost:
-          description: The Brand's cost, information only (ADR 0013). Omitted for a role that may not see cost.
+          description: The Brand's cost, information only (ADR 0013). Only for an Agency Admin; omitted for everyone else.
           allOf: [{ $ref: "#/components/schemas/CostTotals" }]
         invitableRoles:
           type: array
@@ -3906,7 +3906,7 @@ components:
       type: object
       description: |
         Cost in millionths of US$, summed from Cost Entries. Information only; it never blocks production (ADR 0013).
-        Only Agency staff roles receive it: for a Brand Approver or Client Viewer the field is left out, never zero.
+        Only an Agency Admin receives a total, whatever their Brand roles: for everyone else the field is left out, never zero.
         Agency Overhead (costs that belong to no single Brand) is never part of a Brand or Client total.
       required: [estimatedMicros, actualMicros]
       properties:
@@ -3926,12 +3926,14 @@ components:
             automatedQC: { $ref: "#/components/schemas/CostTotals" }
     ClientSummary:
       type: object
-      required: [id, name, brandCount, cost]
+      required: [id, name, brandCount]
       properties:
         id: { type: integer, format: int64 }
         name: { type: string }
         brandCount: { type: integer, description: Only Brands the user may see. }
-        cost: { $ref: "#/components/schemas/CostTotals" }
+        cost:
+          description: The Client's cost. Only for an Agency Admin; omitted for everyone else.
+          allOf: [{ $ref: "#/components/schemas/CostTotals" }]
     Brand:
       type: object
       required: [id, clientId, name]
@@ -3951,7 +3953,7 @@ components:
           type: array
           items: { $ref: "#/components/schemas/BrandRole" }
         cost:
-          description: The Brand's cost. Omitted for a role that may not see cost.
+          description: The Brand's cost. Only for an Agency Admin; omitted for everyone else.
           allOf: [{ $ref: "#/components/schemas/CostTotals" }]
     SearchHit:
       type: object
@@ -4303,7 +4305,7 @@ components:
           description: Months media is kept after the contract ends. null clears it. 400 invalid_input names it in fields when it is not a positive whole number.
     ClientDetail:
       type: object
-      required: [id, name, contractEndDate, retentionMonths, cost, brands]
+      required: [id, name, contractEndDate, retentionMonths, brands]
       properties:
         id: { type: integer, format: int64 }
         name: { type: string }
@@ -4316,7 +4318,7 @@ components:
           format: int32
           description: The Retention Policy's retention months; null when not set.
         cost:
-          description: The total of the Brands the user may see cost for.
+          description: The total of the Client's Brands. Only for an Agency Admin; omitted for everyone else.
           allOf: [{ $ref: "#/components/schemas/CostTotals" }]
         brands:
           type: array
@@ -4329,7 +4331,7 @@ components:
                   campaignCount: { type: integer, description: The Brand's Campaigns. }
                   approvalCount: { type: integer, description: Submitted Publication Packages whose newest version still waits for its Approval. }
                   cost:
-                    description: The Brand's cost. Omitted for a Brand on which the user holds no role that may see cost.
+                    description: The Brand's cost. Only for an Agency Admin; omitted for everyone else.
                     allOf: [{ $ref: "#/components/schemas/CostTotals" }]
     ClaimScope:
       type: object
@@ -4541,7 +4543,7 @@ components:
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
         cost:
-          description: The Campaign's cost, with its shared Shots. Omitted for a role that may not see cost.
+          description: The Campaign's cost, with its shared Shots. Only for an Agency Admin; omitted for everyone else.
           allOf: [{ $ref: "#/components/schemas/SharedCostTotals" }]
     BrandCampaigns:
       type: object
@@ -4581,7 +4583,7 @@ components:
         shots: { type: integer }
         state: { type: string, enum: [draft, locked, video_ready], description: "How far the latest Storyboard Version has come. video_ready needs a Video Version and a role that may see video; others read locked." }
         cost:
-          description: The cost of the Shots this Variant owns, never the shared ones. Omitted for a role that may not see cost.
+          description: The cost of the Shots this Variant owns, never the shared ones. Only for an Agency Admin; omitted for everyone else.
           allOf: [{ $ref: "#/components/schemas/CostTotals" }]
         video: { $ref: "#/components/schemas/VariantVideo" }
     VariantVideo:
@@ -4608,7 +4610,7 @@ components:
           type: array
           items: { $ref: "#/components/schemas/Variant" }
         cost:
-          description: The Ad's cost, with its shared Shots charged once. Omitted for a role that may not see cost.
+          description: The Ad's cost, with its shared Shots charged once. Only for an Agency Admin; omitted for everyone else.
           allOf: [{ $ref: "#/components/schemas/SharedCostTotals" }]
     StoryboardEstimate:
       type: object
@@ -4767,7 +4769,7 @@ components:
       required: [renderJobs, shots]
       description: |
         What locking this version asks production to do: the keyframe candidates of each Shot and its action job by Production
-        Route (none for Real Footage, which takes an imported clip). A Shot another locked version already produces is not charged again. Cost fields are absent for roles that may not see cost.
+        Route (none for Real Footage, which takes an imported clip). A Shot another locked version already produces is not charged again. The estimates are absent for roles that may not lock.
       properties:
         renderJobs: { type: integer, description: The new Render Jobs. }
         estimate:
@@ -5019,7 +5021,7 @@ components:
       required: [renderJobs, takes, pending, shots, canExtendLimit, otherVariants]
       description: |
         The Render Jobs and Takes of a locked version's Shots. Present only for a locked version and only for roles that
-        may see cost (Agency staff), never for a Brand Approver or Client Viewer (ADR 0013). Production starts when the version
+        may see production (Agency staff), never for a Brand Approver or Client Viewer. Production starts when the version
         is locked; the page polls this until every job has ended.
       properties:
         renderJobs:
@@ -5383,7 +5385,7 @@ components:
         draftedByAi: { type: boolean, description: "The script planner drafted this version. An Editor must review and lock it before production." }
         draft:
           type: object
-          description: What the AI draft cost, information only (ADR 0013). Present only for roles that may see cost, never for a Brand Approver or Client Viewer.
+          description: What the AI draft cost, information only (ADR 0013). Present only for Agency staff roles, never for a Brand Approver or Client Viewer.
           required: [provider, model, currency, estimatedMicros, actualMicros]
           properties:
             provider: { type: string }

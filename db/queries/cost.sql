@@ -1,37 +1,30 @@
 -- Cost totals in micro-USD, summed from the cost_ledger view (ADR 0013). Agency Overhead (brand_id NULL) is never part of a
--- Brand or Client total. The caller decides who may see cost; these only sum. An actual cost not yet known counts as 0.
+-- Brand or Client total. Only an Agency Admin may see a total: the caller checks it, these only sum. An actual cost not yet known counts as 0.
 
 -- name: ClientCosts :many
--- Per Client, over the Brands the actor may see cost for: every Brand for @all_brands, else assigned ones holding one of @roles.
+-- Per Client, over all its Brands.
 SELECT b.client_id,
        COALESCE(sum(l.estimated_micros), 0)::bigint AS estimated_micros,
        COALESCE(sum(l.actual_micros), 0)::bigint AS actual_micros
 FROM cost_ledger l
 JOIN brands b ON b.id = l.brand_id
-WHERE @all_brands::boolean OR EXISTS (
-    SELECT 1 FROM brand_assignments a WHERE a.brand_id = b.id AND a.user_id = @user_id::bigint AND a.role = ANY(@roles::text[]))
 GROUP BY b.client_id;
 
 -- name: CostTotal :one
--- Everything of the Brands the actor may see cost for, with the same scope as ClientCosts; Agency Overhead excluded.
-SELECT COALESCE(sum(l.estimated_micros), 0)::bigint AS estimated_micros,
-       COALESCE(sum(l.actual_micros), 0)::bigint AS actual_micros
-FROM cost_ledger l
-JOIN brands b ON b.id = l.brand_id
-WHERE @all_brands::boolean OR EXISTS (
-    SELECT 1 FROM brand_assignments a WHERE a.brand_id = b.id AND a.user_id = @user_id::bigint AND a.role = ANY(@roles::text[]));
+-- Everything of every Brand; Agency Overhead excluded.
+SELECT COALESCE(sum(estimated_micros), 0)::bigint AS estimated_micros,
+       COALESCE(sum(actual_micros), 0)::bigint AS actual_micros
+FROM cost_ledger
+WHERE brand_id IS NOT NULL;
 
 -- name: BrandCosts :many
--- Per Brand, with the same scope as ClientCosts, optionally of one Client or one Brand. A Brand without Cost Entries is
--- listed with zeros, so a listed Brand is one whose cost the actor may see.
+-- Per Brand, optionally of one Client or one Brand. A Brand without Cost Entries is listed with zeros.
 SELECT b.id AS brand_id,
        COALESCE(sum(l.estimated_micros), 0)::bigint AS estimated_micros,
        COALESCE(sum(l.actual_micros), 0)::bigint AS actual_micros
 FROM brands b
 LEFT JOIN cost_ledger l ON l.brand_id = b.id
-WHERE (@all_brands::boolean OR EXISTS (
-        SELECT 1 FROM brand_assignments a WHERE a.brand_id = b.id AND a.user_id = @user_id::bigint AND a.role = ANY(@roles::text[])))
-  AND (sqlc.narg('client_id')::bigint IS NULL OR b.client_id = sqlc.narg('client_id'))
+WHERE (sqlc.narg('client_id')::bigint IS NULL OR b.client_id = sqlc.narg('client_id'))
   AND (sqlc.narg('brand_id')::bigint IS NULL OR b.id = sqlc.narg('brand_id'))
 GROUP BY b.id;
 

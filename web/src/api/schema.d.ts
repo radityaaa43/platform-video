@@ -2600,8 +2600,8 @@ export interface paths {
         };
         /**
          * The Ads of a Campaign with their Variants, newest first. Every role assigned on the Brand reads them. The
-         *     information-only cost estimate for a new storyboard is present only for roles that may see cost (not a Brand
-         *     Approver or Client Viewer). Another Brand's Campaign, or a missing one, is 404.
+         *     information-only cost estimate for a new storyboard is present only for roles that may create one (Editor and
+         *     Account Manager). Another Brand's Campaign, or a missing one, is 404.
          */
         get: operations["listAds"];
         put?: never;
@@ -2662,8 +2662,8 @@ export interface paths {
         /**
          * A Storyboard Version, draft or locked: its Shots in order, the timeline total and the Campaign target. `options`
          *     (the Ad's SKUs with their reference files, the Brand's Scene versions and Approved Claims) is present only for roles
-         *     that may edit a draft. `plan` is the Render Jobs the lock implies (or implied). Cost appears in it only for roles
-         *     that may see cost. Every role assigned on the Brand reads it; another Brand's version is 404.
+         *     that may edit a draft. `plan` is the Render Jobs the lock implies (or implied). Its estimate appears only for
+         *     roles that may lock (Editor and Account Manager). Every role assigned on the Brand reads it; another Brand's version is 404.
          */
         get: operations["getStoryboardVersion"];
         put?: never;
@@ -3442,7 +3442,7 @@ export interface components {
         };
         BrandMembers: {
             brand: components["schemas"]["Brand"];
-            /** @description The Brand's cost, information only (ADR 0013). Omitted for a role that may not see cost. */
+            /** @description The Brand's cost, information only (ADR 0013). Only for an Agency Admin; omitted for everyone else. */
             cost?: components["schemas"]["CostTotals"];
             /** @description The roles the user may invite on this Brand. */
             invitableRoles: components["schemas"]["BrandRole"][];
@@ -3530,7 +3530,7 @@ export interface components {
         };
         /**
          * @description Cost in millionths of US$, summed from Cost Entries. Information only; it never blocks production (ADR 0013).
-         *     Only Agency staff roles receive it: for a Brand Approver or Client Viewer the field is left out, never zero.
+         *     Only an Agency Admin receives a total, whatever their Brand roles: for everyone else the field is left out, never zero.
          *     Agency Overhead (costs that belong to no single Brand) is never part of a Brand or Client total.
          */
         CostTotals: {
@@ -3557,7 +3557,8 @@ export interface components {
             name: string;
             /** @description Only Brands the user may see. */
             brandCount: number;
-            cost: components["schemas"]["CostTotals"];
+            /** @description The Client's cost. Only for an Agency Admin; omitted for everyone else. */
+            cost?: components["schemas"]["CostTotals"];
         };
         Brand: {
             /** Format: int64 */
@@ -3574,7 +3575,7 @@ export interface components {
             clientName: string;
             name: string;
             roles: components["schemas"]["BrandRole"][];
-            /** @description The Brand's cost. Omitted for a role that may not see cost. */
+            /** @description The Brand's cost. Only for an Agency Admin; omitted for everyone else. */
             cost?: components["schemas"]["CostTotals"];
         };
         SearchHit: {
@@ -4025,14 +4026,14 @@ export interface components {
              * @description The Retention Policy's retention months; null when not set.
              */
             retentionMonths: number | null;
-            /** @description The total of the Brands the user may see cost for. */
-            cost: components["schemas"]["CostTotals"];
+            /** @description The total of the Client's Brands. Only for an Agency Admin; omitted for everyone else. */
+            cost?: components["schemas"]["CostTotals"];
             brands: (components["schemas"]["Brand"] & {
                 /** @description The Brand's Campaigns. */
                 campaignCount: number;
                 /** @description Submitted Publication Packages whose newest version still waits for its Approval. */
                 approvalCount: number;
-                /** @description The Brand's cost. Omitted for a Brand on which the user holds no role that may see cost. */
+                /** @description The Brand's cost. Only for an Agency Admin; omitted for everyone else. */
                 cost?: components["schemas"]["CostTotals"];
             })[];
         };
@@ -4256,7 +4257,7 @@ export interface components {
             createdAt: string;
             /** Format: date-time */
             updatedAt: string;
-            /** @description The Campaign's cost, with its shared Shots. Omitted for a role that may not see cost. */
+            /** @description The Campaign's cost, with its shared Shots. Only for an Agency Admin; omitted for everyone else. */
             cost?: components["schemas"]["SharedCostTotals"];
         };
         BrandCampaigns: {
@@ -4299,7 +4300,7 @@ export interface components {
              * @enum {string}
              */
             state: "draft" | "locked" | "video_ready";
-            /** @description The cost of the Shots this Variant owns, never the shared ones. Omitted for a role that may not see cost. */
+            /** @description The cost of the Shots this Variant owns, never the shared ones. Only for an Agency Admin; omitted for everyone else. */
             cost?: components["schemas"]["CostTotals"];
             video?: components["schemas"]["VariantVideo"];
         };
@@ -4336,7 +4337,7 @@ export interface components {
             /** Format: date-time */
             createdAt: string;
             variants: components["schemas"]["Variant"][];
-            /** @description The Ad's cost, with its shared Shots charged once. Omitted for a role that may not see cost. */
+            /** @description The Ad's cost, with its shared Shots charged once. Only for an Agency Admin; omitted for everyone else. */
             cost?: components["schemas"]["SharedCostTotals"];
         };
         /**
@@ -4499,7 +4500,7 @@ export interface components {
         };
         /**
          * @description What locking this version asks production to do: the keyframe candidates of each Shot and its action job by Production
-         *     Route (none for Real Footage, which takes an imported clip). A Shot another locked version already produces is not charged again. Cost fields are absent for roles that may not see cost.
+         *     Route (none for Real Footage, which takes an imported clip). A Shot another locked version already produces is not charged again. The estimates are absent for roles that may not lock.
          */
         StoryboardPlan: {
             /** @description The new Render Jobs. */
@@ -4856,7 +4857,7 @@ export interface components {
         };
         /**
          * @description The Render Jobs and Takes of a locked version's Shots. Present only for a locked version and only for roles that
-         *     may see cost (Agency staff), never for a Brand Approver or Client Viewer (ADR 0013). Production starts when the version
+         *     may see production (Agency staff), never for a Brand Approver or Client Viewer. Production starts when the version
          *     is locked; the page polls this until every job has ended.
          */
         StoryboardProduction: {
@@ -5297,7 +5298,7 @@ export interface components {
             options?: components["schemas"]["StoryboardOptions"];
             /** @description The script planner drafted this version. An Editor must review and lock it before production. */
             draftedByAi: boolean;
-            /** @description What the AI draft cost, information only (ADR 0013). Present only for roles that may see cost, never for a Brand Approver or Client Viewer. */
+            /** @description What the AI draft cost, information only (ADR 0013). Present only for Agency staff roles, never for a Brand Approver or Client Viewer. */
             draft?: {
                 provider: string;
                 model: string;
@@ -5586,8 +5587,8 @@ export interface operations {
                 content: {
                     "application/json": {
                         clients: components["schemas"]["ClientSummary"][];
-                        /** @description The cost of every Brand the user may see cost for, Agency Overhead excluded. */
-                        total: components["schemas"]["CostTotals"];
+                        /** @description The cost of every Brand, Agency Overhead excluded. Only for an Agency Admin; omitted for everyone else. */
+                        total?: components["schemas"]["CostTotals"];
                         /** @description Agency Overhead, which belongs to no Brand or Client. Only for an Agency Admin; omitted for everyone else. */
                         agencyOverhead?: components["schemas"]["CostTotals"];
                     };

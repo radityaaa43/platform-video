@@ -1,6 +1,6 @@
 // Package campaign owns a Brand's Campaigns: the Workflow V2 brief (Step 06), the default Character Version and the
 // SKUs a Campaign pins, and the promised Deliverables. The Access module decides who may read or change them
-// (ADR 0008). Cost totals are part of a Campaign only for the roles that may read cost (ADR 0013).
+// (ADR 0008). Cost totals are part of a Campaign only for an Agency Admin (ADR 0013).
 package campaign
 
 import (
@@ -84,7 +84,7 @@ type Campaign struct {
 	DefaultCharacter      Character
 	SKUs                  []SKU
 	CreatedAt, UpdatedAt  time.Time
-	Cost                  *cost.Shared // nil for roles that may not see cost
+	Cost                  *cost.Shared // nil for anyone but an Agency Admin
 }
 
 // View is Campaigns with the Brand and whether the actor may change them.
@@ -132,7 +132,7 @@ func (s *Service) view(ctx context.Context, actor access.Actor, brandID int64, c
 		return View{}, err
 	}
 	cs, err := load(ctx, q, brandID, campaignID)
-	if err == nil && access.AuthorizeBrand(brand.HeldRoles, access.ReadCost) == nil {
+	if err == nil && access.SeesCostTotals(actor) {
 		var totals map[int64]cost.Shared
 		if totals, err = cost.Campaigns(ctx, q, brandID); err == nil {
 			for i := range cs {

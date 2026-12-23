@@ -6,7 +6,6 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"github.com/radityaaa43/platform-video/internal/access"
 	"github.com/radityaaa43/platform-video/internal/catalog"
 	"github.com/radityaaa43/platform-video/internal/cost"
 	"github.com/radityaaa43/platform-video/internal/db"
@@ -52,7 +51,7 @@ func (s *server) listMyBrands(w http.ResponseWriter, r *http.Request) {
 		ClientName string       `json:"clientName"`
 		Name       string       `json:"name"`
 		Roles      []string     `json:"roles"`
-		Cost       *cost.Totals `json:"cost,omitempty"` // only for roles that may see cost
+		Cost       *cost.Totals `json:"cost,omitempty"` // only for an Agency Admin
 	}
 	totals, err := cost.Brands(r.Context(), db.New(s.ids.Pool), actor(r), 0, 0)
 	if err != nil {
@@ -62,8 +61,7 @@ func (s *server) listMyBrands(w http.ResponseWriter, r *http.Request) {
 	brands := []myBrand{}
 	for _, b := range rows {
 		m := myBrand{ID: b.ID, ClientID: b.ClientID, ClientName: b.ClientName, Name: b.Name, Roles: b.Roles}
-		if access.AuthorizeBrand(b.Roles, access.ReadCost) == nil {
-			t := totals[b.ID]
+		if t, ok := totals[b.ID]; ok {
 			m.Cost = &t
 		}
 		brands = append(brands, m)
