@@ -428,9 +428,9 @@ func (s *Service) RecordFileCheck(ctx context.Context, actor access.Actor, owner
 	if !slices.ContainsFunc(gate, func(g gateCheck) bool { return g.check == check }) {
 		return CharacterVersion{}, access.ErrNotVisible // not one of the five checks, so it names nothing
 	}
-	sceneTest := check == "scene_test"
+	wantScene, wantSetting := check == "scene_test" && !owner.Agency, check == "scene_test" && owner.Agency
 	setting = strings.Join(strings.Fields(setting), " ")
-	if check == "voice_version" || (sceneTest && !owner.Agency) != (sceneID != 0) || (sceneTest && owner.Agency) != (setting != "") || utf8.RuneCountInString(setting) > maxSetting {
+	if check == "voice_version" || wantScene != (sceneID != 0) || wantSetting != (setting != "") || utf8.RuneCountInString(setting) > maxSetting {
 		return CharacterVersion{}, ErrInvalidInput // a Voice Version is cited, not uploaded; a Scene test names its Scene or setting
 	}
 	if err := s.precheck(ctx, actor, owner, characterID, version); err != nil {

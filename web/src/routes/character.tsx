@@ -152,15 +152,15 @@ export function CharacterPage() {
   const v = character.versions[0]!;
   const editable = canManage && !v.locked;
   const readOnly = useIsReadOnly(brand?.id ?? 0); // a role on the Brand; the Agency's library has none
-  const home = brand ? `/brands/${brand.id}/characters` : "/agency/characters";
-  const base = `/api/v1${home}/${character.id}/versions/${v.version}`;
+  const library = brand ? `/brands/${brand.id}/characters` : "/agency/characters";
+  const base = `/api/v1${library}/${character.id}/versions/${v.version}`;
   const image = (id: number) => `${base}/images/${id}/preview`;
   const images = [...(v.master ? [v.master] : []), ...v.angles];
   const hidden = { version: String(v.version) };
   return (
     <div className="flex w-full flex-col gap-8">
       <PageHeader
-        back={{ to: home, label: "Character" }}
+        back={{ to: library, label: "Character" }}
         title={character.name}
         description={character.persona || "Belum ada deskripsi persona."}
         actions={

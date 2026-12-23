@@ -24,17 +24,6 @@ func (b *browser) check(path, check string, fields map[string]string, filename s
 	return v, st
 }
 
-// lockAt locks the Character Version at path and returns the checks a refusal lists.
-func (b *browser) lockAt(path string) (v characterVersionJSON, missing []gateGapJSON, status int) {
-	b.e.t.Helper()
-	var out struct {
-		characterVersionJSON
-		Missing []gateGapJSON `json:"missing"`
-	}
-	status = b.do("POST", path+"/lock", nil, &out)
-	return out.characterVersionJSON, out.Missing, status
-}
-
 // settings are the settings the version's Scene tests name, in the order they were recorded.
 func settings(v characterVersionJSON) []string {
 	out := []string{}

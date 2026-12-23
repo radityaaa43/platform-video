@@ -46,7 +46,7 @@ const crossAsSetting = { badge: "Bukti uji latar", action: "Pilih sebagai bukti 
  * The Character Studies of a draft (ADR-0014): master portraits, the reference angles and cross-scene test from the
  * master portrait, Step 03 placements into a Brand Scene, and Step 05 lip-sync clips. Generate 1 to 4 with the estimate shown first, compare them
  * side by side and choose one into the draft or its gate. The API leaves Studies out for Client roles, so then nothing
- * shows. The costs of an Agency-owned Character's Studies are Agency Overhead (ADR-0008).
+ * shows. The costs of an Agency-owned Character's Studies are Agency Overhead.
  */
 export function StudyPanel({ studies, agency, base, editable, ready, hidden, scenes, nextScene }: { studies?: Studies; agency: boolean; base: string; editable: boolean; ready: StudyReadiness; hidden: Record<string, string>; scenes: Option[]; nextScene?: string }) {
   // The page follows the worker until every Study has ended.
