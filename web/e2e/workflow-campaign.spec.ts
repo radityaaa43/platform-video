@@ -182,6 +182,7 @@ for (const theme of themes) {
       await expectNoHorizontalOverflow(page);
       await shot(page, `form-step3-${theme}-${screen.width}`);
       await page.keyboard.press("Escape");
+      await page.getByRole("button", { name: "Buang perubahan" }).click();
 
       await page.getByRole("link", { name: /Peluncuran Serum Rose/ }).click();
       await expect(page.getByRole("heading", { level: 1, name: "Peluncuran Serum Rose" })).toBeVisible();

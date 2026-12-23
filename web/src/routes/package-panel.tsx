@@ -1,5 +1,5 @@
 import { SparklesIcon } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { redirect, useFetcher, type ActionFunctionArgs } from "react-router";
 
 import { api } from "@/api/client";
@@ -16,6 +16,7 @@ import { Field, FieldContent, FieldDescription, FieldGroup, FieldLabel, FieldLeg
 import { Input } from "@/design-system/ui/input";
 import { toast } from "@/design-system/ui/sonner";
 import { Textarea } from "@/design-system/ui/textarea";
+import { UnsavedWork, useKept, type UnsavedWorkRef } from "@/lib/unsaved-work";
 import { errorMessage } from "@/messages";
 import { decisionLabel } from "@/routes/approval-form";
 import { captionSourceLabel, channelLabel, coverSeconds, readPackage, splitSuperseded, type PackageResult, type PublicationPackage } from "@/routes/publication-form";
@@ -89,7 +90,7 @@ export function PackagesSection({ brandId, packages, canManage, autoPublication,
 
 function PackageBlock({ brandId, pack, canManage }: { brandId: number; pack: PublicationPackage; canManage: boolean }) {
   const submitted = pack.status === "submitted";
-  const [revising, setRevising] = useState(false);
+  const [revising, setRevising] = useState(useKept(`package:${pack.id}`) !== null);
   const editing = canManage && (!submitted || revising);
   const stopRevising = useCallback(() => setRevising(false), []);
   return (
@@ -163,14 +164,22 @@ function PackageForm({ brandId, pack, revising, onSaved }: { brandId: number; pa
     onSaved();
   }, [done, onSaved]);
 
-  const cited = new Set(pack.claims.map((c) => c.id));
+  // A saved or drafted package comes back with new values; the key makes the fields show them.
+  const formKey = `${pack.version}:${pack.caption}:${pack.coverMs}`;
+  const [firstKey] = useState(formKey);
+  const item = `package:${pack.id}`;
+  const recalled = useKept(item);
+  const kept = formKey === firstKey ? recalled : null;
+  const was = kept?.values;
+  const unsaved = useRef<UnsavedWorkRef>(null);
+  const cited = new Set(was ? was.getAll("claimId").map(Number) : pack.claims.map((c) => c.id));
   const id = `package-${pack.id}`;
   // Cited Claims that are no longer offered (revoked, expired) stay visible so the person can drop them.
   const offered = claims ?? [];
   const stale = pack.claims.filter((c) => claims && !offered.some((o) => o.id === c.id));
   return (
-    // A saved or drafted package comes back with new values; the key makes the fields show them.
-    <fetcher.Form key={`${pack.version}:${pack.caption}:${pack.coverMs}`} method="post" action={`/brands/${brandId}/publication-packages/${pack.id}`} noValidate className="flex flex-col gap-6">
+    <fetcher.Form key={formKey} method="post" action={`/brands/${brandId}/publication-packages/${pack.id}`} noValidate className="flex flex-col gap-6">
+      <UnsavedWork ref={unsaved} item={item} kept={kept} saved={done} />
       <input type="hidden" name="durationMs" value={pack.durationMs} />
       {error ? (
         <Alert variant="destructive" role="alert">
@@ -180,7 +189,7 @@ function PackageForm({ brandId, pack, revising, onSaved }: { brandId: number; pa
       <FieldGroup>
         <Field>
           <FieldLabel htmlFor={`${id}-caption`}>Caption</FieldLabel>
-          <Textarea id={`${id}-caption`} name="caption" defaultValue={pack.caption} rows={5} />
+          <Textarea id={`${id}-caption`} name="caption" defaultValue={was?.get("caption") ?? pack.caption} rows={5} />
           <FieldDescription>
             {revising
               ? `Versi ${pack.version} sudah diajukan dan tidak berubah. Perubahan Anda disimpan sebagai versi ${pack.version + 1}.`
@@ -190,6 +199,8 @@ function PackageForm({ brandId, pack, revising, onSaved }: { brandId: number; pa
         <FieldSet>
           <FieldLegend variant="label">Approved Claim yang dikutip</FieldLegend>
           {claims === null ? <FieldDescription>Memuat Approved Claim...</FieldDescription> : null}
+          {/* Until the choices load, the citations still belong to the form: a save must not drop them, nor their arrival count as a change. */}
+          {claims === null ? [...cited].map((c) => <input key={c} type="hidden" name="claimId" value={c} />) : null}
           {claims && offered.length + stale.length === 0 ? <FieldDescription>Brand ini belum punya Approved Claim yang berlaku.</FieldDescription> : null}
           {[...offered.map((c) => ({ id: c.id, text: c.versions[0]!.text })), ...stale].map((c) => (
             <Field key={c.id} orientation="horizontal">
@@ -202,7 +213,7 @@ function PackageForm({ brandId, pack, revising, onSaved }: { brandId: number; pa
         </FieldSet>
         <Field>
           <FieldLabel htmlFor={`${id}-cover`}>Cover (detik ke-)</FieldLabel>
-          <Input id={`${id}-cover`} name="coverSeconds" inputMode="decimal" defaultValue={coverSeconds(pack.coverMs)} autoComplete="off" className="max-md:h-11 sm:max-w-40" />
+          <Input id={`${id}-cover`} name="coverSeconds" inputMode="decimal" defaultValue={was?.get("coverSeconds") ?? coverSeconds(pack.coverMs)} autoComplete="off" className="max-md:h-11 sm:max-w-40" />
           <FieldDescription>Frame video yang jadi cover, dari 0 sampai {coverSeconds(pack.durationMs)} detik.</FieldDescription>
         </Field>
         <Field orientation="horizontal">
@@ -218,7 +229,7 @@ function PackageForm({ brandId, pack, revising, onSaved }: { brandId: number; pa
       <div className="flex flex-col gap-2 sm:flex-row sm:justify-end">
         {revising ? (
           <>
-            <Button type="button" variant="outline" className="max-md:h-11" onClick={onSaved}>
+            <Button type="button" variant="outline" className="max-md:h-11" onClick={() => unsaved.current?.leave(onSaved)}>
               Batal
             </Button>
             <Button type="submit" name="intent" value="edit" loading={sending === "edit"} className="max-md:h-11">

@@ -111,7 +111,7 @@ const groups: { name: string; env: Env; seed?: true; specs: string[] }[] = [
     name: "views",
     env: viewsEnv,
     seed: true,
-    specs: ["workflow-video-versions-tabs", "workflow-viewer-roles"],
+    specs: ["workflow-video-versions-tabs", "workflow-viewer-roles", "workflow-zz-unsaved-work"],
   },
   { name: "journey", env: journeyEnv, seed: true, specs: ["workflow-zzz-acceptance"] },
 ];
