@@ -21,6 +21,7 @@ import (
 	"github.com/radityaaa43/platform-video/internal/access"
 	auditlog "github.com/radityaaa43/platform-video/internal/audit" // the local audit helper below keeps the name audit
 	"github.com/radityaaa43/platform-video/internal/db"
+	"github.com/radityaaa43/platform-video/internal/mandate"
 )
 
 // Lifetimes from ADR 0008 and the M2 step 1 spec.
@@ -228,11 +229,30 @@ func (s *Service) accept(ctx context.Context, q *db.Queries, inv db.Invitation, 
 			Metadata: map[string]string{"userId": strconv.FormatInt(userID, 10), "role": inv.Role.String}}); err != nil {
 			return err
 		}
+		if inv.SelectInMandate {
+			if err := selectAsInviter(ctx, q, inv, userID); err != nil {
+				return err
+			}
+		}
 	}
 	if n, err := q.MarkInvitationAccepted(ctx, db.MarkInvitationAcceptedParams{ID: inv.ID, AcceptedAt: ts(s.now())}); err != nil || n != 1 {
 		return cmp.Or(err, ErrInvitationUsed)
 	}
 	return auditlog.Record(ctx, q, auditlog.Event{Actor: userID, Action: "invitation.accepted", Brand: inv.BrandID.Int64, SubjectType: "invitation", SubjectID: inv.ID})
+}
+
+// selectAsInviter selects userID in the Brand Mandate on behalf of the inviter, who chose it when inviting. An inviter who was
+// disabled or may no longer manage the mandate selects nobody: the person still gets the role, and the Brand settings warn.
+func selectAsInviter(ctx context.Context, q *db.Queries, inv db.Invitation, userID int64) error {
+	inviter, err := q.LockUser(ctx, inv.InvitedBy.Int64)
+	if err != nil || inviter.DisabledAt.Valid {
+		return err
+	}
+	brand, err := brandAccess(ctx, q, access.Actor{UserID: inviter.ID}, inv.BrandID.Int64)
+	if err != nil || access.AuthorizeBrand(brand.HeldRoles, access.ManageMandate) != nil {
+		return err
+	}
+	return mandate.Select(ctx, q, inviter.ID, inv.BrandID.Int64, userID, inv.Role.String)
 }
 
 // SignIn checks the password and starts a new session, ending the session the browser held before (rotation).

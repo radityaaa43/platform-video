@@ -333,17 +333,18 @@ type IntentVariant struct {
 }
 
 type Invitation struct {
-	ID         int64
-	Email      string
-	AgencyRole pgtype.Text
-	TokenHash  []byte
-	InvitedBy  pgtype.Int8
-	ExpiresAt  pgtype.Timestamptz
-	AcceptedAt pgtype.Timestamptz
-	RevokedAt  pgtype.Timestamptz
-	CreatedAt  pgtype.Timestamptz
-	BrandID    pgtype.Int8
-	Role       pgtype.Text
+	ID              int64
+	Email           string
+	AgencyRole      pgtype.Text
+	TokenHash       []byte
+	InvitedBy       pgtype.Int8
+	ExpiresAt       pgtype.Timestamptz
+	AcceptedAt      pgtype.Timestamptz
+	RevokedAt       pgtype.Timestamptz
+	CreatedAt       pgtype.Timestamptz
+	BrandID         pgtype.Int8
+	Role            pgtype.Text
+	SelectInMandate bool
 }
 
 type ManualUploadProof struct {

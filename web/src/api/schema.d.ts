@@ -3372,6 +3372,8 @@ export interface components {
             /** @description True for an Account Manager assigned to the Brand. */
             canManage: boolean;
             version: components["schemas"]["MandateVersion"];
+            /** @description Emails of the Brand's active Account Managers, whom to ask for a change. Shown to every role on the Brand. */
+            accountManagers: string[];
             /** @description Active people holding the role on the Brand. Empty unless canManage. */
             candidates: {
                 brandApprovers: components["schemas"]["MandatePerson"][];
@@ -3420,6 +3422,11 @@ export interface components {
         CreateInvitation: {
             email: string;
             role: components["schemas"]["BrandRole"];
+            /**
+             * @description Also select the person in the Brand Mandate (default false), as a new version by the inviter once the Invitation is accepted. Skipped when the inviter may no longer manage the mandate by then.
+             *     Only for brand_approver and publisher (else 400), and only from someone who may manage the mandate (else 403).
+             */
+            selectInMandate?: boolean;
         };
         /** @enum {string} */
         InvitationStatus: "pending" | "accepted" | "expired" | "revoked";
@@ -3453,6 +3460,11 @@ export interface components {
         GrantBrandAssignment: {
             email: string;
             role: components["schemas"]["BrandRole"];
+            /**
+             * @description Also select the person in the Brand Mandate (default false), as a new version recorded with the grant.
+             *     Only for brand_approver and publisher (else 400), and only from someone who may manage the mandate (else 403).
+             */
+            selectInMandate?: boolean;
         };
         AgencyUser: {
             /** Format: int64 */
@@ -6896,7 +6908,7 @@ export interface operations {
                 content: {
                     "application/json": {
                         brand: components["schemas"]["Brand"];
-                        /** @description The user may schedule, retry and close Takedown Tasks in this Brand. */
+                        /** @description The user may schedule, retry and close Takedown Tasks in this Brand: an Account Manager, or a Publisher the Brand Mandate in force selects. */
                         canSchedule: boolean;
                         /** @description The mandate in force has Auto Publication on. */
                         autoPublication: boolean;

@@ -23,19 +23,20 @@ func (q *Queries) AgencyAdminExists(ctx context.Context) (bool, error) {
 }
 
 const createInvitation = `-- name: CreateInvitation :one
-INSERT INTO invitations (email, agency_role, token_hash, invited_by, expires_at, brand_id, role)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
+INSERT INTO invitations (email, agency_role, token_hash, invited_by, expires_at, brand_id, role, select_in_mandate)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 RETURNING id
 `
 
 type CreateInvitationParams struct {
-	Email      string
-	AgencyRole pgtype.Text
-	TokenHash  []byte
-	InvitedBy  pgtype.Int8
-	ExpiresAt  pgtype.Timestamptz
-	BrandID    pgtype.Int8
-	Role       pgtype.Text
+	Email           string
+	AgencyRole      pgtype.Text
+	TokenHash       []byte
+	InvitedBy       pgtype.Int8
+	ExpiresAt       pgtype.Timestamptz
+	BrandID         pgtype.Int8
+	Role            pgtype.Text
+	SelectInMandate bool
 }
 
 func (q *Queries) CreateInvitation(ctx context.Context, arg CreateInvitationParams) (int64, error) {
@@ -47,6 +48,7 @@ func (q *Queries) CreateInvitation(ctx context.Context, arg CreateInvitationPara
 		arg.ExpiresAt,
 		arg.BrandID,
 		arg.Role,
+		arg.SelectInMandate,
 	)
 	var id int64
 	err := row.Scan(&id)
@@ -201,7 +203,7 @@ func (q *Queries) GetBrandName(ctx context.Context, id int64) (string, error) {
 }
 
 const getInvitationByTokenHash = `-- name: GetInvitationByTokenHash :one
-SELECT id, email, agency_role, token_hash, invited_by, expires_at, accepted_at, revoked_at, created_at, brand_id, role FROM invitations WHERE token_hash = $1
+SELECT id, email, agency_role, token_hash, invited_by, expires_at, accepted_at, revoked_at, created_at, brand_id, role, select_in_mandate FROM invitations WHERE token_hash = $1
 `
 
 func (q *Queries) GetInvitationByTokenHash(ctx context.Context, tokenHash []byte) (Invitation, error) {
@@ -219,6 +221,7 @@ func (q *Queries) GetInvitationByTokenHash(ctx context.Context, tokenHash []byte
 		&i.CreatedAt,
 		&i.BrandID,
 		&i.Role,
+		&i.SelectInMandate,
 	)
 	return i, err
 }
@@ -482,7 +485,7 @@ func (q *Queries) ListUsers(ctx context.Context) ([]ListUsersRow, error) {
 }
 
 const lockBrandInvitation = `-- name: LockBrandInvitation :one
-SELECT id, email, agency_role, token_hash, invited_by, expires_at, accepted_at, revoked_at, created_at, brand_id, role FROM invitations WHERE id = $1 AND brand_id = $2 FOR UPDATE
+SELECT id, email, agency_role, token_hash, invited_by, expires_at, accepted_at, revoked_at, created_at, brand_id, role, select_in_mandate FROM invitations WHERE id = $1 AND brand_id = $2 FOR UPDATE
 `
 
 type LockBrandInvitationParams struct {
@@ -505,12 +508,13 @@ func (q *Queries) LockBrandInvitation(ctx context.Context, arg LockBrandInvitati
 		&i.CreatedAt,
 		&i.BrandID,
 		&i.Role,
+		&i.SelectInMandate,
 	)
 	return i, err
 }
 
 const lockInvitationByTokenHash = `-- name: LockInvitationByTokenHash :one
-SELECT id, email, agency_role, token_hash, invited_by, expires_at, accepted_at, revoked_at, created_at, brand_id, role FROM invitations WHERE token_hash = $1 FOR UPDATE
+SELECT id, email, agency_role, token_hash, invited_by, expires_at, accepted_at, revoked_at, created_at, brand_id, role, select_in_mandate FROM invitations WHERE token_hash = $1 FOR UPDATE
 `
 
 func (q *Queries) LockInvitationByTokenHash(ctx context.Context, tokenHash []byte) (Invitation, error) {
@@ -528,6 +532,7 @@ func (q *Queries) LockInvitationByTokenHash(ctx context.Context, tokenHash []byt
 		&i.CreatedAt,
 		&i.BrandID,
 		&i.Role,
+		&i.SelectInMandate,
 	)
 	return i, err
 }

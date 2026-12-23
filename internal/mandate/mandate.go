@@ -69,10 +69,11 @@ type Change struct {
 
 // View is the mandate in force with what the page needs around it. Candidates are only filled for someone who may change it.
 type View struct {
-	Brand      db.GetBrandAccessRow
-	CanManage  bool
-	Version    Version
-	Candidates struct{ BrandApprovers, Publishers []Person }
+	Brand           db.GetBrandAccessRow
+	CanManage       bool
+	Version         Version
+	AccountManagers []string // emails of the active Account Managers of the Brand: whom to ask for a change
+	Candidates      struct{ BrandApprovers, Publishers []Person }
 }
 
 // InForce returns the newest mandate version of a Brand. Decisions call it inside their own transaction and store Number.
@@ -86,6 +87,11 @@ func InForce(ctx context.Context, q *db.Queries, brandID int64) (Version, error)
 		return Version{}, err
 	}
 	return toVersion(row, people), nil
+}
+
+// SelectsPublisher reports whether the version selects userID as Publisher.
+func (v Version) SelectsPublisher(userID int64) bool {
+	return slices.ContainsFunc(v.Publishers, func(p Person) bool { return p.ID == userID })
 }
 
 func toVersion(row db.GetMandateInForceRow, people []db.ListMandateAuthorizedRow) Version {
@@ -131,6 +137,9 @@ func (s *Service) Get(ctx context.Context, actor access.Actor, brandID int64) (V
 	}
 	v := View{Brand: brand, CanManage: access.AuthorizeBrand(brand.HeldRoles, access.ManageMandate) == nil}
 	if v.Version, err = InForce(ctx, q, brandID); err != nil {
+		return View{}, err
+	}
+	if v.AccountManagers, err = q.ListAccountManagerEmails(ctx, brandID); err != nil {
 		return View{}, err
 	}
 	v.Candidates.BrandApprovers, v.Candidates.Publishers = []Person{}, []Person{}
@@ -186,12 +195,12 @@ func validate(in Change) error {
 	return nil
 }
 
-// pick returns the candidates holding role whose IDs are in ids; an ID that is none of them is invalid input.
-func pick(cands []db.ListMandateCandidatesRow, role string, ids []int64) ([]db.ListMandateCandidatesRow, error) {
-	var out []db.ListMandateCandidatesRow
+// pick returns ids without repeats; an ID that is not a candidate holding role is invalid input.
+func pick(cands []db.ListMandateCandidatesRow, role string, ids []int64) ([]int64, error) {
+	var out []int64
 	for _, c := range cands {
 		if c.Role == role && slices.Contains(ids, c.ID) {
-			out = append(out, c)
+			out = append(out, c.ID)
 		}
 	}
 	if len(out) != len(slices.Compact(slices.Sorted(slices.Values(ids)))) {
@@ -226,54 +235,86 @@ func (s *Service) Change(ctx context.Context, actor access.Actor, brandID int64,
 		if err != nil {
 			return err
 		}
-		approvers, err := pick(cands, "brand_approver", in.BrandApproverIDs)
-		if err != nil {
+		if in.BrandApproverIDs, err = pick(cands, "brand_approver", in.BrandApproverIDs); err != nil {
 			return err
 		}
-		publishers, err := pick(cands, "publisher", in.PublisherIDs)
-		if err != nil {
+		if in.PublisherIDs, err = pick(cands, "publisher", in.PublisherIDs); err != nil {
 			return err
 		}
-		l := in.GenerationLimit
-		id, err := q.InsertMandateVersion(ctx, db.InsertMandateVersionParams{
-			BrandID: brandID, Version: int32(cur.Number + 1),
-			ApprovalAndQcRequired: in.ApprovalAndQCRequired, ApprovalPolicy: in.ApprovalPolicy,
-			SegregationOfDuties: in.SegregationOfDuties, AutoPublication: in.AutoPublication,
-			StillsMin: int16(l.StillsMin), StillsMax: int16(l.StillsMax),
-			TalkingTakesLimit: int16(l.TalkingTakes), ActionCorrectionRoundsLimit: int16(l.ActionCorrectionRounds),
-			CreatedBy: pgtype.Int8{Int64: actor.UserID, Valid: true},
-		})
-		if err != nil {
-			return err
-		}
-		for role, picked := range map[string][]db.ListMandateCandidatesRow{"brand_approver": approvers, "publisher": publishers} {
-			for _, c := range picked {
-				if err := q.InsertMandateAuthorized(ctx, db.InsertMandateAuthorizedParams{MandateID: id, UserID: c.ID, Role: role}); err != nil {
-					return err
-				}
-			}
-		}
-		if out, err = InForce(ctx, q, brandID); err != nil {
-			return err
-		}
-		return audit.Record(ctx, q, audit.Event{
-			Actor: actor.UserID, Action: "brand_mandate.changed", Brand: brandID, SubjectType: "brand_mandate", SubjectID: id,
-			Metadata: map[string]string{"version": strconv.Itoa(out.Number), "previousVersion": strconv.Itoa(cur.Number), "changed": strings.Join(changedFields(cur, out), ",")},
-		})
+		out, err = insert(ctx, q, actor.UserID, brandID, cur, in)
+		return err
 	})
 	return out, err
 }
 
+// insert writes in as the version after cur, by actorID, and audits it. The caller holds the Brand's mandate lock.
+func insert(ctx context.Context, q *db.Queries, actorID, brandID int64, cur Version, in Change) (Version, error) {
+	l := in.GenerationLimit
+	id, err := q.InsertMandateVersion(ctx, db.InsertMandateVersionParams{
+		BrandID: brandID, Version: int32(cur.Number + 1),
+		ApprovalAndQcRequired: in.ApprovalAndQCRequired, ApprovalPolicy: in.ApprovalPolicy,
+		SegregationOfDuties: in.SegregationOfDuties, AutoPublication: in.AutoPublication,
+		StillsMin: int16(l.StillsMin), StillsMax: int16(l.StillsMax),
+		TalkingTakesLimit: int16(l.TalkingTakes), ActionCorrectionRoundsLimit: int16(l.ActionCorrectionRounds),
+		CreatedBy: pgtype.Int8{Int64: actorID, Valid: true},
+	})
+	if err != nil {
+		return Version{}, err
+	}
+	for role, userIDs := range map[string][]int64{"brand_approver": in.BrandApproverIDs, "publisher": in.PublisherIDs} {
+		for _, userID := range userIDs {
+			if err := q.InsertMandateAuthorized(ctx, db.InsertMandateAuthorizedParams{MandateID: id, UserID: userID, Role: role}); err != nil {
+				return Version{}, err
+			}
+		}
+	}
+	out, err := InForce(ctx, q, brandID)
+	if err != nil {
+		return Version{}, err
+	}
+	return out, audit.Record(ctx, q, audit.Event{
+		Actor: actorID, Action: "brand_mandate.changed", Brand: brandID, SubjectType: "brand_mandate", SubjectID: id,
+		Metadata: map[string]string{"version": strconv.Itoa(out.Number), "previousVersion": strconv.Itoa(cur.Number), "changed": strings.Join(changedFields(cur, out), ",")},
+	})
+}
+
+// Select adds userID in role, one of access.MandateRoles, to the mandate in force as its next version by actorID, and changes
+// nothing else; someone already selected needs no version. It runs in the transaction that gives userID the role. The caller
+// has checked that actorID may manage the mandate.
+func Select(ctx context.Context, q *db.Queries, actorID, brandID, userID int64, role string) error {
+	if _, err := q.LockBrandForMandate(ctx, brandID); err != nil {
+		return err
+	}
+	cur, err := InForce(ctx, q, brandID)
+	if err != nil {
+		return err
+	}
+	next := Change{ApprovalAndQCRequired: cur.ApprovalAndQCRequired, ApprovalPolicy: cur.ApprovalPolicy, SegregationOfDuties: cur.SegregationOfDuties,
+		AutoPublication: cur.AutoPublication, GenerationLimit: cur.GenerationLimit, BrandApproverIDs: idsOf(cur.BrandApprovers), PublisherIDs: idsOf(cur.Publishers)}
+	selected := &next.PublisherIDs
+	if role == "brand_approver" {
+		selected = &next.BrandApproverIDs
+	}
+	if slices.Contains(*selected, userID) {
+		return nil
+	}
+	*selected = append(*selected, userID)
+	_, err = insert(ctx, q, actorID, brandID, cur, next)
+	return err
+}
+
+// idsOf returns the people's IDs in ascending order.
+func idsOf(ps []Person) []int64 {
+	out := make([]int64, len(ps))
+	for i, p := range ps {
+		out[i] = p.ID
+	}
+	slices.Sort(out)
+	return out
+}
+
 // changedFields names the settings that differ between two versions, in a fixed order.
 func changedFields(a, b Version) []string {
-	ids := func(ps []Person) []int64 {
-		out := make([]int64, len(ps))
-		for i, p := range ps {
-			out[i] = p.ID
-		}
-		slices.Sort(out)
-		return out
-	}
 	var out []string
 	for _, f := range []struct {
 		name string
@@ -287,8 +328,8 @@ func changedFields(a, b Version) []string {
 		{"stillsMax", a.GenerationLimit.StillsMax == b.GenerationLimit.StillsMax},
 		{"talkingTakes", a.GenerationLimit.TalkingTakes == b.GenerationLimit.TalkingTakes},
 		{"actionCorrectionRounds", a.GenerationLimit.ActionCorrectionRounds == b.GenerationLimit.ActionCorrectionRounds},
-		{"brandApprovers", slices.Equal(ids(a.BrandApprovers), ids(b.BrandApprovers))},
-		{"publishers", slices.Equal(ids(a.Publishers), ids(b.Publishers))},
+		{"brandApprovers", slices.Equal(idsOf(a.BrandApprovers), idsOf(b.BrandApprovers))},
+		{"publishers", slices.Equal(idsOf(a.Publishers), idsOf(b.Publishers))},
 	} {
 		if !f.same {
 			out = append(out, f.name)

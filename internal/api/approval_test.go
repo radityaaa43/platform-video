@@ -69,7 +69,8 @@ func newApprovalFixture(t *testing.T, opts ...func(*api.Config)) *approvalFixtur
 	return f
 }
 
-// mandate records the next mandate version: whether Approval is required, the policy, and who is authorized to approve.
+// mandate records the next mandate version: whether Approval is required, the policy, and who is authorized to approve. The
+// selected Publishers stay.
 func (f *approvalFixture) mandate(required bool, policy string, approvers ...int) int {
 	f.e.t.Helper()
 	cur, st := f.manager.mandate(f.brandID)
@@ -80,6 +81,9 @@ func (f *approvalFixture) mandate(required bool, policy string, approvers ...int
 	body.ApprovalAndQCRequired, body.ApprovalPolicy = required, policy
 	for _, i := range approvers {
 		body.BrandApproverIDs = append(body.BrandApproverIDs, f.e.userID(f.emails[i]))
+	}
+	for _, p := range cur.Version.Publishers {
+		body.PublisherIDs = append(body.PublisherIDs, p.ID)
 	}
 	v, st := f.manager.putMandate(f.brandID, body)
 	if st != http.StatusOK {

@@ -33,10 +33,11 @@ type mandateVersionJSON struct {
 }
 
 type mandateViewJSON struct {
-	Brand      brandJSON          `json:"brand"`
-	CanManage  bool               `json:"canManage"`
-	Version    mandateVersionJSON `json:"version"`
-	Candidates struct {
+	Brand           brandJSON          `json:"brand"`
+	CanManage       bool               `json:"canManage"`
+	Version         mandateVersionJSON `json:"version"`
+	AccountManagers []string           `json:"accountManagers"`
+	Candidates      struct {
 		BrandApprovers []personJSON `json:"brandApprovers"`
 		Publishers     []personJSON `json:"publishers"`
 	} `json:"candidates"`
