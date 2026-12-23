@@ -122,6 +122,14 @@ func (v versionJSON) shotIDs() []int64 {
 	return out
 }
 
+func (v versionJSON) seconds() []int {
+	var out []int
+	for _, s := range v.Shots {
+		out = append(out, s.DurationSeconds)
+	}
+	return out
+}
+
 func adsPath(brandID, campaignID int64) string {
 	return fmt.Sprintf("/api/v1/brands/%d/campaigns/%d/ads", brandID, campaignID)
 }
@@ -187,6 +195,27 @@ func (b *browser) reorderFrom(brandID, versionID int64, baseVersion int, ids []i
 	b.e.t.Helper()
 	var v versionJSON
 	st := b.do("PUT", storyboardPath(brandID, versionID)+"/order", map[string]any{"shotIds": ids, "baseVersion": baseVersion}, &v)
+	return v, st
+}
+
+// spread spreads the duration on the draft as it stands now.
+func (b *browser) spread(brandID, versionID int64) (versionJSON, int) {
+	b.e.t.Helper()
+	now, st := b.storyboard(brandID, versionID)
+	if st != http.StatusOK {
+		now.Shots = []shotJSON{{ID: 1, Version: 1}} // someone who cannot read the draft still sends a complete request
+	}
+	return b.spreadFrom(brandID, versionID, now.Shots)
+}
+
+func (b *browser) spreadFrom(brandID, versionID int64, seen []shotJSON) (versionJSON, int) {
+	b.e.t.Helper()
+	base := make([]map[string]any, len(seen))
+	for i, s := range seen {
+		base[i] = map[string]any{"shotId": s.ID, "baseVersion": s.Version}
+	}
+	var v versionJSON
+	st := b.do("POST", storyboardPath(brandID, versionID)+"/spread", map[string]any{"shots": base}, &v)
 	return v, st
 }
 
@@ -351,6 +380,9 @@ func TestOnlyEditorAndAccountManagerWriteStoryboardsAndNoCostReachesTheClientVie
 	}
 	if _, st := f.viewer.duplicateShot(f.brandID, version, shot); st != http.StatusForbidden {
 		t.Errorf("Client Viewer duplicates: status %d, want 403", st)
+	}
+	if _, st := f.viewer.spread(f.brandID, version); st != http.StatusForbidden {
+		t.Errorf("Client Viewer spreads the duration: status %d", st)
 	}
 	if _, st := f.viewer.reorder(f.brandID, version, nil); st != http.StatusForbidden {
 		t.Errorf("Client Viewer reorders: status %d, want 403", st)
@@ -569,6 +601,7 @@ func TestStoryboardResourcesStayInTheirBrand(t *testing.T) {
 		"edit a Shot through their Brand":      statusOf(intruder.editShot(other.ID, v.ID, v.Shots[0].ID, shotBody(f.skuID, 0))),
 		"duplicate a Shot through their Brand": statusOf(intruder.duplicateShot(other.ID, v.ID, v.Shots[0].ID)),
 		"reorder through their Brand":          statusOf(intruder.reorder(other.ID, v.ID, v.shotIDs())),
+		"spread the duration through theirs":   statusOf(intruder.spread(other.ID, v.ID)),
 		"edit this Brand's Shot":               statusOf(intruder.editShot(f.brandID, v.ID, v.Shots[0].ID, shotBody(f.skuID, 0))),
 	} {
 		if st != http.StatusNotFound {

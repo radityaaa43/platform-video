@@ -164,7 +164,7 @@ func (s *Service) failDraft(ctx context.Context, actor access.Actor, brandID, ca
 }
 
 // checkScript refuses a draft that breaks a Shot rule, or cites a Claim that was not offered (not approved, or not
-// valid for the SKU). Nothing is saved from a refused draft.
+// valid for the SKU). Nothing is saved from a refused draft. The seconds are not checked: fitScript corrects them.
 func checkScript(req provider.ScriptRequest, sc provider.Script, offered map[int64]bool) *DraftError {
 	bad := &DraftError{Code: "invalid_plan"}
 	if sc.CostMicros < 0 || len(sc.Variants) != req.Variants || len(sc.Shared) != 3 {
@@ -177,7 +177,7 @@ func checkScript(req provider.ScriptRequest, sc provider.Script, offered map[int
 	var cited []int64
 	check := func(s provider.ScriptShot, role string) bool {
 		cited = append(cited, s.ClaimIDs...)
-		return s.Role == role && s.Seconds >= 1 && s.Seconds <= 60 && slices.Contains(framings, s.Framing) && slices.Contains(audioModes, s.AudioMode) &&
+		return s.Role == role && slices.Contains(framings, s.Framing) && slices.Contains(audioModes, s.AudioMode) &&
 			utf8.RuneCountInString(s.Action) <= 1000 && utf8.RuneCountInString(s.Dialogue) <= 1000 && (s.SceneVersionID == 0 || scenes[s.SceneVersionID])
 	}
 	for i, role := range []string{"product_reveal", "demonstration", "result_detail"} {
@@ -202,6 +202,24 @@ func checkScript(req provider.ScriptRequest, sc provider.Script, offered map[int
 		return &DraftError{Code: "claims", ClaimIDs: notApproved}
 	}
 	return nil
+}
+
+// fitScript makes every Variant of a checked draft total target seconds, whatever the planner answered. The shared Shots
+// are fitted with the first Variant's hook and CTA; each other Variant then meets the target with its own two alone.
+// A Campaign targets 5 to 180 seconds (campaigns.target_duration_seconds), which five Shots always reach.
+func fitScript(target int, sc *provider.Script) {
+	all := []*int{&sc.Variants[0].Hook.Seconds}
+	for i := range sc.Shared {
+		all = append(all, &sc.Shared[i].Seconds)
+	}
+	spread(target, append(all, &sc.Variants[0].CTA.Seconds)...)
+	for _, s := range sc.Shared {
+		target -= s.Seconds
+	}
+	for i := range sc.Variants[1:] {
+		v := &sc.Variants[i+1]
+		spread(target, &v.Hook.Seconds, &v.CTA.Seconds)
+	}
 }
 
 // Draft is what an AI draft cost; only roles that may see cost get it (ADR 0013).

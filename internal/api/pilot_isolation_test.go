@@ -342,6 +342,12 @@ func (p *pilot) actions(t *testing.T) []pilotAction {
 		{"reorder another Brand's Shots through this Brand", changes(http.StatusNotFound), func(p *pilot, who *browser, b string) int {
 			return statusOf(who.reorder(p.id(b), p.sbs[otherBrand(b)], nil))
 		}},
+		{"spread the duration difference", changes(http.StatusOK), func(p *pilot, who *browser, b string) int {
+			return statusOf(who.spread(p.id(b), p.sbs[b]))
+		}},
+		{"spread another Brand's duration through this Brand", changes(http.StatusNotFound), func(p *pilot, who *browser, b string) int {
+			return statusOf(who.spread(p.id(b), p.sbs[otherBrand(b)]))
+		}},
 		// The seeded draft is raw, so a person who may lock is refused by the Step 06 gate, not by the policy.
 		{"lock a Storyboard Version without its gate (409)", changes(http.StatusConflict), func(p *pilot, who *browser, b string) int {
 			return statusOf(who.lockStoryboard(p.id(b), p.sbs[b]))

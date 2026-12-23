@@ -272,6 +272,7 @@ func TestALockedStoryboardVersionIsImmutable(t *testing.T) {
 		"edit a shared":    statusOf(f.other.editShot(f.brandID, locked.ID, locked.Shots[1].ID, body)),
 		"duplicate a Shot": statusOf(f.other.duplicateShot(f.brandID, locked.ID, locked.Shots[0].ID)),
 		"reorder":          statusOf(f.other.reorder(f.brandID, locked.ID, locked.shotIDs())),
+		"spread":           statusOf(f.other.spread(f.brandID, locked.ID)),
 		"lock again":       statusOf(f.other.lockStoryboard(f.brandID, locked.ID)),
 	} {
 		if st != http.StatusConflict || !strings.Contains(f.other.body, "version_locked") {

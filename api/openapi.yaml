@@ -2998,6 +2998,44 @@ paths:
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
+  /brands/{brandId}/storyboard-versions/{versionId}/spread:
+    parameters:
+      - { name: brandId, in: path, required: true, schema: { type: integer, format: int64 } }
+      - { name: versionId, in: path, required: true, schema: { type: integer, format: int64 } }
+    post:
+      operationId: spreadDuration
+      summary: |
+        Spreads the difference between this draft's total and the Campaign target over its Shots, all or nothing, one second
+        per Shot in turn and each within 1 to 60 seconds. The Shots only this version lists take it first, so the other
+        Variants keep their totals; the Shots other versions list give only what is left, by the rules of updateShot: a used
+        one forks, an unused shared one changes in every draft that lists it. A draft on target is left as it is.
+        `shots` is the whole draft the caller saw, in order; 409 storyboard_changed answers, and nothing changes, when any
+        Shot was saved, replaced, added or moved since. Also 409 duration_unreachable when these Shots cannot total the
+        target, version_locked once locked. Editor and Account Manager only. Records shot.updated or shot.forked per
+        changed Shot. Needs X-CSRF-Token.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [shots]
+              properties:
+                shots:
+                  type: array
+                  minItems: 1
+                  items: { $ref: "#/components/schemas/ShotBase" }
+      responses:
+        "200":
+          description: The Storyboard Version, on target.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/StoryboardVersion" }
+        "400": { $ref: "#/components/responses/InvalidCampaign" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
   /brands/{brandId}/storyboard-versions/{versionId}/lock:
     parameters:
       - { name: brandId, in: path, required: true, schema: { type: integer, format: int64 } }
@@ -4713,6 +4751,12 @@ components:
           description: The Approved Claims the script cites.
           items: { $ref: "#/components/schemas/ShotClaim" }
         productState: { type: [string, "null"], enum: [closed, open, in_use, null], description: The condition of the SKU in the Shot; part of its creative specification. }
+    ShotBase:
+      type: object
+      required: [shotId, baseVersion]
+      properties:
+        shotId: { type: integer, format: int64 }
+        baseVersion: { type: integer, minimum: 1, description: The version of the Shot the caller saw. }
     ShotInput:
       type: object
       required: [baseVersion, durationSeconds, framing, action, dialogue, audioMode, productionRoute, skuId, skuAssetId, sceneVersionId, sourceAssetIds]
