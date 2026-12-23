@@ -174,12 +174,15 @@ test("a save or a move based on an old draft is refused: the text stays, and the
   await form.getByRole("button", { name: "Simpan Shot" }).click();
   expect((await again).status()).toBe(409);
   await expect(form.getByLabel("Aksi")).toHaveValue("Bibir tampak merona");
-  await expectNoAxeViolations(second);
-  for (const screen of screens) {
-    await second.setViewportSize(screen);
-    await expectNoHorizontalOverflow(second);
-    await form.getByRole("button", { name: "Muat versi terbaru" }).scrollIntoViewIfNeeded();
-    await shot(second, `stale-${screen.width}`);
+  for (const theme of themes) {
+    await second.emulateMedia({ colorScheme: theme });
+    for (const screen of screens) {
+      await second.setViewportSize(screen);
+      await expectNoHorizontalOverflow(second);
+      await form.getByRole("button", { name: "Muat versi terbaru" }).scrollIntoViewIfNeeded();
+      await expectNoAxeViolations(second);
+      await shot(second, `stale-${theme}-${screen.width}`);
+    }
   }
 
   await form.getByRole("button", { name: "Muat versi terbaru" }).click();
