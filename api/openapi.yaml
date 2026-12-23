@@ -2862,6 +2862,33 @@ paths:
         "401": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
+  /agency/voices/{voiceId}/versions:
+    parameters:
+      - { name: voiceId, in: path, required: true, schema: { type: integer, format: int64 } }
+    post:
+      operationId: lockAgencyVoiceVersion
+      summary: Like lockVoiceVersion, for a Voice the Agency owns. Agency Admin and Account Manager only.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [language, providerVoiceId, file]
+              properties:
+                language: { type: string, example: id-ID }
+                providerVoiceId: { type: string, pattern: "^[A-Za-z0-9_-]{16,64}$", example: 21m00Tcm4TlvDq8ikWAM }
+                file: { type: string, format: binary }
+      responses:
+        "201":
+          description: Saved and locked.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/VoiceVersion" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
   /agency/voices/{voiceId}/versions/{version}/audio:
     parameters:
       - { name: voiceId, in: path, required: true, schema: { type: integer, format: int64 } }
