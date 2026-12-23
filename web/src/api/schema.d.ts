@@ -5056,7 +5056,7 @@ export interface components {
          *     take_to_select counts the Shots of a Variant, whose latest Storyboard Version is locked, that have a Take with QC PASS but no
          *     Selected Take. The others are one package each: package_to_submit (a draft), package_to_decide (submitted, waiting for this Brand Approver),
          *     revision_requested (no newer version answers the Revision Request yet), package_to_schedule (approved, on a connected
-         *     Instagram or a manual TikTok account), publication_uncertain (sent, result unknown, and no open Takedown Task), publication_hold (held and not
+         *     Instagram or a manual TikTok account), publication_uncertain (sent, result unknown, and no Takedown Task), publication_hold (held and not
          *     scheduled again), manual_upload (an upload-ready TikTok package to post and record) and takedown_task (an open Takedown Task). A package of a
          *     Video Version that a newer one replaced, or whose video is Purged, is listed only as package_to_decide, publication_uncertain, manual_upload
          *     or takedown_task. At most the 200 most urgent handoffs are listed.

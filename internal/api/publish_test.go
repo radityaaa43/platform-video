@@ -755,4 +755,10 @@ func TestAnUncertainIntentMayBeLiveSoLosingRightsOpensItsTakedownTask(t *testing
 	if work := f.publisher.handoffs(); len(work["takedown_task"]) != 1 || len(work["publication_uncertain"]) != 0 {
 		t.Errorf("work queue: %+v, want the post once, as its Takedown Task", work)
 	}
+	if _, st := f.publisher.completeTakedown(f.brandID, got.Takedowns[0].ID); st != http.StatusOK {
+		t.Fatalf("complete the Takedown Task: status %d", st)
+	}
+	if work := f.publisher.handoffs(); len(work["takedown_task"]) != 0 || len(work["publication_uncertain"]) != 0 {
+		t.Errorf("work queue: %+v, want nothing that invites a retry of a post a person took down", work)
+	}
 }

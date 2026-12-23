@@ -129,12 +129,12 @@ WITH mine AS (
     UNION ALL
     -- A send whose result is unknown, until a retry or the channel settles it. It comes before a Publication Hold, which is known not to
     -- be posted: this one's time has passed and it may be live or missed. For the same reason a newer Video Version does not hide it.
-    -- With an open Takedown Task it is listed once, as that task.
+    -- With a Takedown Task it is listed as that task, and not again once a person has taken the post down: a retry could post it again.
     SELECT 3, 'publication_uncertain', i.brand_id, iv.campaign_id, iv.variant_id, i.package_id, i.id, 1
     FROM mine
     JOIN publication_intents i ON i.brand_id = mine.brand_id AND i.status = 'uncertain'
     JOIN intent_variants iv ON iv.intent_id = i.id
-    WHERE mine.publishes AND NOT EXISTS (SELECT 1 FROM takedown_tasks t WHERE t.intent_id = i.id AND t.status = 'open')
+    WHERE mine.publishes AND NOT EXISTS (SELECT 1 FROM takedown_tasks t WHERE t.intent_id = i.id)
     UNION ALL
     -- A Publication Hold nobody has scheduled again.
     SELECT 4, 'publication_hold', k.brand_id, NULL, k.variant_id, k.id, k.intent_id, 1
