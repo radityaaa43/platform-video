@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useFetcher } from "react-router";
 
-import { Alert, AlertDescription } from "@/design-system/ui/alert";
+import { Alert, AlertDescription, AlertTitle } from "@/design-system/ui/alert";
 import { Button } from "@/design-system/ui/button";
 import { Checkbox } from "@/design-system/ui/checkbox";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/design-system/ui/dialog";
@@ -37,18 +37,27 @@ function Choice({ id, name, label, items, value, onChange, placeholder, invalid,
   );
 }
 
-type Props = { shot: Shot; versionId: number; options: StoryboardOptions; trigger: React.ReactElement };
+type FormProps = { shot: Shot; versionId: number; options: StoryboardOptions };
 
 /** A button that opens the form for one Shot's specification; it posts to the current route's action. */
-export function ShotDialog({ trigger, ...form }: Props) {
+export function ShotDialog({ trigger, shot: current, shots, ...form }: FormProps & { shots: Shot[]; trigger: React.ReactElement }) {
   const [open, setOpen] = useState(false);
+  // The form stays on the Shot it opened with: the page reloads behind it, and a save must still name the version the person saw.
+  const [{ shot, reloaded }, setBase] = useState({ shot: current, reloaded: false });
+  // After a reload the Shot may sit at another position, or a fork may have taken its place.
+  const latest = shots.find((s) => s.id === shot.id || s.parentShotId === shot.id) ?? current;
   const onDone = useCallback((forked: boolean) => {
     setOpen(false);
     toast(forked ? "Shot sudah dipakai versi yang terkunci, jadi perubahan Anda disimpan sebagai fork." : "Shot tersimpan.");
   }, []);
-  const { shot } = form;
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (next) setBase({ shot: current, reloaded: false });
+        setOpen(next);
+      }}
+    >
       <DialogTrigger render={trigger} />
       <DialogContent className="max-h-[calc(100svh-2rem)] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
@@ -60,15 +69,17 @@ export function ShotDialog({ trigger, ...form }: Props) {
             Jika Shot ini sudah dipakai Storyboard Version yang terkunci, perubahan membuat fork: Shot baru yang menggantikannya di versi ini saja.
           </DialogDescription>
         </DialogHeader>
-        <ShotForm {...form} onDone={onDone} />
+        <ShotForm key={`${shot.id}-${shot.version}`} {...form} shot={shot} autoFocus={reloaded} onDone={onDone} onLoadLatest={() => setBase({ shot: latest, reloaded: true })} />
       </DialogContent>
     </Dialog>
   );
 }
 
-function ShotForm({ shot, versionId, options, onDone }: Omit<Props, "trigger"> & { onDone: (forked: boolean) => void }) {
+/** `autoFocus` keeps the keyboard in the form when "Muat versi terbaru", the button just pressed, goes away with the old one. */
+function ShotForm({ shot, versionId, options, autoFocus, onDone, onLoadLatest }: FormProps & { autoFocus: boolean; onDone: (forked: boolean) => void; onLoadLatest: () => void }) {
   const fetcher = useFetcher<ShotResult>();
   const errors = fetcher.data && "errors" in fetcher.data ? fetcher.data.errors : {};
+  const stale = fetcher.data && "stale" in fetcher.data;
   const done = fetcher.state === "idle" && fetcher.data && "ok" in fetcher.data ? fetcher.data : undefined;
   useEffect(() => {
     if (done) onDone(done.forked);
@@ -96,6 +107,7 @@ function ShotForm({ shot, versionId, options, onDone }: Omit<Props, "trigger"> &
       <input type="hidden" name="intent" value="update" />
       <input type="hidden" name="versionId" value={versionId} />
       <input type="hidden" name="shotId" value={shot.id} />
+      <input type="hidden" name="baseVersion" value={shot.version} />
       {errors.form ? (
         <Alert variant="destructive" role="alert">
           <AlertDescription>{errors.form}</AlertDescription>
@@ -105,7 +117,7 @@ function ShotForm({ shot, versionId, options, onDone }: Omit<Props, "trigger"> &
         <div className="grid gap-6 sm:grid-cols-2">
           <Field data-invalid={errors.durationSeconds ? true : undefined}>
             <FieldLabel htmlFor="shot-duration">Durasi target (detik)</FieldLabel>
-            <Input id="shot-duration" name="durationSeconds" type="number" inputMode="numeric" min={1} max={60} defaultValue={shot.durationSeconds} className="max-md:h-11" {...ariaBad("durationSeconds")} />
+            <Input id="shot-duration" name="durationSeconds" type="number" inputMode="numeric" min={1} max={60} defaultValue={shot.durationSeconds} autoFocus={autoFocus} className="max-md:h-11" {...ariaBad("durationSeconds")} />
             {message("durationSeconds")}
           </Field>
           <Field>
@@ -223,6 +235,16 @@ function ShotForm({ shot, versionId, options, onDone }: Omit<Props, "trigger"> &
           {message("sceneVersionId")}
         </Field>
       </FieldGroup>
+      {/* Beside the button just pressed: the top of this long form is out of view. */}
+      {stale ? (
+        <Alert variant="destructive" role="alert">
+          <AlertTitle>Belum tersimpan: Shot ini sudah diubah orang lain</AlertTitle>
+          <AlertDescription>Isian Anda masih ada di sini. Salin bagian yang Anda perlukan, karena versi terbaru akan menggantikannya.</AlertDescription>
+          <Button type="button" variant="outline" size="sm" className="mt-2 w-fit max-md:h-11" loading={fetcher.state !== "idle"} onClick={onLoadLatest}>
+            Muat versi terbaru
+          </Button>
+        </Alert>
+      ) : null}
       <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
         <DialogClose render={<Button variant="outline" className="max-md:h-11" />}>Batal</DialogClose>
         <Button type="submit" loading={fetcher.state !== "idle"} className="max-md:h-11">

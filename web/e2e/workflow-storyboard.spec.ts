@@ -151,6 +151,53 @@ test("an Editor creates a storyboard, edits, reorders and duplicates Shots, and 
   await expectNoAxeViolations(e);
 });
 
+test("a save or a move based on an old draft is refused: the text stays, and the latest version can be loaded", async ({ browser }) => {
+  const [first, second] = [await newPerson(browser, editorEmail), await newPerson(browser, editorEmail)];
+  for (const page of [first, second]) {
+    await openCampaign(page);
+    await page.getByRole("link", { name: new RegExp(message) }).click();
+    await openVariant(page, 3);
+    await page.getByRole("button", { name: "Ubah Shot 4, Result detail" }).click();
+  }
+  await first.getByRole("dialog").getByLabel("Aksi").fill("Pipi tampak lembap");
+  await first.getByRole("button", { name: "Simpan Shot" }).click();
+  await expect(first.getByText("Shot tersimpan.")).toBeVisible();
+
+  const form = second.getByRole("dialog");
+  await form.getByLabel("Aksi").fill("Bibir tampak merona");
+  await form.getByRole("button", { name: "Simpan Shot" }).click();
+  await expect(form.getByText("Belum tersimpan: Shot ini sudah diubah orang lain")).toBeVisible();
+  await expect(form.getByLabel("Aksi")).toHaveValue("Bibir tampak merona");
+  // The page behind the form has reloaded, and saving again still does not overwrite the other person's work.
+  await expect(form.getByRole("button", { name: "Muat versi terbaru" })).toBeEnabled();
+  const again = second.waitForResponse((r) => r.request().method() === "PUT");
+  await form.getByRole("button", { name: "Simpan Shot" }).click();
+  expect((await again).status()).toBe(409);
+  await expect(form.getByLabel("Aksi")).toHaveValue("Bibir tampak merona");
+  await expectNoAxeViolations(second);
+  for (const screen of screens) {
+    await second.setViewportSize(screen);
+    await expectNoHorizontalOverflow(second);
+    await form.getByRole("button", { name: "Muat versi terbaru" }).scrollIntoViewIfNeeded();
+    await shot(second, `stale-${screen.width}`);
+  }
+
+  await form.getByRole("button", { name: "Muat versi terbaru" }).click();
+  await expect(form.getByLabel("Aksi")).toHaveValue("Pipi tampak lembap");
+  await expect(form.getByLabel("Durasi target (detik)")).toBeFocused();
+  await form.getByLabel("Aksi").fill("Pipi tampak lembap, bibir merona");
+  await form.getByRole("button", { name: "Simpan Shot" }).click();
+  await expect(second.getByText("Shot tersimpan.")).toBeVisible();
+
+  // The first person's list is old now: a move from it is refused, and the page shows the newer order.
+  await second.setViewportSize(screens[0]);
+  await second.getByRole("button", { name: "Turunkan Shot 1, Hook" }).click();
+  await expect.poll(() => order(second)).toEqual(["Product reveal", "Hook", "Demonstration", "Result detail", "CTA"]);
+  await first.getByRole("button", { name: "Naikkan Shot 5, CTA" }).click();
+  await expect(first.getByText(/Storyboard ini sudah diubah orang lain/)).toBeVisible();
+  await expect.poll(() => order(first)).toEqual(["Product reveal", "Hook", "Demonstration", "Result detail", "CTA"]);
+});
+
 test("a Client Viewer reads the storyboard with no change control and no cost", async ({ browser }) => {
   const v = await newPerson(browser, viewerEmail);
   await openCampaign(v);

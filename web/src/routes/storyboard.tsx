@@ -66,7 +66,7 @@ export async function storyboardAction({ params, request }: ActionFunctionArgs):
     case "extend":
       return extendLimit(brandId, Number(form.get("shotId")), (["keyframe", "talking"].includes(String(form.get("step"))) ? (form.get("step") as "keyframe" | "talking") : "action"), Number(form.get("attempts")), expressivenessOf(form));
     case "reorder":
-      return reorderShots(brandId, versionId, String(form.get("shotIds") ?? "").split(",").map(Number));
+      return reorderShots(brandId, versionId, Number(form.get("baseVersion")), String(form.get("shotIds") ?? "").split(",").map(Number));
     default:
       throw new Response(null, { status: 400 });
   }
@@ -102,7 +102,7 @@ export function StoryboardPage() {
   const move = (index: number, direction: -1 | 1) => {
     const ids = shots.map((s) => s.id);
     [ids[index], ids[index + direction]] = [ids[index + direction]!, ids[index]!];
-    void fetcher.submit({ intent: "reorder", versionId: String(version.id), shotIds: ids.join(",") }, { method: "post" });
+    void fetcher.submit({ intent: "reorder", versionId: String(version.id), baseVersion: String(version.orderVersion), shotIds: ids.join(",") }, { method: "post" });
   };
   const label = (s: Shot) => `Shot ${s.position}, ${roleLabels[s.role]}`;
 
@@ -254,6 +254,7 @@ export function StoryboardPage() {
                       <>
                         <ShotDialog
                           shot={s}
+                          shots={shots}
                           versionId={version.id}
                           options={options}
                           trigger={
