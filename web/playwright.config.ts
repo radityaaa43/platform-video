@@ -61,7 +61,7 @@ const groups: { name: string; env: Env; seed?: true; specs: string[] }[] = [
     env: serverEnv,
     specs: [
       "axe", "first-agency-admin", "pilot-shape", "search", "server-error", "settings-brand-mandate", "shell-pending",
-      "studio-shell", "team-invitations", "team-members", "team-z-admin-lists", "user-audit-trail",
+      "studio-navigation", "studio-shell", "team-invitations", "team-members", "team-z-admin-lists", "user-audit-trail",
       "workflow-zzzzzzz-purge-brand", "workflow-zzzzzzzz-purge-ready", "z-page-titles",
     ],
   },

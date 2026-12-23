@@ -1,7 +1,7 @@
-import { useEffect } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import { ClipboardCheckIcon, LayoutDashboardIcon, LogOutIcon, PackageIcon, PaletteIcon, ScrollTextIcon, SearchIcon, Trash2Icon, UserCogIcon, UsersIcon } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import { Form, Link, useLocation, useMatch } from "react-router";
+import { Form, Link, useLocation, useMatch, useNavigationType } from "react-router";
 
 import { BrandNav } from "@/design-system/components/brand-nav";
 import { Breadcrumbs } from "@/design-system/components/breadcrumbs";
@@ -58,6 +58,40 @@ function CloseNavOnNavigate() {
   return null;
 }
 
+/** The scrolling part of the sidebar. Going to a page, or opening the phone sheet, brings the current item into view. */
+function SidebarScroll({ children }: { children: React.ReactNode }) {
+  const { pathname } = useLocation();
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => ref.current?.querySelector("[aria-current]")?.scrollIntoView({ block: "nearest" }), [pathname]);
+  return (
+    <SidebarContent ref={ref} className="scroll-cue scroll-py-6">
+      {children}
+    </SidebarContent>
+  );
+}
+
+/**
+ * The working panel scrolls, not the window, so the router's ScrollRestoration cannot serve it. A new page starts at the top, Back and
+ * Forward return to where the person was, and a change within the page (a filter, a tab, a #link) leaves the position alone.
+ * shortcut: positions live in memory, so a reload forgets them; keep them in sessionStorage if that is missed.
+ */
+function useScrollPosition() {
+  const { key, pathname, hash } = useLocation();
+  const type = useNavigationType();
+  const ref = useRef<HTMLElement>(null);
+  const positions = useRef(new Map<string, number>());
+  const shownPath = useRef(pathname);
+  const entry = `${key} ${pathname}${hash}`; // the skip link's entry has the key of the first page, "default"
+  useLayoutEffect(() => {
+    const saved = type === "POP" ? positions.current.get(entry) : undefined;
+    const top = saved ?? (pathname === shownPath.current ? undefined : 0);
+    shownPath.current = pathname;
+    if (top !== undefined) ref.current!.scrollTop = top;
+    positions.current.set(entry, ref.current!.scrollTop);
+  }, [entry, pathname, type]);
+  return { ref, onScroll: (e: React.UIEvent<HTMLElement>) => void positions.current.set(entry, e.currentTarget.scrollTop) };
+}
+
 function BrandCard({ brand }: { brand: { id: number; name: string; clientName?: string; roleLabel?: string } }) {
   return (
     <div className="flex items-center gap-2.5 rounded-lg border bg-card p-1.5">
@@ -98,6 +132,7 @@ export function AppShell({ user, brand, lastBrand, qcCount = 0, qcMore = false, 
   const onAudit = useMatch("/audit") !== null;
   const onPurgeReady = useMatch("/purge-ready") !== null;
   const onDesignSystem = useMatch("/design-system") !== null;
+  const panel = useScrollPosition();
   return (
     <SidebarProvider className="h-svh overflow-hidden">
       <a
@@ -114,7 +149,7 @@ export function AppShell({ user, brand, lastBrand, qcCount = 0, qcMore = false, 
             <StudioMark />
           </Link>
         </SidebarHeader>
-        <SidebarContent className="max-md:scroll-cue">
+        <SidebarScroll>
           <SidebarGroup>
             <SidebarGroupContent>
               <nav aria-label="Navigasi utama">
@@ -198,7 +233,7 @@ export function AppShell({ user, brand, lastBrand, qcCount = 0, qcMore = false, 
               ) : null}
             </section>
           ) : null}
-        </SidebarContent>
+        </SidebarScroll>
         <SidebarFooter className="gap-2">
           {user.agencyRole ? (
             <nav aria-label="Alat staf">
@@ -237,6 +272,7 @@ export function AppShell({ user, brand, lastBrand, qcCount = 0, qcMore = false, 
           {notifications ? <div className="ml-auto">{notifications}</div> : null}
         </header>
         <main
+          {...panel}
           id="main"
           tabIndex={-1}
           className="flex-1 overflow-auto border bg-background focus-visible:outline-none max-md:rounded-t-xl max-md:border-b-0 md:mr-2 md:mb-2 md:rounded-xl"

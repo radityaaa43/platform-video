@@ -49,10 +49,13 @@ export function AppLayout() {
   const { user, inbox, workQueue, brands, approvalCount } = useLoaderData<typeof appLoader>();
   const { revalidate } = useRevalidator();
   const matches = useMatches();
-  const brandMatch = matches.find((m) => ["brand", "overview", "products", "sku", "scenes", "claims", "usage-grants", "publication", "characters", "character", "voices", "settings", "campaigns", "campaign", "storyboard", "approvals", "approval"].includes(m.id));
-  const brand = (brandMatch?.loaderData as { brand: { id: number; clientId: number; name: string } } | undefined)?.brand;
+  // The address names the open Brand, so every page under one shows its menu, an error page included: its loader has no data, but the assignment list does.
+  const brandId = Number(matches.at(-1)?.params.brandId);
+  const brand =
+    matches.map((m) => (m.loaderData as { brand?: { id: number; clientId: number; name: string } } | undefined)?.brand).find((b) => b?.id === brandId) ??
+    brands.find((b) => b.id === brandId);
   // Only the Brand page loads for a person without a Brand Assignment (an Agency Admin administers every Brand); the library pages need one.
-  const people = brandMatch?.id === "brand" ? (brandMatch.loaderData as Awaited<ReturnType<typeof brandLoader>>) : undefined;
+  const people = useRouteLoaderData<typeof brandLoader>("brand");
   const assigned = !people || people.members.some((m) => m.email === user.email);
   const lastBrand = useLastBrand(user.email, brand && { id: brand.id, assigned });
   const client = useRouteLoaderData<typeof clientLoader>("client");
