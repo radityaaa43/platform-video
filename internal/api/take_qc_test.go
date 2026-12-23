@@ -25,7 +25,17 @@ type qcQueueItemJSON struct {
 	Talking   bool   `json:"talking"`
 	PosterURL string `json:"posterUrl"`
 
+	References []qcReferenceJSON `json:"references"`
+
 	ShotPosition, VariantPosition, TakeNumber int
+}
+
+type qcReferenceJSON struct {
+	Kind       string `json:"kind"`
+	Name       string `json:"name"`
+	Version    int    `json:"version"`
+	Media      string `json:"media"`
+	PreviewURL string `json:"previewUrl"`
 }
 
 type reviewJSON struct {
@@ -194,6 +204,91 @@ func (f *qcFixture) takes(who *browser, v versionJSON) versionTakesJSON {
 		f.e.t.Fatal(err)
 	}
 	return out
+}
+
+// newerVersions adds, after the Ad pinned its versions, a second version of the Character with its own portrait and a second
+// SKU reference file: neither may show in QC.
+func (f *qcFixture) newerVersions() {
+	f.e.t.Helper()
+	for _, insert := range []struct {
+		sql string
+		id  int64
+	}{
+		{`WITH v AS (INSERT INTO character_versions (brand_id, character_id, version, created_by)
+			SELECT brand_id, character_id, 2, created_by FROM character_versions WHERE id = $1 RETURNING id)
+		 INSERT INTO character_images (brand_id, character_version_id, kind, object_key, original_filename, content_type, size_bytes, sha256, width, height, created_by)
+		 SELECT i.brand_id, v.id, i.kind, i.object_key, i.original_filename, i.content_type, i.size_bytes, i.sha256, i.width, i.height, i.created_by
+		 FROM character_images i, v WHERE i.character_version_id = $1 AND i.kind = 'master'`, f.version},
+		{`INSERT INTO reference_files (brand_id, sku_id, version, kind, object_key, original_filename, content_type, size_bytes, sha256, width, height, imported_by)
+		 SELECT brand_id, sku_id, 2, kind, object_key, original_filename, content_type, size_bytes, sha256, width, height, imported_by FROM reference_files WHERE sku_id = $1`, f.skuID},
+	} {
+		if _, err := f.e.pool.Exec(f.e.t.Context(), insert.sql, insert.id); err != nil {
+			f.e.t.Fatal(err)
+		}
+	}
+}
+
+// expectPinnedReferences fails unless refs are the Character portrait and the SKU reference the Ad pinned, both at version 1, and the
+// reviewer, but no reviewer of another Brand, can open them.
+func (f *qcFixture) expectPinnedReferences(refs []qcReferenceJSON) {
+	f.e.t.Helper()
+	if len(refs) != 2 || refs[0].Kind != "character" || refs[0].Name != "Nadia" || refs[1].Kind != "sku" || refs[1].Name == "" {
+		f.e.t.Fatalf("references: %+v, want the Character and one SKU", refs)
+	}
+	other := f.admin.createBrand(f.admin.createClient("Teh Hutan").ID, "Teh Pagi")
+	stranger := f.e.joined(f.admin, other.ID, "stranger@teh.test", "qc_reviewer")
+	for _, r := range refs {
+		if r.Version != 1 || r.Media != "image" || !strings.Contains(r.PreviewURL, "/1/") {
+			f.e.t.Errorf("%s: %+v, want the pinned version 1", r.Kind, r)
+		}
+		if st := f.qc.do("GET", r.PreviewURL, nil, nil); st != http.StatusOK {
+			f.e.t.Errorf("%s: the reviewer opens %s: status %d", r.Kind, r.PreviewURL, st)
+		}
+		if st := stranger.do("GET", r.PreviewURL, nil, nil); st != http.StatusNotFound {
+			f.e.t.Errorf("%s: a reviewer of another Brand opens %s: status %d, want 404", r.Kind, r.PreviewURL, st)
+		}
+	}
+}
+
+// hideReferences purges the SKU reference and gives the Character to the Agency, whose previews no Brand may open (ADR-0008).
+func (f *qcFixture) hideReferences() {
+	f.e.t.Helper()
+	for _, sql := range []string{
+		`UPDATE reference_files SET purge_state = 'purge_pending'`, `UPDATE character_images SET brand_id = NULL`, `UPDATE character_checks SET brand_id = NULL`,
+		`UPDATE character_versions SET brand_id = NULL`, `UPDATE characters SET brand_id = NULL`,
+	} {
+		if _, err := f.e.pool.Exec(f.e.t.Context(), sql); err != nil {
+			f.e.t.Fatal(err)
+		}
+	}
+}
+
+func namedWithoutPreview(refs []qcReferenceJSON) bool {
+	return len(refs) == 2 && refs[0].Name != "" && refs[0].PreviewURL == "" && refs[1].Name != "" && refs[1].PreviewURL == ""
+}
+
+func TestTheQCQueueShowsTheReferencesTheShotPinned(t *testing.T) {
+	f := newQCFixture(t)
+	f.newerVersions()
+	got, st := f.qc.qcQueue()
+	if st != http.StatusOK || len(got) == 0 {
+		t.Fatalf("queue: status %d, %d Takes", st, len(got))
+	}
+	f.expectPinnedReferences(got[0].References)
+
+	// A file nobody in the Brand may open is named, without a link that would fail.
+	f.hideReferences()
+	if got, _ = f.qc.qcQueue(); !namedWithoutPreview(got[0].References) {
+		t.Errorf("references that cannot be previewed: %+v", got[0].References)
+	}
+
+	// A Shot without a SKU has only its Character to compare with.
+	if _, err := f.e.pool.Exec(t.Context(), `UPDATE shots SET sku_asset_id = NULL, sku_id = NULL WHERE id = $1`, got[0].ShotID); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ = f.qc.qcQueue(); len(got[0].References) != 1 || got[0].References[0].Kind != "character" {
+		t.Errorf("references of a Shot without a SKU: %+v", got[0].References)
+	}
 }
 
 func TestTheQCQueueListsOnlyTakesOfTheReviewersBrands(t *testing.T) {

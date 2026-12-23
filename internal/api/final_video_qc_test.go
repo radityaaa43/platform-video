@@ -167,6 +167,7 @@ type finalQueueItemJSON struct {
 			Text string `json:"text"`
 		} `json:"claims"`
 	} `json:"external"`
+	References []qcReferenceJSON `json:"references"`
 }
 
 func (b *browser) finalQueue() ([]finalQueueItemJSON, int) {
@@ -197,6 +198,21 @@ func TestTheFinalQCQueueListsOnlyVideoVersionsOfTheReviewersBrandsAndAReviewedOn
 	}
 	if got, _ := f.qc.finalQueue(); len(got) != 0 {
 		t.Errorf("a reviewed Video Version stays in the queue: %+v", got)
+	}
+}
+
+func TestTheFinalQCQueueShowsTheReferencesTheStoryboardPinned(t *testing.T) {
+	f := newQCFixture(t)
+	f.assembleVersion(f.vs[0])
+	f.newerVersions()
+	got, st := f.qc.finalQueue()
+	if st != http.StatusOK || len(got) != 1 {
+		t.Fatalf("queue: status %d, %+v", st, got)
+	}
+	f.expectPinnedReferences(got[0].References) // every Shot pins the same SKU reference: it is listed once
+	f.hideReferences()
+	if got, _ = f.qc.finalQueue(); !namedWithoutPreview(got[0].References) {
+		t.Errorf("references that cannot be previewed: %+v", got[0].References)
 	}
 }
 

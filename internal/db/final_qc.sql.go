@@ -158,7 +158,8 @@ WITH my_brands AS (
 SELECT v.id, v.brand_id, b.name AS brand_name, cl.name AS client_name, ca.name AS campaign_name, a.core_message,
        v.storyboard_version_id, v.version, v.origin, v.duration_ms, v.size_bytes, v.manifest, v.created_at, v.poster_uri,
        COALESCE(v.created_by, 0)::bigint AS creator_id, sv.variant_id, var.position AS variant_position,
-       m.segregation_of_duties
+       m.segregation_of_duties,
+       cv.character_id, ch.name AS character_name, cv.version AS character_version, COALESCE(ci.id, 0)::bigint AS portrait_id
 FROM video_versions v
 JOIN my_brands mb ON mb.brand_id = v.brand_id
 JOIN brands b ON b.id = v.brand_id
@@ -167,6 +168,9 @@ JOIN storyboard_versions sv ON sv.id = v.storyboard_version_id AND sv.brand_id =
 JOIN variants var ON var.id = sv.variant_id
 JOIN ads a ON a.id = var.ad_id AND a.brand_id = v.brand_id
 JOIN campaigns ca ON ca.id = a.campaign_id AND ca.brand_id = a.brand_id
+JOIN character_versions cv ON cv.id = a.character_version_id
+JOIN characters ch ON ch.id = cv.character_id
+LEFT JOIN character_images ci ON ci.character_version_id = cv.id AND ci.kind = 'master' AND ci.brand_id = v.brand_id AND ci.purge_state = 'available'
 JOIN LATERAL (
     SELECT x.segregation_of_duties FROM brand_mandate_versions x WHERE x.brand_id = v.brand_id ORDER BY x.version DESC LIMIT 1
 ) m ON true
@@ -201,12 +205,18 @@ type ListFinalQCQueueRow struct {
 	VariantID           int64
 	VariantPosition     int32
 	SegregationOfDuties bool
+	CharacterID         int64
+	CharacterName       string
+	CharacterVersion    int32
+	PortraitID          int64
 }
 
 // The Video Versions still waiting for Final Video QC in the Brands where @user_id holds one of @roles, oldest first: every
 // External Finish, and the newest assembled version of each Storyboard Version (an older one was superseded by a changed
 // Selected Take). The Brand scope is part of the query, so no row of another Brand is ever read. creator_id is who uploaded
 // an External Finish (0 for an assembled version, which no person made): Segregation of Duties compares it with the reviewer.
+// The Character Version is the one the Ad pinned; portrait_id is 0 when the Brand may not open the portrait (an Agency-owned
+// Character, ADR-0008) or it was Purged.
 // shortcut: the first 100 only (101 are read, to know whether more wait) and no keyset paging; page it when a reviewer's queue outgrows that.
 func (q *Queries) ListFinalQCQueue(ctx context.Context, arg ListFinalQCQueueParams) ([]ListFinalQCQueueRow, error) {
 	rows, err := q.db.Query(ctx, listFinalQCQueue, arg.UserID, arg.Roles)
@@ -236,6 +246,59 @@ func (q *Queries) ListFinalQCQueue(ctx context.Context, arg ListFinalQCQueuePara
 			&i.VariantID,
 			&i.VariantPosition,
 			&i.SegregationOfDuties,
+			&i.CharacterID,
+			&i.CharacterName,
+			&i.CharacterVersion,
+			&i.PortraitID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listPinnedSKUReferences = `-- name: ListPinnedSKUReferences :many
+SELECT ss.storyboard_version_id, rf.sku_id, k.name AS sku_name, rf.version, rf.kind, (rf.purge_state = 'available')::boolean AS available
+FROM storyboard_shots ss
+JOIN shots s ON s.id = ss.shot_id AND s.brand_id = ss.brand_id
+JOIN reference_files rf ON rf.id = s.sku_asset_id AND rf.brand_id = s.brand_id
+JOIN skus k ON k.id = rf.sku_id
+WHERE ss.storyboard_version_id = ANY($1::bigint[])
+GROUP BY ss.storyboard_version_id, rf.id, k.name
+ORDER BY ss.storyboard_version_id, min(ss.position)
+`
+
+type ListPinnedSKUReferencesRow struct {
+	StoryboardVersionID int64
+	SkuID               int64
+	SkuName             string
+	Version             int32
+	Kind                string
+	Available           bool
+}
+
+// The SKU reference files the Shots of the given Storyboard Versions pinned, each once per version, in the order the Shots first
+// show them.
+func (q *Queries) ListPinnedSKUReferences(ctx context.Context, versionIds []int64) ([]ListPinnedSKUReferencesRow, error) {
+	rows, err := q.db.Query(ctx, listPinnedSKUReferences, versionIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListPinnedSKUReferencesRow
+	for rows.Next() {
+		var i ListPinnedSKUReferencesRow
+		if err := rows.Scan(
+			&i.StoryboardVersionID,
+			&i.SkuID,
+			&i.SkuName,
+			&i.Version,
+			&i.Kind,
+			&i.Available,
 		); err != nil {
 			return nil, err
 		}

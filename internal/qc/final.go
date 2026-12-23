@@ -25,6 +25,7 @@ var FinalAspects = []string{"continuity", "audio", "subtitles", "cta", "ai_discl
 type FinalQueueItem struct {
 	db.ListFinalQCQueueRow
 	CanReview bool
+	SKUs      []db.ListPinnedSKUReferencesRow // the SKU reference files its Shots pinned
 }
 
 // Packager makes the Publication Packages of a Video Version that passed Final Video QC, in the transaction that records the
@@ -46,16 +47,29 @@ type FinalReview struct {
 // FinalQueue lists the Video Versions waiting for Final Video QC in the Brands where the actor is a QC Reviewer, and no
 // others. more is true when versions beyond the first queueLimit wait.
 func (s *Service) FinalQueue(ctx context.Context, actor access.Actor) (items []FinalQueueItem, more bool, err error) {
-	rows, err := db.New(s.Pool).ListFinalQCQueue(ctx, db.ListFinalQCQueueParams{UserID: actor.UserID, Roles: access.RolesFor(access.ReviewTakes)})
+	q := db.New(s.Pool)
+	rows, err := q.ListFinalQCQueue(ctx, db.ListFinalQCQueueParams{UserID: actor.UserID, Roles: access.RolesFor(access.ReviewTakes)})
 	if err != nil {
 		return nil, false, err
 	}
 	if more = len(rows) > queueLimit; more {
 		rows = rows[:queueLimit]
 	}
+	versionIDs := make([]int64, len(rows))
+	for i, r := range rows {
+		versionIDs[i] = r.StoryboardVersionID
+	}
+	refs, err := q.ListPinnedSKUReferences(ctx, versionIDs) // of versions the queue query already scoped to the actor's Brands
+	if err != nil {
+		return nil, false, err
+	}
+	skus := map[int64][]db.ListPinnedSKUReferencesRow{}
+	for _, r := range refs {
+		skus[r.StoryboardVersionID] = append(skus[r.StoryboardVersionID], r)
+	}
 	items = make([]FinalQueueItem, len(rows))
 	for i, r := range rows {
-		items[i] = FinalQueueItem{r, !r.SegregationOfDuties || r.CreatorID != actor.UserID}
+		items[i] = FinalQueueItem{r, !r.SegregationOfDuties || r.CreatorID != actor.UserID, skus[r.StoryboardVersionID]}
 	}
 	return items, more, nil
 }
