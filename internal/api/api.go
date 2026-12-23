@@ -184,6 +184,8 @@ func New(cfg Config, ids *identity.Service) http.Handler {
 			r.Post("/brands/{brandID}/publication-packages/{packageID}/caption-drafts", s.draftCaption)
 			r.Post("/brands/{brandID}/publication-packages/{packageID}/intents", s.scheduleIntent)
 			r.Get("/brands/{brandID}/publication-intents", s.listIntents)
+			r.Put("/brands/{brandID}/publication-intents/{intentID}/schedule", s.rescheduleIntent)
+			r.Post("/brands/{brandID}/publication-intents/{intentID}/cancellations", s.cancelIntent)
 			r.Post("/brands/{brandID}/publication-intents/{intentID}/retries", s.retryIntent)
 			r.Get("/brands/{brandID}/publication-intents/{intentID}/upload-package", s.downloadUploadPackage)
 			r.Post("/brands/{brandID}/publication-intents/{intentID}/upload-proofs", s.recordUploadProof)
@@ -678,6 +680,10 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 		writeError(w, http.StatusConflict, "already_scheduled")
 	case errors.Is(err, publication.ErrNotRetryable):
 		writeError(w, http.StatusConflict, "not_retryable")
+	case errors.Is(err, publication.ErrSendStarted):
+		writeError(w, http.StatusConflict, "send_started")
+	case errors.Is(err, publication.ErrScheduleEnded):
+		writeError(w, http.StatusConflict, "schedule_ended")
 	case errors.Is(err, publication.ErrTakedownExists):
 		writeError(w, http.StatusConflict, "takedown_task_exists")
 	case errors.Is(err, publication.ErrNotLive):

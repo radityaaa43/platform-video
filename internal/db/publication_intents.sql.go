@@ -112,7 +112,7 @@ func (q *Queries) FinishAttempt(ctx context.Context, arg FinishAttemptParams) (i
 }
 
 const getIntent = `-- name: GetIntent :one
-SELECT i.id, i.brand_id, i.package_id, i.package_version_id, i.account_id, i.scheduled_at, i.status, i.external_ref, i.external_post_id, a.channel
+SELECT i.id, i.brand_id, i.package_id, i.package_version_id, i.account_id, i.scheduled_at, i.status, i.external_ref, i.external_post_id, i.reschedules, a.channel
 FROM publication_intents i JOIN brand_accounts a ON a.id = i.account_id AND a.brand_id = i.brand_id
 WHERE i.id = $1
 `
@@ -127,6 +127,7 @@ type GetIntentRow struct {
 	Status           string
 	ExternalRef      pgtype.Text
 	ExternalPostID   pgtype.Text
+	Reschedules      int32
 	Channel          string
 }
 
@@ -144,6 +145,7 @@ func (q *Queries) GetIntent(ctx context.Context, id int64) (GetIntentRow, error)
 		&i.Status,
 		&i.ExternalRef,
 		&i.ExternalPostID,
+		&i.Reschedules,
 		&i.Channel,
 	)
 	return i, err
@@ -786,7 +788,7 @@ func (q *Queries) ListTakedownTasks(ctx context.Context, arg ListTakedownTasksPa
 }
 
 const lockIntent = `-- name: LockIntent :one
-SELECT id, brand_id, package_id, package_version_id, account_id, scheduled_at, status, external_ref, external_post_id
+SELECT id, brand_id, package_id, package_version_id, account_id, scheduled_at, status, external_ref, external_post_id, reschedules
 FROM publication_intents WHERE id = $1 AND brand_id = $2 FOR UPDATE
 `
 
@@ -805,9 +807,10 @@ type LockIntentRow struct {
 	Status           string
 	ExternalRef      pgtype.Text
 	ExternalPostID   pgtype.Text
+	Reschedules      int32
 }
 
-// Serialises the worker, a retry and the sweep on one intent.
+// Serialises the worker, a retry, a move, a cancellation and the sweep on one intent.
 func (q *Queries) LockIntent(ctx context.Context, arg LockIntentParams) (LockIntentRow, error) {
 	row := q.db.QueryRow(ctx, lockIntent, arg.ID, arg.BrandID)
 	var i LockIntentRow
@@ -821,6 +824,7 @@ func (q *Queries) LockIntent(ctx context.Context, arg LockIntentParams) (LockInt
 		&i.Status,
 		&i.ExternalRef,
 		&i.ExternalPostID,
+		&i.Reschedules,
 	)
 	return i, err
 }
@@ -853,6 +857,37 @@ func (q *Queries) PublishIntentWithProof(ctx context.Context, arg PublishIntentW
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const rescheduleIntent = `-- name: RescheduleIntent :one
+UPDATE publication_intents
+SET local_time = $1, time_zone = $2, scheduled_at = $3, reschedules = reschedules + 1, updated_at = $4::timestamptz
+WHERE id = $5 AND brand_id = $6 AND status = 'scheduled'
+RETURNING reschedules
+`
+
+type RescheduleIntentParams struct {
+	LocalTime   pgtype.Timestamp
+	TimeZone    string
+	ScheduledAt pgtype.Timestamptz
+	Now         pgtype.Timestamptz
+	ID          int64
+	BrandID     int64
+}
+
+// Moves a scheduled intent to another time and counts the move, which outdates the job queued for the old one.
+func (q *Queries) RescheduleIntent(ctx context.Context, arg RescheduleIntentParams) (int32, error) {
+	row := q.db.QueryRow(ctx, rescheduleIntent,
+		arg.LocalTime,
+		arg.TimeZone,
+		arg.ScheduledAt,
+		arg.Now,
+		arg.ID,
+		arg.BrandID,
+	)
+	var reschedules int32
+	err := row.Scan(&reschedules)
+	return reschedules, err
 }
 
 const transitionIntent = `-- name: TransitionIntent :execrows

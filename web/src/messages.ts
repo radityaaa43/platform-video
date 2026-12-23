@@ -65,6 +65,9 @@ const messages: Record<string, string> = {
   package_not_approved: "Package ini belum disetujui, jadi belum bisa dijadwalkan. Selesaikan Approval terlebih dahulu.",
   video_version_purged: "Media Video Version ini sudah di-Purge, jadi Package-nya tidak bisa dijadwalkan.",
   already_scheduled: "Versi Package ini sudah dijadwalkan atau sudah tayang. Muat ulang halaman untuk melihat jadwalnya.",
+  after_purge_deadline: "Waktu ini melewati batas hapus permanen video, 7 hari setelah pertama kali tayang. Pilih waktu yang lebih awal.",
+  send_started: "Postingan ini sudah mulai dikirim atau siap diunggah, jadi perubahan jadwal tidak bisa diterima lagi.",
+  schedule_ended: "Jadwal ini sudah ditahan, gagal dikirim, atau dibatalkan. Jadwalkan lagi paket postingnya.",
   not_upload_ready: "Package ini tidak sedang menunggu unggah manual: belum waktunya, ditahan, atau buktinya sudah dicatat. Muat ulang halaman untuk melihat keadaan terbarunya.",
   revalidation_failed: "Hak, klaim, Approval atau QC package ini tidak lagi berlaku, jadi paket tidak diberikan. Perbaiki penyebabnya, lalu jadwalkan lagi.",
   not_retryable: "Jadwal ini tidak bisa dicoba ulang dalam keadaannya sekarang. Muat ulang halaman untuk melihat keadaan terbarunya.",
@@ -177,6 +180,8 @@ const auditActions: Record<string, string> = {
   "publication_intent.uncertain": "Hasil pengiriman belum pasti",
   "publication_intent.reconciled": "Hasil pengiriman dicocokkan",
   "publication_intent.retry_requested": "Coba ulang diminta",
+  "publication_intent.rescheduled": "Jadwal diubah",
+  "publication_intent.cancelled": "Jadwal dibatalkan",
   "takedown_task.created": "Takedown Task dibuat",
   "takedown_task.completed": "Takedown Task selesai",
   "reference.downloaded": "Referensi diunduh",
@@ -297,6 +302,9 @@ const holdReasons: Record<string, string> = {
 };
 export const holdReason = (code: string) => holdReasons[code] ?? "Alasan lain";
 
+const wibFormat = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" });
+const wib = (iso: string) => `${wibFormat.format(new Date(iso))} WIB`;
+
 /** The sentence under an audit action's label. Never an id, a key or a route: an action without one shows nothing. */
 const auditDetails: Record<string, (m: Metadata, subjectId?: number | null) => string> = {
   "access.denied": deniedDetail,
@@ -352,6 +360,8 @@ const auditDetails: Record<string, (m: Metadata, subjectId?: number | null) => s
   "publication_intent.uncertain": () => "Instagram tidak menjawab. Hasilnya dicocokkan lebih dulu sebelum ada percobaan lain.",
   "publication_intent.reconciled": () => "Status kiriman dicocokkan dengan Instagram.",
   "publication_intent.retry_requested": () => "Publisher meminta percobaan ulang setelah hasil sebelumnya dicocokkan.",
+  "publication_intent.rescheduled": (m) => (m.from && m.scheduled_at ? `Dipindah dari ${wib(m.from)} ke ${wib(m.scheduled_at)}.` : ""),
+  "publication_intent.cancelled": (m) => (m.scheduled_at ? `Jadwal ${wib(m.scheduled_at)} dibatalkan sebelum ada yang dikirim.` : ""),
   "takedown_task.created": (m) =>
     (m.reasons ?? "").split(",").includes("media_purged")
       ? "Agency Admin meminta postingan diturunkan karena media di-Purge. Platform tidak menghapus postingan."

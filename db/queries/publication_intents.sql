@@ -77,13 +77,13 @@ RETURNING id;
 
 -- name: GetIntent :one
 -- With the channel of its account, which says which adapter works the intent.
-SELECT i.id, i.brand_id, i.package_id, i.package_version_id, i.account_id, i.scheduled_at, i.status, i.external_ref, i.external_post_id, a.channel
+SELECT i.id, i.brand_id, i.package_id, i.package_version_id, i.account_id, i.scheduled_at, i.status, i.external_ref, i.external_post_id, i.reschedules, a.channel
 FROM publication_intents i JOIN brand_accounts a ON a.id = i.account_id AND a.brand_id = i.brand_id
 WHERE i.id = @id;
 
 -- name: LockIntent :one
--- Serialises the worker, a retry and the sweep on one intent.
-SELECT id, brand_id, package_id, package_version_id, account_id, scheduled_at, status, external_ref, external_post_id
+-- Serialises the worker, a retry, a move, a cancellation and the sweep on one intent.
+SELECT id, brand_id, package_id, package_version_id, account_id, scheduled_at, status, external_ref, external_post_id, reschedules
 FROM publication_intents WHERE id = @id AND brand_id = @brand_id FOR UPDATE;
 
 -- name: TransitionIntent :execrows
@@ -95,6 +95,13 @@ SET status = @to_status::text,
     published_at = CASE WHEN @to_status::text = 'published' THEN @now::timestamptz ELSE published_at END,
     updated_at = @now::timestamptz
 WHERE id = @id AND brand_id = @brand_id AND status = ANY(@from_statuses::text[]);
+
+-- name: RescheduleIntent :one
+-- Moves a scheduled intent to another time and counts the move, which outdates the job queued for the old one.
+UPDATE publication_intents
+SET local_time = @local_time, time_zone = @time_zone, scheduled_at = @scheduled_at, reschedules = reschedules + 1, updated_at = @now::timestamptz
+WHERE id = @id AND brand_id = @brand_id AND status = 'scheduled'
+RETURNING reschedules;
 
 -- name: InsertAttempt :one
 -- The next attempt of the intent, written before the channel is called.

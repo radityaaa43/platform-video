@@ -471,11 +471,11 @@ test("flow 1: the Brand Approver approves both packages on a phone; the Publishe
     [/brand\.instagram/, new Date(Date.now() + 365 * 24 * 3600 * 1000)],
     [/lumbung\.oat/, new Date(Date.now() + 100_000)],
   ] as const) {
-    await m.getByRole("button", { name: "Jadwalkan" }).click();
+    await m.getByRole("button", { name: "Jadwalkan", exact: true }).click();
     const dialog = m.getByRole("dialog", { name: "Jadwalkan publikasi" });
     await expectNoAxeViolations(m);
     await dialog.getByRole("combobox", { name: "Package" }).click();
-    await m.getByRole("option", { name: new RegExp(`${flow1.message}.*${account.source}`) }).click();
+    await m.getByRole("option", { name: new RegExp(`${account.source}.*${flow1.message}`) }).click();
     await dialog.getByLabel("Tanggal dan jam").fill(wallClock(at, "Asia/Jakarta"));
     await dialog.getByRole("button", { name: "Jadwalkan" }).click();
     await expect(dialog).toHaveCount(0);

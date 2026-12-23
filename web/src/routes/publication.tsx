@@ -22,6 +22,7 @@ import { errorMessage, refusal, holdReason } from "@/messages";
 import { AutoPublicationNote } from "@/routes/package-panel";
 import { UnselectedNotice, useUnselected } from "@/routes/mandate-selection";
 import {
+  accountName,
   autoSkipped,
   channelLabel,
   intentStatusNote,
@@ -29,6 +30,7 @@ import {
   readiness,
   readProof,
   readSchedule,
+  readTime,
   schedulable,
   showAttempts,
   splitSuperseded,
@@ -37,6 +39,7 @@ import {
   type PublicationIntent,
   type PublicationPackage,
 } from "@/routes/publication-form";
+import { RevokeDialog } from "@/routes/revoke-dialog";
 
 export async function publicationLoader({ params }: LoaderFunctionArgs) {
   const path = { brandId: Number(params.brandId) };
@@ -60,8 +63,8 @@ export async function publicationLoader({ params }: LoaderFunctionArgs) {
 }
 
 /**
- * The form's `intent` says which request this is: "schedule", "retry", "proof" or "takedown" (a Publication Intent). The accounts are
- * managed on the Brand settings page.
+ * The form's `intent` says which request this is: "schedule", "reschedule", "cancel", "retry", "proof" or "takedown" (a Publication
+ * Intent). The accounts are managed on the Brand settings page.
  */
 export async function publicationAction({ params, request }: ActionFunctionArgs): Promise<PackageResult> {
   const form = await request.formData();
@@ -76,6 +79,18 @@ export async function publicationAction({ params, request }: ActionFunctionArgs)
     });
     if (response.status === 401) throw redirect("/login");
     return error ? refusal(error.error, "localTime") : { ok: true, message: "Publikasi dijadwalkan. Studio memeriksa ulang hak dan klaim tepat sebelum mengirim." };
+  }
+  if (intent === "reschedule") {
+    const time = readTime(form);
+    if ("error" in time) return { ...time, field: "localTime" };
+    const { error, response } = await api.PUT("/brands/{brandId}/publication-intents/{intentId}/schedule", { params: { path: { brandId, intentId: Number(form.get("id")) } }, body: time });
+    if (response.status === 401) throw redirect("/login");
+    return error ? refusal(error.error, "localTime") : { ok: true, message: "Jadwal diubah." };
+  }
+  if (intent === "cancel") {
+    const { error, response } = await api.POST("/brands/{brandId}/publication-intents/{intentId}/cancellations", { params: { path: { brandId, intentId: Number(form.get("id")) } } });
+    if (response.status === 401) throw redirect("/login");
+    return error ? { error: errorMessage(error.error) } : { ok: true, message: "Jadwal dibatalkan." };
   }
   if (intent === "proof") {
     const proof = readProof(form);
@@ -106,12 +121,20 @@ export function PublicationPage() {
   const readOnly = useIsReadOnly(brand.id);
   const skipped = autoPublication && !readOnly ? autoSkipped(packages, intents, accounts) : [];
   const { current, previous } = splitSuperseded(packages);
-  const [params] = useSearchParams(); // the bell can name another package while this page is open: its form opens then too
   // The router does not scroll to the #intent-<id> of a Dashboard link.
   const { hash } = useLocation();
   useEffect(() => {
     if (hash) document.getElementById(hash.slice(1))?.scrollIntoView();
   }, [hash]);
+  const waiting = canSchedule ? schedulable(packages, intents) : [];
+  // A Dashboard link names the package to schedule (?jadwalkan=<id>): the form opens on it, unless it no longer waits.
+  // The bell can name another package while this page is open: the form opens then too.
+  const link = useSearchParams()[0].get("jadwalkan");
+  const asked = waiting.find((p) => String(p.id) === link)?.id;
+  const [scheduling, setScheduling] = useState({ open: asked !== undefined, packageId: asked, link });
+  if (scheduling.link !== link) setScheduling({ open: asked !== undefined, packageId: asked, link });
+  const onScheduleOpen = useCallback((open: boolean) => setScheduling((s) => ({ ...s, open, packageId: open ? undefined : s.packageId })), []);
+  const scheduleFrom = (p: PublicationPackage) => (waiting.includes(p) ? () => setScheduling({ open: true, packageId: p.id, link }) : undefined);
   const channels = (["instagram", "tiktok"] as const).filter((c) => packages.some((p) => p.account.channel === c));
   return (
     <div className="flex w-full flex-col gap-10">
@@ -141,7 +164,7 @@ export function PublicationPage() {
         )}
       </Section>
 
-      <Section title="Jadwal publikasi" action={canSchedule ? <ScheduleDialog key={params.get("jadwalkan")} packages={schedulable(packages, intents)} /> : undefined}>
+      <Section title="Jadwal publikasi" action={canSchedule ? <ScheduleDialog packages={waiting} packageId={scheduling.packageId} open={scheduling.open} onOpenChange={onScheduleOpen} /> : undefined}>
         {unselected && mandate ? <UnselectedNotice role="publisher" accountManagers={mandate.accountManagers} /> : null}
         {intents.length === 0 ? (
           <EmptyState
@@ -171,7 +194,7 @@ export function PublicationPage() {
                 meta={
                   <>
                     <span className="block">
-                      {channelLabel[account.channel]} @{account.handle}, versi {pack.version}
+                      {accountName(account)}, versi {pack.version}
                     </span>
                     <span className="block">{todo}</span>
                   </>
@@ -189,13 +212,13 @@ export function PublicationPage() {
         ) : (
           <>
             {channels.map((channel) => (
-              <ChannelPackages key={channel} brandId={brand.id} channel={channel} packages={current.filter((p) => p.account.channel === channel)} />
+              <ChannelPackages key={channel} brandId={brand.id} channel={channel} packages={current.filter((p) => p.account.channel === channel)} scheduleFrom={scheduleFrom} />
             ))}
             {previous.length > 0 ? (
               <FoldedGroup title={`Versi sebelumnya (${previous.length})`}>
                 <DataList>
                   {previous.map((p) => (
-                    <PackageRow key={p.id} brandId={brand.id} pack={p} withChannel />
+                    <PackageRow key={p.id} brandId={brand.id} pack={p} onSchedule={scheduleFrom(p)} withChannel />
                   ))}
                 </DataList>
               </FoldedGroup>
@@ -226,7 +249,7 @@ function IntentRow({ brandId, intent, canSchedule }: { brandId: number; intent: 
       meta={
         <>
           <span className="block">
-            {channelLabel[intent.account.channel]} @{intent.account.handle}, versi {intent.version}, {localWhen(intent)}
+            {accountName(intent.account)}, versi {intent.version}, {localWhen(intent)}
           </span>
           {intent.automatic ? <span className="block">Dijadwalkan otomatis oleh Auto Publication, tanpa Publisher.</span> : null}
           {note ? <span className="block">{note}</span> : null}
@@ -271,6 +294,7 @@ function IntentRow({ brandId, intent, canSchedule }: { brandId: number; intent: 
               <ProofDialog intent={intent} />
             </>
           ) : null}
+          {canSchedule ? <ChangeSchedule intent={intent} /> : null}
           {canSchedule && (intent.status === "uncertain" || intent.status === "failed") ? (
             <fetcher.Form method="post">
               <input type="hidden" name="intent" value="retry" />
@@ -283,6 +307,55 @@ function IntentRow({ brandId, intent, canSchedule }: { brandId: number; intent: 
         </>
       }
     />
+  );
+}
+
+/** Moves or cancels a schedule. Both dialogs stay mounted once the post is on its way, so a refusal that came too late can be read. */
+function ChangeSchedule({ intent }: { intent: PublicationIntent }) {
+  const [open, setOpen] = useState(false);
+  const onDone = useCallback((message: string) => {
+    setOpen(false);
+    toast(message);
+  }, []);
+  const what = `${accountName(intent.account)}, ${intent.variant.coreMessage}`;
+  const scheduled = intent.status === "scheduled";
+  return (
+    <>
+      <Dialog open={open} onOpenChange={setOpen}>
+        {scheduled ? (
+          <DialogTrigger
+            render={
+              <Button variant="outline" size="sm" aria-label={`Ubah jadwal ${what}`} className="max-md:h-11">
+                Ubah jadwal
+              </Button>
+            }
+          />
+        ) : null}
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Ubah jadwal</DialogTitle>
+            <DialogDescription>
+              {what}. Hak dan klaim diperiksa ulang tepat sebelum dikirim.
+            </DialogDescription>
+          </DialogHeader>
+          <ScheduleForm intent={intent} onDone={onDone} />
+        </DialogContent>
+      </Dialog>
+      <RevokeDialog
+        title="Batalkan jadwal?"
+        description={`${what}, ${localWhen(intent)}. Postingan ini tidak akan dikirim. Paket postingnya bisa Anda jadwalkan lagi.${intent.status === "upload_ready" ? " Jika Anda sudah mengunggahnya, jangan batalkan: catat bukti unggahnya." : ""}`}
+        confirmLabel="Batalkan jadwal"
+        cancelLabel="Kembali"
+        hidden={{ intent: "cancel", id: String(intent.id) }}
+        trigger={
+          scheduled || intent.status === "upload_ready" ? (
+            <Button variant="ghost" size="sm" aria-label={`Batalkan jadwal ${what}`} className="max-md:h-11">
+              Batalkan
+            </Button>
+          ) : undefined
+        }
+      />
+    </>
   );
 }
 
@@ -389,19 +462,20 @@ function TakedownTask({ task, channel, canSchedule }: { task: PublicationIntent[
   );
 }
 
-/** A button that opens the form scheduling one approved package at a local time. */
-function ScheduleDialog({ packages }: { packages: PublicationPackage[] }) {
-  // A Dashboard link names the package to schedule (?jadwalkan=<id>): the form opens on it, unless it no longer waits.
-  const [params] = useSearchParams();
-  const asked = packages.find((p) => String(p.id) === params.get("jadwalkan"));
-  const [open, setOpen] = useState(asked !== undefined);
-  const onDone = useCallback((message: string) => {
-    setOpen(false);
-    toast(message);
-  }, []);
+type ScheduleDialogProps = { packages: PublicationPackage[]; packageId?: number; open: boolean; onOpenChange: (open: boolean) => void };
+
+/** A button that opens the form scheduling one approved package at a local time. A package's own row opens it on that package (packageId). */
+function ScheduleDialog({ packages, packageId, open, onOpenChange }: ScheduleDialogProps) {
+  const onDone = useCallback(
+    (message: string) => {
+      onOpenChange(false);
+      toast(message);
+    },
+    [onOpenChange],
+  );
   return (
     // Stays mounted without a trigger once nothing is left to schedule, so the form that just succeeded can confirm and close.
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog open={open} onOpenChange={onOpenChange}>
       {packages.length > 0 ? (
         <DialogTrigger
           render={
@@ -417,14 +491,16 @@ function ScheduleDialog({ packages }: { packages: PublicationPackage[] }) {
           <DialogTitle>Jadwalkan publikasi</DialogTitle>
           <DialogDescription>Pilih package yang sudah disetujui dan waktu setempat. Hak dan klaim diperiksa ulang tepat sebelum dikirim; jika gagal, publikasi ditahan.</DialogDescription>
         </DialogHeader>
-        <ScheduleForm packages={packages} initial={asked} onDone={onDone} />
+        <ScheduleForm packages={packages} initial={packages.find((p) => p.id === packageId)} onDone={onDone} />
       </DialogContent>
     </Dialog>
   );
 }
 
+type ScheduleFormProps = { packages?: PublicationPackage[]; initial?: PublicationPackage; /** The schedule to move; its account and package stay. */ intent?: PublicationIntent; onDone: (message: string) => void };
+
 // Mounted only while the dialog is open, so each opening starts with a fresh fetcher and an empty form.
-function ScheduleForm({ packages, initial = packages[0], onDone }: { packages: PublicationPackage[]; initial?: PublicationPackage; onDone: (message: string) => void }) {
+function ScheduleForm({ packages = [], initial = packages[0], intent, onDone }: ScheduleFormProps) {
   const fetcher = useFetcher<PackageResult>();
   const submitting = fetcher.state !== "idle";
   const result = fetcher.state === "idle" ? fetcher.data : undefined;
@@ -435,42 +511,46 @@ function ScheduleForm({ packages, initial = packages[0], onDone }: { packages: P
   useEffect(() => {
     if (done) onDone(done.message);
   }, [done, onDone]);
-  const options = packages.map((p) => ({ value: String(p.id), label: `${p.variant.coreMessage}, @${p.account.handle}, versi ${p.version}` }));
+  const options = packages.map((p) => ({ value: String(p.id), label: `${accountName(p.account)}, ${p.variant.coreMessage}, versi ${p.version}` }));
+  const chosen = timeZones.some((z) => z.value === intent?.timeZone) ? intent : undefined; // Auto Publication's time is in UTC, which the form does not offer
   const invalid = error ? { "aria-invalid": true, "aria-describedby": "schedule-error" } : {};
   return (
     <fetcher.Form method="post" noValidate className="flex flex-col gap-6">
-      <input type="hidden" name="intent" value="schedule" />
+      <input type="hidden" name="intent" value={intent ? "reschedule" : "schedule"} />
+      {intent ? <input type="hidden" name="id" value={intent.id} /> : null}
       {formError ? (
         <Alert variant="destructive">
           <AlertDescription>{formError}</AlertDescription>
         </Alert>
       ) : null}
       <FieldGroup>
-        <Field>
-          <FieldLabel htmlFor="schedule-package">Package</FieldLabel>
-          <Select name="packageId" items={options} defaultValue={initial && String(initial.id)}>
-            <SelectTrigger id="schedule-package" className="w-full max-md:h-11">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectGroup>
-                {options.map((o) => (
-                  <SelectItem key={o.value} value={o.value}>
-                    {o.label}
-                  </SelectItem>
-                ))}
-              </SelectGroup>
-            </SelectContent>
-          </Select>
-        </Field>
+        {intent ? null : (
+          <Field>
+            <FieldLabel htmlFor="schedule-package">Package</FieldLabel>
+            <Select name="packageId" items={options} defaultValue={initial && String(initial.id)}>
+              <SelectTrigger id="schedule-package" className="w-full max-md:h-11">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectGroup>
+                  {options.map((o) => (
+                    <SelectItem key={o.value} value={o.value}>
+                      {o.label}
+                    </SelectItem>
+                  ))}
+                </SelectGroup>
+              </SelectContent>
+            </Select>
+          </Field>
+        )}
         <Field data-invalid={error ? true : undefined}>
           <FieldLabel htmlFor="schedule-time">Tanggal dan jam</FieldLabel>
-          <Input id="schedule-time" name="localTime" type="datetime-local" className="max-md:h-11" {...invalid} />
+          <Input id="schedule-time" name="localTime" type="datetime-local" defaultValue={chosen?.localTime} className="max-md:h-11" {...invalid} />
           {error ? <FieldError id="schedule-error">{error}</FieldError> : null}
         </Field>
         <Field>
           <FieldLabel htmlFor="schedule-zone">Zona waktu</FieldLabel>
-          <Select name="timeZone" items={timeZones} defaultValue="Asia/Jakarta">
+          <Select name="timeZone" items={timeZones} defaultValue={chosen?.timeZone ?? "Asia/Jakarta"}>
             <SelectTrigger id="schedule-zone" className="w-full max-md:h-11">
               <SelectValue />
             </SelectTrigger>
@@ -489,31 +569,50 @@ function ScheduleForm({ packages, initial = packages[0], onDone }: { packages: P
       <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
         <DialogClose render={<Button variant="outline" className="max-md:h-11" />}>Batal</DialogClose>
         <Button type="submit" loading={submitting} className="max-md:h-11">
-          Jadwalkan
+          {intent ? "Simpan jadwal" : "Jadwalkan"}
         </Button>
       </div>
     </fetcher.Form>
   );
 }
 
-function ChannelPackages({ brandId, channel, packages }: { brandId: number; channel: string; packages: PublicationPackage[] }) {
+type ChannelPackagesProps = { brandId: number; channel: string; packages: PublicationPackage[]; scheduleFrom: (p: PublicationPackage) => (() => void) | undefined };
+
+function ChannelPackages({ brandId, channel, packages, scheduleFrom }: ChannelPackagesProps) {
   return (
     <section aria-label={`Package ${channelLabel[channel]}`} className="flex flex-col gap-2">
       <h3 className="text-sm font-medium text-muted-foreground">{channelLabel[channel]}</h3>
       <DataList>
         {packages.map((p) => (
-          <PackageRow key={p.id} brandId={brandId} pack={p} />
+          <PackageRow key={p.id} brandId={brandId} pack={p} onSchedule={scheduleFrom(p)} />
         ))}
       </DataList>
     </section>
   );
 }
 
-function PackageRow({ brandId, pack: p, withChannel }: { brandId: number; pack: PublicationPackage; withChannel?: boolean }) {
+/** A package, linked to its Variant. One that waits for a schedule carries its own button, so only its title is the link. */
+function PackageRow({ brandId, pack: p, withChannel, onSchedule }: { brandId: number; pack: PublicationPackage; withChannel?: boolean; onSchedule?: () => void }) {
   return (
     <DataListRow
-      to={packageLink(brandId, p)}
-      title={p.variant.coreMessage}
+      to={onSchedule ? undefined : packageLink(brandId, p)}
+      title={
+        onSchedule ? (
+          <Link to={packageLink(brandId, p)} className="underline-offset-4 hover:underline">
+            {p.variant.coreMessage}
+          </Link>
+        ) : (
+          p.variant.coreMessage
+        )
+      }
+      trailing={
+        onSchedule ? (
+          <Button variant="outline" size="sm" onClick={onSchedule} aria-label={`Jadwalkan ${accountName(p.account)}, ${p.variant.coreMessage}`} className="max-md:h-11">
+            <CalendarClockIcon data-icon="inline-start" />
+            Jadwalkan
+          </Button>
+        ) : undefined
+      }
       meta={
         // Under the text, as on the approvals page: beside it, the longer statuses cut the title off on a phone.
         <span className="flex flex-col items-start gap-1.5">

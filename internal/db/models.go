@@ -454,6 +454,7 @@ type PublicationIntent struct {
 	UpdatedAt        pgtype.Timestamptz
 	PublishedAt      pgtype.Timestamptz
 	Automatic        bool
+	Reschedules      int32
 }
 
 type PublicationPackage struct {

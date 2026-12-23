@@ -41,9 +41,11 @@ func TestOnlyAPublisherSelectedInTheMandateMayPublishButAnAccountManagerAlwaysMa
 		}
 		_, schedule := who.schedule(f.brandID, missing, "2026-12-15T10:00", "Asia/Jakarta")
 		_, retry := who.retryIntent(f.brandID, missing)
+		_, move := who.reschedule(f.brandID, missing, "2026-12-15T10:00", "Asia/Jakarta")
+		_, cancel := who.cancelIntent(f.brandID, missing)
 		_, takedown := who.completeTakedown(f.brandID, missing)
 		_, proof := who.recordProof(f.brandID, missing, tiktokLink, postedAt)
-		for action, st := range map[string]int{"schedule": schedule, "retry": retry, "close a Takedown Task": takedown, "record a proof": proof, "download the upload package": who.uploadPackage(f.brandID, missing)} {
+		for action, st := range map[string]int{"schedule": schedule, "move": move, "cancel": cancel, "retry": retry, "close a Takedown Task": takedown, "record a proof": proof, "download the upload package": who.uploadPackage(f.brandID, missing)} {
 			if st != want {
 				t.Errorf("%s, %s: status %d, want %d", name, action, st, want)
 			}
