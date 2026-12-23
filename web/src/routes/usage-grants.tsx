@@ -10,7 +10,7 @@ import { Button } from "@/design-system/ui/button";
 import { errorMessage } from "@/messages";
 import { GrantDialog } from "@/routes/grant-dialog";
 import { RevokeDialog } from "@/routes/revoke-dialog";
-import { assetKindLabel, formatPeriod, invalidPeriod, readPeriod, rightsStatusLabel, rightsStatusTone, type RightsResult } from "@/routes/rights-format";
+import { assetKindLabel, formatPeriod, fromLocalInput, rightsStatusLabel, rightsStatusTone, type GrantErrors, type GrantResult } from "@/routes/rights-format";
 
 export async function grantsLoader({ params }: LoaderFunctionArgs) {
   const { data, response } = await api.GET("/brands/{brandId}/usage-grants", { params: { path: { brandId: Number(params.brandId) } } });
@@ -20,7 +20,7 @@ export async function grantsLoader({ params }: LoaderFunctionArgs) {
 }
 
 /** The form's `intent` says which request this is: a new Usage Grant, or the revocation of the grant in `grantId`. */
-export async function grantsAction({ params, request }: ActionFunctionArgs): Promise<RightsResult> {
+export async function grantsAction({ params, request }: ActionFunctionArgs): Promise<GrantResult> {
   const form = await request.formData();
   const brandId = Number(params.brandId);
   if (form.get("intent") === "revoke") {
@@ -32,12 +32,17 @@ export async function grantsAction({ params, request }: ActionFunctionArgs): Pro
   const assetKind = (["character", "voice"] as const).find((k) => k === form.get("assetKind"));
   const assetId = Number(form.get("assetId"));
   const scope = String(form.get("scope") ?? "").trim();
-  const period = readPeriod(form);
+  const validFrom = fromLocalInput(form.get("validFrom"));
+  const validUntil = fromLocalInput(form.get("validUntil"));
   if (!assetKind) return { error: errorMessage("invalid_input") };
-  if (!Number.isInteger(assetId) || assetId < 1) return { error: "Isi ID Character atau Voice berupa angka bulat positif." };
-  if (!scope) return { error: "Isi lingkup izin." };
-  if (!period) return { error: invalidPeriod };
-  const { error, response } = await api.POST("/brands/{brandId}/usage-grants", { params: { path: { brandId } }, body: { assetKind, assetId, scope, ...period } });
+  const errors: GrantErrors = {};
+  if (!assetId) errors.assetId = `Pilih satu ${assetKind === "voice" ? "Voice" : "Character"}.`;
+  if (!scope) errors.scope = "Isi lingkup izin.";
+  if (!validFrom) errors.validFrom = "Isi tanggal mulai.";
+  if (!validUntil) errors.validUntil = "Isi tanggal berakhir.";
+  else if (validFrom && validUntil <= validFrom) errors.validUntil = "Pilih tanggal berakhir setelah tanggal mulai.";
+  if (Object.keys(errors).length > 0 || !validFrom || !validUntil) return { errors };
+  const { error, response } = await api.POST("/brands/{brandId}/usage-grants", { params: { path: { brandId } }, body: { assetKind, assetId, scope, validFrom, validUntil } });
   if (response.status === 401) throw redirect("/login");
   return error ? { error: errorMessage(error.error) } : { ok: true };
 }
@@ -48,7 +53,7 @@ const assetLabel = (g: { assetKind: string; assetName: string | null }) =>
 
 /** A Brand's Usage Grants. Without `canManage` the page is read-only: no change control is rendered. */
 export function UsageGrantsPage() {
-  const { brand, canManage, grants } = useLoaderData<typeof grantsLoader>();
+  const { brand, canManage, grants, grantable } = useLoaderData<typeof grantsLoader>();
   return (
     <div className="flex w-full flex-col gap-6">
       <PageHeader
@@ -59,6 +64,7 @@ export function UsageGrantsPage() {
           canManage ? (
             <GrantDialog
               brandName={brand.name}
+              assets={grantable}
               trigger={
                 <Button className="max-md:h-11">
                   <PlusIcon data-icon="inline-start" />

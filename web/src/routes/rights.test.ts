@@ -39,14 +39,19 @@ describe("claimsAction", () => {
 describe("grantsAction", () => {
   const grant = { intent: "create", assetKind: "voice", assetId: "7", scope: "Skincare", validFrom: "2026-12-01T00:00", validUntil: "2027-12-01T00:00" };
 
-  it("asks for a whole, positive asset ID", async () => {
-    const error = { error: "Isi ID Character atau Voice berupa angka bulat positif." };
-    for (const assetId of ["", "0", "-2", "1.5", "abc"]) expect(await submit(grantsAction, { ...grant, assetId })).toEqual(error);
+  it("asks for the Character or Voice by the kind chosen", async () => {
+    expect(await submit(grantsAction, { ...grant, assetId: "" })).toEqual({ errors: { assetId: "Pilih satu Voice." } });
+    expect(await submit(grantsAction, { ...grant, assetKind: "character", assetId: "" })).toEqual({ errors: { assetId: "Pilih satu Character." } });
   });
 
-  it("asks for the scope in words and a valid period", async () => {
-    expect(await submit(grantsAction, { ...grant, scope: " " })).toEqual({ error: "Isi lingkup izin." });
-    expect(await submit(grantsAction, { ...grant, validUntil: "" })).toEqual({ error: "Isi periode berlaku, dan pastikan tanggal berakhir setelah tanggal mulai." });
+  it("answers every empty field at once, each beside its own field", async () => {
+    expect(await submit(grantsAction, { ...grant, assetId: "", scope: " ", validFrom: "", validUntil: "" })).toEqual({
+      errors: { assetId: "Pilih satu Voice.", scope: "Isi lingkup izin.", validFrom: "Isi tanggal mulai.", validUntil: "Isi tanggal berakhir." },
+    });
+  });
+
+  it("refuses an end that is not after the start", async () => {
+    expect(await submit(grantsAction, { ...grant, validUntil: grant.validFrom })).toEqual({ errors: { validUntil: "Pilih tanggal berakhir setelah tanggal mulai." } });
   });
 });
 

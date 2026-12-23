@@ -47,6 +47,34 @@ INSERT INTO usage_grants (brand_id, asset_kind, asset_id, scope, valid_from, val
 VALUES ($1, $2, $3, $4, $5, $6, $7)
 RETURNING id;
 
+-- name: ListGrantableAssets :many
+-- What a Usage Grant may cover: the Agency's own Characters and Voices, Characters first, each by name. Listing the
+-- choices and checking a new grant both read it, so they cannot disagree; the kind and id narrow it to one asset.
+-- version and image_id locate the preview (the newest master portrait, or the newest preview audio); 0 means none.
+SELECT a.asset_kind::text AS asset_kind, a.id::bigint AS id, a.name::text AS name, a.version::int AS version, a.image_id::bigint AS image_id
+FROM (
+    SELECT 'character' AS asset_kind, c.id, c.name, coalesce(p.version, 0) AS version, coalesce(p.image_id, 0) AS image_id
+    FROM characters c
+    LEFT JOIN LATERAL (
+        SELECT v.version, i.id AS image_id
+        FROM character_versions v
+        JOIN character_images i ON i.character_version_id = v.id AND i.kind = 'master' AND i.purge_state = 'available'
+        WHERE v.character_id = c.id
+        ORDER BY v.version DESC LIMIT 1) p ON true
+    WHERE c.brand_id IS NULL
+    UNION ALL
+    SELECT 'voice', o.id, o.name, coalesce(p.version, 0), 0
+    FROM voices o
+    LEFT JOIN LATERAL (
+        SELECT v.version FROM voice_versions v
+        WHERE v.voice_id = o.id AND v.purge_state = 'available'
+        ORDER BY v.version DESC LIMIT 1) p ON true
+    WHERE o.brand_id IS NULL
+) a
+WHERE (sqlc.narg('asset_kind')::text IS NULL OR a.asset_kind = sqlc.narg('asset_kind')::text)
+  AND (sqlc.narg('asset_id')::bigint IS NULL OR a.id = sqlc.narg('asset_id')::bigint)
+ORDER BY a.asset_kind, lower(a.name), a.id;
+
 -- name: ListUsageGrants :many
 -- asset_name is '' when the asset is missing, or owned by another Brand: a grant may cite any id, so a name is only read from an Agency-owned asset or the grant's own Brand.
 SELECT g.id, g.brand_id, g.asset_kind, g.asset_id, g.scope, g.valid_from, g.valid_until, g.created_at, g.revoked_at,

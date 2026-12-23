@@ -1877,7 +1877,7 @@ paths:
       summary: |
         Record that the Brand may use an Agency-owned Character (its face) or Voice for a scope and period.
         Account Manager assigned on the Brand, or Agency Admin assigned on it (any role); the other roles get 403.
-        Needs X-CSRF-Token.
+        An asset that listUsageGrants does not offer as grantable answers 400 invalid_input. Needs X-CSRF-Token.
       requestBody:
         required: true
         content:
@@ -2490,6 +2490,22 @@ paths:
         "401": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
+  /agency/characters/{characterId}/versions/{version}/images/{imageId}/preview:
+    parameters:
+      - { name: characterId, in: path, required: true, schema: { type: integer, format: int64 } }
+      - { name: version, in: path, required: true, schema: { type: integer, format: int32 } }
+      - { name: imageId, in: path, required: true, schema: { type: integer, format: int64 } }
+    get:
+      operationId: previewAgencyCharacterImage
+      summary: Like previewCharacterImage, for a Character the Agency owns. Agency Admin and Account Manager only.
+      responses:
+        "200": { $ref: "#/components/responses/ReferenceContent" }
+        "206": { $ref: "#/components/responses/ReferenceContent" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "410": { $ref: "#/components/responses/Error" }
+        "416": { $ref: "#/components/responses/RangeNotSatisfiable" }
   /agency/characters/{characterId}/versions/{version}/studies:
     parameters:
       - { name: characterId, in: path, required: true, schema: { type: integer, format: int64 } }
@@ -2700,6 +2716,21 @@ paths:
         "401": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
+  /agency/voices/{voiceId}/versions/{version}/audio:
+    parameters:
+      - { name: voiceId, in: path, required: true, schema: { type: integer, format: int64 } }
+      - { name: version, in: path, required: true, schema: { type: integer, format: int32 } }
+    get:
+      operationId: previewAgencyVoiceVersion
+      summary: Like previewVoiceVersion, for a Voice the Agency owns. Agency Admin and Account Manager only.
+      responses:
+        "200": { $ref: "#/components/responses/ReferenceContent" }
+        "206": { $ref: "#/components/responses/ReferenceContent" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "410": { $ref: "#/components/responses/Error" }
+        "416": { $ref: "#/components/responses/RangeNotSatisfiable" }
   /brands/{brandId}/mandate:
     parameters:
       - { name: brandId, in: path, required: true, schema: { type: integer, format: int64 } }
@@ -4429,13 +4460,25 @@ components:
         status: { type: string, enum: [active, scheduled, expired, revoked] }
     BrandUsageGrants:
       type: object
-      required: [brand, canManage, grants]
+      required: [brand, canManage, grants, grantable]
       properties:
         brand: { $ref: "#/components/schemas/Brand" }
         canManage: { type: boolean, description: The user may record and revoke Usage Grants in this Brand. }
         grants:
           type: array
           items: { $ref: "#/components/schemas/UsageGrant" }
+        grantable:
+          type: array
+          description: What a new Usage Grant may cover, the Agency's own Characters and then Voices, by name. Empty without canManage.
+          items: { $ref: "#/components/schemas/GrantableAsset" }
+    GrantableAsset:
+      type: object
+      required: [assetKind, assetId, name]
+      properties:
+        assetKind: { type: string, enum: [character, voice] }
+        assetId: { type: integer, format: int64 }
+        name: { type: string }
+        previewUrl: { type: string, description: "The Character's master portrait or the Voice's preview audio, under the policy of the Agency library. Absent when it has none." }
     CampaignInput:
       type: object
       required: [name, goal, audience, channels, targetDurationSeconds, language, tone, cta, deadline, deliverableTarget, defaultCharacterVersionId, skuIds]

@@ -1771,7 +1771,7 @@ export interface paths {
         /**
          * Record that the Brand may use an Agency-owned Character (its face) or Voice for a scope and period.
          *     Account Manager assigned on the Brand, or Agency Admin assigned on it (any role); the other roles get 403.
-         *     Needs X-CSRF-Token.
+         *     An asset that listUsageGrants does not offer as grantable answers 400 invalid_input. Needs X-CSRF-Token.
          */
         post: operations["createUsageGrant"];
         delete?: never;
@@ -2275,6 +2275,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/agency/characters/{characterId}/versions/{version}/images/{imageId}/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                characterId: number;
+                version: number;
+                imageId: number;
+            };
+            cookie?: never;
+        };
+        /** Like previewCharacterImage, for a Character the Agency owns. Agency Admin and Account Manager only. */
+        get: operations["previewAgencyCharacterImage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/agency/characters/{characterId}/versions/{version}/studies": {
         parameters: {
             query?: never;
@@ -2436,6 +2457,26 @@ export interface paths {
         put?: never;
         /** Like createVoice, for a Voice the Agency owns. Agency Admin and Account Manager only. */
         post: operations["createAgencyVoice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agency/voices/{voiceId}/versions/{version}/audio": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                voiceId: number;
+                version: number;
+            };
+            cookie?: never;
+        };
+        /** Like previewVoiceVersion, for a Voice the Agency owns. Agency Admin and Account Manager only. */
+        get: operations["previewAgencyVoiceVersion"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -4147,6 +4188,17 @@ export interface components {
             /** @description The user may record and revoke Usage Grants in this Brand. */
             canManage: boolean;
             grants: components["schemas"]["UsageGrant"][];
+            /** @description What a new Usage Grant may cover, the Agency's own Characters and then Voices, by name. Empty without canManage. */
+            grantable: components["schemas"]["GrantableAsset"][];
+        };
+        GrantableAsset: {
+            /** @enum {string} */
+            assetKind: "character" | "voice";
+            /** Format: int64 */
+            assetId: number;
+            name: string;
+            /** @description The Character's master portrait or the Voice's preview audio, under the policy of the Agency library. Absent when it has none. */
+            previewUrl?: string;
         };
         CampaignInput: {
             /** @description Unique in the Brand ignoring case; 409 name_taken otherwise. */
@@ -8607,6 +8659,28 @@ export interface operations {
             409: components["responses"]["Error"];
         };
     };
+    previewAgencyCharacterImage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                characterId: number;
+                version: number;
+                imageId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["ReferenceContent"];
+            206: components["responses"]["ReferenceContent"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            410: components["responses"]["Error"];
+            416: components["responses"]["RangeNotSatisfiable"];
+        };
+    };
     listAgencyCharacterStudies: {
         parameters: {
             query?: never;
@@ -8867,6 +8941,27 @@ export interface operations {
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             409: components["responses"]["Error"];
+        };
+    };
+    previewAgencyVoiceVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                voiceId: number;
+                version: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["ReferenceContent"];
+            206: components["responses"]["ReferenceContent"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            410: components["responses"]["Error"];
+            416: components["responses"]["RangeNotSatisfiable"];
         };
     };
     getMandate: {
