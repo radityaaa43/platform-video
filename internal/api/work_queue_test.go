@@ -180,7 +180,7 @@ func (b *browser) handoffs() map[string][]workItemJSON {
 	return out
 }
 
-// handoffBrand is a Brand with one person per role, the Brand Approver authorized by its mandate.
+// handoffBrand is a Brand with one person per role, the Brand Approver and the Publisher selected in its mandate.
 type handoffBrand struct {
 	brandJSON
 	manager, editor, publisher, approver, reviewer, viewer *browser
@@ -192,7 +192,7 @@ func newHandoffBrand(e *env, admin *browser, clientID int64, name, domain string
 	join := func(role string) *browser { return e.joined(admin, b.ID, role+"@"+domain, role) }
 	b.manager, b.editor, b.publisher, b.approver, b.reviewer, b.viewer = join("account_manager"), join("editor"), join("publisher"), join("brand_approver"), join("qc_reviewer"), join("client_viewer")
 	m := defaultMandate(1)
-	m.BrandApproverIDs = []int64{e.userID("brand_approver@" + domain)}
+	m.BrandApproverIDs, m.PublisherIDs = []int64{e.userID("brand_approver@" + domain)}, []int64{e.userID("publisher@" + domain)}
 	if _, st := b.manager.putMandate(b.ID, m); st != http.StatusOK {
 		e.t.Fatalf("mandate: status %d, %s", st, b.manager.body)
 	}
@@ -321,6 +321,7 @@ func TestAPackageMovesFromPersonToPersonInTheWorkQueue(t *testing.T) {
 	}
 	has("approved", b.approver, "package_to_decide", false)
 	has("approved", b.publisher, "package_to_schedule", true)
+	has("approved, a Publisher the mandate does not select", e.joined(admin, b.ID, "publisher2@kopi.test", "publisher"), "package_to_schedule", false)
 
 	// A scheduled one waits for nobody; a held one is a hold, not also a package to schedule; the next schedule settles the hold; a refused one is
 	// free to schedule again.

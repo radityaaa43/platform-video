@@ -62,7 +62,12 @@ WITH mine AS (
     SELECT ba.brand_id,
            bool_or(ba.role = ANY(@storyboard_roles::text[])) AS storyboards,
            bool_or(ba.role = ANY(@package_roles::text[])) AS packages,
-           bool_or(ba.role = ANY(@publish_roles::text[])) AS publishes, -- who may publish is decided here and nowhere below
+           -- Who may publish is decided here and nowhere below, as access.AuthorizeScheduling does: a Publisher only when the mandate selects them.
+           bool_or(ba.role = ANY(@publish_roles::text[]) AND (ba.role <> 'publisher' OR EXISTS (
+               SELECT 1 FROM brand_mandate_authorized au
+               WHERE au.user_id = @user_id::bigint AND au.role = 'publisher'
+                 AND au.mandate_id = (SELECT m.id FROM brand_mandate_versions m WHERE m.brand_id = ba.brand_id ORDER BY m.version DESC LIMIT 1)
+           ))) AS publishes,
            bool_or(ba.role = ANY(@decide_roles::text[])) AND EXISTS (
                SELECT 1 FROM brand_mandate_authorized au
                WHERE au.user_id = @user_id::bigint AND au.role = 'brand_approver'
