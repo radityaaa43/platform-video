@@ -6,6 +6,7 @@ import { BrandNav } from "@/design-system/components/brand-nav";
 import { Breadcrumbs } from "@/design-system/components/breadcrumbs";
 import { DataList, DataListRow } from "@/design-system/components/data-list";
 import { DetailList } from "@/design-system/components/detail-list";
+import { DurationField } from "@/design-system/components/duration-field";
 import { DurationTimeline } from "@/design-system/components/duration-timeline";
 import { EmptyState } from "@/design-system/components/empty-state";
 import { FoldedGroup } from "@/design-system/components/folded-group";
@@ -578,6 +579,15 @@ function ThemePanel({ theme, label }: { theme: "light" | "dark"; label: string }
             ]}
             targetSeconds={30}
           />
+        </div>
+      </Section>
+
+      <Section title="DurationField">
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(10rem,1fr))] items-start gap-3">
+          <DurationField label="Shot 1, Hook" seconds={3} min={1} max={60} onSave={() => {}} />
+          <DurationField label="Shot 2, Demonstration" seconds={6} min={1} max={60} onSave={() => {}} saving />
+          <DurationField label="Shot 3, CTA" seconds={3} min={1} max={60} onSave={() => {}} error="Isi 1 sampai 60 detik." />
+          <DurationField label="Shot 4, CTA" seconds={5} min={1} max={60} onSave={() => {}} error="Belum tersimpan: Shot ini sudah diubah orang lain." onReload={() => {}} />
         </div>
       </Section>
 

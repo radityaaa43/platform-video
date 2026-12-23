@@ -10,7 +10,7 @@ import { Input } from "@/design-system/ui/input";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/design-system/ui/select";
 import { toast } from "@/design-system/ui/sonner";
 import { Textarea } from "@/design-system/ui/textarea";
-import { audioLabels, framingLabels, productStateLabels, roleLabels, routeLabels, type Shot, type ShotField, type ShotResult, type StoryboardOptions } from "@/routes/storyboard-form";
+import { audioLabels, framingLabels, productStateLabels, roleLabels, routeLabels, staleShotMessage, type Shot, type ShotField, type ShotResult, type StoryboardOptions } from "@/routes/storyboard-form";
 
 type Item = { value: string; label: string };
 
@@ -238,7 +238,7 @@ function ShotForm({ shot, versionId, options, autoFocus, onDone, onLoadLatest }:
       {/* Beside the button just pressed: the top of this long form is out of view. */}
       {stale ? (
         <Alert variant="destructive" role="alert">
-          <AlertTitle>Belum tersimpan: Shot ini sudah diubah orang lain</AlertTitle>
+          <AlertTitle>{staleShotMessage}</AlertTitle>
           <AlertDescription>Isian Anda masih ada di sini. Salin bagian yang Anda perlukan, karena versi terbaru akan menggantikannya.</AlertDescription>
           <Button type="button" variant="outline" size="sm" className="mt-2 w-fit max-md:h-11" loading={fetcher.state !== "idle"} onClick={onLoadLatest}>
             Muat versi terbaru

@@ -4,7 +4,6 @@ import { data, Link, redirect, useFetcher, useLoaderData, useLocation, useNaviga
 
 import { api } from "@/api/client";
 import { DataList } from "@/design-system/components/data-list";
-import { DurationTimeline } from "@/design-system/components/duration-timeline";
 import { PageHeader } from "@/design-system/components/page-header";
 import { ReorderRow } from "@/design-system/components/reorder-row";
 import { Section } from "@/design-system/components/section";
@@ -20,10 +19,11 @@ import { ProductionSection } from "@/routes/production-jobs";
 import { expressivenessOf, extendLimit, regenerateShot } from "@/routes/generation-limit-form";
 import { ShotDialog } from "@/routes/shot-dialog";
 import { LockPanel } from "@/routes/storyboard-lock";
+import { StoryboardTimeline } from "@/routes/storyboard-timeline";
 import { TakeSelection } from "@/routes/take-selection";
 import { VideoVersionSection } from "@/routes/video-version";
 import { lockConditions, variantStage, type StageKey } from "@/routes/variant-stage";
-import { audioLabels, createStoryboard, draftCostText, duplicateShot, lockStoryboard, reorderShots, roleLabels, routeLabels, saveShot, type CreateResult, type MoveResult, type Shot } from "@/routes/storyboard-form";
+import { audioLabels, createStoryboard, draftCostText, duplicateShot, lockStoryboard, reorderShots, roleLabels, routeLabels, saveShot, spreadDuration, type CreateResult, type MoveResult, type Shot, type ShotBase } from "@/routes/storyboard-form";
 
 const POLL_MS = 2000;
 
@@ -49,7 +49,7 @@ export async function createStoryboardAction({ params, request }: ActionFunction
   return createStoryboard(Number(params.brandId), Number(params.campaignId), await request.formData());
 }
 
-/** The form's `intent` says which request this is: save a Shot, duplicate one, set a new order, or lock the version. */
+/** The form's `intent` says which request this is: save a Shot, duplicate one, set a new order, spread the duration, or lock the version. */
 export async function storyboardAction({ params, request }: ActionFunctionArgs) {
   const form = await request.formData();
   const brandId = Number(params.brandId);
@@ -62,6 +62,8 @@ export async function storyboardAction({ params, request }: ActionFunctionArgs) 
     }
     case "duplicate":
       return duplicateShot(brandId, versionId, Number(form.get("shotId")));
+    case "spread":
+      return spreadDuration(brandId, versionId, JSON.parse(String(form.get("shots"))) as ShotBase[]);
     case "lock":
       return lockStoryboard(brandId, versionId);
     case "regenerate":
@@ -202,9 +204,7 @@ export function StoryboardPage() {
         <TabsContent value="shot" className="flex flex-col gap-6">
           {/* The lock notice sits only where a Shot can be edited; the other tabs keep their first screen for their own content. */}
           {locked ? <LockPanel versionId={version.id} version={version.version} locked lockedAt={version.lockedAt} lockedBy={version.lockedBy} editable={canManage} plan={version.plan} shots={shots} /> : null}
-          <Section title="Linimasa">
-            <DurationTimeline segments={shots.map((s) => ({ id: s.id, label: `${roleLabels[s.role]}`, seconds: s.durationSeconds }))} targetSeconds={campaign.targetDurationSeconds} />
-          </Section>
+          <StoryboardTimeline key={`linimasa-${version.id}`} versionId={version.id} shots={shots} targetSeconds={campaign.targetDurationSeconds} editable={canManage && !locked} />
 
           <Section title="Shot">
             {fetcher.data?.error ? (
