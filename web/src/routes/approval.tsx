@@ -18,7 +18,7 @@ import { toast } from "@/design-system/ui/sonner";
 import { Textarea } from "@/design-system/ui/textarea";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useBrandRoles } from "@/lib/brand-roles";
-import { errorMessage } from "@/messages";
+import { refusal } from "@/messages";
 import { approvalLabel, approvalTone, decisionLabel, policyLabel, readDecision, type DecisionResult, type PackageApproval } from "@/routes/approval-form";
 import { captionSourceLabel, channelLabel, coverSeconds } from "@/routes/publication-form";
 import { roleLabels } from "@/routes/storyboard-form";
@@ -34,11 +34,11 @@ export async function approvalLoader({ params }: LoaderFunctionArgs) {
 /** "Setujui" and "Minta revisi" post here, each with its own `decision`. A Revision Request without a comment is refused before anything is sent. */
 export async function approvalAction({ params, request }: ActionFunctionArgs): Promise<DecisionResult> {
   const body = readDecision(await request.formData());
-  if ("error" in body) return body;
+  if ("error" in body) return { ...body, field: "comment" };
   const path = { brandId: Number(params.brandId), packageId: Number(params.packageId) };
   const { error, response } = await api.POST("/brands/{brandId}/publication-packages/{packageId}/approvals", { params: { path }, body });
   if (response.status === 401) throw redirect("/login");
-  if (error) return { error: errorMessage(error.error) };
+  if (error) return refusal(error.error, "comment");
   return { ok: true, message: body.decision === "approved" ? "Persetujuan Anda tercatat." : "Permintaan revisi tercatat. Editor akan membuat versi baru." };
 }
 
@@ -227,13 +227,20 @@ function DecisionButtons({ sending, onApprove }: DecisionProps) {
 
 function DecisionForm({ fetcher, ...buttons }: DecisionProps & { fetcher: FetcherWithComponents<DecisionResult> }) {
   const result = fetcher.state === "idle" ? fetcher.data : undefined;
-  const error = result && "error" in result ? result.error : undefined;
-  // The refusal shows at the comment field, which may be off screen when the decision came from the sticky bar.
+  const failure = result && "error" in result ? result : undefined;
+  const error = failure?.field ? failure.error : undefined;
+  const formError = failure?.field ? undefined : failure?.error;
+  // The refusal shows at or just above the comment field, which may be off screen when the decision came from the sticky bar.
   useEffect(() => {
-    if (error) document.getElementById("decision-comment")?.focus();
-  }, [result, error]);
+    if (failure) document.getElementById("decision-comment")?.focus();
+  }, [failure]);
   return (
     <fetcher.Form id="decision-form" method="post" noValidate className="flex flex-col gap-4">
+      {formError ? (
+        <Alert variant="destructive">
+          <AlertDescription>{formError}</AlertDescription>
+        </Alert>
+      ) : null}
       <Field data-invalid={error ? true : undefined}>
         <FieldLabel htmlFor="decision-comment">Komentar</FieldLabel>
         <Textarea id="decision-comment" name="comment" rows={4} {...(error ? { "aria-invalid": true, "aria-describedby": "decision-comment-error" } : { "aria-describedby": "decision-comment-hint" })} />

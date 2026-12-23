@@ -1,6 +1,6 @@
 import { Outlet, redirect, useLoaderData, useMatches, useRevalidator, useRouteLoaderData, type LoaderFunctionArgs } from "react-router";
 
-import { api, setCsrfToken } from "@/api/client";
+import { api, ConnectionError, setCsrfToken } from "@/api/client";
 import { AppShell } from "@/design-system/components/app-shell";
 import { NotificationBell } from "@/design-system/components/notification-bell";
 import { buildCrumbs, buildTitle } from "@/lib/crumbs";
@@ -38,7 +38,8 @@ export async function agencyStaffLoader() {
 }
 
 export async function signOutAction() {
-  const { response } = await api.DELETE("/session");
+  const { error, response } = await api.DELETE("/session");
+  if (error?.error === "connection_lost") throw new ConnectionError();
   // 401: the session had already ended. Anything else leaves it live, so say so instead of pretending.
   if (!response.ok && response.status !== 401) throw new Response(null, { status: response.status });
   setCsrfToken("");

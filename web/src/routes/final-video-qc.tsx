@@ -15,7 +15,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Di
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel, FieldLegend, FieldSet } from "@/design-system/ui/field";
 import { Input } from "@/design-system/ui/input";
 import { Textarea } from "@/design-system/ui/textarea";
-import { errorMessage } from "@/messages";
+import { errorMessage, refusal } from "@/messages";
 import { finalAspects, parseAssets } from "@/routes/final-qc-form";
 import { heldLine } from "@/routes/qc-form";
 import { pickFile, uploadBody } from "@/routes/library-upload";
@@ -36,8 +36,8 @@ const failures: Record<string, string> = {
   invalid_input: "Aset atau Approved Claim yang dideklarasikan terlalu banyak. Paling banyak 20 aset dan 10 Approved Claim.",
 };
 const targets: Record<string, Target> = { invalid_assets: "assets", claim_not_approved: "claims", version_not_locked: "form", forbidden: "form", invalid_input: "form" };
-// Any other code comes from checking the video (missing, too large, not an MP4 H.264, too long).
-const failure = (code: string | undefined): Result => ({ error: (code && failures[code]) || errorMessage(code), target: (code && targets[code]) || "file" });
+// Any other code that blames the input comes from checking the video (missing, too large, not an MP4 H.264, too long); the rest is about the form.
+const failure = (code: string | undefined): Result => ({ error: (code && failures[code]) || errorMessage(code), target: (code && targets[code]) || (refusal(code, "file").field ?? "form") });
 
 /** "Unggah External Finish" posts here: the MP4 finished outside the platform, with the extra assets and Approved Claims it declares. */
 export async function externalFinishAction({ params, request }: ActionFunctionArgs): Promise<Result> {

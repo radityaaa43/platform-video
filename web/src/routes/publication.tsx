@@ -9,13 +9,14 @@ import { FoldedGroup } from "@/design-system/components/folded-group";
 import { PageHeader } from "@/design-system/components/page-header";
 import { Section } from "@/design-system/components/section";
 import { StatusBadge } from "@/design-system/components/status-badge";
+import { Alert, AlertDescription } from "@/design-system/ui/alert";
 import { Button, buttonVariants } from "@/design-system/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/design-system/ui/dialog";
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/design-system/ui/field";
 import { Input } from "@/design-system/ui/input";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/design-system/ui/select";
 import { toast } from "@/design-system/ui/sonner";
-import { errorMessage, holdReason } from "@/messages";
+import { errorMessage, refusal, holdReason } from "@/messages";
 import { AutoPublicationNote } from "@/routes/package-panel";
 import {
   autoSkipped,
@@ -66,20 +67,20 @@ export async function publicationAction({ params, request }: ActionFunctionArgs)
   const intent = form.get("intent");
   if (intent === "schedule") {
     const schedule = readSchedule(form);
-    if ("error" in schedule) return schedule;
+    if ("error" in schedule) return { ...schedule, field: "localTime" };
     const { error, response } = await api.POST("/brands/{brandId}/publication-packages/{packageId}/intents", {
       params: { path: { brandId, packageId: schedule.packageId } },
       body: { localTime: schedule.localTime, timeZone: schedule.timeZone },
     });
     if (response.status === 401) throw redirect("/login");
-    return error ? { error: errorMessage(error.error) } : { ok: true, message: "Publikasi dijadwalkan. Studio memeriksa ulang hak dan klaim tepat sebelum mengirim." };
+    return error ? refusal(error.error, "localTime") : { ok: true, message: "Publikasi dijadwalkan. Studio memeriksa ulang hak dan klaim tepat sebelum mengirim." };
   }
   if (intent === "proof") {
     const proof = readProof(form);
-    if ("error" in proof) return proof;
+    if ("error" in proof) return { ...proof, field: "postLink" };
     const { error, response } = await api.POST("/brands/{brandId}/publication-intents/{intentId}/upload-proofs", { params: { path: { brandId, intentId: Number(form.get("id")) } }, body: proof });
     if (response.status === 401) throw redirect("/login");
-    return error ? { error: errorMessage(error.error) } : { ok: true, message: "Bukti unggah dicatat. Postingan ini sekarang tercatat tayang." };
+    return error ? refusal(error.error, "postLink") : { ok: true, message: "Bukti unggah dicatat. Postingan ini sekarang tercatat tayang." };
   }
   if (intent === "retry" || intent === "takedown") {
     const { error, response } =
@@ -312,7 +313,9 @@ function ProofForm({ id, onDone }: { id: number; onDone: (message: string) => vo
   const fetcher = useFetcher<PackageResult>();
   const submitting = fetcher.state !== "idle";
   const result = fetcher.state === "idle" ? fetcher.data : undefined;
-  const error = result && "error" in result ? result.error : undefined;
+  const failure = result && "error" in result ? result : undefined;
+  const error = failure?.field ? failure.error : undefined;
+  const formError = failure?.field ? undefined : failure?.error;
   const done = result && "ok" in result ? result : undefined;
   useEffect(() => {
     if (done) onDone(done.message);
@@ -322,6 +325,11 @@ function ProofForm({ id, onDone }: { id: number; onDone: (message: string) => vo
     <fetcher.Form method="post" noValidate className="flex flex-col gap-6">
       <input type="hidden" name="intent" value="proof" />
       <input type="hidden" name="id" value={id} />
+      {formError ? (
+        <Alert variant="destructive">
+          <AlertDescription>{formError}</AlertDescription>
+        </Alert>
+      ) : null}
       <FieldGroup>
         <Field data-invalid={error ? true : undefined}>
           <FieldLabel htmlFor="proof-link">Tautan postingan</FieldLabel>
@@ -414,7 +422,9 @@ function ScheduleForm({ packages, initial = packages[0], onDone }: { packages: P
   const fetcher = useFetcher<PackageResult>();
   const submitting = fetcher.state !== "idle";
   const result = fetcher.state === "idle" ? fetcher.data : undefined;
-  const error = result && "error" in result ? result.error : undefined;
+  const failure = result && "error" in result ? result : undefined;
+  const error = failure?.field ? failure.error : undefined;
+  const formError = failure?.field ? undefined : failure?.error;
   const done = result && "ok" in result ? result : undefined;
   useEffect(() => {
     if (done) onDone(done.message);
@@ -424,6 +434,11 @@ function ScheduleForm({ packages, initial = packages[0], onDone }: { packages: P
   return (
     <fetcher.Form method="post" noValidate className="flex flex-col gap-6">
       <input type="hidden" name="intent" value="schedule" />
+      {formError ? (
+        <Alert variant="destructive">
+          <AlertDescription>{formError}</AlertDescription>
+        </Alert>
+      ) : null}
       <FieldGroup>
         <Field>
           <FieldLabel htmlFor="schedule-package">Package</FieldLabel>

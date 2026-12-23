@@ -23,7 +23,7 @@ import { LockPanel } from "@/routes/storyboard-lock";
 import { TakeSelection } from "@/routes/take-selection";
 import { VideoVersionSection } from "@/routes/video-version";
 import { lockConditions, variantStage, type StageKey } from "@/routes/variant-stage";
-import { audioLabels, createStoryboard, draftCostText, duplicateShot, lockStoryboard, reorderShots, roleLabels, routeLabels, saveShot, type CreateResult, type MoveResult, type Shot } from "@/routes/storyboard-form";
+import { audioLabels, draftCostText, duplicateShot, lockStoryboard, reorderShots, roleLabels, routeLabels, saveShot, type MoveResult, type Shot } from "@/routes/storyboard-form";
 
 const POLL_MS = 2000;
 
@@ -42,11 +42,6 @@ export async function storyboardLoader({ params, request }: LoaderFunctionArgs) 
   const packages = await api.GET("/brands/{brandId}/publication-packages", { params: { path: { brandId: path.brandId }, query: { storyboardVersionId: variant.storyboardVersionId } } });
   if (!packages.data && packages.response.status !== 403) throw new Response(null, { status: packages.response.status });
   return { ...ad.data, variant, version: version.data, packages: packages.data?.packages ?? [], canManagePackages: packages.data?.canManage ?? false, autoPublication: packages.data?.autoPublication ?? false, autoSubmit: packages.data?.autoSubmit ?? false };
-}
-
-/** "Buat storyboard" posts here; success opens the new storyboard. */
-export async function createStoryboardAction({ params, request }: ActionFunctionArgs): Promise<CreateResult> {
-  return createStoryboard(Number(params.brandId), Number(params.campaignId), await request.formData());
 }
 
 /** The form's `intent` says which request this is: save a Shot, duplicate one, set a new order, or lock the version. */

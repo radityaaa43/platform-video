@@ -1,5 +1,7 @@
 // Indonesian copy for API error codes (api/openapi.yaml). Each message says what happened and what to do next.
 const messages: Record<string, string> = {
+  connection_lost:
+    "Koneksi terputus, jadi belum pasti permintaan ini sampai ke server. Isian Anda masih ada. Periksa koneksi, lalu cek apakah perubahannya sudah tersimpan sebelum mengirim lagi.",
   bad_credentials: "Email atau kata sandi salah. Periksa lagi, lalu masuk kembali.",
   too_many_attempts: "Terlalu banyak percobaan masuk yang gagal. Tunggu sekitar 15 menit, lalu coba lagi.",
   invalid_input: "Data belum lengkap atau formatnya salah. Periksa isian yang ditandai.",
@@ -75,6 +77,17 @@ const messages: Record<string, string> = {
 
 export function errorMessage(code: string | undefined): string {
   return (code && messages[code]) || "Permintaan gagal diproses. Coba lagi beberapa saat lagi.";
+}
+
+// The codes that blame what the person typed or picked. Every other failure belongs to the form as a whole, never to a field that may be right.
+const inputCodes = new Set([
+  "invalid_input", "name_taken", "account_exists", "comment_required",
+  "no_file", "file_too_large", "unsupported_type", "invalid_image", "invalid_video", "invalid_audio",
+]);
+
+/** What a form shows for a refused request: the message, on `field` only when the code blames the input. */
+export function refusal<F extends string>(code: string | undefined, field: F, message = errorMessage(code)): { error: string; field?: F } {
+  return code && inputCodes.has(code) ? { error: message, field } : { error: message };
 }
 
 export const roleLabel: Record<string, string> = {

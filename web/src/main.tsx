@@ -7,6 +7,7 @@ import type { CrumbHandle } from "@/lib/crumbs";
 import { AppLayout, agencyStaffLoader, appLoader, signOutAction } from "@/routes/app-layout";
 import { AppShellSkeleton } from "@/design-system/components/app-shell-skeleton";
 import { PageError, RouteError } from "@/routes/route-error";
+import { pageLoads } from "@/lib/page-loads";
 import { askToSignIn } from "@/lib/sign-in";
 import { followSystemTheme } from "@/lib/theme";
 import "./index.css";
@@ -29,40 +30,37 @@ const router: DataRouter = createBrowserRouter([
     loader: appLoader,
     ErrorBoundary: RouteError,
     HydrateFallback: AppShellSkeleton,
-    children: [
+    // One boundary for every page, on a route that is not lazy: React Router renders nothing for an error whose own route failed to load.
+    children: [{ ErrorBoundary: PageError, children: [
       { index: true, loader: () => redirect("/dashboard") },
-      { path: "dashboard", lazy: () => import("@/routes/dashboard").then((m) => ({ Component: m.DashboardPage, loader: m.dashboardLoader })), handle: { crumb: () => "Dashboard" } satisfies CrumbHandle, ErrorBoundary: PageError },
+      { path: "dashboard", lazy: () => import("@/routes/dashboard").then((m) => ({ Component: m.DashboardPage, loader: m.dashboardLoader })), handle: { crumb: () => "Dashboard" } satisfies CrumbHandle },
       {
         path: "dashboard/deliverables",
         lazy: () => import("@/routes/dashboard-records").then((m) => ({ Component: m.DeliverablesPage, loader: m.deliverablesLoader })),
         handle: { crumb: () => "Deliverable disetujui", parents: () => [{ to: "/dashboard", label: "Dashboard" }] } satisfies CrumbHandle,
-        ErrorBoundary: PageError,
       },
       {
         path: "dashboard/posts",
         lazy: () => import("@/routes/dashboard-records").then((m) => ({ Component: m.PostsPage, loader: m.postsLoader })),
         handle: { crumb: () => "Post terbit", parents: () => [{ to: "/dashboard", label: "Dashboard" }] } satisfies CrumbHandle,
-        ErrorBoundary: PageError,
       },
-      { path: "design-system", lazy: () => import("@/design-system/showcase/showcase-page").then((m) => ({ Component: m.DesignSystemPage })), loader: agencyStaffLoader, handle: { crumb: () => "Design system" } satisfies CrumbHandle, ErrorBoundary: PageError },
+      { path: "design-system", lazy: () => import("@/design-system/showcase/showcase-page").then((m) => ({ Component: m.DesignSystemPage })), loader: agencyStaffLoader, handle: { crumb: () => "Design system" } satisfies CrumbHandle },
       {
         path: "brands",
         handle: { crumb: () => "Brand saya" } satisfies CrumbHandle,
         children: [
-          { index: true, lazy: () => import("@/routes/brands").then((m) => ({ Component: m.BrandsPage, loader: m.brandsLoader })), ErrorBoundary: PageError },
+          { index: true, lazy: () => import("@/routes/brands").then((m) => ({ Component: m.BrandsPage, loader: m.brandsLoader })) },
           {
             id: "overview",
             path: ":brandId",
             lazy: () => import("@/routes/overview").then((m) => ({ Component: m.OverviewPage, loader: m.overviewLoader })),
             handle: { crumb: (data) => (data as { brand: { name: string } } | undefined)?.brand.name } satisfies CrumbHandle,
-            ErrorBoundary: PageError,
           },
           {
             id: "products",
             path: ":brandId/products",
             lazy: () => import("@/routes/products").then((m) => ({ Component: m.ProductsPage, loader: m.productsLoader, action: m.productsAction })),
             handle: { crumb: () => "Product", parents: brandParent } satisfies CrumbHandle,
-            ErrorBoundary: PageError,
           },
           {
             id: "scenes",
@@ -75,7 +73,6 @@ const router: DataRouter = createBrowserRouter([
                 return brand ? [{ to: `/brands/${params.brandId}`, label: brand.name }] : [];
               },
             } satisfies CrumbHandle,
-            ErrorBoundary: PageError,
           },
           {
             id: "settings",
@@ -88,14 +85,12 @@ const router: DataRouter = createBrowserRouter([
                 return brand ? [{ to: `/brands/${params.brandId}`, label: brand.name }] : [];
               },
             } satisfies CrumbHandle,
-            ErrorBoundary: PageError,
           },
           {
             id: "campaigns",
             path: ":brandId/campaigns",
             lazy: () => import("@/routes/campaigns").then((m) => ({ Component: m.CampaignsPage, loader: m.campaignsLoader, action: m.campaignsAction })),
             handle: { crumb: () => "Campaign", parents: brandParent } satisfies CrumbHandle,
-            ErrorBoundary: PageError,
           },
           {
             id: "campaign",
@@ -108,7 +103,6 @@ const router: DataRouter = createBrowserRouter([
                 { to: `/brands/${params.brandId}/campaigns`, label: "Campaign" },
               ],
             } satisfies CrumbHandle,
-            ErrorBoundary: PageError,
           },
           {
             id: "storyboard",
@@ -127,51 +121,43 @@ const router: DataRouter = createBrowserRouter([
                   : [];
               },
             } satisfies CrumbHandle,
-            ErrorBoundary: PageError,
           },
           {
             // No page of its own: "Pilih" on a Take of a Shot puts the choice here.
             path: ":brandId/shots/:shotId/selected-take",
             lazy: () => import("@/routes/take-selection").then((m) => ({ action: m.selectTakeAction })),
-            ErrorBoundary: PageError,
           },
           {
             // No page of its own: "Rakit ulang" on a failed assembly puts the request here.
             path: ":brandId/storyboard-versions/:versionId/assembly-retries",
             lazy: () => import("@/routes/video-version").then((m) => ({ action: m.retryAssemblyAction })),
-            ErrorBoundary: PageError,
           },
           {
             // No page of its own: "Purge" on a Video Version loads its preview here and posts the confirmation.
             path: ":brandId/video-versions/:videoVersionId/purge",
             lazy: () => import("@/routes/purge").then((m) => ({ loader: m.purgePreviewLoader, action: m.purgeVideoVersionAction })),
-            ErrorBoundary: PageError,
           },
           {
             // No page of its own: "Purge Brand" on the Brand settings loads its preview here and posts the confirmation.
             path: ":brandId/purge",
             lazy: () => import("@/routes/purge").then((m) => ({ loader: m.purgeBrandPreviewLoader, action: m.purgeBrandAction })),
-            ErrorBoundary: PageError,
           },
           {
             // No page of its own: "Unggah External Finish" puts the upload here.
             path: ":brandId/storyboard-versions/:versionId/external-finishes",
             lazy: () => import("@/routes/final-video-qc").then((m) => ({ action: m.externalFinishAction })),
-            ErrorBoundary: PageError,
           },
           {
             // No page of its own: "Buat storyboard" posts here and is sent on to the new storyboard.
             path: ":brandId/campaigns/:campaignId/storyboards",
             loader: ({ params }) => redirect(`/brands/${params.brandId}/campaigns/${params.campaignId}`),
-            lazy: () => import("@/routes/storyboard").then((m) => ({ action: m.createStoryboardAction })),
-            ErrorBoundary: PageError,
+            lazy: () => import("@/routes/storyboard-form").then((m) => ({ action: m.createStoryboardAction })),
           },
           {
             id: "approvals",
             path: ":brandId/approvals",
             lazy: () => import("@/routes/approvals").then((m) => ({ Component: m.ApprovalsPage, loader: m.approvalsLoader })),
             handle: { crumb: () => "Persetujuan", parents: brandParent } satisfies CrumbHandle,
-            ErrorBoundary: PageError,
           },
           {
             id: "approval",
@@ -185,21 +171,18 @@ const router: DataRouter = createBrowserRouter([
                 { to: `/brands/${params.brandId}/approvals`, label: "Persetujuan" },
               ],
             } satisfies CrumbHandle,
-            ErrorBoundary: PageError,
           },
           {
             id: "publication",
             path: ":brandId/publication",
             lazy: () => import("@/routes/publication").then((m) => ({ Component: m.PublicationPage, loader: m.publicationLoader, action: m.publicationAction })),
             handle: { crumb: () => "Publikasi", parents: brandParent } satisfies CrumbHandle,
-            ErrorBoundary: PageError,
           },
           {
             id: "performance-report",
             path: ":brandId/performance-report",
             lazy: () => import("@/routes/performance-report").then((m) => ({ Component: m.PerformanceReportPage, loader: m.performanceReportLoader })),
             handle: { crumb: () => "Performance Report", parents: brandParent } satisfies CrumbHandle,
-            ErrorBoundary: PageError,
           },
           {
             id: "post",
@@ -209,20 +192,17 @@ const router: DataRouter = createBrowserRouter([
               crumb: (data) => (data as { post: { variant: { coreMessage: string } } } | undefined)?.post.variant.coreMessage,
               parents: (params, data) => [...brandParent(params, data), { to: `/brands/${params.brandId}/publication`, label: "Publikasi" }],
             } satisfies CrumbHandle,
-            ErrorBoundary: PageError,
           },
           {
             // No page of its own: "Simpan", "Ajukan" and "Draf caption dengan AI" on a Publication Package put the request here.
             path: ":brandId/publication-packages/:packageId",
             lazy: () => import("@/routes/package-panel").then((m) => ({ action: m.packageAction })),
-            ErrorBoundary: PageError,
           },
           {
             id: "characters",
             path: ":brandId/characters",
             lazy: () => import("@/routes/characters").then((m) => ({ Component: m.CharactersPage, loader: m.charactersLoader, action: m.charactersAction })),
             handle: { crumb: () => "Character", parents: brandParent } satisfies CrumbHandle,
-            ErrorBoundary: PageError,
           },
           {
             id: "character",
@@ -235,14 +215,12 @@ const router: DataRouter = createBrowserRouter([
                 { to: `/brands/${params.brandId}/characters`, label: "Character" },
               ],
             } satisfies CrumbHandle,
-            ErrorBoundary: PageError,
           },
           {
             id: "voices",
             path: ":brandId/voices",
             lazy: () => import("@/routes/voices").then((m) => ({ Component: m.VoicesPage, loader: m.voicesLoader, action: m.voicesAction })),
             handle: { crumb: () => "Voice", parents: brandParent } satisfies CrumbHandle,
-            ErrorBoundary: PageError,
           },
           {
             id: "sku",
@@ -252,7 +230,6 @@ const router: DataRouter = createBrowserRouter([
               crumb: (data) => (data as { sku: { name: string } } | undefined)?.sku.name,
               parents: (params, data) => [...brandParent(params, data), { to: `/brands/${params.brandId}/products`, label: "Product" }],
             } satisfies CrumbHandle,
-            ErrorBoundary: PageError,
           },
           {
             id: "claims",
@@ -265,7 +242,6 @@ const router: DataRouter = createBrowserRouter([
                 return brand ? [{ to: `/brands/${params.brandId}`, label: brand.name }] : [];
               },
             } satisfies CrumbHandle,
-            ErrorBoundary: PageError,
           },
           {
             id: "usage-grants",
@@ -278,35 +254,32 @@ const router: DataRouter = createBrowserRouter([
                 return brand ? [{ to: `/brands/${params.brandId}`, label: brand.name }] : [];
               },
             } satisfies CrumbHandle,
-            ErrorBoundary: PageError,
           },
         ],
       },
-      { path: "search", lazy: () => import("@/routes/search").then((m) => ({ Component: m.SearchPage, loader: m.searchLoader })), handle: { crumb: () => "Cari" } satisfies CrumbHandle, ErrorBoundary: PageError },
-      { path: "qc", lazy: () => import("@/routes/qc").then((m) => ({ Component: m.QCPage, loader: m.qcLoader, action: m.qcAction })), handle: { crumb: () => "Antrean QC" } satisfies CrumbHandle, ErrorBoundary: PageError },
-      { path: "audit", lazy: () => import("@/routes/audit").then((m) => ({ Component: m.AuditPage, loader: m.auditLoader })), handle: { crumb: () => "Jejak audit" } satisfies CrumbHandle, ErrorBoundary: PageError },
-      { path: "purge-ready", lazy: () => import("@/routes/purge-ready").then((m) => ({ Component: m.PurgeReadyPage, loader: m.purgeReadyLoader })), handle: { crumb: () => "Siap di-Purge" } satisfies CrumbHandle, ErrorBoundary: PageError },
-      { path: "users", lazy: () => import("@/routes/users").then((m) => ({ Component: m.UsersPage, loader: m.usersLoader, action: m.usersAction })), handle: { crumb: () => "Pengguna" } satisfies CrumbHandle, ErrorBoundary: PageError },
+      { path: "search", lazy: () => import("@/routes/search").then((m) => ({ Component: m.SearchPage, loader: m.searchLoader })), handle: { crumb: () => "Cari" } satisfies CrumbHandle },
+      { path: "qc", lazy: () => import("@/routes/qc").then((m) => ({ Component: m.QCPage, loader: m.qcLoader, action: m.qcAction })), handle: { crumb: () => "Antrean QC" } satisfies CrumbHandle },
+      { path: "audit", lazy: () => import("@/routes/audit").then((m) => ({ Component: m.AuditPage, loader: m.auditLoader })), handle: { crumb: () => "Jejak audit" } satisfies CrumbHandle },
+      { path: "purge-ready", lazy: () => import("@/routes/purge-ready").then((m) => ({ Component: m.PurgeReadyPage, loader: m.purgeReadyLoader })), handle: { crumb: () => "Siap di-Purge" } satisfies CrumbHandle },
+      { path: "users", lazy: () => import("@/routes/users").then((m) => ({ Component: m.UsersPage, loader: m.usersLoader, action: m.usersAction })), handle: { crumb: () => "Pengguna" } satisfies CrumbHandle },
       {
         path: "clients",
         handle: { crumb: () => "Client" } satisfies CrumbHandle,
         children: [
-          { index: true, lazy: () => import("@/routes/clients").then((m) => ({ Component: m.ClientsPage, loader: m.clientsLoader, action: m.clientsAction })), ErrorBoundary: PageError },
+          { index: true, lazy: () => import("@/routes/clients").then((m) => ({ Component: m.ClientsPage, loader: m.clientsLoader, action: m.clientsAction })) },
           {
             // The Client loads once for its page and for the Brand pages below it (breadcrumb, back link, sidebar).
             id: "client",
             path: ":clientId",
             lazy: () => import("@/routes/client").then((m) => ({ loader: m.clientLoader })),
             handle: { crumb: (client) => (client as { name: string } | undefined)?.name } satisfies CrumbHandle,
-            ErrorBoundary: PageError,
             children: [
-              { index: true, lazy: () => import("@/routes/client").then((m) => ({ Component: m.ClientPage, action: m.clientAction })), ErrorBoundary: PageError },
+              { index: true, lazy: () => import("@/routes/client").then((m) => ({ Component: m.ClientPage, action: m.clientAction })) },
               {
                 id: "brand",
                 path: "brands/:brandId",
                 lazy: () => import("@/routes/brand").then((m) => ({ Component: m.BrandPage, loader: m.brandLoader, action: m.brandAction })),
                 handle: { crumb: (members) => (members as { brand: { name: string } } | undefined)?.brand.name } satisfies CrumbHandle,
-                ErrorBoundary: PageError,
               },
             ],
           },
@@ -318,11 +291,10 @@ const router: DataRouter = createBrowserRouter([
         loader: () => {
           throw new Response(null, { status: 404 });
         },
-        ErrorBoundary: PageError,
       },
-    ],
+    ] }],
   },
-]);
+], { dataStrategy: pageLoads(() => router.state) });
 
 followSystemTheme();
 

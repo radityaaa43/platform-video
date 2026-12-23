@@ -5,7 +5,7 @@ export type PackageApproval = components["schemas"]["PackageApproval"];
 export type PackageDetail = components["schemas"]["PublicationPackageDetail"];
 
 /** What a route action answers the decision form with. */
-export type DecisionResult = { ok: true; message: string } | { error: string };
+export type DecisionResult = { ok: true; message: string } | { error: string; field?: "comment" };
 
 export const approvalLabel: Record<PackageApproval["state"], string> = {
   not_required: "Tanpa persetujuan Brand",

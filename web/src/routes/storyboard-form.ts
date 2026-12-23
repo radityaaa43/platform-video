@@ -1,6 +1,6 @@
 // Shared by the Campaign page (Buat storyboard) and the Storyboard page (Shot form, reorder, duplicate): reading and
 // checking forms, saving them, and the labels of Shot fields. Domain terms stay in English; the rest is Indonesian.
-import { redirect } from "react-router";
+import { redirect, type ActionFunctionArgs } from "react-router";
 
 import { api } from "@/api/client";
 import type { components } from "@/api/schema";
@@ -58,6 +58,11 @@ export async function createStoryboard(brandId: number, campaignId: number, form
   if (fields.includes("variants")) errors.variants = variantsMessage;
   if (!errors.coreMessage && !errors.variants) errors.form = errorMessage(error?.error);
   return { errors, retry: retryable.includes(error?.error ?? "") };
+}
+
+/** "Buat storyboard" posts here; success opens the new storyboard. It lives here, with the Campaign page's own code, so an offline submit does not need another chunk. */
+export async function createStoryboardAction({ params, request }: ActionFunctionArgs): Promise<CreateResult> {
+  return createStoryboard(Number(params.brandId), Number(params.campaignId), await request.formData());
 }
 
 /** What an AI draft cost, for Agency staff: the actual price and the estimate, information only. */

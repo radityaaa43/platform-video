@@ -16,7 +16,7 @@ import { RadioGroup, RadioGroupItem } from "@/design-system/ui/radio-group";
 import { toast } from "@/design-system/ui/sonner";
 import { Switch } from "@/design-system/ui/switch";
 import { useIsReadOnly } from "@/lib/brand-roles";
-import { errorMessage } from "@/messages";
+import { errorMessage, refusal } from "@/messages";
 import type { appLoader } from "@/routes/app-layout";
 import { AccountsSection } from "@/routes/brand-accounts";
 import { MusicSection } from "@/routes/brand-music";
@@ -64,10 +64,10 @@ async function accountAction(brandId: number, intent: string, form: FormData): P
   }
   const channel = (["instagram", "tiktok"] as const).find((c) => c === form.get("channel"));
   const handle = accountHandle(String(form.get("handle") ?? ""));
-  if (!channel || !handle || [...handle].length > maxHandle) return { error: invalidHandle };
+  if (!channel || !handle || [...handle].length > maxHandle) return { error: invalidHandle, field: "handle" };
   const { error, response } = await api.POST("/brands/{brandId}/accounts", { params: { path: { brandId } }, body: { channel, handle, mode: "manual" } });
   if (response.status === 401) throw redirect("/login");
-  return error ? { error: errorMessage(error.error) } : { ok: true, message: "Akun dicatat. Video Version berikutnya yang lolos Final Video QC mendapat package untuk akun ini." };
+  return error ? refusal(error.error, "handle") : { ok: true, message: "Akun dicatat. Video Version berikutnya yang lolos Final Video QC mendapat package untuk akun ini." };
 }
 
 /** The Brand Kit music form posts here with the intent "music": a licence note, its period and the audio file. */

@@ -1,15 +1,16 @@
 import { useCallback, useEffect, useState } from "react";
 import { useFetcher } from "react-router";
 
+import { Alert, AlertDescription } from "@/design-system/ui/alert";
 import { Button } from "@/design-system/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/design-system/ui/dialog";
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/design-system/ui/field";
 import { Input } from "@/design-system/ui/input";
 import { toast } from "@/design-system/ui/sonner";
-import { errorMessage } from "@/messages";
+import { refusal } from "@/messages";
 
 /** What a route action answers a NameDialog with. */
-export type NameResult = { ok: true } | { error: string };
+export type NameResult = { ok: true } | { error: string; field?: "name" };
 
 const maxName = 100;
 const invalidName = `Isi nama, paling banyak ${maxName} karakter.`;
@@ -21,11 +22,11 @@ export function readName(form: FormData): string | null {
   return length > 0 && length <= maxName ? name : null;
 }
 
-export const invalidNameResult: NameResult = { error: invalidName };
+export const invalidNameResult: NameResult = { error: invalidName, field: "name" };
 
 /** Indonesian message for a failed Client or Brand request. */
 export function nameFailure(code: string | undefined): NameResult {
-  return { error: code === "invalid_input" ? invalidName : errorMessage(code) };
+  return refusal(code, "name", code === "invalid_input" ? invalidName : undefined);
 }
 
 type Props = {
@@ -71,7 +72,9 @@ export function NameDialog({ trigger, ...form }: Props) {
 function NameForm({ label, submitLabel, hidden, defaultName, onDone }: Omit<Props, "trigger" | "title" | "description" | "savedMessage"> & { onDone: () => void }) {
   const fetcher = useFetcher<NameResult>();
   const submitting = fetcher.state !== "idle";
-  const error = fetcher.data && "error" in fetcher.data ? fetcher.data.error : undefined;
+  const failure = fetcher.data && "error" in fetcher.data ? fetcher.data : undefined;
+  const error = failure?.field ? failure.error : undefined;
+  const formError = failure?.field ? undefined : failure?.error;
   const done = fetcher.state === "idle" && fetcher.data && "ok" in fetcher.data;
   useEffect(() => {
     if (done) onDone();
@@ -81,6 +84,11 @@ function NameForm({ label, submitLabel, hidden, defaultName, onDone }: Omit<Prop
       {Object.entries(hidden ?? {}).map(([name, value]) => (
         <input key={name} type="hidden" name={name} value={value} />
       ))}
+      {formError ? (
+        <Alert variant="destructive">
+          <AlertDescription>{formError}</AlertDescription>
+        </Alert>
+      ) : null}
       <FieldGroup>
         <Field data-invalid={error ? true : undefined}>
           <FieldLabel htmlFor="name">{label}</FieldLabel>
