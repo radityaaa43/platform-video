@@ -1,6 +1,6 @@
 import { CopyIcon, PencilIcon } from "lucide-react";
 import { useEffect } from "react";
-import { Link, redirect, useFetcher, useLoaderData, useLocation, useNavigate, useRevalidator, useSearchParams, type ActionFunctionArgs, type LoaderFunctionArgs } from "react-router";
+import { data, Link, redirect, useFetcher, useLoaderData, useLocation, useNavigate, useRevalidator, useSearchParams, type ActionFunctionArgs, type LoaderFunctionArgs } from "react-router";
 
 import { api } from "@/api/client";
 import { DataList } from "@/design-system/components/data-list";
@@ -17,13 +17,13 @@ import { useIsReadOnly } from "@/lib/brand-roles";
 import { cn } from "@/lib/utils";
 import { PackagesSection } from "@/routes/package-panel";
 import { ProductionSection } from "@/routes/production-jobs";
-import { expressivenessOf, extendLimit, regenerateShot, type LimitResult } from "@/routes/generation-limit-form";
+import { expressivenessOf, extendLimit, regenerateShot } from "@/routes/generation-limit-form";
 import { ShotDialog } from "@/routes/shot-dialog";
 import { LockPanel } from "@/routes/storyboard-lock";
 import { TakeSelection } from "@/routes/take-selection";
 import { VideoVersionSection } from "@/routes/video-version";
 import { lockConditions, variantStage, type StageKey } from "@/routes/variant-stage";
-import { audioLabels, createStoryboard, draftCostText, duplicateShot, lockStoryboard, reorderShots, roleLabels, routeLabels, saveShot, type CreateResult, type LockResult, type MoveResult, type Shot, type ShotResult } from "@/routes/storyboard-form";
+import { audioLabels, createStoryboard, draftCostText, duplicateShot, lockStoryboard, reorderShots, roleLabels, routeLabels, saveShot, type CreateResult, type MoveResult, type Shot } from "@/routes/storyboard-form";
 
 const POLL_MS = 2000;
 
@@ -50,13 +50,16 @@ export async function createStoryboardAction({ params, request }: ActionFunction
 }
 
 /** The form's `intent` says which request this is: save a Shot, duplicate one, set a new order, or lock the version. */
-export async function storyboardAction({ params, request }: ActionFunctionArgs): Promise<ShotResult | MoveResult | LockResult | LimitResult> {
+export async function storyboardAction({ params, request }: ActionFunctionArgs) {
   const form = await request.formData();
   const brandId = Number(params.brandId);
   const versionId = Number(form.get("versionId"));
   switch (form.get("intent")) {
-    case "update":
-      return saveShot(brandId, versionId, form);
+    case "update": {
+      const result = await saveShot(brandId, versionId, form);
+      // A 4xx keeps the page as it is: reloading a version that was locked meanwhile would take the form away, and the text in it.
+      return "errors" in result ? data(result, { status: 400 }) : result;
+    }
     case "duplicate":
       return duplicateShot(brandId, versionId, Number(form.get("shotId")));
     case "lock":

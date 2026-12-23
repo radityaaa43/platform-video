@@ -650,6 +650,12 @@ func TestOneOfTwoConcurrentEditsOfTheSameShotIsRefused(t *testing.T) {
 			t.Errorf("%s: edit of the latest version: status %d", name, st)
 		}
 	}
+	// Stale comes first: no point in correcting a field of an edit that is refused anyway.
+	invalid := shotBody(f.skuID, 0)
+	invalid["baseVersion"], invalid["durationSeconds"] = vs[0].Shots[2].Version, 0
+	if _, st := f.other.editShot(f.brandID, vs[0].ID, vs[0].Shots[2].ID, invalid); st != http.StatusConflict {
+		t.Errorf("a stale edit with an invalid field: status %d, %s", st, f.other.body)
+	}
 	missing := shotBody(f.skuID, 0)
 	missing["baseVersion"] = nil
 	if _, st := f.other.editShot(f.brandID, vs[0].ID, vs[0].Shots[2].ID, missing); st != http.StatusBadRequest || !strings.Contains(f.other.body, `"baseVersion"`) {

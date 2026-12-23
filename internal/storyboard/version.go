@@ -479,13 +479,29 @@ func (s *Service) UpdateShot(ctx context.Context, actor access.Actor, brandID, v
 		if err != nil {
 			return err
 		}
-		if _, err := q.GetStoryboardShotPosition(ctx, db.GetStoryboardShotPositionParams{VersionID: versionID, ShotID: shotID, BrandID: brandID}); err != nil {
-			if shots, loadErr := loadShots(ctx, q, brandID, versionID); loadErr != nil {
-				return loadErr
-			} else if slices.ContainsFunc(shots, func(sh Shot) bool { return sh.ParentShotID != nil && *sh.ParentShotID == shotID }) {
-				return ErrChanged
+		_, err = q.GetStoryboardShotPosition(ctx, db.GetStoryboardShotPositionParams{VersionID: versionID, ShotID: shotID, BrandID: brandID})
+		if errors.Is(err, pgx.ErrNoRows) {
+			shots, err := loadShots(ctx, q, brandID, versionID)
+			if err != nil {
+				return err
 			}
+			if slices.ContainsFunc(shots, func(sh Shot) bool { return sh.ParentShotID != nil && *sh.ParentShotID == shotID }) {
+				return ErrChanged // a fork took its place
+			}
+		}
+		if err != nil {
 			return notFound(err)
+		}
+		if in.BaseVersion < 1 {
+			return &InvalidError{Fields: []string{"baseVersion"}}
+		}
+		// Serialises with a lock of any version listing the Shot, so "used" cannot turn true after this reads it.
+		version, err := q.LockShot(ctx, db.LockShotParams{ID: shotID, BrandID: brandID})
+		if err != nil {
+			return err
+		}
+		if version != in.BaseVersion {
+			return ErrChanged
 		}
 		in.Action, in.Dialogue = strings.TrimSpace(in.Action), strings.TrimSpace(in.Dialogue)
 		in.SourceAssetIDs = slices.Compact(slices.Sorted(slices.Values(in.SourceAssetIDs)))
@@ -502,14 +518,6 @@ func (s *Service) UpdateShot(ctx context.Context, actor access.Actor, brandID, v
 			route = SuggestRoute(in.Action)
 		}
 		target, action := shotID, "shot.updated"
-		// Serialises with a lock of any version listing the Shot, so "used" cannot turn true after this reads it.
-		version, err := q.LockShot(ctx, db.LockShotParams{ID: shotID, BrandID: brandID})
-		if err != nil {
-			return err
-		}
-		if version != in.BaseVersion {
-			return ErrChanged
-		}
 		used, err := q.CountLockedStoryboardUses(ctx, db.CountLockedStoryboardUsesParams{ShotID: shotID, BrandID: brandID})
 		if err != nil {
 			return err
@@ -566,9 +574,6 @@ func (s *Service) UpdateShot(ctx context.Context, actor access.Actor, brandID, v
 // check names the fields of in that are out of range or point at something the Ad or Brand does not have.
 func (s *Service) check(ctx context.Context, q *db.Queries, brandID, adID int64, in ShotInput) ([]string, error) {
 	var bad []string
-	if in.BaseVersion < 1 {
-		bad = append(bad, "baseVersion")
-	}
 	if in.DurationSeconds < 1 || in.DurationSeconds > 60 {
 		bad = append(bad, "durationSeconds")
 	}

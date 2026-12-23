@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { api } from "@/api/client";
 import { adProgress, createStoryboard, variantFacts, variantStage, draftCostText, emptyMessage, estimateText, readShot, saveShot } from "@/routes/storyboard-form";
+import { storyboardAction } from "@/routes/storyboard";
 
 vi.mock("@/api/client", () => ({ api: { PUT: vi.fn(), POST: vi.fn() } }));
 
@@ -49,6 +50,12 @@ describe("saveShot", () => {
 
     put.mockResolvedValueOnce({ error: { error: "version_locked" }, response: new Response(null, { status: 409 }) } as never);
     expect(await saveShot(1, 2, fields)).toHaveProperty("errors.form");
+  });
+
+  it("answers 4xx when the version was locked meanwhile, so the page does not reload and take the form's text away", async () => {
+    vi.mocked(api.PUT).mockResolvedValueOnce({ error: { error: "version_locked" }, response: new Response(null, { status: 409 }) } as never);
+    const request = new Request("http://studio.test/", { method: "POST", body: form({ intent: "update", versionId: "2", shotId: "9", baseVersion: "3", durationSeconds: "5" }) });
+    expect(await storyboardAction({ params: { brandId: "1" }, request, context: {} } as never)).toMatchObject({ init: { status: 400 } });
   });
 });
 
