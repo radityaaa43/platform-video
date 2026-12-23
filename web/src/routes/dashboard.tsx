@@ -91,7 +91,7 @@ function describe(g: WorkGroup) {
   // Which package: only a row that stands for one can say.
   const pack = first.channel && g.items.length === 1 ? `${first.campaignName}, ${channelLabel[first.channel]} @${first.accountHandle}` : undefined;
   if (first.kind === "package_to_decide") return { ...row, title: first.coreMessage, meta: `${g.brandName}, ${pack}, ${text}` };
-  if (g.key.startsWith("campaign-")) return { ...row, title: g.campaignName, meta: `${g.brandName}, ${text}` };
+  if (g.campaignId) return { ...row, title: g.campaignName, meta: `${g.brandName}, ${text}` };
   return { ...row, title: text, meta: pack ? `${g.brandName}, ${pack}` : g.brandName };
 }
 

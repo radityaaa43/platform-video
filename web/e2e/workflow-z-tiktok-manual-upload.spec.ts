@@ -72,7 +72,11 @@ async function openPublication(page: Page) {
 /** The Dashboard row of a publishing job: it leads to the place on the Publikasi page where the job is done. */
 async function openJob(page: Page, name: RegExp) {
   await page.goto("/dashboard");
-  await page.getByRole("region", { name: "Perlu tindakan Anda" }).getByRole("link", { name }).click();
+  const job = page.getByRole("region", { name: "Perlu tindakan Anda" }).getByRole("link", { name });
+  await expect(job).toBeVisible();
+  await expectNoAxeViolations(page);
+  await expectNoHorizontalOverflow(page);
+  await job.click();
 }
 
 const schedule = (page: Page) => page.getByRole("region", { name: "Jadwal publikasi" });

@@ -361,6 +361,10 @@ func TestTheWorkQueueListsShotsWithAPassTakeAndNoSelectedTakeForTheEditor(t *tes
 	if got := f.other.handoffs()["take_to_select"]; len(got) != 2 || got[0].Count != 1 || got[0].BrandID != f.brandID || got[0].VariantID == got[1].VariantID {
 		t.Errorf("Takes to select: %+v, want the shared Shot in each Variant", got)
 	}
+	other := f.admin.createBrand(f.admin.createClient("Teh Hutan").ID, "Teh Pagi")
+	if got := f.e.joined(f.admin, other.ID, "editor@teh.test", "editor").handoffs(); len(got) != 0 {
+		t.Errorf("an Editor of another Brand has %+v", got)
+	}
 	if got := f.qc.handoffs(); len(got) != 0 {
 		t.Errorf("the QC Reviewer selects no Take: %+v", got)
 	}

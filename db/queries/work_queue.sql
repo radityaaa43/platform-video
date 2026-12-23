@@ -118,7 +118,8 @@ WITH mine AS (
     JOIN intent_variants iv ON iv.intent_id = i.id
     WHERE mine.publishes
     UNION ALL
-    -- What the schedule form offers: approved (or Approval waived), on an account that can be sent to, never scheduled or refused by the channel.
+    -- Approved (or Approval waived), on a connected Instagram or a manual TikTok account, and never scheduled or refused by the channel. An
+    -- expired token does not hide it: the person has to reconnect the account, not be told there is nothing to do.
     SELECT 5, 'package_to_schedule', k.brand_id, NULL, k.variant_id, k.id, NULL, 1
     FROM packages k
     WHERE k.publishes AND k.current AND k.status = 'submitted' AND k.deliverable

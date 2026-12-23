@@ -15,7 +15,8 @@ import (
 	"github.com/radityaaa43/platform-video/internal/qc"
 )
 
-// The kinds of item. The page tells each kind how to word itself and where it links.
+// The kinds of item made here; the handoffs between roles get theirs, and when each one waits, from ListHandoffs
+// (db/queries/work_queue.sql). The page tells each kind how to word itself and where it links.
 const (
 	TakeQC          = "take_qc"           // Takes waiting for QC, one item per Brand
 	FinalVideoQC    = "final_video_qc"    // Video Versions waiting for Final Video QC, one item per Brand
@@ -23,17 +24,6 @@ const (
 	ShotWithoutPass = "shot_without_pass" // Shots of a locked Variant without a PASS Take, one item per Variant
 	UnreadNotice    = "notification"      // an unread generation-limit notification, one item per notification
 	PurgeOverdue    = "purge_overdue"     // a Video Version past its Purge Deadline and not Purged, one item per Video Version, for an Agency Admin
-
-	// The handoffs between roles (db/queries/work_queue.sql says when each one waits). One item per package or Publication Intent unless said otherwise.
-	TakedownTask              = "takedown_task"               // an open Takedown Task, for who may publish
-	PackageToDecide           = "package_to_decide"           // a submitted package waiting for this Brand Approver
-	PublicationHold           = "publication_hold"            // a held Publication Intent nobody scheduled again, for who may publish
-	ManualUpload              = "manual_upload"               // an upload-ready TikTok package to post and record, for who may publish
-	PackageToSchedule         = "package_to_schedule"         // an approved package, for who may publish
-	RevisionRequested         = "revision_requested"          // a Revision Request to answer with a new version
-	PackageToSubmit           = "package_to_submit"           // a draft package
-	TakeToSelect              = "take_to_select"              // Shots of a locked Variant with a PASS Take but no Selected Take, one item per Variant
-	CampaignWithoutStoryboard = "campaign_without_storyboard" // one item per Campaign
 )
 
 // Item is one thing to do. The Campaign, Ad, Variant and Shot fields are zero for a kind that does not point at one.

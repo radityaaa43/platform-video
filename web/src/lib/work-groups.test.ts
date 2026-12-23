@@ -79,9 +79,9 @@ describe("workLink", () => {
     expect(link(qc(1))).toBe("/qc");
   });
 
-  it("opens that place too when every item of a group is there, else the page that lists them all", () => {
+  it("opens that place too when every item of a Campaign is there, else the Campaign; a publishing job opens on its first item", () => {
     expect(link(pack("package_to_submit", 7), pack("package_to_submit", 8))).toBe(`${variant}&tab=paket`);
     expect(link(lock(1), lock(2))).toBe("/brands/1/campaigns/1");
-    expect(link(pack("package_to_schedule", 7), pack("package_to_schedule", 8, 2))).toBe("/brands/1/publication");
+    expect(link(pack("package_to_schedule", 7), pack("package_to_schedule", 8, 2))).toBe("/brands/1/publication?jadwalkan=7");
   });
 });

@@ -2,7 +2,7 @@ import type { components } from "@/api/schema";
 
 export type WorkItem = components["schemas"]["WorkItem"];
 
-/** What one row of "Perlu tindakan" stands for: every item of one Campaign, the items of one QC or publishing kind of one Brand, or one package to decide. */
+/** What one row of "Perlu tindakan" stands for: every item of one Campaign (only then campaignId is set), the items of one QC or publishing kind of one Brand, or one package to decide. */
 export type WorkGroup = { key: string; brandId: number; brandName: string; campaignId?: number; campaignName?: string; first: WorkItem; items: WorkItem[]; total: number };
 
 // Most urgent first. A Post to take down, then a package that waits for this Brand Approver, come before anything else. A QC Reviewer clears the
@@ -15,18 +15,16 @@ const makerOrder: WorkItem["kind"][] = ["takedown_task", "package_to_decide", "p
 /** The kinds worked on the Publikasi page of a Brand, whatever the Campaign. */
 const onPublication = (i: WorkItem) => i.kind === "takedown_task" || publishing.includes(i.kind);
 
-const groupKey = (i: WorkItem) => {
-  if (i.kind === "package_to_decide") return `package-${i.packageId}`;
-  return i.campaignId && !onPublication(i) ? `campaign-${i.campaignId}` : `${i.kind}-${i.brandId}`;
-};
+const byCampaign = (i: WorkItem) => i.campaignId !== undefined && i.kind !== "package_to_decide" && !onPublication(i);
 
 /** Groups the work queue by Campaign (the QC and publishing kinds by Brand), most urgent for this role first, bigger groups before smaller ones. */
 export function groupWork(items: WorkItem[], qcReviewer: boolean): WorkGroup[] {
   const order = qcReviewer ? reviewerOrder : makerOrder;
   const groups = new Map<string, WorkGroup>();
   for (const i of items) {
-    const key = groupKey(i);
-    const g = groups.get(key) ?? { key, brandId: i.brandId, brandName: i.brandName, campaignId: i.campaignId, campaignName: i.campaignName, first: i, items: [], total: 0 };
+    const campaign = byCampaign(i) ? { campaignId: i.campaignId, campaignName: i.campaignName } : {};
+    const key = campaign.campaignId ? `campaign-${i.campaignId}` : i.kind === "package_to_decide" ? `package-${i.packageId}` : `${i.kind}-${i.brandId}`;
+    const g = groups.get(key) ?? { key, brandId: i.brandId, brandName: i.brandName, ...campaign, first: i, items: [], total: 0 };
     g.items.push(i);
     g.total += i.count;
     groups.set(key, g);
@@ -68,9 +66,8 @@ function itemLink(i: WorkItem): string {
   }
 }
 
-/** Where a row leads: the exact place when all its items are done there, else the Campaign or Publikasi page that lists them. */
+/** Where a row leads: the place of its first item, or the Campaign page when its items are done in different places. The items of a publishing kind sit together on the Publikasi page. */
 export function workLink(g: WorkGroup): string {
   const link = itemLink(g.first);
-  if (g.items.every((i) => itemLink(i) === link)) return link;
-  return onPublication(g.first) ? `/brands/${g.brandId}/publication` : `/brands/${g.brandId}/campaigns/${g.campaignId}`;
+  return !g.campaignId || g.items.every((i) => itemLink(i) === link) ? link : `/brands/${g.brandId}/campaigns/${g.campaignId}`;
 }
