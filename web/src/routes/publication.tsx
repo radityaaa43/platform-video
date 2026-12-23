@@ -85,7 +85,7 @@ export async function publicationAction({ params, request }: ActionFunctionArgs)
     if ("error" in time) return { ...time, field: "localTime" };
     const { error, response } = await api.PUT("/brands/{brandId}/publication-intents/{intentId}/schedule", { params: { path: { brandId, intentId: Number(form.get("id")) } }, body: time });
     if (response.status === 401) throw redirect("/login");
-    return error ? refusal(error.error, "localTime") : { ok: true, message: "Jadwal diubah. Postingan ini hanya dikirim pada waktu yang baru." };
+    return error ? refusal(error.error, "localTime") : { ok: true, message: "Jadwal diubah." };
   }
   if (intent === "cancel") {
     const { error, response } = await api.POST("/brands/{brandId}/publication-intents/{intentId}/cancellations", { params: { path: { brandId, intentId: Number(form.get("id")) } } });

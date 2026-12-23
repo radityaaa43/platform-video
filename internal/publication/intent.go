@@ -246,25 +246,28 @@ func (s *Service) checkSchedule(ctx context.Context, q *db.Queries, brandID, ver
 
 // lockUnsent locks an intent whose schedule a person changes. The publish worker writes an attempt under the same lock before it
 // calls the channel, so an intent that has none was never sent and cannot be until the lock is released.
-func lockUnsent(ctx context.Context, q *db.Queries, brandID, intentID int64) (db.LockIntentRow, error) {
+// Only the statuses given are accepted.
+func lockUnsent(ctx context.Context, q *db.Queries, brandID, intentID int64, statuses ...string) (db.LockIntentRow, error) {
 	in, err := q.LockIntent(ctx, db.LockIntentParams{ID: intentID, BrandID: brandID})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return in, access.ErrNotVisible
 	} else if err != nil {
 		return in, err
 	}
-	switch in.Status {
-	case "scheduled":
-		if _, err := q.GetLatestAttempt(ctx, db.GetLatestAttemptParams{IntentID: intentID, BrandID: brandID}); err == nil {
-			return in, ErrSendStarted
-		} else if !errors.Is(err, pgx.ErrNoRows) {
-			return in, err
-		}
-		return in, nil
-	case "held", "failed", "cancelled":
+	switch {
+	case slices.Contains([]string{"held", "failed", "cancelled"}, in.Status):
 		return in, ErrScheduleEnded
+	case !slices.Contains(statuses, in.Status):
+		return in, ErrSendStarted
+	case in.Status == "upload_ready": // its one attempt handed the package to a person, not to a channel
+		return in, nil
 	}
-	return in, ErrSendStarted
+	if _, err := q.GetLatestAttempt(ctx, db.GetLatestAttemptParams{IntentID: intentID, BrandID: brandID}); err == nil {
+		return in, ErrSendStarted
+	} else if !errors.Is(err, pgx.ErrNoRows) {
+		return in, err
+	}
+	return in, nil
 }
 
 // Reschedule moves a scheduled intent to another time, under the checks of Schedule, and queues the job of the new time. The job of
@@ -283,7 +286,7 @@ func (s *Service) Reschedule(ctx context.Context, actor access.Actor, brandID, i
 		if err := authorizeScheduling(ctx, q, actor, brandID); err != nil {
 			return err
 		}
-		in, err := lockUnsent(ctx, q, brandID, intentID)
+		in, err := lockUnsent(ctx, q, brandID, intentID, "scheduled")
 		if err != nil {
 			return err
 		}
@@ -315,11 +318,11 @@ func (s *Service) Cancel(ctx context.Context, actor access.Actor, brandID, inten
 		if err := authorizeScheduling(ctx, q, actor, brandID); err != nil {
 			return err
 		}
-		in, err := lockUnsent(ctx, q, brandID, intentID)
-		if err != nil && !(errors.Is(err, ErrSendStarted) && in.Status == "upload_ready") {
+		in, err := lockUnsent(ctx, q, brandID, intentID, "scheduled", "upload_ready")
+		if err != nil {
 			return err
 		}
-		if err := Transition(ctx, q, db.TransitionIntentParams{ID: intentID, BrandID: brandID, ToStatus: "cancelled", FromStatuses: []string{"scheduled", "upload_ready"}, Now: timestamptz(s.now())}); err != nil {
+		if err := Transition(ctx, q, db.TransitionIntentParams{ID: intentID, BrandID: brandID, ToStatus: "cancelled", FromStatuses: []string{in.Status}, Now: timestamptz(s.now())}); err != nil {
 			return err
 		}
 		return audit.Record(ctx, q, audit.Event{Actor: actor.UserID, Action: "publication_intent.cancelled", Brand: brandID, SubjectType: "publication_intent", SubjectID: intentID,

@@ -11,14 +11,14 @@ type Props = {
   title: string;
   description: string;
   confirmLabel: string;
-  /** Form fields that tell the route action what to revoke. */
+  /** Form fields that tell the route action what to revoke or cancel. */
   hidden: Record<string, string>;
-  /** Leave it out once there is nothing left to revoke: the dialog stays mounted, so a refusal can still be read. */
+  /** Leave it out once there is nothing left to confirm: the dialog stays mounted, so a refusal can still be read. */
   trigger?: React.ReactElement;
   cancelLabel?: string;
 };
 
-/** A button that asks for confirmation, then posts the revocation to the current route's action. */
+/** A button that asks for confirmation, then posts the revocation or cancellation to the current route's action. */
 export function RevokeDialog({ trigger, ...form }: Props) {
   const [open, setOpen] = useState(false);
   return (
