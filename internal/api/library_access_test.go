@@ -295,6 +295,7 @@ func TestLibraryEndpointsRequireSignIn(t *testing.T) {
 		{"POST", v + "/images"}, {"GET", v + "/images/1/preview"}, {"POST", v + "/checks/skin_texture"}, {"GET", v + "/checks/1/evidence"}, {"POST", v + "/lock"},
 		{"GET", voicesPath(brandID)}, {"POST", voicesPath(brandID)}, {"POST", voicesPath(brandID) + "/1/versions"}, {"GET", voicesPath(brandID) + "/1/versions/1/audio"},
 		{"GET", "/api/v1/agency/characters"}, {"POST", "/api/v1/agency/characters"}, {"GET", "/api/v1/agency/voices"}, {"POST", "/api/v1/agency/voices"}, {"POST", "/api/v1/agency/voices/1/versions"},
+		{"PUT", agencyVersionPath(1)}, {"POST", agencyVersionPath(1) + "/images"}, {"POST", agencyVersionPath(1) + "/checks/scene_test"}, {"GET", agencyVersionPath(1) + "/checks/1/evidence"}, {"POST", agencyVersionPath(1) + "/lock"},
 		{"GET", "/api/v1/agency/characters/1/versions/1/images/1/preview"}, {"GET", "/api/v1/agency/voices/1/versions/1/audio"},
 	} {
 		if st := signedOut.send(call.method, call.path, "", nil, nil, nil); st != http.StatusUnauthorized {

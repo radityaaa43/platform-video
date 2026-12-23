@@ -224,6 +224,7 @@ type CharacterCheck struct {
 	PurgeState         string
 	PurgedAt           pgtype.Timestamptz
 	PurgedBy           pgtype.Int8
+	Setting            pgtype.Text
 }
 
 type CharacterImage struct {

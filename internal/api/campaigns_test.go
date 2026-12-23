@@ -327,8 +327,7 @@ func TestCampaignCreationAndEditsAreAudited(t *testing.T) {
 	}
 }
 
-// lockSQL locks the only version of a Character straight in the database: no route locks an Agency-owned Character
-// yet, and the gate itself is proven elsewhere. A locked version has passed that gate, so it also carries the Voice
+// lockSQL locks the only version of a Character straight in the database: the gate itself is proven elsewhere. A locked version has passed that gate, so it also carries the Voice
 // Version its gate recorded (Indonesian), which a Talking Shot's audio is made from.
 func (e *env) lockSQL(characterID int64) {
 	e.t.Helper()

@@ -39,7 +39,7 @@ WHERE i.brand_id = sqlc.narg('brand_id')::bigint OR (sqlc.narg('brand_id')::bigi
 ORDER BY i.character_version_id, i.kind, i.id;
 
 -- name: ListOwnerCharacterChecks :many
-SELECT k.id, k.character_version_id, k.check_key, k.scene_id, s.name AS scene_name, k.voice_version_id, vv.version AS voice_version,
+SELECT k.id, k.character_version_id, k.check_key, k.scene_id, s.name AS scene_name, k.setting, k.voice_version_id, vv.version AS voice_version,
        vo.name AS voice_name, k.original_filename, k.content_type, k.size_bytes, u.email AS recorded_by, k.recorded_at, k.purge_state
 FROM character_checks k
 JOIN users u ON u.id = k.recorded_by
@@ -87,8 +87,18 @@ ON CONFLICT (character_version_id, scene_id) WHERE check_key = 'scene_test' DO U
     size_bytes = EXCLUDED.size_bytes, sha256 = EXCLUDED.sha256, recorded_by = EXCLUDED.recorded_by, recorded_at = now()
 RETURNING id;
 
+-- name: UpsertCharacterSettingCheck :one
+-- Records the test of an Agency-owned Character in one setting, replacing an earlier record of the same setting on the
+-- same draft: spellings that differ only in case or spaces are the same.
+INSERT INTO character_checks (character_version_id, check_key, setting, object_key, original_filename, content_type, size_bytes, sha256, recorded_by)
+VALUES (@character_version_id, 'scene_test', @setting, @object_key, @original_filename, @content_type, @size_bytes, @sha256, @recorded_by)
+ON CONFLICT (character_version_id, lower(regexp_replace(setting, '\s', '', 'g'))) WHERE setting IS NOT NULL DO UPDATE SET
+    setting = EXCLUDED.setting, object_key = EXCLUDED.object_key, original_filename = EXCLUDED.original_filename, content_type = EXCLUDED.content_type,
+    size_bytes = EXCLUDED.size_bytes, sha256 = EXCLUDED.sha256, recorded_by = EXCLUDED.recorded_by, recorded_at = now()
+RETURNING id;
+
 -- name: CountCharacterChecks :many
--- Recorded checks per key; the Scene test counts one per distinct Scene.
+-- Recorded checks per key; the Scene test counts one per distinct Scene or setting.
 SELECT check_key, count(*) AS recorded FROM character_checks WHERE character_version_id = $1 GROUP BY check_key;
 
 -- name: SetCharacterVersionIdentity :exec

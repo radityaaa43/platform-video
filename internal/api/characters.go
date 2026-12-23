@@ -32,6 +32,7 @@ type characterCheckJSON struct {
 	Check          string    `json:"check"`
 	SceneID        int64     `json:"sceneId,omitempty"`
 	SceneName      string    `json:"sceneName,omitempty"`
+	Setting        string    `json:"setting,omitempty"`
 	VoiceVersionID int64     `json:"voiceVersionId,omitempty"`
 	VoiceName      string    `json:"voiceName,omitempty"`
 	VoiceVersion   int32     `json:"voiceVersion,omitempty"`
@@ -121,7 +122,7 @@ func toCharacterVersionJSON(v catalog.CharacterVersion) characterVersionJSON {
 		out.Angles = append(out.Angles, toCharacterImageJSON(a))
 	}
 	for _, k := range v.Checks {
-		out.Checks = append(out.Checks, characterCheckJSON{ID: k.ID, Check: k.Check, SceneID: k.SceneID, SceneName: k.SceneName, VoiceVersionID: k.VoiceVersionID,
+		out.Checks = append(out.Checks, characterCheckJSON{ID: k.ID, Check: k.Check, SceneID: k.SceneID, SceneName: k.SceneName, Setting: k.Setting, VoiceVersionID: k.VoiceVersionID,
 			VoiceName: k.VoiceName, VoiceVersion: k.VoiceVersion, Filename: k.Filename, ContentType: k.ContentType, Size: k.Size, RecordedBy: k.RecordedBy, RecordedAt: k.RecordedAt, PurgeState: k.PurgeState})
 	}
 	return out
@@ -218,7 +219,7 @@ func (s *server) recordCharacterCheck(w http.ResponseWriter, r *http.Request) {
 		}
 		s.receiveUpload(w, r, func(fields map[string]string, filename string, file io.Reader) (any, error) {
 			sceneID, _ := strconv.ParseInt(fields["sceneId"], 10, 64)
-			v, err := s.cat.RecordFileCheck(r.Context(), actor(r), ownerOf(r), characterID, version, check, sceneID, filename, file)
+			v, err := s.cat.RecordFileCheck(r.Context(), actor(r), ownerOf(r), characterID, version, check, sceneID, fields["setting"], filename, file)
 			return toCharacterVersionJSON(v), err
 		})
 	})

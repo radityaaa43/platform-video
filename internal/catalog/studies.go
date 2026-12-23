@@ -114,9 +114,11 @@ type Studies struct {
 }
 
 // studySource is how a Study is generated and what choosing it makes of it: a master portrait, an angle reference with
-// the reference-angle evidence, or the Scene test in its Scene; a cross-scene Study ("") is only compared.
+// the reference-angle evidence, or the Scene test in its Scene. A cross-scene Study ("") is only compared for a Brand's
+// Character; for an Agency-owned one it is the Scene test in agencySetting.
 type studySource struct {
 	template, angle, becomes string
+	agencySetting            string
 	setting                  bool // the Editor names the {space} or {place} it is set in
 }
 
@@ -129,8 +131,8 @@ var studySources = map[string]studySource{
 	"side_profile":  {template: "step01.angle", angle: "side profile", becomes: "angle"},
 	"genuine_smile": {template: "step01.angle", angle: "genuine smile", becomes: "angle"},
 	"waist_up":      {template: "step01.angle", angle: "waist-up shot", becomes: "angle"},
-	"cafe":          {template: "step01.cafe"},
-	"beach":         {template: "step01.beach"},
+	"cafe":          {template: "step01.cafe", agencySetting: "kafe"},
+	"beach":         {template: "step01.beach", agencySetting: "pantai"},
 	"recreate":      {template: "step03.recreate", becomes: "scene"},
 	"place":         {template: "step03.place", becomes: "scene", setting: true},
 	"street":        {template: "step03.street", becomes: "scene", setting: true},
@@ -245,9 +247,8 @@ func (s *Service) GenerateStudies(ctx context.Context, actor access.Actor, owner
 		}
 		var scene *StudyReference
 		if sceneID != 0 {
-			// shortcut: as for the Scene test, only a Scene of the same Brand, so an Agency-owned Character has none yet.
 			if owner.Agency {
-				return access.ErrNotVisible
+				return access.ErrNotVisible // the Agency owns no Scene, and a Brand's is Client material (ADR-0008)
 			}
 			sv, err := q.GetStudyScene(ctx, db.GetStudySceneParams{SceneID: sceneID, BrandID: owner.BrandID})
 			if errors.Is(err, pgx.ErrNoRows) {
@@ -418,8 +419,8 @@ func (s *Service) SaveStudyVoice(ctx context.Context, actor access.Actor, owner 
 
 // ChooseStudy puts a Study's image into the draft Character Version as an upload of it would be: a master-portrait Study
 // as the master portrait, an angle Study as an angle reference and the reference-angle evidence, a placement Study as the
-// Scene test in its Scene, a lip-sync Study's clip as the lip-sync evidence. A cross-scene Study is only compared
-// (ErrInvalidInput).
+// Scene test in its Scene, a lip-sync Study's clip as the lip-sync evidence. A cross-scene Study is the Scene test of an
+// Agency-owned Character in the cafe or on the beach; a Brand's is only compared (ErrInvalidInput).
 func (s *Service) ChooseStudy(ctx context.Context, actor access.Actor, owner Owner, characterID int64, version int32, studyID int64) (CharacterVersion, error) {
 	return s.changeDraft(ctx, actor, owner, characterID, version, func(q *db.Queries, versionID int64) (audit.Event, error) {
 		st, err := q.GetCharacterStudy(ctx, db.GetCharacterStudyParams{ID: studyID, CharacterID: characterID, Version: version, BrandID: owner.column()})
@@ -431,7 +432,11 @@ func (s *Service) ChooseStudy(ctx context.Context, actor access.Actor, owner Own
 		if !st.ObjectKey.Valid {
 			return audit.Event{}, ErrStudyNotReady
 		}
-		becomes := studySources[sourceOf(st.Source, st.TemplateID)].becomes
+		src := studySources[sourceOf(st.Source, st.TemplateID)]
+		becomes := src.becomes
+		if owner.Agency && src.agencySetting != "" {
+			becomes = "setting"
+		}
 		filename := fmt.Sprintf("study-%d.%s", st.ID, strings.TrimPrefix(strings.TrimPrefix(st.ContentType.String, "image/"), "video/"))
 		event := audit.Event{Action: "character.study_chosen", Metadata: map[string]string{"study_id": strconv.FormatInt(st.ID, 10), "as": becomes}}
 		switch becomes {
@@ -448,6 +453,10 @@ func (s *Service) ChooseStudy(ctx context.Context, actor access.Actor, owner Own
 				ObjectKey: st.ObjectKey, OriginalFilename: pgText(filename), ContentType: st.ContentType, SizeBytes: st.SizeBytes, Sha256: st.Sha256, RecordedBy: actor.UserID})
 		case "scene":
 			_, err = q.UpsertCharacterSceneCheck(ctx, db.UpsertCharacterSceneCheckParams{BrandID: owner.column(), CharacterVersionID: versionID, SceneID: pgInt8(st.SceneID),
+				ObjectKey: st.ObjectKey, OriginalFilename: pgText(filename), ContentType: st.ContentType, SizeBytes: st.SizeBytes, Sha256: st.Sha256, RecordedBy: actor.UserID})
+		case "setting":
+			event.Metadata["setting"] = src.agencySetting
+			_, err = q.UpsertCharacterSettingCheck(ctx, db.UpsertCharacterSettingCheckParams{CharacterVersionID: versionID, Setting: pgText(src.agencySetting),
 				ObjectKey: st.ObjectKey, OriginalFilename: pgText(filename), ContentType: st.ContentType, SizeBytes: st.SizeBytes, Sha256: st.Sha256, RecordedBy: actor.UserID})
 		default:
 			return audit.Event{}, ErrInvalidInput

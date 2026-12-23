@@ -42,7 +42,7 @@ type gateCheck struct {
 }
 
 // gate is the Character acceptance gate, Workflow V2 Steps 01 to 05, in order. need is how many recorded rows
-// satisfy a check: the Scene test needs two, one per distinct Scene.
+// satisfy a check: the Scene test needs two, one per distinct Scene, or per distinct setting for an Agency-owned Character.
 var gate = []gateCheck{
 	{"skin_texture", "Tekstur kulit realistis belum dicatat.", 1},
 	{"reference_angles", "Sudut referensi belum dicatat.", 1},
@@ -57,6 +57,7 @@ var pronounSets = []string{"she_her", "he_him", "they_them"}
 const (
 	maxSubject             = 100
 	maxPhysicalDescription = 4000
+	maxSetting             = 100
 )
 
 // missingIdentity lists what the Prompt Templates need from a Character Version before it may lock.
@@ -72,9 +73,12 @@ func missingIdentity(subject, pronouns string) []GateGap {
 }
 
 // missingChecks lists the gate checks that recorded (rows per check key) does not satisfy, in gate order.
-func missingChecks(recorded map[string]int64) []GateGap {
+func missingChecks(owner Owner, recorded map[string]int64) []GateGap {
 	gaps := []GateGap{}
 	for _, g := range gate {
+		if owner.Agency && g.check == "scene_test" {
+			g.message = "Uji di sedikitnya dua latar berbeda belum dicatat."
+		}
 		if recorded[g.check] < g.need {
 			gaps = append(gaps, GateGap{Check: g.check, Message: g.message})
 		}
@@ -101,9 +105,10 @@ type CharacterImage struct {
 type CharacterCheck struct {
 	ID             int64
 	Check          string
-	SceneID        int64 // the Scene tested, for the Scene test
+	SceneID        int64 // the Scene tested, for the Scene test of a Brand's Character
 	SceneName      string
-	VoiceVersionID int64 // the saved Voice Version, for the Voice Version check
+	Setting        string // the setting tested, in words, for the Scene test of an Agency-owned Character
+	VoiceVersionID int64  // the saved Voice Version, for the Voice Version check
 	VoiceName      string
 	VoiceVersion   int32
 	Filename       string // the evidence file; empty for the Voice Version check
@@ -196,7 +201,7 @@ func loadCharacters(ctx context.Context, q *db.Queries, owner Owner) ([]Characte
 	recorded := map[int64]map[string]int64{}
 	for _, k := range checks {
 		v := byVersion[k.CharacterVersionID]
-		v.Checks = append(v.Checks, CharacterCheck{ID: k.ID, Check: k.CheckKey, SceneID: k.SceneID.Int64, SceneName: k.SceneName.String,
+		v.Checks = append(v.Checks, CharacterCheck{ID: k.ID, Check: k.CheckKey, SceneID: k.SceneID.Int64, SceneName: k.SceneName.String, Setting: k.Setting.String,
 			VoiceVersionID: k.VoiceVersionID.Int64, VoiceName: k.VoiceName.String, VoiceVersion: k.VoiceVersion.Int32, Filename: k.OriginalFilename.String,
 			ContentType: k.ContentType.String, Size: k.SizeBytes.Int64, RecordedBy: k.RecordedBy, RecordedAt: k.RecordedAt.Time, PurgeState: k.PurgeState})
 		if recorded[v.ID] == nil {
@@ -213,7 +218,7 @@ func loadCharacters(ctx context.Context, q *db.Queries, owner Owner) ([]Characte
 				return nil, err
 			}
 			if !vs[i].Locked {
-				vs[i].Missing = append(missingIdentity(vs[i].Subject, vs[i].Pronouns), missingChecks(recorded[vs[i].ID])...)
+				vs[i].Missing = append(missingIdentity(vs[i].Subject, vs[i].Pronouns), missingChecks(owner, recorded[vs[i].ID])...)
 			}
 		}
 		out = append(out, Character{ID: c.ID, Name: c.Name, Persona: c.Persona, CreatedBy: c.CreatedBy, CreatedAt: c.CreatedAt.Time, Versions: vs})
@@ -414,25 +419,26 @@ func (s *Service) AddCharacterImage(ctx context.Context, actor access.Actor, own
 	})
 }
 
-// RecordFileCheck records a gate check whose evidence is an image or video file. sceneID is the Scene tested, for scene_test.
-func (s *Service) RecordFileCheck(ctx context.Context, actor access.Actor, owner Owner, characterID int64, version int32, check string, sceneID int64, filename string, file io.Reader) (CharacterVersion, error) {
+// RecordFileCheck records a gate check whose evidence is an image or video file. For scene_test, sceneID is the Brand's
+// Scene tested; an Agency-owned Character names a setting in words instead (ADR-0008).
+func (s *Service) RecordFileCheck(ctx context.Context, actor access.Actor, owner Owner, characterID int64, version int32, check string, sceneID int64, setting, filename string, file io.Reader) (CharacterVersion, error) {
 	if _, err := authorizeOwner(ctx, db.New(s.Pool), actor, owner, access.ManageCatalog); err != nil {
 		return CharacterVersion{}, err
 	}
 	if !slices.ContainsFunc(gate, func(g gateCheck) bool { return g.check == check }) {
 		return CharacterVersion{}, access.ErrNotVisible // not one of the five checks, so it names nothing
 	}
-	if check == "voice_version" || (check == "scene_test") != (sceneID != 0) {
-		return CharacterVersion{}, ErrInvalidInput // a Voice Version is cited, not uploaded; a Scene test names its Scene
+	sceneTest := check == "scene_test"
+	setting = strings.Join(strings.Fields(setting), " ")
+	if check == "voice_version" || (sceneTest && !owner.Agency) != (sceneID != 0) || (sceneTest && owner.Agency) != (setting != "") || utf8.RuneCountInString(setting) > maxSetting {
+		return CharacterVersion{}, ErrInvalidInput // a Voice Version is cited, not uploaded; a Scene test names its Scene or setting
 	}
 	if err := s.precheck(ctx, actor, owner, characterID, version); err != nil {
 		return CharacterVersion{}, err
 	}
 	if sceneID != 0 {
-		// shortcut: a Scene counts only when it belongs to the same Brand, so an Agency-owned Character cannot pass the
-		// Scene test yet; its routes and rule arrive with Usage Grants.
 		scene, err := db.New(s.Pool).GetSceneBrand(ctx, sceneID)
-		if errors.Is(err, pgx.ErrNoRows) || (err == nil && (owner.Agency || scene.BrandID != owner.BrandID)) {
+		if errors.Is(err, pgx.ErrNoRows) || (err == nil && scene.BrandID != owner.BrandID) {
 			return CharacterVersion{}, access.ErrNotVisible
 		} else if err != nil {
 			return CharacterVersion{}, err
@@ -444,6 +450,13 @@ func (s *Service) RecordFileCheck(ctx context.Context, actor access.Actor, owner
 	}
 	meta := map[string]string{"check": check, "filename": cleanFilename(filename)}
 	return s.changeDraft(ctx, actor, owner, characterID, version, func(q *db.Queries, versionID int64) (audit.Event, error) {
+		if setting != "" {
+			meta["setting"] = setting
+			_, err := q.UpsertCharacterSettingCheck(ctx, db.UpsertCharacterSettingCheckParams{CharacterVersionID: versionID, Setting: pgText(setting),
+				ObjectKey: pgText(up.objectKey), OriginalFilename: pgText(cleanFilename(filename)), ContentType: pgText(up.contentType),
+				SizeBytes: pgInt8(up.size), Sha256: pgText(up.sha256), RecordedBy: actor.UserID})
+			return audit.Event{Action: "character.check_recorded", Metadata: meta}, err
+		}
 		if sceneID != 0 {
 			meta["scene_id"] = strconv.FormatInt(sceneID, 10)
 			_, err := q.UpsertCharacterSceneCheck(ctx, db.UpsertCharacterSceneCheckParams{BrandID: owner.column(), CharacterVersionID: versionID,
@@ -507,7 +520,7 @@ func (s *Service) LockCharacterVersion(ctx context.Context, actor access.Actor, 
 		for _, c := range counts {
 			recorded[c.CheckKey] = c.Recorded
 		}
-		if missing := append(missingIdentity(identity.Subject, identity.Pronouns), missingChecks(recorded)...); len(missing) > 0 {
+		if missing := append(missingIdentity(identity.Subject, identity.Pronouns), missingChecks(owner, recorded)...); len(missing) > 0 {
 			return audit.Event{}, &GateError{Missing: missing}
 		}
 		err = q.SetCharacterVersionLocked(ctx, db.SetCharacterVersionLockedParams{ID: versionID, LockedBy: pgInt8(actor.UserID)})

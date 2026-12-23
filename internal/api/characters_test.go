@@ -27,6 +27,7 @@ type characterCheckJSON struct {
 	Check          string `json:"check"`
 	SceneID        int64  `json:"sceneId"`
 	SceneName      string `json:"sceneName"`
+	Setting        string `json:"setting"`
 	VoiceVersionID int64  `json:"voiceVersionId"`
 	VoiceName      string `json:"voiceName"`
 	VoiceVersion   int32  `json:"voiceVersion"`
