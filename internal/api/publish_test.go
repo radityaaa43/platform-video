@@ -567,6 +567,9 @@ func TestAnUncertainSendIsReconciledWithTheChannelBeforeAnyRetryAndNeverPostsTwi
 		if a := f.e.auditActions(f.brandID, "publication_intent.reconciled"); len(a) != 1 {
 			t.Errorf("the reconciliation is audited: %v", a)
 		}
+		if items := f.publisher.handoffs()["publication_uncertain"]; len(items) != 0 {
+			t.Errorf("an adopted post stays in the work queue: %+v", items)
+		}
 	})
 
 	t.Run("the send never reached the channel: a person decides, then it is sent once", func(t *testing.T) {

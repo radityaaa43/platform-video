@@ -199,6 +199,7 @@ describe("variantStage", () => {
     it("the package that needs someone most decides the step", () => {
       expect(at(submitted("live"), submitted("waiting_for_approval", "pending")).next.title).toBe("Menunggu persetujuan (1 dari 2 paket posting)");
       expect(at(submitted("waiting_for_approval", "pending"), submitted("on_hold")).next.title).toBe("Posting ditahan (1 dari 2 paket posting)");
+      expect(at(submitted("approved"), submitted("on_hold"), submitted("uncertain")).next.title).toBe("Status posting belum pasti (1 dari 3 paket posting)");
     });
   });
 

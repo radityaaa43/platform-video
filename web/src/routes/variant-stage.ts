@@ -69,13 +69,13 @@ const sentence = (s: string) => (/[.!?]$/.test(s) ? s : `${s}.`);
 /** The step after a package is submitted, the one that needs a person most first. A mix of packages shows the first that applies. */
 const packageSteps = [
   { state: "revision_requested", title: "Perlu revisi", detail: "" }, // the detail is the Brand Approver's comment
+  { state: "uncertain", title: "Status posting belum pasti", detail: `Hasil kiriman belum diketahui. Account Manager atau Publisher bisa mencoba ulang di Publikasi. ${retryIsSafe}` },
   { state: "on_hold", title: "Posting ditahan", detail: "Pemeriksaan sebelum tayang menemukan masalah. Lihat sebabnya di Publikasi." },
   { state: "failed", title: "Posting gagal dikirim", detail: "Lihat sebabnya di Publikasi." },
   { state: "waiting_for_approval", title: "Menunggu persetujuan", detail: "Brand Approver belum memutuskan. Anda akan melihat keputusannya di sini." },
   { state: "approved", title: "Disetujui", detail: "Account Manager atau Publisher bisa menjadwalkannya di Publikasi." },
   { state: "not_required", title: "Siap dijadwalkan", detail: "Brand ini tidak mewajibkan persetujuan. Account Manager atau Publisher bisa menjadwalkannya di Publikasi." },
   { state: "upload_ready", title: "Siap diunggah manual", detail: "Unduh paket postingnya di Publikasi, unggah ke channel, lalu catat buktinya." },
-  { state: "uncertain", title: "Status posting belum pasti", detail: `Hasil kiriman belum diketahui. Account Manager atau Publisher bisa mencoba ulang di Publikasi. ${retryIsSafe}` },
   { state: "sending", title: "Posting sedang dikirim", detail: "Channel sedang memproses posting ini." },
   { state: "scheduled", title: "Terjadwal", detail: "Lihat waktu tayangnya di Publikasi." },
   { state: "live", title: "Tayang", detail: "Lihat posting dan hasilnya di Publikasi." },
