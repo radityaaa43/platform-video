@@ -17,9 +17,11 @@ type RowProps = {
   trailing?: React.ReactNode;
   /** Makes the whole row one link with a chevron. Leave it out when the row holds its own controls. */
   to?: string;
+  /** The row's anchor, for a link that opens the page at this row. */
+  id?: string;
 };
 
-export function DataListRow({ title, meta, leading, trailing, to }: RowProps) {
+export function DataListRow({ title, meta, leading, trailing, to, id }: RowProps) {
   const body = (
     <>
       {leading}
@@ -32,7 +34,7 @@ export function DataListRow({ title, meta, leading, trailing, to }: RowProps) {
   );
   if (to) {
     return (
-      <li>
+      <li id={id} className="scroll-mt-20">
         <Link to={to} className="-mx-3 flex min-h-16 items-center gap-3.5 rounded-lg px-3 py-3 transition-colors hover:bg-muted">
           {body}
           <ChevronRightIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
@@ -40,5 +42,5 @@ export function DataListRow({ title, meta, leading, trailing, to }: RowProps) {
       </li>
     );
   }
-  return <li className="flex min-h-16 flex-wrap items-center gap-x-3.5 gap-y-2 py-3">{body}</li>;
+  return <li id={id} className="scroll-mt-20 flex min-h-16 flex-wrap items-center gap-x-3.5 gap-y-2 py-3">{body}</li>;
 }
