@@ -100,7 +100,7 @@ function ReviewForm({ take, fetcher, played }: { take: QCTake; fetcher: FetcherW
     >
       <AspectList aspects={shown} judgement={judgement} onChange={setJudgement} allPassBlocked={played ? undefined : "Putar Take ini dulu sebelum menandai semua aspek lulus."} />
       <Field data-invalid={reasonMissing ? true : undefined}>
-        <FieldLabel htmlFor="qc-notes">{result === "FAIL" ? "Alasan gagal" : "Catatan (opsional)"}</FieldLabel>
+        <FieldLabel htmlFor="qc-notes" required={result === "FAIL"}>{result === "FAIL" ? "Alasan gagal" : "Catatan (opsional)"}</FieldLabel>
         <Textarea
           id="qc-notes"
           ref={notesField}
@@ -108,7 +108,7 @@ function ReviewForm({ take, fetcher, played }: { take: QCTake; fetcher: FetcherW
           onChange={(e) => setNotes(e.target.value)}
           maxLength={1000}
           rows={2}
-          required={result === "FAIL"}
+          aria-required={result === "FAIL"}
           {...(reasonMissing ? { "aria-invalid": true, "aria-describedby": "qc-notes-error" } : {})}
         />
         {reasonMissing ? <FieldError id="qc-notes-error">{reasonNeeded}</FieldError> : null}

@@ -32,7 +32,7 @@ type Input = {
   /** Unmet lock conditions of a draft (see lockConditions); leave it out when the role may not lock. */
   unmet?: number;
   shots: { id: number; position: number }[];
-  production?: Pick<Production, "takes" | "pending" | "shots">;
+  production?: Pick<Production, "renderJobs" | "takes" | "pending" | "shots">;
   video?: Pick<Video, "versions" | "assembling" | "pending" | "failure">;
   packages: PackageView[];
 };
@@ -58,6 +58,9 @@ export function shotQC(takes: Take[], shotId: number): "none" | "waiting" | "pas
   if (judged.some((t) => t.qc === "PASS")) return "passed";
   return judged.some((t) => !t.qc) ? "waiting" : "failed";
 }
+
+/** Whether an attempt of the Shot is still running, so another would race it. */
+export const inFlight = (jobs: Production["renderJobs"], shotId: number) => jobs.some((j) => j.shotId === shotId && !["succeeded", "failed", "cancelled"].includes(j.status));
 
 const sentence = (s: string) => (/[.!?]$/.test(s) ? s : `${s}.`);
 
@@ -101,8 +104,8 @@ export function variantStage(i: Input): { stages: Stage[] | null; open: StageKey
   const videoTakes = production.takes.filter((t) => t.kind === "video");
   const produced = !production.pending && i.shots.every((s) => videoTakes.some((t) => t.shotId === s.id));
   const unselected = i.shots.filter((s) => !videoTakes.some((t) => t.shotId === s.id && t.selected));
-  const waiting = (shots: Input["shots"]) => shots.flatMap((s) => (shotQC(production.takes, s.id) === "waiting" ? judgedTakes(production.takes, s.id).filter((t) => !t.qc) : []));
-  const failed = (shots: Input["shots"]) => shots.filter((s) => shotQC(production.takes, s.id) === "failed");
+  const waitingTakes = (shots: Input["shots"]) => shots.flatMap((s) => (shotQC(production.takes, s.id) === "waiting" ? judgedTakes(production.takes, s.id).filter((t) => !t.qc) : []));
+  const failedShots = unselected.filter((s) => shotQC(production.takes, s.id) === "failed" && !inFlight(production.renderJobs, s.id));
   const packageable = video?.versions.some((v) => v.packageable) ?? false;
   const drafts = i.packages.filter((p) => p.status === "draft").length;
   const submitted = i.packages.filter((p) => p.status === "submitted");
@@ -115,8 +118,8 @@ export function variantStage(i: Input): { stages: Stage[] | null; open: StageKey
   const manage = (action: NextStep["action"], allowed = i.canManage) => (allowed ? { action } : {});
   const waitStep = (takes: Take[]): NextStep => ({
     title: `${takes.length} ${takes[0]!.kind === "image" ? "gambar awal Shot" : "Take"} menunggu QC`,
-    // `pending` is true while an Automated QC decision is due; otherwise only a person moves it on.
-    detail: `${video?.pending ? "Automated QC sedang menilainya." : "Menunggu keputusan QC Reviewer."} Anda tidak perlu membuat ulang Shot.`,
+    // `pending` is true while an Automated QC decision is due; otherwise, or once it held a Take, only a person moves it on.
+    detail: `${video?.pending && !takes.some((t) => t.qcHeld?.length) ? "Automated QC sedang menilainya." : "Menunggu keputusan QC Reviewer."} Anda tidak perlu membuat ulang Shot.`,
   });
   const failStep = (shots: Input["shots"]): NextStep => {
     const shot = shots[0]!;
@@ -132,12 +135,12 @@ export function variantStage(i: Input): { stages: Stage[] | null; open: StageKey
   switch (open) {
     case "produksi": {
       const missing = i.shots.filter((s) => !videoTakes.some((t) => t.shotId === s.id));
-      next = production.pending
-        ? { title: "Produksi sedang berjalan", detail: "Render Job berjalan otomatis. Halaman ini diperbarui sendiri." }
-        : failed(missing).length
-          ? failStep(failed(missing))
+      next = failedShots.length
+        ? failStep(failedShots)
+        : production.pending
+          ? { title: "Produksi sedang berjalan", detail: "Render Job berjalan otomatis. Halaman ini diperbarui sendiri." }
           : missing.every((s) => shotQC(production.takes, s.id) === "waiting")
-            ? waitStep(waiting(missing))
+            ? waitStep(waitingTakes(missing))
             : { title: "Produksi perlu perhatian", detail: "Ada Shot yang belum punya Take. Buat ulang Shot itu atau naikkan batas percobaannya di tab Produksi.", ...manage({ label: "Buka Produksi", target: "produksi" }) };
       break;
     }
@@ -145,9 +148,9 @@ export function variantStage(i: Input): { stages: Stage[] | null; open: StageKey
       const selectable = unselected.filter((s) => shotQC(production.takes, s.id) === "passed").length;
       next = selectable
         ? { title: `Pilih Selected Take untuk ${selectable} Shot`, detail: "Hanya Take dengan QC lulus yang bisa dipilih.", ...manage({ label: "Pilih Take", target: "take" }) }
-        : failed(unselected).length
-          ? failStep(failed(unselected))
-          : waitStep(waiting(unselected));
+        : failedShots.length
+          ? failStep(failedShots)
+          : waitStep(waitingTakes(unselected));
       break;
     }
     case "video":

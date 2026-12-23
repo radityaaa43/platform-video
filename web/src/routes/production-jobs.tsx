@@ -12,7 +12,7 @@ import { ShotLimit } from "@/routes/generation-limit";
 import { money } from "@/lib/money";
 import { failReasons } from "@/routes/qc-form";
 import { roleLabels, routeLabels, type Shot } from "@/routes/storyboard-form";
-import { shotQC } from "@/routes/variant-stage";
+import { inFlight, shotQC } from "@/routes/variant-stage";
 
 type Production = components["schemas"]["StoryboardProduction"];
 type RenderJob = components["schemas"]["ProductionRenderJob"];
@@ -116,7 +116,7 @@ export function ProductionSection({ production, shots, versionId, canManage, cos
                   versionId={versionId}
                   canRegenerate={canManage && !(limit.step === "keyframe" && qc === "waiting")} // nothing failed yet: another keyframe would only cost money
                   canExtend={production.canExtendLimit}
-                  inFlight={jobs.some((j) => !["succeeded", "failed", "cancelled"].includes(j.status))}
+                  inFlight={inFlight(jobs, shot.id)}
                 />
               ) : null}
               <CollapsibleContent className="md:col-span-2">

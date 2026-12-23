@@ -18,7 +18,7 @@ import { Toggle } from "@/design-system/ui/toggle";
 import { ShotLimit } from "@/routes/generation-limit";
 import { failReasons, heldLine } from "@/routes/qc-form";
 import { roleLabels, type Shot } from "@/routes/storyboard-form";
-import { shotQC } from "@/routes/variant-stage";
+import { inFlight, shotQC } from "@/routes/variant-stage";
 
 type Take = components["schemas"]["ProductionTake"];
 type Production = components["schemas"]["StoryboardProduction"];
@@ -251,7 +251,7 @@ function ShotTakes({
           versionId={versionId}
           canRegenerate={canManage}
           canExtend={production.canExtendLimit}
-          inFlight={production.renderJobs.some((j) => j.shotId === shot.id && !["succeeded", "failed", "cancelled"].includes(j.status))}
+          inFlight={inFlight(production.renderJobs, shot.id)}
         />
       ) : null}
       {pair.length === 2 ? (

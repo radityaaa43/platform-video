@@ -3,10 +3,10 @@ import { describe, expect, it } from "vitest";
 import { lockConditions, shotQC, variantStage, type PackageView } from "@/routes/variant-stage";
 
 const shots = [{ id: 1, position: 1 }, { id: 2, position: 2 }];
-type TakeExtra = { kind?: "image" | "video"; qc?: "PASS" | "FAIL"; selected?: boolean; qcFailed?: string[]; qcNotes?: string; qcReasons?: Record<string, string> };
+type TakeExtra = { kind?: "image" | "video"; qc?: "PASS" | "FAIL"; selected?: boolean; qcFailed?: string[]; qcNotes?: string; qcHeld?: string[]; qcReasons?: Record<string, string> };
 const take = (shotId: number, extra: TakeExtra = {}) => ({ id: shotId * 10, shotId, kind: "video" as const, source: "generated" as const, purgeState: "available" as const, createdAt: "2026-01-01T00:00:00Z", ...extra });
-const production = (takes: ReturnType<typeof take>[], extra: { pending?: boolean; awaiting?: boolean } = {}) => ({
-  renderJobs: [],
+const production = (takes: ReturnType<typeof take>[], extra: { pending?: boolean; awaiting?: boolean; running?: number } = {}) => ({
+  renderJobs: extra.running ? [{ id: 1, shotId: extra.running, variantId: 1, step: "keyframe" as const, status: "processing" as const, provider: "fake", currency: "USD", estimatedMicros: 0 }] : [],
   takes,
   pending: extra.pending ?? false,
   shots: extra.awaiting ? [{ shotId: 1, step: "action" as const, attempts: 3, limit: 3, awaitingExtension: true, regenerationMicros: 0 }] : [],
@@ -86,6 +86,15 @@ describe("variantStage", () => {
     const automated = variantStage({ ...base, production: production([take(1, { kind: "image" }), take(2, { kind: "image" })]), video: video([], { pending: true }) });
     expect(automated.next.detail).toContain("Automated QC sedang menilainya");
     expect(automated.next.detail).not.toContain("QC Reviewer");
+    // One it could not verify waits for a person, whatever it still does for the others.
+    const held = variantStage({ ...base, production: production([take(1, { kind: "image", qcHeld: ["identity"] }), take(2, { kind: "image" })]), video: video([], { pending: true }) });
+    expect(held.next.detail).toContain("QC Reviewer");
+  });
+
+  it("a failed Shot is named while another still produces, but not while its own new attempt runs", () => {
+    const takes = [take(1, { kind: "image", qc: "FAIL", qcFailed: ["anatomy"] })];
+    expect(variantStage({ ...base, production: production(takes, { pending: true, running: 2 }) }).next.title).toBe("Gambar awal Shot 1 gagal QC");
+    expect(variantStage({ ...base, production: production(takes, { pending: true, running: 1 }) }).next.title).toBe("Produksi sedang berjalan");
   });
 
   it("a keyframe that failed QC names the Shot, the aspect and the note, and leads to the regeneration", () => {
@@ -149,6 +158,8 @@ describe("variantStage", () => {
       ["Posting ditahan", submitted("approved", "held"), "done"],
       ["Posting gagal dikirim", submitted("approved", "failed"), "done"],
       ["Siap diunggah manual", submitted("approved", "upload_ready"), "done"],
+      ["Status posting belum pasti", submitted("approved", "uncertain"), "done"],
+      ["Posting sedang dikirim", submitted("approved", "sent"), "done"],
       ["Tayang", submitted("approved", "published"), "done"],
     ])("a submitted package reads %s", (title, pack, paket) => {
       const r = at(pack);
