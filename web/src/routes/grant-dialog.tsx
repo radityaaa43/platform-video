@@ -107,7 +107,8 @@ function GrantForm({ assets, onDone }: { assets: Asset[]; onDone: () => void }) 
             <SelectTrigger id="grant-asset" className="w-full max-md:h-11" aria-required="true" {...bad("assetId")}>
               <SelectValue placeholder={`Pilih ${kindName}`} />
             </SelectTrigger>
-            <SelectContent>
+            {/* A portrait row is taller than the trigger and would cover it. */}
+            <SelectContent alignItemWithTrigger={false}>
               <SelectGroup>
                 {choices.map((a) => (
                   <SelectItem key={a.assetId} value={String(a.assetId)}>
