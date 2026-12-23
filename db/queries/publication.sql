@@ -91,6 +91,12 @@ FROM publication_packages p JOIN video_versions vv ON vv.id = p.video_version_id
 WHERE p.id = @id AND p.brand_id = @brand_id
 FOR UPDATE OF p;
 
+-- name: LockVideoPackages :many
+-- Locks the named packages of one Video Version in id order. Fewer rows than ids: one is not a package of this video.
+SELECT id FROM publication_packages
+WHERE brand_id = @brand_id AND video_version_id = @video_version_id AND id = ANY(@ids::bigint[])
+ORDER BY id FOR UPDATE;
+
 -- name: GetNewestPackageVersion :one
 SELECT id, version, status, caption, caption_source, cover_ms FROM publication_package_versions
 WHERE package_id = @package_id AND brand_id = @brand_id ORDER BY version DESC LIMIT 1;

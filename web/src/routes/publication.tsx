@@ -26,6 +26,7 @@ import {
   channelLabel,
   intentStatusNote,
   localWhen,
+  packageLink,
   readiness,
   readProof,
   readSchedule,
@@ -95,9 +96,6 @@ export async function publicationAction({ params, request }: ActionFunctionArgs)
   }
   return { error: errorMessage(undefined) };
 }
-
-/** The Variant page's package tab for a package. */
-const packageLink = (brandId: number, p: PublicationPackage) => `/brands/${brandId}/campaigns/${p.variant.campaignId}/storyboards/${p.variant.adId}?variant=${p.variant.id}&tab=paket`;
 
 /** A Brand's accounts at a glance and the Publication Packages made for them; the accounts themselves are managed in the Brand settings. */
 export function PublicationPage() {

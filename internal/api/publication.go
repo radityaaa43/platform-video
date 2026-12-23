@@ -173,6 +173,69 @@ func (s *server) decidePackage(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, packageJSON(p))
 }
 
+// submitVideoPackages submits the named draft packages of one Video Version, each as the Editor read it.
+func (s *server) submitVideoPackages(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Packages []struct {
+			PackageID int64   `json:"packageId"`
+			Version   int32   `json:"version"`
+			Caption   string  `json:"caption"`
+			ClaimIDs  []int64 `json:"claimIds"`
+			CoverMs   int     `json:"coverMs"`
+		} `json:"packages"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	seen := make([]publication.Seen, len(in.Packages))
+	for i, p := range in.Packages {
+		seen[i] = publication.Seen{PackageID: p.PackageID, Version: p.Version, EditInput: publication.EditInput{Caption: p.Caption, ClaimIDs: p.ClaimIDs, CoverMs: p.CoverMs}}
+	}
+	results, err := s.pub.SubmitVideo(r.Context(), actor(r), brandID(r), pathID(r, "videoVersionID"), seen)
+	s.writeResults(w, r, results, err)
+}
+
+// decideVideoPackages records one decision of a Brand Approver on the named packages of one Video Version.
+func (s *server) decideVideoPackages(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Decision string `json:"decision"`
+		Comment  string `json:"comment"`
+		Packages []struct {
+			PackageID int64 `json:"packageId"`
+			Version   int32 `json:"version"`
+		} `json:"packages"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	seen := make([]publication.Seen, len(in.Packages))
+	for i, p := range in.Packages {
+		if p.Version < 1 { // 0 would mean "whatever is newest"
+			s.fail(w, r, publication.ErrInvalidInput)
+			return
+		}
+		seen[i] = publication.Seen{PackageID: p.PackageID, Version: p.Version}
+	}
+	results, err := s.pub.DecideVideo(r.Context(), actor(r), brandID(r), pathID(r, "videoVersionID"), seen, in.Decision, in.Comment)
+	s.writeResults(w, r, results, err)
+}
+
+// writeResults answers what happened to each package, in id order.
+func (s *server) writeResults(w http.ResponseWriter, r *http.Request, results []publication.Result, err error) {
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	out := make([]map[string]any, len(results))
+	for i, res := range results {
+		out[i] = map[string]any{"outcome": res.Outcome, "package": packageJSON(res.Package)}
+		if res.Code != "" {
+			out[i]["error"] = res.Code
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"results": out})
+}
+
 // servePackageVideo streams the video of a package, or its WebVTT subtitles, to whoever may read the package. The policy
 // runs on every call; http.ServeContent answers Range requests so the player can seek.
 func (s *server) servePackageVideo(subtitles bool) http.HandlerFunc {

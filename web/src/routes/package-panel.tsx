@@ -1,6 +1,6 @@
 import { SparklesIcon } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
-import { redirect, useFetcher, type ActionFunctionArgs } from "react-router";
+import { redirect, useFetcher, useNavigate, type ActionFunctionArgs } from "react-router";
 
 import { api } from "@/api/client";
 import type { components } from "@/api/schema";
@@ -18,7 +18,7 @@ import { toast } from "@/design-system/ui/sonner";
 import { Textarea } from "@/design-system/ui/textarea";
 import { errorMessage } from "@/messages";
 import { decisionLabel } from "@/routes/approval-form";
-import { captionSourceLabel, channelLabel, coverSeconds, readPackage, splitSuperseded, type PackageResult, type PublicationPackage } from "@/routes/publication-form";
+import { accountNames, byAccount, captionSourceLabel, channelLabel, coverSeconds, packageEdited, readPackage, reviewLink, splitSuperseded, type PackageResult, type PublicationPackage } from "@/routes/publication-form";
 
 type Claim = components["schemas"]["ApprovedClaim"];
 
@@ -75,14 +75,42 @@ export function PackagesSection({ brandId, packages, canManage, autoPublication,
     return <EmptyState title="Belum ada Publication Package" description="Package dibuat otomatis untuk setiap akun Brand setelah Video Version lolos Final Video QC." />;
   }
   const { current, previous } = splitSuperseded(packages);
+  const drafts = canManage ? current.filter((p) => p.status === "draft" && p.caption !== "") : [];
   const blocks = (list: PublicationPackage[]) =>
-    [...list].sort((a, b) => b.videoVersionNumber - a.videoVersionNumber || a.account.channel.localeCompare(b.account.channel) || a.account.handle.localeCompare(b.account.handle)).map((p) => <PackageBlock key={p.id} brandId={brandId} pack={p} canManage={canManage} />);
+    [...list].sort((a, b) => b.videoVersionNumber - a.videoVersionNumber || byAccount(a, b)).map((p) => <PackageBlock key={p.id} brandId={brandId} pack={p} canManage={canManage} />);
   return (
     <div className="flex flex-col gap-10">
       {autoPublication ? <AutoPublicationNote /> : null}
       {autoSubmit ? <AutoSubmitNote /> : null}
+      {drafts.length > 1 ? <SubmitAll brandId={brandId} drafts={drafts} /> : null}
       {blocks(current)}
       {previous.length > 0 ? <FoldedGroup title={`Versi sebelumnya (${previous.length})`}>{blocks(previous)}</FoldedGroup> : null}
+    </div>
+  );
+}
+
+/** Leads to the page that shows the video once with all its accounts, where one action submits them. What is typed but not saved would be lost there, so it is saved first. */
+function SubmitAll({ brandId, drafts }: { brandId: number; drafts: PublicationPackage[] }) {
+  const navigate = useNavigate();
+  const [unsaved, setUnsaved] = useState<PublicationPackage[]>([]);
+  const open = () => {
+    const edited = drafts.filter((p) => packageEdited(new FormData(document.getElementById(`package-${p.id}-form`) as HTMLFormElement), p));
+    setUnsaved(edited);
+    if (edited.length === 0) void navigate(reviewLink(brandId, drafts[0]!));
+  };
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <p className="text-muted-foreground">{`${drafts.length} paket posting untuk video ini masih draf.`}</p>
+        <Button type="button" onClick={open} className="max-md:h-11 max-md:w-full">
+          Tinjau dan ajukan sekaligus
+        </Button>
+      </div>
+      {unsaved.length > 0 ? (
+        <Alert variant="destructive">
+          <AlertDescription>{`Simpan dulu perubahan di ${accountNames(unsaved)}, lalu tekan Tinjau dan ajukan sekaligus lagi.`}</AlertDescription>
+        </Alert>
+      ) : null}
     </div>
   );
 }
@@ -170,8 +198,10 @@ function PackageForm({ brandId, pack, revising, onSaved }: { brandId: number; pa
   const stale = pack.claims.filter((c) => claims && !offered.some((o) => o.id === c.id));
   return (
     // A saved or drafted package comes back with new values; the key makes the fields show them.
-    <fetcher.Form key={`${pack.version}:${pack.caption}:${pack.coverMs}`} method="post" action={`/brands/${brandId}/publication-packages/${pack.id}`} noValidate className="flex flex-col gap-6">
+    <fetcher.Form key={`${pack.version}:${pack.caption}:${pack.coverMs}`} method="post" action={`/brands/${brandId}/publication-packages/${pack.id}`} noValidate id={`${id}-form`} className="flex flex-col gap-6">
       <input type="hidden" name="durationMs" value={pack.durationMs} />
+      {/* Until the Claims to choose from are loaded, the cited ones stay cited. */}
+      {claims === null ? pack.claims.map((c) => <input key={c.id} type="hidden" name="claimId" value={c.id} />) : null}
       {error ? (
         <Alert variant="destructive" role="alert">
           <AlertDescription>{error}</AlertDescription>

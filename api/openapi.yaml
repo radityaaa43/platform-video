@@ -1121,6 +1121,98 @@ paths:
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
+  /brands/{brandId}/video-versions/{videoVersionId}/package-submissions:
+    parameters:
+      - { name: brandId, in: path, required: true, schema: { type: integer, format: int64 } }
+      - { name: videoVersionId, in: path, required: true, schema: { type: integer, format: int64 } }
+    post:
+      operationId: submitVideoPackages
+      summary: |
+        Submits the named draft packages of one Video Version together, each by the rules of submitPublicationPackage; an account
+        that is not named stays a draft. Each package is named with what the person read (version, caption, claims, cover). One
+        that says something else now is refused (package_changed), as is one without a caption (caption_required); the others are
+        submitted all the same. Sending the same request again records nothing twice. 400 invalid_input for no package, more
+        than 50 or the same one twice; 404 when one is not a package of this video, and then nothing is recorded. Editor and
+        Account Manager only. Records publication_package.submitted per package. Needs X-CSRF-Token.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [packages]
+              properties:
+                packages:
+                  type: array
+                  minItems: 1
+                  maxItems: 50
+                  items:
+                    type: object
+                    required: [packageId, version, caption, claimIds, coverMs]
+                    properties:
+                      packageId: { type: integer, format: int64 }
+                      version: { type: integer, minimum: 1 }
+                      caption: { type: string, maxLength: 2200 }
+                      claimIds:
+                        type: array
+                        maxItems: 10
+                        items: { type: integer, format: int64 }
+                      coverMs: { type: integer, minimum: 0 }
+      responses:
+        "200":
+          description: What happened to each package, in id order.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PackageResults" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  /brands/{brandId}/video-versions/{videoVersionId}/package-approvals:
+    parameters:
+      - { name: brandId, in: path, required: true, schema: { type: integer, format: int64 } }
+      - { name: videoVersionId, in: path, required: true, schema: { type: integer, format: int64 } }
+    post:
+      operationId: decideVideoPackages
+      summary: |
+        A Brand Approver decides once on the named packages of one Video Version, by the rules of decidePublicationPackage. The
+        decision, with its comment, is recorded per package under the mandate version that package was submitted under; an account
+        that is not named stays undecided. Each package is named with the version the person read: one with a newer version is
+        refused (package_changed), as is one that cannot take this decision (package_not_submitted, approval_not_required,
+        already_decided for the other decision, package_revision_requested); the others are recorded all the same. Sending the same
+        request again records nothing twice. 400 comment_required for a Revision Request without a comment; 400 invalid_input for no
+        package, more than 50 or the same one twice; 404 when one is not a package of this video, and then nothing is recorded.
+        Records publication_package.approved or publication_package.revision_requested per package. Needs X-CSRF-Token.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision, packages]
+              properties:
+                decision: { type: string, enum: [approved, revision_requested] }
+                comment: { type: string, maxLength: 1000, description: Required for revision_requested. }
+                packages:
+                  type: array
+                  minItems: 1
+                  maxItems: 50
+                  items:
+                    type: object
+                    required: [packageId, version]
+                    properties:
+                      packageId: { type: integer, format: int64 }
+                      version: { type: integer, minimum: 1 }
+      responses:
+        "200":
+          description: What happened to each package, in id order.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PackageResults" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
   /brands/{brandId}/publication-packages/{packageId}/caption-drafts:
     parameters:
       - { name: brandId, in: path, required: true, schema: { type: integer, format: int64 } }
@@ -3727,6 +3819,22 @@ components:
               comment: { type: string }
               mandateVersion: { type: integer }
               decidedAt: { type: string, format: date-time }
+    PackageResults:
+      type: object
+      required: [results]
+      properties:
+        results:
+          type: array
+          items:
+            type: object
+            required: [outcome, package]
+            properties:
+              outcome:
+                type: string
+                enum: [recorded, already_recorded, refused]
+                description: already_recorded when the same was on record before this request; refused comes with an error.
+              error: { type: string, description: Why the package was refused. }
+              package: { $ref: "#/components/schemas/PublicationPackage" }
     PublicationPackageDetail:
       description: A package with the script of its video.
       allOf:

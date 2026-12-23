@@ -1026,6 +1026,62 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/brands/{brandId}/video-versions/{videoVersionId}/package-submissions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                videoVersionId: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Submits the named draft packages of one Video Version together, each by the rules of submitPublicationPackage; an account
+         *     that is not named stays a draft. Each package is named with what the person read (version, caption, claims, cover). One
+         *     that says something else now is refused (package_changed), as is one without a caption (caption_required); the others are
+         *     submitted all the same. Sending the same request again records nothing twice. 400 invalid_input for no package, more
+         *     than 50 or the same one twice; 404 when one is not a package of this video, and then nothing is recorded. Editor and
+         *     Account Manager only. Records publication_package.submitted per package. Needs X-CSRF-Token.
+         */
+        post: operations["submitVideoPackages"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/brands/{brandId}/video-versions/{videoVersionId}/package-approvals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                videoVersionId: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * A Brand Approver decides once on the named packages of one Video Version, by the rules of decidePublicationPackage. The
+         *     decision, with its comment, is recorded per package under the mandate version that package was submitted under; an account
+         *     that is not named stays undecided. Each package is named with the version the person read: one with a newer version is
+         *     refused (package_changed), as is one that cannot take this decision (package_not_submitted, approval_not_required,
+         *     already_decided for the other decision, package_revision_requested); the others are recorded all the same. Sending the same
+         *     request again records nothing twice. 400 comment_required for a Revision Request without a comment; 400 invalid_input for no
+         *     package, more than 50 or the same one twice; 404 when one is not a package of this video, and then nothing is recorded.
+         *     Records publication_package.approved or publication_package.revision_requested per package. Needs X-CSRF-Token.
+         */
+        post: operations["decideVideoPackages"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/brands/{brandId}/publication-packages/{packageId}/caption-drafts": {
         parameters: {
             query?: never;
@@ -3403,6 +3459,18 @@ export interface components {
                 mandateVersion: number;
                 /** Format: date-time */
                 decidedAt: string;
+            }[];
+        };
+        PackageResults: {
+            results: {
+                /**
+                 * @description already_recorded when the same was on record before this request; refused comes with an error.
+                 * @enum {string}
+                 */
+                outcome: "recorded" | "already_recorded" | "refused";
+                /** @description Why the package was refused. */
+                error?: string;
+                package: components["schemas"]["PublicationPackage"];
             }[];
         };
         /** @description A package with the script of its video. */
@@ -6995,6 +7063,87 @@ export interface operations {
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
+        };
+    };
+    submitVideoPackages: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                videoVersionId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    packages: {
+                        /** Format: int64 */
+                        packageId: number;
+                        version: number;
+                        caption: string;
+                        claimIds: number[];
+                        coverMs: number;
+                    }[];
+                };
+            };
+        };
+        responses: {
+            /** @description What happened to each package, in id order. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PackageResults"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    decideVideoPackages: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                videoVersionId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    decision: "approved" | "revision_requested";
+                    /** @description Required for revision_requested. */
+                    comment?: string;
+                    packages: {
+                        /** Format: int64 */
+                        packageId: number;
+                        version: number;
+                    }[];
+                };
+            };
+        };
+        responses: {
+            /** @description What happened to each package, in id order. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PackageResults"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
         };
     };
     draftPackageCaption: {

@@ -9,6 +9,22 @@ export type PackageResult = { ok: true; message: string } | { error: string; fie
 export const channelLabel: Record<string, string> = { instagram: "Instagram", tiktok: "TikTok" };
 export const captionSourceLabel: Record<PublicationPackage["captionSource"], string> = { none: "Belum ada caption", ai: "Draf AI", editor: "Ditulis Editor" };
 
+/** The account a package is for: "Instagram @lumbung.oat". */
+export const accountName = (p: Pick<PublicationPackage, "account">) => `${channelLabel[p.account.channel]} @${p.account.handle}`;
+
+export const listFormat = new Intl.ListFormat("id-ID");
+/** "Instagram @a, TikTok @a, dan TikTok @b". */
+export const accountNames = (packages: Pick<PublicationPackage, "account">[]) => listFormat.format(packages.map(accountName));
+
+/** By channel, then by handle: the order in which the accounts of a video are shown. */
+export const byAccount = (a: PublicationPackage, b: PublicationPackage) => a.account.channel.localeCompare(b.account.channel) || a.account.handle.localeCompare(b.account.handle);
+
+/** The page that shows one video with all its accounts, where the Editor submits and the Brand Approver decides. Any package of the video opens it. */
+export const reviewLink = (brandId: number, p: PublicationPackage) => `/brands/${brandId}/approvals/${p.id}`;
+
+/** The Variant page's package tab for a package. */
+export const packageLink = (brandId: number, p: PublicationPackage) => `/brands/${brandId}/campaigns/${p.variant.campaignId}/storyboards/${p.variant.adId}?variant=${p.variant.id}&tab=paket`;
+
 export const maxCaption = 2200;
 export const maxHandle = 100;
 export const invalidCaption = `Caption paling banyak ${maxCaption} karakter.`;
@@ -36,6 +52,12 @@ export function readPackage(form: FormData, durationMs: number): { caption: stri
   const coverMs = coverMsFrom(String(form.get("coverSeconds") ?? ""), durationMs);
   if (coverMs === null) return { error: invalidCover };
   return { caption, claimIds: form.getAll("claimId").map(Number), coverMs };
+}
+
+/** Whether a package form says something else than the package saved last. */
+export function packageEdited(form: FormData, p: PublicationPackage): boolean {
+  const now = readPackage(form, p.durationMs);
+  return "error" in now || now.caption !== p.caption.trim() || now.coverMs !== p.coverMs || now.claimIds.length !== p.claims.length || p.claims.some((c) => !now.claimIds.includes(c.id));
 }
 
 const expiryFormat = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium" });
