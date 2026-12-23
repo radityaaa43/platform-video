@@ -1179,7 +1179,7 @@ paths:
         decision, with its comment, is recorded per package under the mandate version that package was submitted under; an account
         that is not named stays undecided. Each package is named with the version the person read: one with a newer version is
         refused (package_changed), as is one that cannot take this decision (package_not_submitted, approval_not_required,
-        already_decided for the other decision, package_revision_requested); the others are recorded all the same. Sending the same
+        already_decided for another decision or comment, package_revision_requested); the others are recorded all the same. Sending the same
         request again records nothing twice. 400 comment_required for a Revision Request without a comment; 400 invalid_input for no
         package, more than 50 or the same one twice; 404 when one is not a package of this video, and then nothing is recorded.
         Records publication_package.approved or publication_package.revision_requested per package. Needs X-CSRF-Token.

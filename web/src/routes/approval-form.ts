@@ -34,7 +34,7 @@ export const seenDraft = (p: PublicationPackage) => ({ ...seenVersion(p), captio
 const recorded = {
   submitted: (accounts: string) => `Paket posting untuk ${accounts} diajukan.`,
   approved: (accounts: string) => `Persetujuan Anda untuk ${accounts} tercatat.`,
-  revision_requested: (accounts: string) => `Permintaan revisi untuk ${accounts} tercatat. Editor akan membuat versi baru.`,
+  revision_requested: (accounts: string) => `Permintaan revisi untuk ${accounts} tercatat.`,
 };
 
 /** The answer to an action on several accounts: the ones it was recorded for by name, and each refused one with its reason. */
@@ -56,6 +56,7 @@ export function byVideo(packages: PublicationPackage[]): PublicationPackage[][] 
 
 /**
  * The accounts an action applies to: every one that waits for it, unless the person excluded it. An account that is approved
- * already can still be decided on, but among several it is left out until the person picks it.
+ * already can still be decided on, but among several it is left out until the person picks it. An exclusion holds even when that
+ * account is the only one left.
  */
-export const chosen = (choosable: PublicationPackage[], picks: Record<number, boolean>) => choosable.filter((p) => choosable.length === 1 || (picks[p.id] ?? p.approval?.state !== "approved"));
+export const chosen = (choosable: PublicationPackage[], picks: Record<number, boolean>) => choosable.filter((p) => picks[p.id] ?? (choosable.length === 1 || p.approval?.state !== "approved"));

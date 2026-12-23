@@ -362,11 +362,11 @@ test("flow 1: the QC Reviewer passes Final Video QC and the Editor submits the p
 });
 
 const waiting = (page: Page) => page.getByRole("region", { name: "Menunggu keputusan Anda" });
-const account = (page: Page, name: string) => page.getByRole("region", { name });
+const accountRegion = (page: Page, name: string) => page.getByRole("region", { name });
 
 /** On a phone the decision history of an account is folded under "Riwayat". */
 async function openHistory(page: Page, name: string) {
-  const history = account(page, name).getByRole("button", { name: "Riwayat" });
+  const history = accountRegion(page, name).getByRole("button", { name: "Riwayat" });
   if ((await history.getAttribute("aria-expanded")) === "false") await history.click();
 }
 
@@ -391,7 +391,7 @@ test("flow 1: on a phone the Brand Approver is refused a revision without a comm
 
   await openPackage(p, "TikTok @lumbung.oat", flow1.message);
   await expect(p.getByLabel(`Video ${flow1.message}`)).toBeVisible();
-  await expect(account(p, "TikTok @lumbung.oat")).toContainText(flow1.message); // its caption
+  await expect(accountRegion(p, "TikTok @lumbung.oat")).toContainText(flow1.message); // its caption
   await expect(p.locator("body")).not.toContainText(/Biaya|Cost|US\$/); // an approver never sees cost
   await inspect(p, "f1-approval");
 
@@ -411,7 +411,7 @@ test("flow 1: on a phone the Brand Approver is refused a revision without a comm
   await p.keyboard.press("Enter");
   await expect(p.getByText("Permintaan revisi untuk TikTok @lumbung.oat tercatat.")).toBeVisible();
   await openHistory(p, "TikTok @lumbung.oat");
-  await expect(account(p, "TikTok @lumbung.oat")).toContainText("Meminta revisi");
+  await expect(accountRegion(p, "TikTok @lumbung.oat")).toContainText("Meminta revisi");
   await inspect(p, "f1-approval-revision");
 
   // A Revision Request blocks the package: the Editor reads the comment, makes version 2 and submits it again.
@@ -460,7 +460,7 @@ test("flow 1: the Brand Approver approves both packages in one action on a phone
   await expect(p.getByText("Persetujuan Anda untuk Instagram @brand.instagram dan TikTok @lumbung.oat tercatat.")).toBeVisible();
   for (const name of ["Instagram @brand.instagram", "TikTok @lumbung.oat"]) {
     await openHistory(p, name);
-    await expect(account(p, name)).toContainText("Menyetujui");
+    await expect(accountRegion(p, name)).toContainText("Menyetujui");
   }
   await inspect(p, "f1-approved");
 

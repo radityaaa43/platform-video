@@ -131,8 +131,8 @@ function VideoReview() {
               key={x.id}
               pack={x}
               picked={toSubmit.includes(x) || toDecide.includes(x)}
-              // With one account to act on there is nothing to leave out.
-              onPick={(ready.length > 1 && ready.includes(x)) || (decidable.length > 1 && decidable.includes(x)) ? (picked) => setPicks({ ...picks, [x.id]: picked }) : undefined}
+              // With one account to act on there is nothing to leave out, unless it was left out before.
+              onPick={[ready, decidable].some((list) => list.includes(x) && (list.length > 1 || x.id in picks)) ? (picked) => setPicks({ ...picks, [x.id]: picked }) : undefined}
             />
           ))}
           <Section title="Script">
@@ -149,7 +149,7 @@ function VideoReview() {
               </ol>
             )}
           </Section>
-          {drafts.length > 0 ? <Submission brandId={brandId} drafts={drafts} chosen={toSubmit} error={fetcher.data && "error" in fetcher.data ? fetcher.data.error : undefined} sending={sending} onSubmit={submitAll} /> : null}
+          {drafts.length > 0 ? <Submission brandId={brandId} drafts={drafts} packages={toSubmit} error={fetcher.data && "error" in fetcher.data ? fetcher.data.error : undefined} sending={sending} onSubmit={submitAll} /> : null}
           {decidable.length > 0 ? (
             <Section title="Keputusan">
               {/* A recorded decision changes who is left to decide on: the form starts afresh, so its comment is not sent for them too. */}
@@ -251,7 +251,7 @@ function Account({ pack, picked, onPick }: { pack: PublicationPackage; picked: b
 }
 
 /** The Editor's side: every draft of the video goes to the Brand in one action. */
-function Submission({ brandId, drafts, chosen, error, sending, onSubmit }: { brandId: number; drafts: PublicationPackage[]; chosen: PublicationPackage[]; error: string | undefined; sending: string | null; onSubmit: () => void }) {
+function Submission({ brandId, drafts, packages, error, sending, onSubmit }: { brandId: number; drafts: PublicationPackage[]; packages: PublicationPackage[]; error: string | undefined; sending: string | null; onSubmit: () => void }) {
   const empty = drafts.filter((p) => p.caption === "");
   return (
     <Section title="Pengajuan">
@@ -260,14 +260,14 @@ function Submission({ brandId, drafts, chosen, error, sending, onSubmit }: { bra
           <AlertDescription>{error}</AlertDescription>
         </Alert>
       ) : null}
-      <p className="text-muted-foreground">{chosen.length > 0 ? `Yang diajukan: ${accountNames(chosen)}. Setelah diajukan, isinya hanya bisa diubah lewat versi baru.` : "Belum ada akun yang bisa diajukan atau dipilih."}</p>
+      <p className="text-muted-foreground">{packages.length > 0 ? `Yang diajukan: ${accountNames(packages)}. Setelah diajukan, isinya hanya bisa diubah lewat versi baru.` : "Belum ada akun yang bisa diajukan atau dipilih."}</p>
       {empty.length > 0 ? <p className="text-muted-foreground">{`Caption masih kosong, jadi belum bisa diajukan: ${accountNames(empty)}.`}</p> : null}
       <div className="flex flex-col gap-2 sm:flex-row sm:justify-end">
         <Button variant="outline" className="max-md:h-11" render={<Link to={packageLink(brandId, drafts[0]!)} />}>
           Ubah caption atau cover
         </Button>
-        <Button type="button" onClick={onSubmit} loading={sending === "submitted"} disabled={sending !== null || chosen.length === 0} className="max-md:h-11">
-          {chosen.length > 1 ? `Ajukan ${chosen.length} akun` : "Ajukan"}
+        <Button type="button" onClick={onSubmit} loading={sending === "submitted"} disabled={sending !== null || packages.length === 0} className="max-md:h-11">
+          {packages.length > 1 ? `Ajukan ${packages.length} akun` : "Ajukan"}
         </Button>
       </div>
     </Section>

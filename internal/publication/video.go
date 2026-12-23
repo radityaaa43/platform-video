@@ -63,7 +63,8 @@ func (s *Service) together(ctx context.Context, actor access.Actor, brandID, vid
 		if err := authorize(ctx, q, actor, brandID, action); err != nil {
 			return err
 		}
-		if len(ids) == 0 || len(ids) > maxTogether || len(slices.Compact(slices.Clone(ids))) != len(ids) {
+		unread := func(p Seen) bool { return p.Version < 1 } // decide takes version 0 as "whatever is newest"
+		if len(ids) == 0 || len(ids) > maxTogether || len(slices.Compact(slices.Clone(ids))) != len(ids) || slices.ContainsFunc(packages, unread) {
 			return ErrInvalidInput
 		}
 		if _, err := q.LockBrandForMandate(ctx, brandID); err != nil { // before the package locks, as in submit and decide

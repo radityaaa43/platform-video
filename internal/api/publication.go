@@ -210,10 +210,6 @@ func (s *server) decideVideoPackages(w http.ResponseWriter, r *http.Request) {
 	}
 	seen := make([]publication.Seen, len(in.Packages))
 	for i, p := range in.Packages {
-		if p.Version < 1 { // 0 would mean "whatever is newest"
-			s.fail(w, r, publication.ErrInvalidInput)
-			return
-		}
 		seen[i] = publication.Seen{PackageID: p.PackageID, Version: p.Version}
 	}
 	results, err := s.pub.DecideVideo(r.Context(), actor(r), brandID(r), pathID(r, "videoVersionID"), seen, in.Decision, in.Comment)

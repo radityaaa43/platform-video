@@ -189,10 +189,12 @@ func TestAPackageThatChangedIsRefusedAndTheOthersAreNotDecidedTwice(t *testing.T
 	if a := f.e.auditActions(f.brandID, "publication_package.approved"); len(a) != 2 {
 		t.Errorf("approval audit trail: %v", a)
 	}
-	// Another decision on a decided version is refused, never written over it.
-	got, st := appr.decideVideo(f.brandID, video, "revision_requested", "Ganti", seenAll(seenVersion, drafts[:1]))
-	if st != http.StatusOK || !slices.Equal(outcomes(got), []string{"refusedalready_decided"}) {
-		t.Errorf("changing a decision: status %d, %s", st, appr.body)
+	// Another decision or comment on a decided version is refused, never written over it.
+	for decision, comment := range map[string]string{"revision_requested": "Ganti", "approved": "Dengan catatan"} {
+		got, st := appr.decideVideo(f.brandID, video, decision, comment, seenAll(seenVersion, drafts[:1]))
+		if st != http.StatusOK || !slices.Equal(outcomes(got), []string{"refusedalready_decided"}) {
+			t.Errorf("changing a decision to %s: status %d, %s", decision, st, appr.body)
+		}
 	}
 }
 
@@ -245,6 +247,7 @@ func TestDecidingAVideoFollowsTheRulesOfOnePackage(t *testing.T) {
 		status   int
 	}{
 		"no package":             {video, nil, http.StatusBadRequest},
+		"no version":             {video, []map[string]any{{"packageId": drafts[0].ID, "version": 0}}, http.StatusBadRequest},
 		"the same package twice": {video, append(all[:1:1], all[0]), http.StatusBadRequest},
 		"an unknown package":     {video, append(all[:1:1], map[string]any{"packageId": 999999, "version": 1}), http.StatusNotFound},
 		"another video":          {video + 999, all, http.StatusNotFound},

@@ -833,7 +833,7 @@ func (s *Service) decide(ctx context.Context, tx pgx.Tx, q *db.Queries, actor ac
 	approvedBy, completed, revised := map[int64]bool{}, false, false
 	for _, d := range prior {
 		switch {
-		case d.ApproverID == actor.UserID && seen.Version != 0 && d.Decision == decision:
+		case d.ApproverID == actor.UserID && seen.Version != 0 && d.Decision == decision && d.Comment == comment:
 			return errAlreadyRecorded
 		case d.ApproverID == actor.UserID:
 			return ErrAlreadyDecided

@@ -18,7 +18,7 @@ import { toast } from "@/design-system/ui/sonner";
 import { Textarea } from "@/design-system/ui/textarea";
 import { errorMessage } from "@/messages";
 import { decisionLabel } from "@/routes/approval-form";
-import { accountNames, byAccount, captionSourceLabel, channelLabel, coverSeconds, packageEdited, readPackage, reviewLink, splitSuperseded, type PackageResult, type PublicationPackage } from "@/routes/publication-form";
+import { accountName, accountNames, byAccount, captionSourceLabel, coverSeconds, packageEdited, readPackage, reviewLink, splitSuperseded, type PackageResult, type PublicationPackage } from "@/routes/publication-form";
 
 type Claim = components["schemas"]["ApprovedClaim"];
 
@@ -82,7 +82,7 @@ export function PackagesSection({ brandId, packages, canManage, autoPublication,
     <div className="flex flex-col gap-10">
       {autoPublication ? <AutoPublicationNote /> : null}
       {autoSubmit ? <AutoSubmitNote /> : null}
-      {drafts.length > 1 ? <SubmitAll brandId={brandId} drafts={drafts} /> : null}
+      {drafts.length > 1 ? <SubmitAll brandId={brandId} drafts={drafts} packages={packages} /> : null}
       {blocks(current)}
       {previous.length > 0 ? <FoldedGroup title={`Versi sebelumnya (${previous.length})`}>{blocks(previous)}</FoldedGroup> : null}
     </div>
@@ -90,11 +90,15 @@ export function PackagesSection({ brandId, packages, canManage, autoPublication,
 }
 
 /** Leads to the page that shows the video once with all its accounts, where one action submits them. What is typed but not saved would be lost there, so it is saved first. */
-function SubmitAll({ brandId, drafts }: { brandId: number; drafts: PublicationPackage[] }) {
+function SubmitAll({ brandId, drafts, packages }: { brandId: number; drafts: PublicationPackage[]; packages: PublicationPackage[] }) {
   const navigate = useNavigate();
   const [unsaved, setUnsaved] = useState<PublicationPackage[]>([]);
   const open = () => {
-    const edited = drafts.filter((p) => packageEdited(new FormData(document.getElementById(`package-${p.id}-form`) as HTMLFormElement), p));
+    // Every form on the page, not only the drafts': a new version of a submitted package may be half written.
+    const edited = packages.filter((p) => {
+      const form = document.getElementById(`package-${p.id}-form`) as HTMLFormElement | null;
+      return form !== null && packageEdited(new FormData(form), p);
+    });
     setUnsaved(edited);
     if (edited.length === 0) void navigate(reviewLink(brandId, drafts[0]!));
   };
@@ -102,7 +106,7 @@ function SubmitAll({ brandId, drafts }: { brandId: number; drafts: PublicationPa
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <p className="text-muted-foreground">{`${drafts.length} paket posting untuk video ini masih draf.`}</p>
-        <Button type="button" onClick={open} className="max-md:h-11 max-md:w-full">
+        <Button type="button" variant="outline" onClick={open} className="max-md:h-11 max-md:w-full">
           Tinjau dan ajukan sekaligus
         </Button>
       </div>
@@ -122,7 +126,7 @@ function PackageBlock({ brandId, pack, canManage }: { brandId: number; pack: Pub
   const stopRevising = useCallback(() => setRevising(false), []);
   return (
     <Section
-      title={`${channelLabel[pack.account.channel]} @${pack.account.handle}`}
+      title={accountName(pack)}
       action={<PublicationStatusBadge status={pack.publicationStatus} version={pack.version} />}
     >
       {editing ? (

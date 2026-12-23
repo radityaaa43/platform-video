@@ -231,7 +231,8 @@ test("on a phone the Brand Approver reads the package, is refused a revision wit
   await p.getByRole("button", { name: "Riwayat" }).click();
   await expect(account(p, "TikTok @lumbung.oat")).toContainText("Meminta revisi");
   await expect(account(p, "TikTok @lumbung.oat")).toContainText("Ganti klaim di caption");
-  await expect(keputusan).toContainText("Keputusan Anda berlaku untuk Instagram @lumbung.oat."); // still undecided
+  await expect(include(p, "Instagram @lumbung.oat")).not.toBeChecked(); // still undecided, and still left out until picked
+  await expect(p.getByRole("button", { name: "Setujui" })).toBeDisabled();
   await expect(comment).toHaveValue(""); // the comment was for TikTok only
   await expect(approvalNavItem(await openSidebar(p))).toContainText("1 package menunggu keputusan Anda"); // counts update after a decision
   await p.keyboard.press("Escape");

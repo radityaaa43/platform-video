@@ -59,8 +59,9 @@ describe("chosen", () => {
     expect(ids(chosen(all, {}))).toEqual([1, 2]);
     expect(ids(chosen(all, { 1: false, 3: true }))).toEqual([2, 3]);
   });
-  it("always takes the only account, which has no tick box", () => {
+  it("takes the only account, unless the person excluded it before", () => {
     expect(ids(chosen([pack(3, "tiktok", "approved")], {}))).toEqual([3]);
+    expect(ids(chosen([pack(2, "tiktok", "pending")], { 2: false }))).toEqual([]);
   });
 });
 
