@@ -63,7 +63,7 @@ export function InvitationPage() {
   if (result && "claimed" in result) {
     return (
       <AuthShell title="Undangan diterima" description={`Anda sekarang punya ${result.claimed}.`}>
-        <Link to="/clients" className="text-sm font-medium text-primary underline underline-offset-4">
+        <Link to="/" className="text-sm font-medium text-primary underline underline-offset-4">
           Buka Studio
         </Link>
       </AuthShell>
