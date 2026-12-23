@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useFetcher } from "react-router";
+import { Link, useFetcher, useParams } from "react-router";
 
+import { DataList, DataListRow } from "@/design-system/components/data-list";
 import { DetailList } from "@/design-system/components/detail-list";
 import { Stepper } from "@/design-system/components/stepper";
 import { Alert, AlertDescription } from "@/design-system/ui/alert";
@@ -30,6 +31,8 @@ type Props = {
 export function CampaignDialog({ trigger, ...form }: Props) {
   const [open, setOpen] = useState(false);
   const { savedMessage } = form;
+  // A new Campaign pins a Character and SKUs, so a Brand without them is told before the first field, not after ten.
+  const missing = form.from ? [] : missingPrerequisites(form.options);
   const onDone = useCallback(() => {
     setOpen(false);
     toast(savedMessage);
@@ -42,9 +45,48 @@ export function CampaignDialog({ trigger, ...form }: Props) {
           <DialogTitle>{form.title}</DialogTitle>
           <DialogDescription>{form.description}</DialogDescription>
         </DialogHeader>
-        <CampaignForm {...form} onDone={onDone} />
+        {missing.length > 0 ? <MissingPrerequisites missing={missing} /> : <CampaignForm {...form} onDone={onDone} />}
       </DialogContent>
     </Dialog>
+  );
+}
+
+function missingPrerequisites({ characters, skus }: CampaignOptions) {
+  return [
+    {
+      title: "Character terkunci",
+      description: "Buat Character lalu kunci satu versinya; Anda perlu satu Voice dan dua Scene. Character milik Agency juga bisa dipakai dengan Izin pakai.",
+      page: "characters",
+      action: "Buka Character",
+      ok: characters.length > 0,
+    },
+    { title: "SKU", description: "Tambahkan Product dan SKU yang akan dipromosikan, beserta foto referensinya.", page: "products", action: "Buka Product", ok: skus.length > 0 },
+  ].filter((p) => !p.ok);
+}
+
+function MissingPrerequisites({ missing }: { missing: ReturnType<typeof missingPrerequisites> }) {
+  const { brandId } = useParams();
+  return (
+    <div className="flex flex-col gap-4">
+      <p>Brand ini belum siap untuk Campaign. Lengkapi dulu yang berikut:</p>
+      <DataList>
+        {missing.map((p) => (
+          <DataListRow
+            key={p.page}
+            title={p.title}
+            meta={p.description}
+            trailing={
+              <Button variant="outline" className="max-md:h-11" render={<Link to={`/brands/${brandId}/${p.page}`} />}>
+                {p.action}
+              </Button>
+            }
+          />
+        ))}
+      </DataList>
+      <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+        <DialogClose render={<Button variant="outline" className="max-md:h-11" />}>Tutup</DialogClose>
+      </div>
+    </div>
   );
 }
 
@@ -277,18 +319,13 @@ function CampaignForm({ submitLabel, options, from, onDone }: Omit<Props, "trigg
               </SelectGroup>
             </SelectContent>
           </Select>
-          <FieldDescription>
-            {items.length === 0
-              ? "Belum ada Character terkunci yang bisa dipakai Brand ini. Kunci satu versi Character, atau minta Usage Grant untuk Character milik Agency."
-              : "Hanya versi Character yang terkunci, milik Brand atau dengan Usage Grant yang berlaku. Semua Variant memakainya."}
-          </FieldDescription>
+          <FieldDescription>Hanya versi Character yang terkunci, milik Brand atau dengan Usage Grant yang berlaku. Semua Variant memakainya.</FieldDescription>
           {message("defaultCharacterVersionId")}
         </Field>
         <FieldSet data-invalid={errors.skuIds ? true : undefined}>
           <FieldLegend variant="label">
             SKU <RequiredMark />
           </FieldLegend>
-          {options.skus.length === 0 ? <FieldDescription>Belum ada SKU di Brand ini. Tambahkan SKU di halaman Product.</FieldDescription> : null}
           {options.skus.map((k) => (
             <Field key={k.id} orientation="horizontal">
               <Checkbox id={`campaign-sku-${k.id}`} name="skuId" value={String(k.id)} defaultChecked={chosenSkus.has(k.id)} {...bad("skuIds")} />

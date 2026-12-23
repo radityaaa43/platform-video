@@ -7,26 +7,58 @@ package db
 
 import (
 	"context"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const getBrandOverviewCounts = `-- name: GetBrandOverviewCounts :one
 SELECT (SELECT count(*) FROM campaigns WHERE brand_id = $1::bigint)::int AS campaigns,
        (SELECT count(*) FROM skus WHERE brand_id = $1::bigint)::int AS skus,
        (SELECT count(*) FROM takes t WHERE t.brand_id = $1::bigint AND t.kind IN ('video', 'image')
-          AND NOT EXISTS (SELECT 1 FROM take_reviews r WHERE r.take_id = t.id))::int AS takes_waiting_for_qc
+          AND NOT EXISTS (SELECT 1 FROM take_reviews r WHERE r.take_id = t.id))::int AS takes_waiting_for_qc,
+       EXISTS (SELECT 1 FROM voice_versions v WHERE v.brand_id = $1::bigint AND v.purge_state = 'available'
+          AND v.provider_voice_id IS NOT NULL)::boolean AS has_voice,
+       (SELECT count(DISTINCT v.scene_id) >= 2 FROM scene_versions v WHERE v.brand_id = $1::bigint
+          AND v.purge_state = 'available')::boolean AS has_test_scenes,
+       EXISTS (SELECT 1 FROM reference_files r WHERE r.brand_id = $1::bigint AND r.kind = 'image'
+          AND r.purge_state = 'available')::boolean AS has_sku_photo,
+       EXISTS (SELECT 1 FROM approved_claims c WHERE c.brand_id = $1::bigint AND c.revoked_at IS NULL
+          AND (SELECT v.valid_until FROM approved_claim_versions v WHERE v.claim_id = c.id ORDER BY v.version DESC LIMIT 1) > $2::timestamptz)::boolean AS has_claim,
+       EXISTS (SELECT 1 FROM brand_accounts a WHERE a.brand_id = $1::bigint)::boolean AS has_account
 `
+
+type GetBrandOverviewCountsParams struct {
+	BrandID int64
+	Now     pgtype.Timestamptz
+}
 
 type GetBrandOverviewCountsRow struct {
 	Campaigns         int32
 	Skus              int32
 	TakesWaitingForQc int32
+	HasVoice          bool
+	HasTestScenes     bool
+	HasSkuPhoto       bool
+	HasClaim          bool
+	HasAccount        bool
 }
 
 // What the Brand overview counts. A Take waits for QC while it is a video Take or keyframe still with no review, as in the QC queue.
-func (q *Queries) GetBrandOverviewCounts(ctx context.Context, brandID int64) (GetBrandOverviewCountsRow, error) {
-	row := q.db.QueryRow(ctx, getBrandOverviewCounts, brandID)
+// The has_ columns are the setup steps: a Voice Version with its vendor voice, the two Scenes the Character gate tests,
+// a SKU's reference photo, an Approved Claim whose newest version has not expired, and a recorded account.
+func (q *Queries) GetBrandOverviewCounts(ctx context.Context, arg GetBrandOverviewCountsParams) (GetBrandOverviewCountsRow, error) {
+	row := q.db.QueryRow(ctx, getBrandOverviewCounts, arg.BrandID, arg.Now)
 	var i GetBrandOverviewCountsRow
-	err := row.Scan(&i.Campaigns, &i.Skus, &i.TakesWaitingForQc)
+	err := row.Scan(
+		&i.Campaigns,
+		&i.Skus,
+		&i.TakesWaitingForQc,
+		&i.HasVoice,
+		&i.HasTestScenes,
+		&i.HasSkuPhoto,
+		&i.HasClaim,
+		&i.HasAccount,
+	)
 	return i, err
 }
 

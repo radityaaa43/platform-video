@@ -12,7 +12,7 @@ import { StatusBadge } from "@/design-system/components/status-badge";
 import { Button } from "@/design-system/ui/button";
 import { Thumbnail } from "@/design-system/components/thumbnail";
 import { Progress } from "@/design-system/ui/progress";
-import { useIsClientViewer } from "@/lib/brand-roles";
+import { useBrandRoles, useIsClientViewer } from "@/lib/brand-roles";
 import { formatDeadline } from "@/routes/campaign-form";
 
 export async function overviewLoader({ params }: LoaderFunctionArgs) {
@@ -37,38 +37,82 @@ export function OverviewPage() {
   const { brand } = o;
   // A Client Viewer sees Deliverables and status only: no setup, drafts, Variants in production or QC counts. The API's rules are unchanged.
   const viewer = useIsClientViewer(brand.id);
+  const canConnectAccounts = useBrandRoles(brand.id).some((r) => r === "account_manager" || r === "publisher");
   // Campaigns still owing Deliverables come first, by deadline, so the row cap never hides the upcoming ones.
   const owing = (c: { deliverablesDelivered: number; deliverableTarget: number }) => c.deliverablesDelivered < c.deliverableTarget;
   const campaigns = [...o.campaignList].sort((a, b) => Number(owing(b)) - Number(owing(a)) || a.deadline.localeCompare(b.deadline));
   const delivered = campaigns.reduce((n, c) => n + c.deliverablesDelivered, 0);
   const target = campaigns.reduce((n, c) => n + c.deliverableTarget, 0);
+  // In the order they can be done: locking a Character needs a Voice and two Scenes, and a claim may cover one SKU only.
+  // A locked Character is proof of both, or came from the Agency with its own.
   const steps = [
+    {
+      key: "voice",
+      done: o.hasVoice || o.hasLockedCharacter,
+      title: "Tambah Voice",
+      description: "Siapkan sampel suara WAV atau MP3 dan ElevenLabs voice ID-nya.",
+      to: `/brands/${brand.id}/voices`,
+      action: o.canManageCatalog ? "Tambah Voice" : undefined,
+    },
+    {
+      key: "scenes",
+      done: o.hasTestScenes || o.hasLockedCharacter,
+      title: "Tambah dua Scene",
+      description: "Siapkan dua gambar latar yang berbeda, PNG atau JPEG. Character diuji di keduanya sebelum dikunci.",
+      to: `/brands/${brand.id}/scenes`,
+      action: o.canManageCatalog ? "Tambah Scene" : undefined,
+    },
     {
       key: "character",
       done: o.hasLockedCharacter,
-      title: "Buat Character pertama",
-      description: "Character harus terkunci supaya bisa dipakai Campaign. Siapkan portrait utama dan Voice-nya.",
+      title: "Buat dan kunci Character pertama",
+      description: "Siapkan portrait utama, foto dari sudut lain, gambar uji tekstur kulit dan di kedua Scene, serta video uji lip-sync.",
       to: `/brands/${brand.id}/characters`,
       action: o.canManageCatalog ? "Buat Character" : undefined,
     },
     {
       key: "sku",
-      done: o.skus > 0,
-      title: "Tambah Product dan SKU",
-      description: "Setiap SKU punya Product Reference Pack sendiri.",
-      to: `/brands/${brand.id}/products`,
-      action: o.canManageCatalog ? "Tambah Product" : undefined,
+      done: o.hasSkuPhoto,
+      title: "Tambah Product dan SKU dengan foto",
+      description: "Siapkan foto produk yang jelas. Langkah ini selesai setelah satu SKU punya foto referensi.",
+      to: o.skuList[0] ? `/brands/${brand.id}/skus/${o.skuList[0].id}` : `/brands/${brand.id}/products`,
+      action: o.canManageCatalog ? (o.skuList[0] ? "Tambah foto SKU" : "Tambah Product") : undefined,
+    },
+    {
+      key: "claim",
+      done: o.hasClaim,
+      title: "Catat klaim yang disetujui",
+      description: "Siapkan teks klaim, sumbernya seperti hasil uji, dan masa berlakunya. Hanya klaim ini yang boleh diucapkan di video. Account Manager yang mencatatnya.",
+      to: `/brands/${brand.id}/claims`,
+      action: o.canManageCampaigns ? "Catat klaim" : undefined,
+    },
+    {
+      key: "account",
+      done: o.hasAccount,
+      title: "Tambah akun media sosial",
+      description: "Siapkan login Instagram Brand, atau nama akun Instagram atau TikTok untuk dicatat manual. Account Manager atau Publisher yang menghubungkannya.",
+      to: `/brands/${brand.id}/settings`,
+      action: canConnectAccounts ? "Tambah akun" : undefined,
+    },
+    {
+      key: "approval",
+      done: o.approvalReady,
+      title: "Tetapkan Aturan persetujuan Brand",
+      description: "Siapkan email Brand Approver untuk diundang ke Brand ini, lalu pilih siapa yang berwenang menyetujui video. Account Manager yang mengaturnya.",
+      to: `/brands/${brand.id}/settings`,
+      action: o.canManageCampaigns ? "Atur persetujuan" : undefined,
     },
     {
       key: "campaign",
       done: o.campaigns > 0,
       title: "Buat Campaign pertama",
-      description: "Brief, audiens, channel, durasi target, CTA, Character default, dan SKU. Account Manager yang membuatnya.",
+      description: "Siapkan brief, audiens, channel, durasi target, CTA, Character default, dan SKU. Account Manager yang membuatnya.",
       to: `/brands/${brand.id}/campaigns`,
       action: o.canManageCampaigns ? "Buat Campaign" : undefined,
     },
   ];
-  const current = steps.find((s) => !s.done);
+  const ready = steps.every((s) => s.done);
+  const next = steps.find((s) => !s.done && s.action);
   return (
     <div className="flex w-full flex-col gap-6">
       <PageHeader
@@ -77,7 +121,7 @@ export function OverviewPage() {
         title={brand.name}
         description={viewer ? "Ringkasan Brand: Campaign dan kemajuan Deliverable-nya." : "Ringkasan Brand: Campaign, Character, Product, Variant dalam produksi, dan Take yang menunggu QC."}
         actions={
-          o.canManageCampaigns && !current ? (
+          o.canManageCampaigns && o.campaigns > 0 ? (
             <Button className="max-md:h-11" render={<Link to={`/brands/${brand.id}/campaigns`} />}>
               <PlusIcon data-icon="inline-start" />
               Buat Campaign
@@ -85,7 +129,7 @@ export function OverviewPage() {
           ) : undefined
         }
       />
-      {current && !viewer ? (
+      {!ready && !viewer ? (
         <Section title="Siapkan Brand ini">
           <DataList>
             {steps.map((s) => (
@@ -101,7 +145,7 @@ export function OverviewPage() {
                 meta={s.description}
                 trailing={
                   s.done || !s.action ? null : (
-                    <Button variant={s === current ? "default" : "outline"} className="max-md:h-11" render={<Link to={s.to} />}>
+                    <Button variant={s === next ? "default" : "outline"} className="max-md:h-11" render={<Link to={s.to} />}>
                       {s.action}
                     </Button>
                   )

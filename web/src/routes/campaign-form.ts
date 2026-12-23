@@ -73,8 +73,9 @@ const noOptions: CampaignOptions = { characters: [], skus: [] };
 /** The form's choices; only someone who may change Campaigns asks for them (and gets them). */
 export async function loadCampaignOptions(brandId: number, canManage: boolean): Promise<CampaignOptions> {
   if (!canManage) return noOptions;
-  const { data } = await api.GET("/brands/{brandId}/campaigns/options", { params: { path: { brandId } } });
-  return data ?? noOptions;
+  const { data, response } = await api.GET("/brands/{brandId}/campaigns/options", { params: { path: { brandId } } });
+  if (!data) throw new Response(null, { status: response.status }); // "no options" would read as a Brand that is not set up
+  return data;
 }
 
 /** Creates the Campaign, or saves the one in `campaignId`, from the form. */
