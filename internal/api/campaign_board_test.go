@@ -57,8 +57,8 @@ func TestTheAdListGivesEachVariantTheStateOfItsNewestVideoVersion(t *testing.T) 
 		return id
 	}
 	review := func(videoID int64, result string) {
-		exec(`INSERT INTO video_version_reviews (video_version_id, brand_id, kind, result, reviewer_id, mandate_version_id)
-			VALUES ($1, $2, 'human', $3, (SELECT id FROM users ORDER BY id LIMIT 1), (SELECT max(id) FROM brand_mandate_versions WHERE brand_id = $2))`, videoID, f.brandID, result)
+		exec(`INSERT INTO video_version_reviews (video_version_id, brand_id, kind, result, reviewer_id, mandate_version_id, notes)
+			VALUES ($1, $2, 'human', $3, (SELECT id FROM users ORDER BY id LIMIT 1), (SELECT max(id) FROM brand_mandate_versions WHERE brand_id = $2), 'Audio jernih')`, videoID, f.brandID, result)
 	}
 	var accountID int64
 	if err := f.e.pool.QueryRow(t.Context(), `INSERT INTO brand_accounts (brand_id, channel, handle, created_by) VALUES ($1, 'instagram', 'serum', (SELECT id FROM users ORDER BY id LIMIT 1)) RETURNING id`, f.brandID).Scan(&accountID); err != nil {

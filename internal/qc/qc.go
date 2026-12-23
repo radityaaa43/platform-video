@@ -44,7 +44,7 @@ var (
 	// ErrCreatorUnknown: Segregation of Duties is on and nothing records who caused the Take, so nobody can show they are not its creator.
 	ErrCreatorUnknown = errors.New("take creator unknown")
 	ErrInvalidInput   = errors.New("invalid input")
-	// ErrReasonRequired: a FAIL without a note leaves the Editor guessing what to regenerate.
+	// ErrReasonRequired: a FAIL without a note leaves the Editor guessing what to fix.
 	ErrReasonRequired  = errors.New("a failing review needs a reason")
 	ErrAlreadyReviewed = errors.New("take already reviewed")
 	ErrNotReviewable   = errors.New("only a video Take or a keyframe still is reviewed")
