@@ -120,9 +120,9 @@ test("the Account Manager is refused a time that has passed, then schedules the 
   const p = await newPerson(browser, managerEmail);
   await openPublication(p);
   await expect(schedule(p).getByText("Belum ada jadwal")).toBeVisible();
-  await p.getByRole("button", { name: "Jadwalkan" }).click();
+  await p.getByRole("button", { name: "Jadwalkan", exact: true }).click();
   const dialog = p.getByRole("dialog", { name: "Jadwalkan publikasi" });
-  await expect(dialog.getByRole("combobox", { name: "Package" })).toContainText(`${message}, ${handle}`);
+  await expect(dialog.getByRole("combobox", { name: "Package" })).toContainText(`Instagram ${handle}, ${message}`);
   await expect(dialog.getByRole("combobox", { name: "Zona waktu" })).toContainText("WIB");
 
   await dialog.getByRole("button", { name: "Jadwalkan" }).click();
@@ -167,3 +167,44 @@ for (const screen of screens) {
     await shot(p, `schedule-${screen.width}`);
   });
 }
+
+// Leaves the package scheduled at the time later specs find it at.
+test("the Account Manager moves the schedule, cancels it, then schedules the package again from its own row", async ({ browser }) => {
+  const p = await newPerson(browser, managerEmail);
+  await openPublication(p);
+  const row = schedule(p).getByRole("listitem");
+  await row.getByRole("button", { name: `Ubah jadwal Instagram ${handle}, ${message}` }).click();
+  const move = p.getByRole("dialog", { name: "Ubah jadwal" });
+  const when = move.getByLabel("Tanggal dan jam");
+  await expect(when).toHaveValue("2027-03-01T10:00");
+  await when.fill("2026-01-01T10:00");
+  await move.getByRole("button", { name: "Simpan jadwal" }).click();
+  await expect(when).toHaveAccessibleDescription("Pilih tanggal dan jam yang belum lewat.");
+  await expectNoAxeViolations(p);
+  await shot(p, "move-1440");
+  await when.fill("2027-03-02T11:30");
+  await move.getByRole("button", { name: "Simpan jadwal" }).click();
+  await expect(move).toHaveCount(0);
+  await expect(p.getByText("Jadwal diubah.")).toBeVisible();
+  await expect(row).toContainText(/2 Mar 2027.*11[.:]30 WIB/);
+
+  await row.getByRole("button", { name: `Batalkan jadwal Instagram ${handle}, ${message}` }).click();
+  const cancel = p.getByRole("dialog", { name: "Batalkan jadwal?" });
+  await expectNoAxeViolations(p);
+  await shot(p, "cancel-1440");
+  await cancel.getByRole("button", { name: "Batalkan jadwal" }).click();
+  await expect(cancel).toHaveCount(0);
+  await expect(row.getByText("Dibatalkan")).toBeVisible();
+  await expect(row.getByRole("button")).toHaveCount(0);
+
+  await p.getByRole("region", { name: "Publication Package", exact: true }).getByRole("button", { name: `Jadwalkan Instagram ${handle}, ${message}` }).click();
+  const again = p.getByRole("dialog", { name: "Jadwalkan publikasi" });
+  await expect(again.getByRole("combobox", { name: "Package" })).toContainText(`Instagram ${handle}, ${message}`);
+  await again.getByLabel("Tanggal dan jam").fill("2027-03-01T10:00");
+  await again.getByRole("button", { name: "Jadwalkan" }).click();
+  await expect(again).toHaveCount(0);
+  await expect(row).toHaveCount(2);
+  await expect(row.first().getByText("Terjadwal")).toBeVisible(); // newest first
+  await expectNoAxeViolations(p);
+  await shot(p, "rescheduled-1440");
+});

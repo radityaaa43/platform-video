@@ -7,6 +7,8 @@ export type BrandAccount = components["schemas"]["BrandAccount"];
 export type PackageResult = { ok: true; message: string } | { error: string; field?: "handle" | "localTime" | "postLink" };
 
 export const channelLabel: Record<string, string> = { instagram: "Instagram", tiktok: "TikTok" };
+/** "TikTok @lumbung.oat": two accounts of a Brand often share their handle. */
+export const accountName = (a: { channel: string; handle: string }) => `${channelLabel[a.channel]} @${a.handle}`;
 export const captionSourceLabel: Record<PublicationPackage["captionSource"], string> = { none: "Belum ada caption", ai: "Draf AI", editor: "Ditulis Editor" };
 
 export const maxCaption = 2200;
@@ -90,7 +92,7 @@ export const instagramOutcome: Record<string, { error: boolean; text: string }> 
 
 export type PublicationIntent = components["schemas"]["PublicationIntent"];
 
-/** Intents that still hold their package version: another cannot be scheduled until one ends or is held or fails. */
+/** Intents that still hold their package version: another cannot be scheduled until one ends or is held, fails or is cancelled. */
 const liveStatuses: PublicationIntent["status"][] = ["scheduled", "upload_ready", "sent", "published", "uncertain"];
 
 /** Packages a Publisher can schedule now: submitted, approved (or Approval waived), on a connected Instagram account or a manual TikTok account, with no live intent. */
@@ -144,16 +146,24 @@ export const timeZones = [
 
 export const invalidSchedule = "Pilih package, tanggal dan jam yang belum lewat.";
 
-/** The schedule request for a form: "YYYY-MM-DDTHH:MM" in an Indonesian zone, a future time, and a package. */
-export function readSchedule(form: FormData, now: Date = new Date()): { packageId: number; localTime: string; timeZone: string } | { error: string } {
-  const packageId = Number(form.get("packageId"));
+export const invalidTime = "Pilih tanggal dan jam yang belum lewat.";
+
+/** The time of a schedule form: "YYYY-MM-DDTHH:MM" in an Indonesian zone, in the future. */
+export function readTime(form: FormData, now: Date = new Date()): { localTime: string; timeZone: string } | { error: string } {
   const localTime = String(form.get("localTime") ?? "");
   const timeZone = String(form.get("timeZone") ?? "");
-  if (!Number.isInteger(packageId) || packageId <= 0 || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(localTime) || !timeZones.some((z) => z.value === timeZone)) return { error: invalidSchedule };
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(localTime) || !timeZones.some((z) => z.value === timeZone)) return { error: invalidTime };
   // The instant of that wall-clock time in its zone; the API checks it again against its own clock.
   const instant = Date.parse(`${localTime}:00${zoneOffset[timeZone]}`);
-  if (!(instant > now.getTime())) return { error: invalidSchedule };
-  return { packageId, localTime, timeZone };
+  return instant > now.getTime() ? { localTime, timeZone } : { error: invalidTime };
+}
+
+/** The schedule request for a form: a time and a package. */
+export function readSchedule(form: FormData, now: Date = new Date()): { packageId: number; localTime: string; timeZone: string } | { error: string } {
+  const packageId = Number(form.get("packageId"));
+  const time = readTime(form, now);
+  if (!Number.isInteger(packageId) || packageId <= 0 || "error" in time) return { error: invalidSchedule };
+  return { packageId, ...time };
 }
 
 // Indonesia has no daylight saving, so a fixed offset is exact.
