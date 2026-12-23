@@ -11,11 +11,10 @@ import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel, FieldLegen
 import { Input } from "@/design-system/ui/input";
 import { RadioGroup, RadioGroupItem } from "@/design-system/ui/radio-group";
 import { toast } from "@/design-system/ui/sonner";
+import { preciseMoney } from "@/lib/format";
 import type { LimitResult } from "@/routes/generation-limit-form";
 
 type ShotProduction = components["schemas"]["ShotProduction"];
-
-const usd = new Intl.NumberFormat("id-ID", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 4 });
 
 type Props = {
   /** "Shot 2, Hook": how the page names the Shot. */
@@ -45,7 +44,7 @@ export function ShotLimit({ label, shot, versionId, canRegenerate, canExtend, in
         {stopped && canExtend ? <ExtendDialog label={label} shot={shot} /> : null}
         {!stopped && canRegenerate ? (
           <>
-            <span>{`Perkiraan ${usd.format(shot.regenerationMicros / 1_000_000)}`}</span>
+            <span>{`Perkiraan ${preciseMoney(shot.regenerationMicros)}`}</span>
             {shot.step === "talking" ? (
               <RegenerateTalkingDialog label={label} shot={shot} versionId={versionId} disabled={inFlight} />
             ) : (
@@ -121,7 +120,7 @@ function RegenerateTalkingDialog({ label, shot, versionId, disabled }: { label: 
       <DialogContent>
         <DialogHeader>
           <DialogTitle>{`Buat ulang ${label}`}</DialogTitle>
-          <DialogDescription>{`Perkiraan ${usd.format(shot.regenerationMicros / 1_000_000)}`}</DialogDescription>
+          <DialogDescription>{`Perkiraan ${preciseMoney(shot.regenerationMicros)}`}</DialogDescription>
         </DialogHeader>
         <RegenerateTalkingForm shot={shot} versionId={versionId} onDone={onDone} />
       </DialogContent>

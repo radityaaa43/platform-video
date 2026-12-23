@@ -8,7 +8,7 @@ export const finalAspects = [
   { key: "subtitles", label: qcAspectLabel.subtitles, hint: "Teks sama dengan ucapan, terbaca, dan tidak terpotong." },
   { key: "cta", label: qcAspectLabel.cta, hint: "Ajakan bertindak jelas dan benar." },
   { key: "ai_disclosure", label: qcAspectLabel.ai_disclosure, hint: "Penanda konten AI ada dan sesuai aturan kanal." },
-  { key: "claims", label: qcAspectLabel.claims, hint: "Ucapan dan teks hanya memuat Approved Claim." },
+  { key: "claims", label: qcAspectLabel.claims, hint: "Ucapan dan teks hanya memuat klaim yang disetujui." },
   { key: "export_spec", label: qcAspectLabel.export_spec, hint: "Rasio 9:16, resolusi, codec, dan durasi sesuai kanal." },
 ] as const;
 

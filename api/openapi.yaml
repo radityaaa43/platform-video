@@ -655,7 +655,7 @@ paths:
     get:
       operationId: listPurgeReady
       summary: |
-        The "Siap di-Purge" list, computed on read. `brands`: Brands whose Client Retention Policy has passed (both the contract end
+        The "Siap dihapus permanen" list, computed on read. `brands`: Brands whose Client Retention Policy has passed (both the contract end
         date and the retention months set, and today after the contract end plus the retention months) and that still hold media that
         is not Purged; `dueDate` is the last day of retention. A Brand whose Client has either value empty is never listed.
         `videoVersions`: Video Versions not Purged yet, from day 5 of their Purge Deadline (`day_5`) and past it (`overdue`), with the

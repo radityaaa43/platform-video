@@ -14,8 +14,9 @@ import { AspectRatio } from "@/design-system/ui/aspect-ratio";
 import { Alert, AlertDescription, AlertTitle } from "@/design-system/ui/alert";
 import { Button, buttonVariants } from "@/design-system/ui/button";
 import { useIsReadOnly } from "@/lib/brand-roles";
+import { dateTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { errorMessage, refusal } from "@/messages";
+import { errorMessage, refusal, termHint } from "@/messages";
 import { pronounOptions, saveIdentity } from "@/routes/character-identity-form";
 import { PromptPanel } from "@/routes/character-prompts";
 import { StudyPanel } from "@/routes/character-studies";
@@ -129,8 +130,6 @@ export async function characterAction({ params, request }: ActionFunctionArgs): 
   if (error.error === "version_locked") return versionLocked;
   return error.error === "not_found" && check === "scene_test" ? { error: invalidScene, field: "sceneId" } : fileFailure(error.error, evidenceMessages);
 }
-
-const dateTime = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short" });
 
 type Loaded = Awaited<ReturnType<typeof characterLoader>>;
 
@@ -280,7 +279,7 @@ function GateRow({ g, v, brandId, base, editable, hidden, scenes, voices }: { g:
       </a>
     ) : (
       <>
-        {name} <StatusBadge tone="neutral">Media sudah di-Purge</StatusBadge>
+        {name} <StatusBadge tone="neutral">Media sudah dihapus permanen</StatusBadge>
       </>
     );
   const voiceOptions = voices.flatMap((vo) => vo.versions.map((ver) => ({ value: String(ver.id), label: `${vo.name}, versi ${ver.version} (${ver.language})` })));
@@ -290,7 +289,7 @@ function GateRow({ g, v, brandId, base, editable, hidden, scenes, voices }: { g:
     g.key === "voice_version"
       ? [{ type: "select", name: "voiceVersionId", label: "Voice Version", options: voiceOptions, hint: g.hint }]
       : [
-          ...(g.key === "scene_test" ? [{ type: "select", name: "sceneId", label: "Scene yang diuji", options: sceneOptions, defaultValue: untestedScene(v, scenes) } satisfies FieldSpec] : []),
+          ...(g.key === "scene_test" ? [{ type: "select", name: "sceneId", label: "Scene yang diuji", options: sceneOptions, defaultValue: untestedScene(v, scenes), hint: termHint.scene } satisfies FieldSpec] : []),
           { type: "file", name: "file", label: "Berkas bukti", accept: "image/png,image/jpeg,video/mp4", hint: `${g.hint} Gambar PNG atau JPEG, atau video MP4. Paling besar 50 MB.` },
         ];
   const missingPrerequisite = editable && choices !== null && choices.length === 0;
@@ -312,7 +311,7 @@ function GateRow({ g, v, brandId, base, editable, hidden, scenes, voices }: { g:
                 {k.sceneName ? `${k.sceneName}: ` : ""}
                 {k.filename ? evidence(k, k.filename) : `${k.voiceName}, versi ${k.voiceVersion}`}
                 {" · "}
-                dicatat oleh <span className="break-all">{k.recordedBy}</span> pada {dateTime.format(new Date(k.recordedAt))}
+                dicatat oleh <span className="break-all">{k.recordedBy}</span> pada {dateTime(k.recordedAt)}
               </span>
             ))}
           </>
@@ -410,7 +409,7 @@ function LockPanel({ v, editable }: { v: Version; editable: boolean }) {
         <LockIcon aria-hidden="true" />
         <AlertTitle>Versi {v.version} terkunci</AlertTitle>
         <AlertDescription>
-          Dikunci {v.lockedBy ? <>oleh <span className="break-all">{v.lockedBy}</span> </> : null}pada {dateTime.format(new Date(v.lockedAt!))}. Versi yang terkunci tidak bisa diubah lagi.
+          Dikunci {v.lockedBy ? <>oleh <span className="break-all">{v.lockedBy}</span> </> : null}pada {dateTime(v.lockedAt!)}. Versi yang terkunci tidak bisa diubah lagi.
         </AlertDescription>
       </Alert>
     );

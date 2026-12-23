@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-// Ticket #172: the Agency Admin's "Siap di-Purge" list. Brands whose Client Retention Policy has passed and Video Versions from day 5 of
+// Ticket #172: the Agency Admin's "Siap dihapus permanen" list. Brands whose Client Retention Policy has passed and Video Versions from day 5 of
 // their Purge Deadline, computed on read. Driven through the HTTP API over real PostgreSQL with the API's clock fixed.
 
 type purgeReadyJSON struct {

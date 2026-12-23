@@ -142,7 +142,7 @@ for (const screen of screens) {
       expect(count).toBeGreaterThan(0);
       for (const row of await rows(a).all()) await expect(row).toContainText("Brand Katalog");
       expect(await figure(a, "Campaign")).toBe(count);
-      const posts = await figure(a, "Post terbit");
+      const posts = await figure(a, "Post tayang");
       expect(posts).toBeGreaterThan(0); // the live TikTok Post
       await expectNoHorizontalOverflow(a);
       await expectNoAxeViolations(a); // the filtered Dashboard
@@ -161,8 +161,8 @@ for (const screen of screens) {
       await expect(rows(a)).toHaveCount(count);
 
       const deliverables = await figure(a, "Deliverable disetujui");
-      await campaigns(a).getByRole("link", { name: /Lihat daftar: Post terbit/ }).click();
-      await expect(a.getByRole("heading", { name: "Post terbit", level: 1 })).toBeVisible();
+      await campaigns(a).getByRole("link", { name: /Lihat daftar: Post tayang/ }).click();
+      await expect(a.getByRole("heading", { name: "Post tayang", level: 1 })).toBeVisible();
       await expect(a.getByRole("main").getByRole("listitem")).toHaveCount(posts);
       await a.goBack();
       await campaigns(a).getByRole("link", { name: /Lihat daftar: Deliverable disetujui/ }).click();

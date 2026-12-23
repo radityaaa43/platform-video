@@ -104,7 +104,7 @@ test("the Account Manager schedules it, and once due it waits as a package for m
   await openJob(p, /1 paket posting siap dijadwalkan/);
   await expect(p).toHaveURL(/\/publication\?jadwalkan=\d+$/); // the form is open on that package
   const dialog = p.getByRole("dialog", { name: "Jadwalkan publikasi" });
-  await expect(dialog.getByRole("combobox", { name: "Package" })).toContainText("@lumbung.oat");
+  await expect(dialog.getByRole("combobox", { name: "Paket posting" })).toContainText("@lumbung.oat");
   // The form takes whole minutes: the first one at least 15 s away, so the row reads Terjadwal before the worker acts on it.
   const due = new Date(Math.ceil((Date.now() + 15_000) / 60_000) * 60_000);
   await dialog.getByLabel("Tanggal dan jam").fill(wallClock(due, "Asia/Jakarta"));

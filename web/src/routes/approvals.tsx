@@ -62,13 +62,13 @@ export function ApprovalsPage() {
         {unselected && mandate && decisionsNeeded ? (
           <UnselectedNotice role="brand_approver" accountManagers={mandate.accountManagers} />
         ) : mine.length === 0 ? (
-          <EmptyState title="Tidak ada package yang menunggu Anda" description="Package yang diajukan Editor dan perlu keputusan Anda muncul di sini." />
+          <EmptyState title="Tidak ada paket posting yang menunggu Anda" description="Paket posting yang diajukan Editor dan perlu keputusan Anda muncul di sini." />
         ) : (
           <DataList>{mine.map((v) => row(brand.id, v))}</DataList>
         )}
       </Section>
       {rest.length > 0 ? (
-        <Section title="Package lainnya">
+        <Section title="Paket posting lainnya">
           <DataList>{rest.map((v) => row(brand.id, v))}</DataList>
         </Section>
       ) : null}

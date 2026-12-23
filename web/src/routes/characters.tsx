@@ -65,7 +65,7 @@ export function CharactersPage() {
         title="Character"
         description={
           canManage
-            ? `Presenter sintetis milik ${brand.name}. Versi Character baru bisa dikunci setelah lolos lima pemeriksaan.`
+            ? `Presenter sintetis milik ${brand.name}. Versi Character baru bisa dikunci setelah lulus lima pemeriksaan.`
             : `Anda hanya bisa melihat Character milik ${brand.name}.`
         }
         actions={

@@ -15,7 +15,7 @@ import { Button } from "@/design-system/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/design-system/ui/dropdown-menu";
 import { toast } from "@/design-system/ui/sonner";
 import { useBrandRoles } from "@/lib/brand-roles";
-import { money } from "@/lib/money";
+import { dateTime, money } from "@/lib/format";
 import { brandRoleLabel, errorMessage, invitationStatusLabel } from "@/messages";
 import type { appLoader } from "@/routes/app-layout";
 import { AssignmentDialog, RoleChip, type AssignResult } from "@/routes/assignment-dialog";
@@ -70,8 +70,6 @@ export async function brandAction({ params, request }: ActionFunctionArgs): Prom
 }
 
 const invitationTone: Record<string, Tone> = { pending: "waiting", accepted: "pass", expired: "fail", revoked: "neutral" };
-
-const dateTime = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short" });
 
 export function BrandPage() {
   const { brand, invitableRoles, members, invitations, cost } = useLoaderData<typeof brandLoader>();
@@ -156,7 +154,7 @@ export function BrandPage() {
               <DataListRow
                 key={i.id}
                 title={<span className="break-all">{i.email}</span>}
-                meta={i.status === "pending" || i.status === "expired" ? `Berlaku sampai ${dateTime.format(new Date(i.expiresAt))}` : undefined}
+                meta={i.status === "pending" || i.status === "expired" ? `Berlaku sampai ${dateTime(i.expiresAt)}` : undefined}
                 trailing={
                   <>
                     <Badge variant="secondary">{brandRoleLabel[i.role]}</Badge>

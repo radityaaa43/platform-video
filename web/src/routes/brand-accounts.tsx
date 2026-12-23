@@ -47,7 +47,7 @@ export function AccountsSection({ accounts, canManage, canConnect }: { accounts:
           title="Belum ada akun"
           description={
             canManage || canConnect
-              ? "Hubungkan akun Instagram Brand ini lewat login resmi Instagram, atau catat akun Instagram atau TikTok secara manual. Setiap video yang lolos Final Video QC mendapat satu package per akun."
+              ? "Hubungkan akun Instagram Brand ini lewat login resmi Instagram, atau catat akun Instagram atau TikTok secara manual. Setiap video yang lulus Final Video QC mendapat satu paket posting per akun."
               : "Account Manager atau Publisher menghubungkan akun Brand di sini."
           }
         />

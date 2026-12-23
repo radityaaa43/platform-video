@@ -16,6 +16,7 @@ import { RadioGroup, RadioGroupItem } from "@/design-system/ui/radio-group";
 import { toast } from "@/design-system/ui/sonner";
 import { Switch } from "@/design-system/ui/switch";
 import { useBrandRoles, useIsReadOnly } from "@/lib/brand-roles";
+import { dateTime } from "@/lib/format";
 import { UnsavedWork, useKept } from "@/lib/unsaved-work";
 import { errorMessage, refusal } from "@/messages";
 import type { appLoader } from "@/routes/app-layout";
@@ -44,7 +45,7 @@ export async function brandSettingsLoader({ params }: LoaderFunctionArgs) {
 /** What the action answers a save with: the new version number, or a message to show. */
 export type SettingsResult = { saved: number } | { error: string };
 
-const invalidLimit = "Batas Generation Limit harus berupa angka bulat 1 sampai 10, dan Still minimal tidak boleh lebih besar dari Still maksimal.";
+const invalidLimit = "Batas Generation Limit harus berupa angka bulat 1 sampai 10, dan gambar awal minimal tidak boleh lebih besar dari gambar awal maksimal.";
 
 /** The accounts forms post here with an `intent`: "connect" (leaves for Instagram's login), "renew", "revoke" or "record" (an account by hand). */
 async function accountAction(brandId: number, intent: string, form: FormData): Promise<PackageResult> {
@@ -69,7 +70,7 @@ async function accountAction(brandId: number, intent: string, form: FormData): P
   if (!channel || !handle || [...handle].length > maxHandle) return { error: invalidHandle, field: "handle" };
   const { error, response } = await api.POST("/brands/{brandId}/accounts", { params: { path: { brandId } }, body: { channel, handle, mode: "manual" } });
   if (response.status === 401) throw redirect("/login");
-  return error ? refusal(error.error, "handle") : { ok: true, message: "Akun dicatat. Video Version berikutnya yang lolos Final Video QC mendapat package untuk akun ini." };
+  return error ? refusal(error.error, "handle") : { ok: true, message: "Akun dicatat. Video Version berikutnya yang lulus Final Video QC mendapat paket posting untuk akun ini." };
 }
 
 /** The Brand Kit music form posts here with the intent "music": a licence note, its period and the audio file. */
@@ -115,8 +116,6 @@ export async function brandSettingsAction({ params, request }: ActionFunctionArg
   if (response.status === 401) throw redirect("/login");
   return data ? { saved: data.version } : { error: errorMessage(error?.error) };
 }
-
-const dateTime = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short" });
 
 type Mandate = Awaited<ReturnType<typeof brandSettingsLoader>>;
 
@@ -182,14 +181,14 @@ export function BrandSettingsPage() {
       />
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-meta text-muted-foreground">
         <Badge variant="secondary">Versi {version.version}</Badge>
-        <span>{version.version === 1 ? "Pengaturan awal Brand" : `Diubah ${version.createdBy ? `oleh ${version.createdBy} ` : ""}pada ${dateTime.format(new Date(version.createdAt))}`}</span>
+        <span>{version.version === 1 ? "Pengaturan awal Brand" : `Diubah ${version.createdBy ? `oleh ${version.createdBy} ` : ""}pada ${dateTime(version.createdAt)}`}</span>
       </div>
       {canManage ? null : (
         <Alert role="status">
           <InfoIcon />
           <AlertTitle>Hanya bisa dilihat</AlertTitle>
           <AlertDescription>
-            Brand Mandate hanya bisa diubah oleh Account Manager Brand ini, karena aturan ini menentukan siapa yang menyetujui dan memublikasikan video. Minta
+            Aturan persetujuan Brand hanya bisa diubah oleh Account Manager Brand ini, karena aturan ini menentukan siapa yang menyetujui dan menayangkan video. Minta
             Account Manager Brand ini jika Anda perlu perubahan.
           </AlertDescription>
         </Alert>
@@ -211,9 +210,9 @@ export function BrandSettingsPage() {
       {/* A new version remounts the form, so its state always starts from the version in force. */}
       <MandateForm key={version.version} mandate={mandate} error={result && "error" in result ? result.error : undefined} />
       {agencyRole === "agency_admin" ? (
-        <Section title="Purge media">
+        <Section title="Hapus permanen media">
           <p className="text-sm text-muted-foreground">
-            Hapus semua file media Brand ini dari penyimpanan, misalnya setelah kontrak Client berakhir. Catatan tetap tersimpan, dan Character dan Voice milik Agency tidak ikut dihapus.
+            Hapus permanen semua file media Brand ini dari penyimpanan, misalnya setelah kontrak Client berakhir. Catatan tetap tersimpan, dan Character dan Voice milik Agency tidak ikut dihapus.
           </p>
           <div>
             <PurgeBrand brandId={brand.id} />
@@ -253,8 +252,8 @@ function MandateForm({ mandate, error }: { mandate: Mandate; error: string | und
   const toggle = (key: "brandApproverIds" | "publisherIds", id: number, on: boolean) =>
     set(key, (on ? [...draft[key], id] : draft[key].filter((x) => x !== id)).sort((a, b) => a - b));
   const limits = [
-    ["stillsMin", "Still per Shot, minimal"],
-    ["stillsMax", "Still per Shot, maksimal"],
+    ["stillsMin", "Gambar awal per Shot, minimal"],
+    ["stillsMax", "Gambar awal per Shot, maksimal"],
     ["talkingTakes", "Take bicara per Shot"],
     ["actionCorrectionRounds", "Ronde koreksi aksi per Shot"],
   ] as const;
@@ -284,8 +283,8 @@ function MandateForm({ mandate, error }: { mandate: Mandate; error: string | und
           <DataList>
             <SwitchRow
               id="auto-publication"
-              label="Auto Publication"
-              description="Paket yang lolos QC dan Approval yang diwajibkan dikirim tanpa Publisher, setelah hak dan klaim divalidasi ulang. TikTok tetap menerima paket siap unggah sampai audit Direct Post lolos."
+              label="Terbitkan otomatis"
+              description="Paket posting yang lulus QC dan mendapat persetujuan yang diwajibkan dikirim tanpa Publisher, setelah hak dan klaim diperiksa ulang. TikTok tetap menerima paket posting siap unggah sampai audit Direct Post lolos."
               checked={draft.autoPublication}
               disabled={!canManage}
               onChange={(v) => set("autoPublication", v)}
@@ -298,8 +297,8 @@ function MandateForm({ mandate, error }: { mandate: Mandate; error: string | und
         <DataList>
           <SwitchRow
             id="approval-and-qc"
-            label="Approval Brand dan QC manusia wajib"
-            description="Aktif: QC Reviewer meloloskan Take dan video akhir, lalu Brand Approver menyetujui setiap paket. Nonaktif: Automated QC yang memutuskan dan paket tidak membutuhkan Brand Approver."
+            label="Persetujuan Brand dan QC manusia wajib"
+            description="Aktif: QC Reviewer meluluskan Take dan video akhir, lalu Brand Approver menyetujui setiap paket posting. Nonaktif: Automated QC yang memutuskan dan paket posting tidak membutuhkan Brand Approver."
             checked={draft.approvalAndQcRequired}
             disabled={!canManage}
             onChange={(v) => set("approvalAndQcRequired", v)}
@@ -308,15 +307,15 @@ function MandateForm({ mandate, error }: { mandate: Mandate; error: string | und
             <>
               <li className="py-3">
                 <FieldSet>
-                  <FieldLegend variant="label">Approval Policy</FieldLegend>
-                  <RadioGroup value={draft.approvalPolicy} onValueChange={(v) => set("approvalPolicy", v === "all" ? "all" : "any")} disabled={!canManage} aria-label="Approval Policy">
+                  <FieldLegend variant="label">Syarat persetujuan</FieldLegend>
+                  <RadioGroup value={draft.approvalPolicy} onValueChange={(v) => set("approvalPolicy", v === "all" ? "all" : "any")} disabled={!canManage} aria-label="Syarat persetujuan">
                     <Field orientation="horizontal" className="items-start">
                       <RadioGroupItem id="policy-any" value="any" />
                       <FieldContent>
                         <FieldLabel htmlFor="policy-any" className="font-normal">
                           Salah satu Brand Approver
                         </FieldLabel>
-                        <FieldDescription>Satu persetujuan sudah cukup. Satu Revision Request tetap menahan paket.</FieldDescription>
+                        <FieldDescription>Satu persetujuan sudah cukup. Satu Revision Request tetap menahan paket posting.</FieldDescription>
                       </FieldContent>
                     </Field>
                     <Field orientation="horizontal" className="items-start">
@@ -333,8 +332,8 @@ function MandateForm({ mandate, error }: { mandate: Mandate; error: string | und
               </li>
               <SwitchRow
                 id="segregation"
-                label="Segregation of Duties"
-                description="QC Reviewer tidak boleh meloloskan Take yang ia buat sendiri. Berlaku untuk QC manusia."
+                label="Pemeriksa tidak boleh menilai hasilnya sendiri"
+                description="QC Reviewer tidak boleh meluluskan Take yang ia buat sendiri. Berlaku untuk QC manusia."
                 checked={draft.segregationOfDuties}
                 disabled={!canManage}
                 onChange={(v) => set("segregationOfDuties", v)}

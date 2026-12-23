@@ -325,8 +325,8 @@ function ThemePanel({ theme, label }: { theme: "light" | "dark"; label: string }
               Shot 1, Hook
             </CollapsibleTrigger>
           </h3>
-          <p className="pl-6 text-meta text-muted-foreground">5 dari 5 job selesai</p>
-          <CollapsibleContent className="pl-6 text-sm">Keyframe, Voice dan Talking video milik Shot ini.</CollapsibleContent>
+          <p className="pl-6 text-meta text-muted-foreground">5 dari 5 proses selesai</p>
+          <CollapsibleContent className="pl-6 text-sm">Gambar awal Shot, Voice, dan Talking video milik Shot ini.</CollapsibleContent>
         </Collapsible>
       </Section>
 
@@ -649,7 +649,7 @@ function ThemePanel({ theme, label }: { theme: "light" | "dark"; label: string }
           aspects={[
             { key: "audio", label: "Audio", hint: "Suara jelas dan seimbang, tanpa potongan atau noise." },
             { key: "cta", label: "CTA", hint: "Ajakan bertindak jelas dan benar." },
-            { key: "claims", label: "Claims", hint: "Ucapan dan teks hanya memuat Approved Claim." },
+            { key: "claims", label: "Klaim", hint: "Ucapan dan teks hanya memuat klaim yang disetujui." },
           ]}
           judgement={aspectJudgement}
           onChange={setAspectJudgement}
@@ -727,7 +727,7 @@ function ThemePanel({ theme, label }: { theme: "light" | "dark"; label: string }
               { key: "b", label: "Produksi", state: "done" },
               { key: "c", label: "Take", state: "current" },
               { key: "d", label: "Video", state: "upcoming" },
-              { key: "e", label: "Paket", state: "upcoming" },
+              { key: "e", label: "Paket posting", state: "upcoming" },
             ]}
             next={{ title: "Pilih Selected Take untuk 2 Shot", detail: "Hanya Take dengan QC lulus yang bisa dipilih.", action: <Button className="max-md:h-11">Pilih Take</Button> }}
           />
@@ -749,7 +749,7 @@ function ThemePanel({ theme, label }: { theme: "light" | "dark"; label: string }
           <MediaTile label="Contoh video" poster={SAMPLE_POSTER} onPlay={() => undefined} meta="Dihasilkan Provider, 14 Des 09.30" badges={<StatusBadge tone="pass">QC lulus</StatusBadge>} actions={<Button variant="outline" size="sm">Pilih</Button>} />
           <MediaTile label="Contoh terpilih" poster={SAMPLE_POSTER} onPlay={() => undefined} selected badges={<StatusBadge tone="info">Terpilih</StatusBadge>} />
           <MediaTile label="Contoh tanpa poster" onPlay={() => undefined} badges={<StatusBadge tone="waiting">Belum ditinjau</StatusBadge>} />
-          <MediaTile label="Contoh di-Purge" onPlay={() => undefined} playable={false} badges={<StatusBadge tone="neutral">Media sudah di-Purge</StatusBadge>} />
+          <MediaTile label="Contoh dihapus permanen" onPlay={() => undefined} playable={false} badges={<StatusBadge tone="neutral">Media sudah dihapus permanen</StatusBadge>} />
           <MediaTile label="Contoh diputar" onPlay={() => undefined} player={<VideoPlayer label="Contoh diputar" src={SAMPLE_VIDEO} poster={SAMPLE_POSTER} />} />
         </MediaGrid>
       </Section>

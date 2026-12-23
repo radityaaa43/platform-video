@@ -1,3 +1,5 @@
+import { calendarDate, wibDateTime } from "@/lib/format";
+
 // Indonesian copy for API error codes (api/openapi.yaml). Each message says what happened and what to do next.
 const messages: Record<string, string> = {
   connection_lost:
@@ -20,7 +22,7 @@ const messages: Record<string, string> = {
   already_assigned: "Orang ini sudah punya peran tersebut di Brand ini.",
   user_not_found: "Tidak ada akun dengan email ini. Gunakan tombol Undang orang untuk orang yang belum punya akun.",
   cannot_disable_self: "Anda tidak bisa menonaktifkan akun Anda sendiri.",
-  mandate_changed: "Brand Mandate sudah diubah orang lain. Halaman memuat versi terbarunya; ulangi perubahan Anda di sana.",
+  mandate_changed: "Aturan persetujuan Brand sudah diubah orang lain. Halaman memuat versi terbarunya; ulangi perubahan Anda di sana.",
   no_file: "Pilih berkas gambar atau video terlebih dahulu.",
   file_too_large: "Berkas terlalu besar. Batasnya 50 MB; kecilkan berkas, lalu impor lagi.",
   unsupported_type: "Jenis berkas tidak didukung. Gunakan gambar PNG atau JPEG, atau video MP4.",
@@ -29,7 +31,7 @@ const messages: Record<string, string> = {
     "Video ditolak: gunakan MP4 dengan codec H.264, durasi paling lama 60 detik, dan sisi 256 sampai 8192 px. Perbaiki video, lalu impor lagi.",
   invalid_audio: "Audio ditolak: berkas rusak atau tidak berisi suara. Perbaiki berkas, lalu unggah lagi.",
   character_version_not_locked: "Versi Character ini belum terkunci. Selesaikan gate Character dan kunci versinya, atau pilih versi yang sudah terkunci.",
-  study_not_ready: "Study ini belum punya gambar untuk dipilih. Tunggu sampai selesai dibuat, atau buat Study baru.",
+  study_not_ready: "Gambar uji ini belum selesai, jadi belum bisa dipilih. Tunggu sampai selesai dibuat, atau buat gambar uji baru.",
   study_saved: "Preview ini sudah disimpan sebagai Voice Version. Muat ulang halaman untuk melihatnya.",
   voice_rejected: "ElevenLabs menolak membuat suara dari preview ini. Desain preview baru, lalu simpan lagi.",
   version_locked: "Versi ini sudah terkunci dan tidak bisa diubah lagi. Muat ulang halaman untuk melihat keadaan terbarunya.",
@@ -37,7 +39,7 @@ const messages: Record<string, string> = {
   shot_limit: "Storyboard ini sudah berisi 20 Shot, batas maksimalnya. Ubah Shot yang ada, bukan menambah yang baru.",
   duration_unreachable: "Target durasi tidak bisa dicapai, karena setiap Shot hanya boleh 1 sampai 60 detik. Ubah target durasi Campaign, atau duplikat Shot jika totalnya masih kurang.",
   claim_not_approved:
-    "Draf AI menyebut klaim yang bukan Approved Claim berlaku untuk SKU Campaign ini, jadi draf tidak disimpan. Coba lagi, atau pilih Tulis sendiri.",
+    "Draf AI menyebut klaim di luar klaim yang disetujui untuk SKU Campaign ini, jadi draf tidak disimpan. Coba lagi, atau pilih Tulis sendiri.",
   draft_provider_failed: "Penyedia AI menolak permintaan draf, dan tidak ada storyboard yang dibuat. Coba lagi, atau pilih Tulis sendiri.",
   draft_outcome_unknown:
     "Hasil draf AI belum pasti: penyedia mungkin sudah memprosesnya, tetapi tidak ada storyboard yang dibuat. Cek biaya di penyedia sebelum mencoba lagi, karena setiap percobaan bisa dikenai biaya.",
@@ -53,27 +55,27 @@ const messages: Record<string, string> = {
   not_connected: "Akun ini tidak tersambung lewat API, atau sambungannya baru saja berubah. Muat ulang halaman.",
   reconnect_required: "Instagram menolak perpanjangan token. Tokennya sudah kedaluwarsa, dicabut, atau baru dibuat (tunggu 24 jam). Hubungkan ulang akun ini.",
   instagram_unreachable: "Instagram tidak bisa dihubungi sekarang. Tidak ada yang berubah. Coba lagi beberapa saat lagi.",
-  package_not_draft: "Package ini sudah diajukan dan tidak bisa diubah lagi. Muat ulang halaman, lalu buat versi baru.",
-  caption_not_draft: "Package ini sudah diajukan sebelum draf caption selesai, jadi draf tidak disimpan. Muat ulang halaman, lalu buat versi baru.",
+  package_not_draft: "Paket posting ini sudah diajukan dan tidak bisa diubah lagi. Muat ulang halaman, lalu buat versi baru.",
+  caption_not_draft: "Paket posting ini sudah diajukan sebelum draf caption selesai, jadi draf tidak disimpan. Muat ulang halaman, lalu buat versi baru.",
   caption_in_flight: "Draf caption untuk versi ini masih berjalan. Tunggu sampai selesai, lalu muat ulang halaman.",
-  caption_required: "Isi caption dulu sebelum mengajukan Package.",
-  package_not_submitted: "Package ini belum diajukan, jadi belum bisa diputuskan. Muat ulang halaman untuk melihat keadaan terbarunya.",
-  approval_not_required: "Brand Mandate untuk Package ini tidak mewajibkan persetujuan Brand. Tidak ada keputusan yang perlu dicatat.",
+  caption_required: "Isi caption dulu sebelum mengajukan paket posting.",
+  package_not_submitted: "Paket posting ini belum diajukan, jadi belum bisa diputuskan. Muat ulang halaman untuk melihat keadaan terbarunya.",
+  approval_not_required: "Aturan persetujuan Brand untuk paket posting ini tidak mewajibkan persetujuan Brand. Tidak ada keputusan yang perlu dicatat.",
   comment_required: "Isi komentar agar Editor tahu apa yang perlu diperbaiki.",
-  already_decided: "Anda sudah memutuskan Package ini. Keputusan tidak bisa diubah; muat ulang halaman untuk melihatnya.",
-  package_revision_requested: "Brand Approver lain sudah meminta revisi untuk Package ini, jadi Package tidak bisa disetujui. Muat ulang halaman, lalu tunggu versi baru.",
+  already_decided: "Anda sudah memutuskan paket posting ini. Keputusan tidak bisa diubah; muat ulang halaman untuk melihatnya.",
+  package_revision_requested: "Brand Approver lain sudah meminta revisi untuk paket posting ini, jadi paketnya tidak bisa disetujui. Muat ulang halaman, lalu tunggu versi baru.",
   package_changed: "Paket posting ini berubah setelah Anda membukanya, jadi tidak ikut dicatat. Periksa isinya yang terbaru, lalu ulangi.",
-  package_not_approved: "Package ini belum disetujui, jadi belum bisa dijadwalkan. Selesaikan Approval terlebih dahulu.",
-  video_version_purged: "Media Video Version ini sudah di-Purge, jadi Package-nya tidak bisa dijadwalkan.",
-  already_scheduled: "Versi Package ini sudah dijadwalkan atau sudah tayang. Muat ulang halaman untuk melihat jadwalnya.",
+  package_not_approved: "Paket posting ini belum disetujui, jadi belum bisa dijadwalkan. Selesaikan persetujuannya terlebih dahulu.",
+  video_version_purged: "Media Video Version ini sudah dihapus permanen, jadi paket postingnya tidak bisa dijadwalkan.",
+  already_scheduled: "Versi paket posting ini sudah dijadwalkan atau sudah tayang. Muat ulang halaman untuk melihat jadwalnya.",
   after_purge_deadline: "Waktu ini melewati batas hapus permanen video, 7 hari setelah pertama kali tayang. Pilih waktu yang lebih awal.",
   send_started: "Postingan ini sudah mulai dikirim atau siap diunggah, jadi perubahan jadwal tidak bisa diterima lagi.",
   schedule_ended: "Jadwal ini sudah ditahan, gagal dikirim, atau dibatalkan. Jadwalkan lagi paket postingnya.",
-  not_upload_ready: "Package ini tidak sedang menunggu unggah manual: belum waktunya, ditahan, atau buktinya sudah dicatat. Muat ulang halaman untuk melihat keadaan terbarunya.",
-  revalidation_failed: "Hak, klaim, Approval atau QC package ini tidak lagi berlaku, jadi paket tidak diberikan. Perbaiki penyebabnya, lalu jadwalkan lagi.",
+  not_upload_ready: "Paket posting ini tidak sedang menunggu unggah manual: belum waktunya, ditahan, atau buktinya sudah dicatat. Muat ulang halaman untuk melihat keadaan terbarunya.",
+  revalidation_failed: "Hak, klaim, persetujuan atau QC paket posting ini tidak lagi berlaku, jadi paketnya tidak bisa diunduh. Perbaiki penyebabnya, lalu jadwalkan lagi.",
   not_retryable: "Jadwal ini tidak bisa dicoba ulang dalam keadaannya sekarang. Muat ulang halaman untuk melihat keadaan terbarunya.",
   captioner_unavailable: "Draf caption dengan AI belum tersedia. Tulis caption sendiri.",
-  caption_claim_not_approved: "Caption menyebut klaim yang bukan Approved Claim berlaku untuk semua SKU di video ini. Pilih klaim dari daftar, atau tulis ulang caption.",
+  caption_claim_not_approved: "Caption menyebut klaim di luar klaim yang disetujui untuk semua SKU di video ini. Pilih klaim dari daftar, atau tulis ulang caption.",
   caption_provider_failed: "Penyedia AI menolak permintaan caption, dan caption Anda tidak berubah. Coba lagi, atau tulis caption sendiri.",
   caption_outcome_unknown:
     "Hasil draf caption belum pasti: penyedia mungkin sudah memprosesnya, tetapi caption tidak berubah. Cek biaya di penyedia sebelum mencoba lagi, karena setiap percobaan bisa dikenai biaya.",
@@ -113,10 +115,18 @@ export const brandRoleLabel: Record<string, string> = {
 export const brandRoleHint: Record<string, string> = {
   account_manager: "Membuat Campaign dan memegang brief.",
   editor: "Menyusun storyboard, menjalankan generasi, dan merakit video.",
-  qc_reviewer: "Memeriksa Take dan video akhir: PASS atau FAIL.",
-  publisher: "Menjadwalkan dan menerbitkan paket yang sudah disetujui.",
-  brand_approver: "Menyetujui atau meminta revisi paket publikasi.",
+  qc_reviewer: "Memeriksa Take dan video akhir: Lulus atau Gagal.",
+  publisher: "Menjadwalkan dan menayangkan paket posting yang sudah disetujui.",
+  brand_approver: "Menyetujui atau meminta revisi paket posting.",
   client_viewer: "Hanya melihat, tanpa mengubah apa pun.",
+};
+
+/** What each trade term means (GLOSSARY.md), shown once where a task first asks for one. */
+export const termHint = {
+  shot: "Shot adalah satu potongan adegan dengan durasi, visual, dan dialognya sendiri.",
+  take: "Take adalah satu hasil generasi atau klip impor untuk sebuah Shot.",
+  variant: "Variant adalah versi video dari pesan inti yang sama, dengan pembuka (hook) dan ajakan bertindak (CTA) yang berbeda.",
+  scene: "Scene adalah foto latar, misalnya dapur atau kafe, untuk membuat gambar awal Shot.",
 };
 
 export const invitationStatusLabel: Record<string, string> = {
@@ -131,7 +141,7 @@ const auditActions: Record<string, string> = {
   "auth.sign_in": "Masuk",
   "auth.sign_out": "Keluar",
   "brand.created": "Brand dibuat",
-  "brand_mandate.changed": "Brand Mandate diubah",
+  "brand_mandate.changed": "Aturan persetujuan Brand diubah",
   "campaign.created": "Campaign dibuat",
   "campaign.updated": "Campaign diubah",
   "brand_assignment.granted": "Peran Brand diberikan",
@@ -143,14 +153,14 @@ const auditActions: Record<string, string> = {
   "character.check_recorded": "Pemeriksaan Character dicatat",
   "character.created": "Character dibuat",
   "character.image_added": "Gambar Character ditambahkan",
-  "character.studies_requested": "Character Study dibuat",
-  "character.study_chosen": "Character Study dipilih",
+  "character.studies_requested": "Gambar uji Character dibuat",
+  "character.study_chosen": "Gambar uji Character dipilih",
   "character.study_voice_saved": "Preview suara disimpan",
   "character.version_locked": "Versi Character dikunci",
   "character.version_updated": "Identitas Character diubah",
-  "claim.created": "Approved Claim dibuat",
-  "claim.revoked": "Approved Claim dicabut",
-  "claim.versioned": "Versi Approved Claim dibuat",
+  "claim.created": "Klaim dibuat",
+  "claim.revoked": "Klaim dicabut",
+  "claim.versioned": "Versi klaim dibuat",
   "invitation.accepted": "Undangan diterima",
   "invitation.created": "Undangan dibuat",
   "invitation.issued": "Undangan Agency Admin dibuat",
@@ -162,29 +172,29 @@ const auditActions: Record<string, string> = {
   "product.created": "Product dibuat",
   "publication_package.caption_drafted": "Draf caption AI dibuat",
   "publication_package.caption_failed": "Draf caption AI gagal",
-  "publication_package.approved": "Publication Package disetujui",
-  "publication_package.created": "Publication Package dibuat",
-  "publication_package.edited": "Publication Package diubah",
-  "publication_package.revision_requested": "Revisi Publication Package diminta",
-  "publication_package.submitted": "Publication Package diajukan",
-  "publication_package.versioned": "Versi baru Publication Package dibuat",
+  "publication_package.approved": "Paket posting disetujui",
+  "publication_package.created": "Paket posting dibuat",
+  "publication_package.edited": "Paket posting diubah",
+  "publication_package.revision_requested": "Revisi paket posting diminta",
+  "publication_package.submitted": "Paket posting diajukan",
+  "publication_package.versioned": "Versi baru paket posting dibuat",
   "publication_intent.scheduled": "Publikasi dijadwalkan",
   "publication_intent.send_started": "Pengiriman ke Instagram dimulai",
   "publication_intent.sent": "Diterima Instagram",
   "publication_intent.upload_ready": "Siap diunggah manual",
   "manual_upload_proof.recorded": "Bukti unggah manual dicatat",
   "publication_intent.published": "Tayang di Instagram",
-  "publication_intent.held": "Publication Hold dipasang",
-  "purge.started": "Purge dimulai",
-  "purge.completed": "Purge selesai",
+  "publication_intent.held": "Posting ditahan",
+  "purge.started": "Penghapusan permanen dimulai",
+  "purge.completed": "Penghapusan permanen selesai",
   "publication_intent.failed": "Pengiriman ditolak",
   "publication_intent.uncertain": "Hasil pengiriman belum pasti",
   "publication_intent.reconciled": "Hasil pengiriman dicocokkan",
   "publication_intent.retry_requested": "Coba ulang diminta",
   "publication_intent.rescheduled": "Jadwal diubah",
   "publication_intent.cancelled": "Jadwal dibatalkan",
-  "takedown_task.created": "Takedown Task dibuat",
-  "takedown_task.completed": "Takedown Task selesai",
+  "takedown_task.created": "Posting harus diturunkan",
+  "takedown_task.completed": "Posting sudah diturunkan",
   "reference.downloaded": "Referensi diunduh",
   "reference.imported": "Referensi diimpor",
   "scene.created": "Scene dibuat",
@@ -202,8 +212,8 @@ const auditActions: Record<string, string> = {
   "take.reviewed": "Take diperiksa QC",
   "take.qc_held": "Take menunggu QC Reviewer",
   "take.selected": "Take dipilih",
-  "usage_grant.created": "Usage Grant dicatat",
-  "usage_grant.revoked": "Usage Grant dicabut",
+  "usage_grant.created": "Izin pakai dicatat",
+  "usage_grant.revoked": "Izin pakai dicabut",
   "user.agency_role_granted": "Peran Agency diberikan",
   "user.disabled": "Akun dinonaktifkan",
   "video_version.assembled": "Video Version dirakit",
@@ -224,16 +234,16 @@ export function auditActionLabel(action: string): string {
 
 /** The Brand area an audit route pattern belongs to: the segment after `{brandID}`. */
 const auditAreas: Record<string, string> = {
-  mandate: "Brand Mandate",
+  mandate: "aturan persetujuan Brand",
   products: "Product",
   skus: "SKU",
   scenes: "Scene",
   characters: "Character",
   voices: "Voice",
-  claims: "Approved Claim",
+  claims: "klaim yang disetujui",
   accounts: "akun Brand",
-  "publication-packages": "Publication Package",
-  "usage-grants": "Usage Grant",
+  "publication-packages": "paket posting",
+  "usage-grants": "izin pakai",
   campaigns: "Campaign",
   storyboards: "Storyboard",
   takes: "Take",
@@ -262,11 +272,11 @@ const characterChecks: Record<string, string> = {
 const channelNames: Record<string, string> = { instagram: "Instagram", tiktok: "TikTok" };
 
 const captionFailures: Record<string, string> = {
-  claims: "Draf caption AI menyebut klaim yang bukan Approved Claim berlaku, jadi tidak disimpan.",
+  claims: "Draf caption AI menyebut klaim di luar klaim yang disetujui, jadi tidak disimpan.",
   provider_failed: "Penyedia AI menolak permintaan draf caption.",
   outcome_unknown: "Hasil draf caption belum pasti; penyedia mungkin sudah memprosesnya.",
   invalid_caption: "Draf caption AI melanggar aturan caption, jadi tidak disimpan.",
-  not_draft: "Package sudah diajukan sebelum draf caption selesai, jadi draf tidak disimpan.",
+  not_draft: "Paket posting sudah diajukan sebelum draf caption selesai, jadi draf tidak disimpan.",
 };
 
 const generationSteps: Record<string, string> = { keyframe: "gambar awal", action: "aksi", talking: "bicara" };
@@ -276,7 +286,7 @@ const quoted = (name?: string) => (name ? ` \u201c${name}\u201d` : "");
 const role = (r?: string) => (r && (brandRoleLabel[r] ?? roleLabel[r])) || "yang dipilih";
 const created = (kind: string) => (m: Metadata) => `${kind}${quoted(m.name)} dibuat.`;
 
-/** What a Brand route in the audit trail was about, as a sentence: "Mencoba membuka Brand Mandate di Brand ID 15 tanpa izin." ("Tried to open the Brand Mandate in Brand ID 15 without permission.") The Brand ID is the evidence: the Brand may not exist. */
+/** What a Brand route in the audit trail was about, as a sentence: "Mencoba membuka aturan persetujuan Brand di Brand ID 15 tanpa izin." ("Tried to open the Brand approval rules in Brand ID 15 without permission.") The Brand ID is the evidence: the Brand may not exist. */
 function deniedDetail(m: Metadata, subjectId?: number | null): string {
   const parts = (m.route ?? "").split("/");
   const area = auditAreas[parts[parts.indexOf("{brandID}") + 1] ?? ""] ?? "data Brand";
@@ -294,17 +304,14 @@ const purgeScope = (scope?: string) => (scope === "video_version" ? "Video Versi
 
 /** Why a Publication Hold or Takedown Task exists, in words for a Publisher. */
 const holdReasons: Record<string, string> = {
-  usage_grant_expired: "Usage Grant sudah berakhir",
-  claim_revoked: "Approved Claim dicabut atau kedaluwarsa",
-  approval_withdrawn: "Approval ditarik",
+  usage_grant_expired: "Izin pakai sudah berakhir",
+  claim_revoked: "Klaim yang disetujui dicabut atau kedaluwarsa",
+  approval_withdrawn: "Persetujuan ditarik",
   qc_failed: "Final Video QC tidak lagi lulus",
   account_unavailable: "Akun Instagram tidak tersedia",
-  media_purged: "Media sudah di-Purge",
+  media_purged: "Media sudah dihapus permanen",
 };
 export const holdReason = (code: string) => holdReasons[code] ?? "Alasan lain";
-
-const wibFormat = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" });
-const wib = (iso: string) => `${wibFormat.format(new Date(iso))} WIB`;
 
 /** The sentence under an audit action's label. Never an id, a key or a route: an action without one shows nothing. */
 const auditDetails: Record<string, (m: Metadata, subjectId?: number | null) => string> = {
@@ -315,22 +322,22 @@ const auditDetails: Record<string, (m: Metadata, subjectId?: number | null) => s
   "brand_assignment.self_assigned": (m) => `Menetapkan diri sebagai ${role(m.role)}.`,
   "campaign.created": created("Campaign"),
   "campaign.updated": () => "Brief Campaign diperbarui.",
-  "brand_mandate.changed": (m) => `Brand Mandate versi ${m.previousVersion} diganti versi ${m.version}.`,
+  "brand_mandate.changed": (m) => `Aturan persetujuan Brand versi ${m.previousVersion} diganti versi ${m.version}.`,
   "character.check_recorded": (m) => `Pemeriksaan ${characterChecks[m.check ?? ""] ?? "Character"} dicatat.`,
   "character.created": created("Character"),
   "character.image_added": (m) => `Gambar${quoted(m.filename)} ditambahkan.`,
   "character.studies_requested": (m) =>
-    `${m.count ?? "Beberapa"} Study ${m.source?.startsWith("voice_") ? "suara" : "potret master"} diminta dari ${studySources[m.source ?? ""] ?? "Character"}.`,
-  "character.study_chosen": () => "Study dipilih sebagai potret master.",
+    `${m.count ?? "Beberapa"} ${m.source?.startsWith("voice_") ? "uji suara" : "gambar uji potret master"} diminta dari ${studySources[m.source ?? ""] ?? "Character"}.`,
+  "character.study_chosen": () => "Gambar uji dipilih sebagai potret master.",
   "character.study_voice_saved": () => "Preview suara disimpan sebagai Voice Version dan dicatat untuk pemeriksaan Voice Version.",
   "character.version_locked": (m) => `Versi ${m.version} dikunci.`,
   "character.version_updated": () => "Subjek, kata ganti, dan deskripsi fisik diperbarui.",
-  "claim.created": (m) => `Approved Claim versi ${m.version} dibuat.`,
-  "claim.versioned": (m) => `Approved Claim versi ${m.version} dibuat.`,
+  "claim.created": (m) => `Klaim versi ${m.version} dibuat.`,
+  "claim.versioned": (m) => `Klaim versi ${m.version} dibuat.`,
   "client.created": created("Client"),
   "client.renamed": (m) => `Client diganti nama menjadi${quoted(m.name)}.`,
   "client.retention_policy_changed": (m) =>
-    `Retention Policy: tanggal akhir kontrak ${m.oldContractEndDate || "kosong"} menjadi ${m.newContractEndDate || "kosong"}, masa simpan ${m.oldRetentionMonths || "kosong"} menjadi ${m.newRetentionMonths || "kosong"} bulan.`,
+    `Retention Policy: tanggal akhir kontrak ${m.oldContractEndDate ? calendarDate(m.oldContractEndDate) : "kosong"} menjadi ${m.newContractEndDate ? calendarDate(m.newContractEndDate) : "kosong"}, masa simpan ${m.oldRetentionMonths || "kosong"} menjadi ${m.newRetentionMonths || "kosong"} bulan.`,
   "invitation.created": (m) => `Undangan untuk ${m.email} sebagai ${role(m.role)}.`,
   "invitation.issued": () => "Undangan untuk Agency Admin pertama.",
   "invitation.revoked": (m) => `Undangan untuk ${m.email} sebagai ${role(m.role)} dibatalkan.`,
@@ -339,33 +346,33 @@ const auditDetails: Record<string, (m: Metadata, subjectId?: number | null) => s
   "brand_account.revoked": (m) => `Akses akun${quoted(m.handle ? "@" + m.handle : "")} dicabut: kembali ke manual.`,
   "brand_account.recorded": (m) => `Akun ${channelNames[m.channel ?? ""] ?? "Brand"}${quoted(m.handle ? "@" + m.handle : "")} dicatat secara manual.`,
   "product.created": created("Product"),
-  "publication_package.caption_drafted": (m) => `Draf caption versi ${m.version} dibuat AI${m.automatic === "true" ? " setelah video lolos Final Video QC" : " atas permintaan Editor"}.`,
+  "publication_package.caption_drafted": (m) => `Draf caption versi ${m.version} dibuat AI${m.automatic === "true" ? " setelah video lulus Final Video QC" : " atas permintaan Editor"}.`,
   "publication_package.caption_failed": (m) => captionFailures[m.code ?? ""] ?? "Draf caption AI tidak disimpan.",
   "publication_package.approved": (m) =>
-    `Versi ${m.version} disetujui menurut Brand Mandate versi ${m.mandateVersion}${m.completes === "true" ? ", dan persetujuan sudah lengkap" : ", dan menunggu persetujuan lain"}.`,
-  "publication_package.created": () => "Package dibuat setelah video lolos Final Video QC.",
+    `Versi ${m.version} disetujui menurut aturan persetujuan Brand versi ${m.mandateVersion}${m.completes === "true" ? ", dan persetujuan sudah lengkap" : ", dan menunggu persetujuan lain"}.`,
+  "publication_package.created": () => "Paket posting dibuat setelah video lulus Final Video QC.",
   "publication_package.edited": (m) => `Caption, klaim atau cover versi ${m.version} diubah.`,
-  "publication_package.revision_requested": (m) => `Revisi diminta untuk versi ${m.version} menurut Brand Mandate versi ${m.mandateVersion}. Versi ini tertahan.`,
+  "publication_package.revision_requested": (m) => `Revisi diminta untuk versi ${m.version} menurut aturan persetujuan Brand versi ${m.mandateVersion}. Versi ini tertahan.`,
   "publication_package.submitted": (m) => `Versi ${m.version} diajukan dan tidak bisa diubah lagi.`,
   "publication_package.versioned": (m) => `Perubahan setelah pengajuan disimpan sebagai versi ${m.version}.`,
   "publication_intent.scheduled": () => "Publikasi dijadwalkan pada waktu setempat yang dipilih.",
   "publication_intent.send_started": () => "Percobaan pengiriman dicatat sebelum Instagram dihubungi.",
   "publication_intent.sent": () => "Instagram menerima kiriman dan sedang memprosesnya.",
-  "publication_intent.upload_ready": () => "Paket unggah disiapkan setelah hak dan klaim diperiksa ulang. Belum ada yang tayang sampai Publisher mencatat bukti.",
+  "publication_intent.upload_ready": () => "Paket posting siap diunggah setelah hak dan klaim diperiksa ulang. Belum ada yang tayang sampai Publisher mencatat bukti.",
   "manual_upload_proof.recorded": () => "Publisher mencatat tautan dan waktu posting. Postingan dianggap tayang berdasarkan bukti ini.",
   "publication_intent.published": () => "Instagram mengonfirmasi bahwa Reel sudah tayang.",
-  "purge.started": (m) => `Purge ${purgeScope(m.scope)} dimulai: ${m.objects} file akan dihapus.`,
-  "purge.completed": (m) => `Purge ${purgeScope(m.scope)} selesai: ${m.objects} file dihapus. Catatan tetap tersimpan.`,
+  "purge.started": (m) => `Penghapusan permanen ${purgeScope(m.scope)} dimulai: ${m.objects} file akan dihapus.`,
+  "purge.completed": (m) => `Penghapusan permanen ${purgeScope(m.scope)} selesai: ${m.objects} file dihapus. Catatan tetap tersimpan.`,
   "publication_intent.held": (m) => `Ditahan: ${(m.reasons ?? "").split(",").filter(Boolean).map((r) => holdReason(r)).join(", ") || "alasan lain"}.`,
   "publication_intent.failed": () => "Instagram menolak kiriman. Tidak ada yang tayang.",
   "publication_intent.uncertain": () => "Instagram tidak menjawab. Hasilnya dicocokkan lebih dulu sebelum ada percobaan lain.",
   "publication_intent.reconciled": () => "Status kiriman dicocokkan dengan Instagram.",
   "publication_intent.retry_requested": () => "Publisher meminta percobaan ulang setelah hasil sebelumnya dicocokkan.",
-  "publication_intent.rescheduled": (m) => (m.from && m.scheduled_at ? `Dipindah dari ${wib(m.from)} ke ${wib(m.scheduled_at)}.` : ""),
-  "publication_intent.cancelled": (m) => (m.scheduled_at ? `Jadwal ${wib(m.scheduled_at)} dibatalkan sebelum ada yang dikirim.` : ""),
+  "publication_intent.rescheduled": (m) => (m.from && m.scheduled_at ? `Dipindah dari ${wibDateTime(m.from)} ke ${wibDateTime(m.scheduled_at)}.` : ""),
+  "publication_intent.cancelled": (m) => (m.scheduled_at ? `Jadwal ${wibDateTime(m.scheduled_at)} dibatalkan sebelum ada yang dikirim.` : ""),
   "takedown_task.created": (m) =>
     (m.reasons ?? "").split(",").includes("media_purged")
-      ? "Agency Admin meminta postingan diturunkan karena media di-Purge. Platform tidak menghapus postingan."
+      ? "Agency Admin meminta postingan diturunkan karena medianya dihapus permanen. Platform tidak menghapus postingan."
       : "Material yang sudah tayang kehilangan hak atau klaim. Platform tidak menghapus postingan.",
   "takedown_task.completed": () => "Postingan diturunkan secara manual dan tugas ditandai selesai.",
   "reference.downloaded": (m) => `Referensi SKU versi ${m.version} diunduh.`,
@@ -381,8 +388,8 @@ const auditDetails: Record<string, (m: Metadata, subjectId?: number | null) => s
   "take.imported": (m) => `Take${quoted(m.filename)} diimpor.`,
   "take.reviewed": reviewedDetail("Take"),
   "take.selected": () => "Take dipilih untuk dirakit.",
-  "usage_grant.created": (m) => `Izin ${m.assetKind === "voice" ? "Voice" : "Character"} dicatat.`,
-  "usage_grant.revoked": (m) => `Izin ${m.assetKind === "voice" ? "Voice" : "Character"} dicabut.`,
+  "usage_grant.created": (m) => `Izin pakai ${m.assetKind === "voice" ? "Voice" : "Character"} dicatat.`,
+  "usage_grant.revoked": (m) => `Izin pakai ${m.assetKind === "voice" ? "Voice" : "Character"} dicabut.`,
   "user.agency_role_granted": (m) => `Peran Agency: ${role(m.agencyRole)}.`,
   "video_version.assembled": (m) => `Video Version ${m.version} dirakit.`,
   "video_version.assembly_failed": () => "Perakitan gagal.",

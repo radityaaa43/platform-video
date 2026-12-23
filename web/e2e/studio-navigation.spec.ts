@@ -59,8 +59,8 @@ for (const colorScheme of ["light", "dark"] as const) {
         [`${base}/scenes`, "Scene"],
         [`${base}/characters`, "Character"],
         [`${base}/voices`, "Voice"],
-        [`${base}/claims`, "Approved Claim"],
-        [`${base}/usage-grants`, "Usage Grant"],
+        [`${base}/claims`, "Klaim yang disetujui"],
+        [`${base}/usage-grants`, "Izin pakai"],
         [`${base}/settings`, "Pengaturan Brand"],
         [`${base}/posts/999999`, "Publikasi"], // an error page keeps the menu too
       ] as const) {

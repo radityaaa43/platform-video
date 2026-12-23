@@ -8,6 +8,7 @@ import { PageHeader } from "@/design-system/components/page-header";
 import { Field, FieldLabel } from "@/design-system/ui/field";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/design-system/ui/select";
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/design-system/ui/table";
+import { dateTimeSeconds } from "@/lib/format";
 import { auditActionLabel, auditDetail } from "@/messages";
 
 const number = (v: string | null) => (v ? Number(v) : undefined);
@@ -22,8 +23,6 @@ export async function auditLoader({ request }: LoaderFunctionArgs) {
   if (!data) throw new Response(null, { status: response.status });
   return data;
 }
-
-const when = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "medium" });
 
 function FilterSelect({ id, label, param, items }: { id: string; label: string; param: string; items: { label: string; value: string | null }[] }) {
   const [params, setParams] = useSearchParams();
@@ -108,10 +107,10 @@ export function AuditPage() {
             <TableBody>
               {page.events.map((e) => (
                 <TableRow key={e.id}>
-                  <TableCell className="align-top max-md:hidden">{when.format(new Date(e.createdAt))}</TableCell>
+                  <TableCell className="align-top max-md:hidden">{dateTimeSeconds(e.createdAt)}</TableCell>
                   <TableCell className="align-top whitespace-normal">
                     <div className="flex flex-col gap-1">
-                      <span className="text-xs text-muted-foreground md:hidden">{when.format(new Date(e.createdAt))}</span>
+                      <span className="text-xs text-muted-foreground md:hidden">{dateTimeSeconds(e.createdAt)}</span>
                       <Badge variant={e.action === "access.denied" ? "destructive" : "outline"} className="self-start">
                         {auditActionLabel(e.action)}
                       </Badge>

@@ -15,6 +15,8 @@ import { Checkbox } from "@/design-system/ui/checkbox";
 import { Dialog, DialogClose, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/design-system/ui/dialog";
 import { Field, FieldLabel, FieldSet } from "@/design-system/ui/field";
 import { Toggle } from "@/design-system/ui/toggle";
+import { shortDateTime } from "@/lib/format";
+import { termHint } from "@/messages";
 import { ShotLimit } from "@/routes/generation-limit";
 import { failReasons, heldLine } from "@/routes/qc-form";
 import { roleLabels, type Shot } from "@/routes/storyboard-form";
@@ -35,7 +37,6 @@ const refusals: Record<number, string> = {
   409: "Hanya Take dengan QC lulus yang bisa dipilih.",
 };
 const sourceLabels = { generated: "Dihasilkan Provider", imported: "Footage berlisensi" } as const;
-const time = new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
 /** The other Variants' versions listing the Take's Shot that do not use the Take yet: where it can also be used. */
 export const otherVariantChoices = (others: OtherVariant[], take: Pick<Take, "id" | "shotId">) =>
@@ -160,7 +161,7 @@ function TakeTile({
       player={playing ? <VideoPlayer label={label} src={`/api/v1/brands/${brandId}/takes/${take.id}/stream`} poster={take.posterUrl} autoPlay /> : undefined}
       meta={
         <>
-          {`${sourceLabels[take.source]}, ${time.format(new Date(take.createdAt))}`}
+          {`${sourceLabels[take.source]}, ${shortDateTime(take.createdAt)}`}
           {[...failReasons(take), heldLine(take.qcHeld)].filter(Boolean).map((r) => (
             <span key={r} className="block">
               {r}
@@ -172,7 +173,7 @@ function TakeTile({
         <>
           {take.selected ? <StatusBadge tone="info">Selected Take</StatusBadge> : null}
           <StatusBadge tone={qc.tone}>{qc.label}</StatusBadge>
-          {available ? null : <StatusBadge tone="neutral">Media sudah di-Purge</StatusBadge>}
+          {available ? null : <StatusBadge tone="neutral">Media sudah dihapus permanen</StatusBadge>}
         </>
       }
       actions={
@@ -304,11 +305,11 @@ export function TakeSelection({ brandId, versionId, production, shots, canManage
   const groups = shots
     .map((shot) => ({ shot, takes: production.takes.filter((t) => t.shotId === shot.id && t.kind === "video") }))
     .filter((g) => g.takes.length > 0);
-  if (groups.length === 0) return <EmptyState title="Belum ada Take" description="Take muncul di sini setelah gambar awal Shot lulus QC dan videonya selesai dibuat." />;
+  if (groups.length === 0) return <EmptyState title="Belum ada Take" description={`${termHint.take} Take muncul di sini setelah gambar awal Shot lulus QC dan videonya selesai dibuat.`} />;
   return (
     <Section title="Selected Take">
       <p className="text-meta text-muted-foreground">
-        Hanya Take dengan QC lulus yang bisa dipilih. Tandai dua Take dengan Bandingkan untuk memutarnya berdampingan.
+        {termHint.take} Hanya Take dengan QC lulus yang bisa dipilih. Tandai dua Take dengan Bandingkan untuk memutarnya berdampingan.
       </p>
       <div className="flex flex-col gap-6">
         {groups.map(({ shot, takes }) => (

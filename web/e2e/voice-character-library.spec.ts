@@ -282,8 +282,8 @@ test("an Account Manager builds a Voice and a Character, passes the five checks 
   });
 
   await test.step("a Usage Grant names its Voice, not its id", async () => {
-    await m.getByRole("navigation", { name: "Klaim & izin" }).getByRole("link", { name: "Usage Grant" }).click();
-    await m.getByRole("button", { name: "Catat Usage Grant" }).click();
+    await m.getByRole("navigation", { name: "Klaim & izin" }).getByRole("link", { name: "Izin pakai" }).click();
+    await m.getByRole("button", { name: "Catat izin pakai" }).click();
     const dialog = m.getByRole("dialog");
     await dialog.getByRole("radio", { name: "Voice (suara)" }).click();
     await dialog.getByLabel("Nama Voice").click();
@@ -293,7 +293,7 @@ test("an Account Manager builds a Voice and a Character, passes the five checks 
     await dialog.getByLabel("Lingkup izin").fill("Iklan skincare");
     await dialog.getByLabel("Berlaku mulai").fill("2020-01-01T00:00");
     await dialog.getByLabel("Berlaku sampai").fill("2099-01-01T00:00");
-    await dialog.getByRole("button", { name: "Simpan Usage Grant" }).click();
+    await dialog.getByRole("button", { name: "Simpan izin pakai" }).click();
     await expect(dialog).toBeHidden();
     const grant = m.getByRole("listitem").filter({ hasText: "Suara Agency" }).first();
     await expect(grant).toContainText("Voice (suara)");

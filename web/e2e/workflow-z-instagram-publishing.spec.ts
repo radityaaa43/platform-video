@@ -122,12 +122,12 @@ test("the Account Manager is refused a time that has passed, then schedules the 
   await expect(schedule(p).getByText("Belum ada jadwal")).toBeVisible();
   await p.getByRole("button", { name: "Jadwalkan", exact: true }).click();
   const dialog = p.getByRole("dialog", { name: "Jadwalkan publikasi" });
-  await expect(dialog.getByRole("combobox", { name: "Package" })).toContainText(`Instagram ${handle}, ${message}`);
+  await expect(dialog.getByRole("combobox", { name: "Paket posting" })).toContainText(`Instagram ${handle}, ${message}`);
   await expect(dialog.getByRole("combobox", { name: "Zona waktu" })).toContainText("WIB");
 
   await dialog.getByRole("button", { name: "Jadwalkan" }).click();
   const when = dialog.getByLabel("Tanggal dan jam");
-  await expect(when).toHaveAccessibleDescription(/Pilih package, tanggal dan jam yang belum lewat\./);
+  await expect(when).toHaveAccessibleDescription(/Pilih paket posting, tanggal dan jam yang belum lewat\./);
   await expect(when).toHaveAttribute("aria-invalid", "true");
   await expectNoAxeViolations(p);
   await shot(p, "schedule-error-1440");
@@ -197,9 +197,9 @@ test("the Account Manager moves the schedule, cancels it, then schedules the pac
   await expect(row.getByText("Dibatalkan")).toBeVisible();
   await expect(row.getByRole("button")).toHaveCount(0);
 
-  await p.getByRole("region", { name: "Publication Package", exact: true }).getByRole("button", { name: `Jadwalkan Instagram ${handle}, ${message}` }).click();
+  await p.getByRole("region", { name: "Paket posting", exact: true }).getByRole("button", { name: `Jadwalkan Instagram ${handle}, ${message}` }).click();
   const again = p.getByRole("dialog", { name: "Jadwalkan publikasi" });
-  await expect(again.getByRole("combobox", { name: "Package" })).toContainText(`Instagram ${handle}, ${message}`);
+  await expect(again.getByRole("combobox", { name: "Paket posting" })).toContainText(`Instagram ${handle}, ${message}`);
   await again.getByLabel("Tanggal dan jam").fill("2027-03-01T10:00");
   await again.getByRole("button", { name: "Jadwalkan" }).click();
   await expect(again).toHaveCount(0);

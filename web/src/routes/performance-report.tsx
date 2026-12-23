@@ -8,7 +8,8 @@ import { StatGrid, StatTile } from "@/design-system/components/stat-tile";
 import { Button } from "@/design-system/ui/button";
 import { Field, FieldLabel } from "@/design-system/ui/field";
 import { Input } from "@/design-system/ui/input";
-import { metricLabel, metricValue } from "@/routes/post-form";
+import { dateTime, number, wibDate } from "@/lib/format";
+import { metricLabel } from "@/routes/post-form";
 import { periodLabel, readPeriod, type Period } from "@/routes/performance-report-form";
 import { channelLabel } from "@/routes/publication-form";
 
@@ -23,12 +24,8 @@ export async function performanceReportLoader({ params, request }: LoaderFunctio
   return { ...data, selected };
 }
 
-const dayFormat = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeZone: "Asia/Jakarta" });
-const whenFormat = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short" });
-/** A moment as the Jakarta day it fell on, the same calendar the period is read in. */
-const day = (iso: string) => dayFormat.format(new Date(iso));
 /** A period's date (YYYY-MM-DD); noon keeps it on its own day whatever the zone. */
-const periodDay = (date: string) => dayFormat.format(new Date(`${date}T12:00:00+07:00`));
+const periodDay = (date: string) => wibDate(`${date}T12:00:00+07:00`);
 const isLink = (id: string) => /^https:\/\//.test(id);
 
 const presets: Exclude<Period, "custom">[] = ["7d", "30d", "month"];
@@ -96,11 +93,11 @@ export function PerformanceReportPage() {
                 <h3 className="font-semibold">{channelLabel[c.channel]}</h3>
                 <div className="flex flex-col divide-y">
                   {c.posts.map((p) => (
-                    <article key={p.id} aria-label={`${channelLabel[p.channel]} @${p.handle}, tayang ${day(p.publishedAt)}`} className="flex flex-col gap-3 py-4 first:pt-0 last:pb-0">
+                    <article key={p.id} aria-label={`${channelLabel[p.channel]} @${p.handle}, tayang ${wibDate(p.publishedAt)}`} className="flex flex-col gap-3 py-4 first:pt-0 last:pb-0">
                       <p className="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-meta text-muted-foreground">
                         <span className="font-semibold text-foreground">@{p.handle}</span>
-                        <span>Tayang {day(p.publishedAt)}</span>
-                        {p.lastSyncedAt && <span>Sinkron terakhir {whenFormat.format(new Date(p.lastSyncedAt))}</span>}
+                        <span>Tayang {wibDate(p.publishedAt)}</span>
+                        {p.lastSyncedAt && <span>Sinkron terakhir {dateTime(p.lastSyncedAt)}</span>}
                         {isLink(p.externalPostId) ? (
                           <a href={p.externalPostId} target="_blank" rel="noreferrer" className="inline-flex items-center text-primary underline underline-offset-4 max-md:min-h-11">
                             Buka postingan<span className="sr-only"> {channelLabel[p.channel]} @{p.handle}</span>
@@ -114,9 +111,9 @@ export function PerformanceReportPage() {
                           <StatTile
                             key={metric}
                             label={metricLabel[metric]}
-                            value={reading?.value == null ? undefined : `${metricValue(reading.value)}${metric === "completion_rate" ? "%" : ""}`}
+                            value={reading?.value == null ? undefined : `${number(reading.value)}${metric === "completion_rate" ? "%" : ""}`}
                             unavailable="Belum tersedia"
-                            hint={reading ? `${reading.source === "manual" ? "Manual" : "API"}, diukur ${whenFormat.format(new Date(reading.measuredAt))}` : "Belum ada pembacaan pada periode ini"}
+                            hint={reading ? `${reading.source === "manual" ? "Manual" : "API"}, diukur ${dateTime(reading.measuredAt)}` : "Belum ada pembacaan pada periode ini"}
                           />
                         ))}
                       </StatGrid>

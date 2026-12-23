@@ -414,7 +414,7 @@ test("with Segregation of Duties on, a QC Reviewer cannot review a Take they cre
   const mandate = async (on: boolean) => {
     const m = await newPerson(browser, managerEmail);
     await m.goto(`/brands/${brandId}/settings`);
-    const sod = m.getByRole("switch", { name: "Segregation of Duties" });
+    const sod = m.getByRole("switch", { name: "Pemeriksa tidak boleh menilai hasilnya sendiri" });
     if ((await sod.isChecked()) !== on) await sod.click();
     await m.getByRole("button", { name: "Simpan sebagai versi baru" }).click();
     await expect(m.getByText(/Versi \d+ tersimpan dan berlaku sekarang\./)).toBeVisible();

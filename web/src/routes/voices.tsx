@@ -8,6 +8,7 @@ import { PageHeader } from "@/design-system/components/page-header";
 import { Section } from "@/design-system/components/section";
 import { StatusBadge } from "@/design-system/components/status-badge";
 import { Button, buttonVariants } from "@/design-system/ui/button";
+import { dateTime, fileSize } from "@/lib/format";
 import { FormDialog, type FieldSpec, type FormResult } from "@/routes/library-dialog";
 import { audioMessages, fileFailure, pickFile, uploadBody } from "@/routes/library-upload";
 import { NameDialog, invalidNameResult, nameFailure, readName, type NameResult } from "@/routes/name-dialog";
@@ -46,10 +47,6 @@ export async function voicesAction({ params, request }: ActionFunctionArgs): Pro
   if (!error) return { ok: true };
   return error.error === "invalid_input" ? fileFailure("invalid_input", audioMessages, "language") : fileFailure(error.error, audioMessages);
 }
-
-const dateTime = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short" });
-const number = new Intl.NumberFormat("id-ID", { maximumFractionDigits: 1 });
-const formatSize = (bytes: number) => (bytes < 1024 * 1024 ? `${number.format(bytes / 1024)} KB` : `${number.format(bytes / 1024 / 1024)} MB`);
 
 const voiceIdMessage = "Isi ElevenLabs voice ID dengan minimal 16 huruf, angka, - atau _ tanpa spasi, misalnya 21m00Tcm4TlvDq8ikWAM.";
 
@@ -154,7 +151,7 @@ export function VoicesPage() {
                     meta={
                       <>
                         <span className="block">
-                          Bahasa {ver.language}, <span className="break-words">{ver.filename}</span>, {formatSize(ver.size)}
+                          Bahasa {ver.language}, <span className="break-words">{ver.filename}</span>, {fileSize(ver.size)}
                         </span>
                         <span className="block">
                           {ver.providerVoiceId ? (
@@ -166,7 +163,7 @@ export function VoicesPage() {
                           )}
                         </span>
                         <span className="block">
-                          Disimpan {ver.createdBy ? <>oleh <span className="break-all">{ver.createdBy}</span> </> : null}pada {dateTime.format(new Date(ver.createdAt))}
+                          Disimpan {ver.createdBy ? <>oleh <span className="break-all">{ver.createdBy}</span> </> : null}pada {dateTime(ver.createdAt)}
                         </span>
                         {ver.purgeState === "available" ? (
                           <audio
@@ -178,7 +175,7 @@ export function VoicesPage() {
                           />
                         ) : (
                           <span className="mt-2 block">
-                            <StatusBadge tone="neutral">Media sudah di-Purge</StatusBadge>
+                            <StatusBadge tone="neutral">Media sudah dihapus permanen</StatusBadge>
                           </span>
                         )}
                       </>

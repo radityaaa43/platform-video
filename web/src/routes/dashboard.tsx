@@ -17,10 +17,9 @@ import { Progress } from "@/design-system/ui/progress";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/design-system/ui/select";
 import { Switch } from "@/design-system/ui/switch";
 import { dashboardQuery, dashboardSearch } from "@/lib/dashboard-filter";
-import { money } from "@/lib/money";
+import { calendarDate, money } from "@/lib/format";
 import { groupWork, workLink, type WorkGroup, type WorkItem } from "@/lib/work-groups";
 import type { appLoader } from "@/routes/app-layout";
-import { formatDeadline } from "@/routes/campaign-form";
 import { channelLabel } from "@/routes/publication-form";
 
 /** Rows shown before "Lihat semua". */
@@ -41,7 +40,7 @@ const phrase = (i: WorkItem, n: number) => {
     case "notification":
       return `${n} batas generasi tercapai`;
     case "purge_overdue":
-      return `${n} Video Version melewati Purge Deadline, belum di-Purge`;
+      return `${n} Video Version melewati batas hapus permanen`;
     case "campaign_without_storyboard":
       return "Belum ada Storyboard";
     case "take_to_select":
@@ -196,7 +195,7 @@ function CampaignSection({ board, brands, query }: { board: Board | null; brands
             <FieldLabel htmlFor="dashboard-held" className="font-normal">
               Hanya Campaign dengan materi tertahan
             </FieldLabel>
-            <FieldDescription>Publication Hold atau Takedown Task yang masih terbuka.</FieldDescription>
+            <FieldDescription>Ada posting yang ditahan atau harus diturunkan.</FieldDescription>
           </FieldContent>
         </Field>
       </div>
@@ -207,10 +206,10 @@ function CampaignSection({ board, brands, query }: { board: Board | null; brands
             <StatTile
               label="Deliverable disetujui"
               value={board.totals.approvedDeliverables}
-              hint="Satu per Variant, berapa pun paket dan channel-nya"
+              hint="Satu per Variant, berapa pun paket posting dan channel-nya"
               to={`/dashboard/deliverables${search}`}
             />
-            <StatTile label="Post terbit" value={board.totals.publishedPosts} hint="Dihitung terpisah dari Deliverable" to={`/dashboard/posts${search}`} />
+            <StatTile label="Post tayang" value={board.totals.publishedPosts} hint="Dihitung terpisah dari Deliverable" to={`/dashboard/posts${search}`} />
           </StatGrid>
           {board.campaigns.length ? (
             <DataList>
@@ -219,7 +218,7 @@ function CampaignSection({ board, brands, query }: { board: Board | null; brands
                   key={c.id}
                   to={`/brands/${c.brandId}/campaigns/${c.id}`}
                   title={c.name}
-                  meta={`${c.clientName}, ${c.brandName}, tenggat ${formatDeadline(c.deadline)}, ${c.deliverablesDelivered} dari ${c.deliverableTarget} Deliverable`}
+                  meta={`${c.clientName}, ${c.brandName}, tenggat ${calendarDate(c.deadline)}, ${c.deliverablesDelivered} dari ${c.deliverableTarget} Deliverable`}
                   trailing={
                     <>
                       {c.held ? <Badge variant="warning">Materi tertahan</Badge> : null}

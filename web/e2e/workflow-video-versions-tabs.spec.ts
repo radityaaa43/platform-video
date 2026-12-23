@@ -73,7 +73,7 @@ test("the default tab is the current stage of the version", async ({ browser }) 
   await openStoryboard(e);
 
   // Variant 1 has a Video Version: its stage is Video or later (Paket), never Shot or Produksi.
-  expect(["Video", "Paket"]).toContain(await expectOpensOnCurrentStage(e));
+  expect(["Video", "Paket posting"]).toContain(await expectOpensOnCurrentStage(e));
   await expect(e.getByRole("region", { name: "Linimasa" })).toHaveCount(0);
 
   // Variant 2 is locked and produced with no video yet: a stage before Video.

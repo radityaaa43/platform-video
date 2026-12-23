@@ -19,11 +19,12 @@ import { Field, FieldDescription, FieldError, FieldLabel } from "@/design-system
 import { toast } from "@/design-system/ui/sonner";
 import { Textarea } from "@/design-system/ui/textarea";
 import { useIsMobile } from "@/hooks/use-mobile";
+import { dateTime, list, seconds } from "@/lib/format";
 import { errorMessage, refusal } from "@/messages";
 import type { appLoader } from "@/routes/app-layout";
 import { chosen, decisionLabel, policyLabel, readDecision, seenDraft, seenVersion, videoOutcome, type DecisionResult } from "@/routes/approval-form";
 import { UnselectedNotice, useUnselected, type BrandMandate } from "@/routes/mandate-selection";
-import { accountName, accountNames, byAccount, captionSourceLabel, coverSeconds, listFormat, packageLink, type PublicationPackage } from "@/routes/publication-form";
+import { accountName, accountNames, byAccount, captionSourceLabel, packageLink, type PublicationPackage } from "@/routes/publication-form";
 import { roleLabels } from "@/routes/storyboard-form";
 
 export async function approvalLoader({ params }: LoaderFunctionArgs) {
@@ -59,8 +60,6 @@ export async function approvalAction({ params, request }: ActionFunctionArgs): P
   if (response.status === 401) throw redirect("/login");
   return data ? videoOutcome(body.decision, data.results) : refusal(error?.error, "comment");
 }
-
-const when = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short" });
 
 /** One video with every account it is for. The Editor submits all its drafts here and the Brand Approver decides on them once; either may leave an account out. No cost is shown. */
 export function ApprovalPage() {
@@ -171,7 +170,7 @@ function VideoReview() {
           <DialogHeader>
             <DialogTitle>{toDecide.length > 1 ? `Setujui ${toDecide.length} paket posting ini?` : "Setujui paket posting ini?"}</DialogTitle>
             <DialogDescription>
-              {`Anda menyetujui ${listFormat.format(toDecide.map((x) => `versi ${x.version} untuk ${accountName(x)}`))}. Keputusan ini tidak bisa dibatalkan.`}
+              {`Anda menyetujui ${list(toDecide.map((x) => `versi ${x.version} untuk ${accountName(x)}`))}. Keputusan ini tidak bisa dibatalkan.`}
               {left.length > 0 ? ` ${accountNames(left)} tidak ikut dan tetap menunggu keputusan.` : null}
             </DialogDescription>
           </DialogHeader>
@@ -210,14 +209,14 @@ function Account({ pack, picked, onPick }: { pack: PublicationPackage; picked: b
       <p className={pack.caption ? "whitespace-pre-line break-words" : "text-muted-foreground"}>{pack.caption || "Belum ada caption"}</p>
       <DetailList
         items={[
-          { label: "Cover", value: `Detik ke-${coverSeconds(pack.coverMs)}` },
+          { label: "Cover", value: `Detik ke-${seconds(pack.coverMs)}` },
           { label: "Sumber caption", value: captionSourceLabel[pack.captionSource] },
-          { label: "Approved Claim yang dikutip", value: pack.claims.length ? pack.claims.map((c) => c.text).join("; ") : "Tidak ada" },
+          { label: "Klaim disetujui yang dikutip", value: pack.claims.length ? pack.claims.map((c) => c.text).join("; ") : "Tidak ada" },
           ...(approval
             ? [
                 {
                   label: "Aturan",
-                  value: approval.state === "not_required" ? "Tidak wajib disetujui Brand saat diajukan" : `${policyLabel[approval.policy]} (Brand Mandate versi ${approval.mandateVersion})`,
+                  value: approval.state === "not_required" ? "Tidak wajib disetujui Brand saat diajukan" : `${policyLabel[approval.policy]} (Aturan persetujuan Brand versi ${approval.mandateVersion})`,
                 },
               ]
             : []),
@@ -238,7 +237,7 @@ function Account({ pack, picked, onPick }: { pack: PublicationPackage; picked: b
                 <DataListRow
                   key={`${d.approver}-${d.decidedAt}`}
                   title={d.approver}
-                  meta={d.comment ? `${d.comment} (${when.format(new Date(d.decidedAt))})` : when.format(new Date(d.decidedAt))}
+                  meta={d.comment ? `${d.comment} (${dateTime(d.decidedAt)})` : dateTime(d.decidedAt)}
                   trailing={<StatusBadge tone={d.decision === "approved" ? "pass" : "fail"}>{decisionLabel[d.decision]}</StatusBadge>}
                 />
               ))}

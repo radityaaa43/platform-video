@@ -45,7 +45,7 @@ test("an Account Manager runs the lip-sync test, plays the clip and chooses it a
   test.slow(); // the worker speaks the line and renders the clip through the fake Providers
   const manager = await newPerson(browser, "manager@katalog.test");
   const m = manager.page;
-  const studies = m.getByRole("region", { name: "Character Study", exact: true });
+  const studies = m.getByRole("region", { name: "Gambar uji Character", exact: true });
 
   await test.step("a draft Character with a master portrait is ready for the lip-sync test", async () => {
     await m.goto("/brands");
@@ -65,26 +65,26 @@ test("an Account Manager runs the lip-sync test, plays the clip and chooses it a
     await studies.getByRole("button", { name: "Uji lip-sync" }).click();
     const dialog = m.getByRole("dialog");
     await expect(dialog).toContainText("kalimat uji Langkah 05 dalam bahasa Voice Version");
-    await expect(dialog).toContainText(/Perkiraan biaya .+ per Study, .+ untuk 4 Study\./);
+    await expect(dialog).toContainText(/Perkiraan biaya .+ per video uji, .+ untuk 4 video uji\./);
     await choose(m, "Voice Version", /Nadia Indonesia, versi 1 \(id-ID\)/);
-    await expect(dialog.getByRole("combobox", { name: "Still" })).toContainText("Potret master");
+    await expect(dialog.getByRole("combobox", { name: "Gambar" })).toContainText("Potret master");
     await expectNoAxeViolations(m);
-    await dialog.getByRole("button", { name: "Buat Study" }).click();
+    await dialog.getByRole("button", { name: "Buat video uji" }).click();
     await expect(dialog).toBeHidden();
     await expect(studies.getByRole("listitem").filter({ hasText: "Uji lip-sync (Langkah 05)" })).toBeVisible();
   });
 
   await test.step("the clip finishes and plays in place", async () => {
-    await expect(studies.getByRole("button", { name: "Pilih sebagai bukti lip-sync: Study 1" })).toBeVisible({ timeout: 60_000 });
-    await studies.getByRole("button", { name: "Putar Study 1" }).click();
-    await expect(studies.getByLabel("Study 1", { exact: true })).toBeVisible();
+    await expect(studies.getByRole("button", { name: "Pilih sebagai bukti lip-sync: Video uji 1" })).toBeVisible({ timeout: 60_000 });
+    await studies.getByRole("button", { name: "Putar Video uji 1" }).click();
+    await expect(studies.getByLabel("Video uji 1", { exact: true })).toBeVisible();
     await expectNoHorizontalOverflow(m);
     await expectNoAxeViolations(m);
   });
 
   await test.step("choosing the clip records it as the lip-sync gate evidence", async () => {
-    await studies.getByRole("button", { name: "Pilih sebagai bukti lip-sync: Study 1" }).click();
-    await expect(studies.getByRole("listitem").filter({ hasText: "Study 1" }).getByText("Bukti lip-sync", { exact: true })).toBeVisible();
+    await studies.getByRole("button", { name: "Pilih sebagai bukti lip-sync: Video uji 1" }).click();
+    await expect(studies.getByRole("listitem").filter({ hasText: "Video uji 1" }).getByText("Bukti lip-sync", { exact: true })).toBeVisible();
     await expect(m.getByRole("button", { name: "Catat ulang Uji lip-sync" })).toBeVisible();
     await expect(m.getByRole("link", { name: /^study-\d+\.mp4$/ })).toBeVisible();
     await expectNoAxeViolations(m);

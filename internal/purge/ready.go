@@ -10,7 +10,7 @@ import (
 	"github.com/radityaaa43/platform-video/internal/db"
 )
 
-// ReasonRetentionEnded is why a Brand is on the "Siap di-Purge" list: its Client's Retention Policy has passed. A Video Version's reason is
+// ReasonRetentionEnded is why a Brand is on the "Siap dihapus permanen" list: its Client's Retention Policy has passed. A Video Version's reason is
 // its Stage (StageDay5 or StageOverdue).
 const ReasonRetentionEnded = "retention_ended"
 

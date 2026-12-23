@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { fieldValue, metricsErrors, metricValue, readMetrics } from "@/routes/post-form";
+import { fieldValue, metricsErrors, readMetrics } from "@/routes/post-form";
 
 const now = new Date("2026-12-14T09:00:00Z");
 const form = (entries: Record<string, string>) => {
@@ -40,10 +40,8 @@ describe("metricsErrors", () => {
   });
 });
 
-describe("number display", () => {
+describe("fieldValue", () => {
   it("reads a value with a comma and gives an unavailable one an empty field", () => {
-    expect(metricValue(45.5)).toBe("45,5");
-    expect(metricValue(0)).toBe("0");
     expect(fieldValue(45.5)).toBe("45,5");
     expect(fieldValue(0)).toBe("0");
     expect(fieldValue(null)).toBe("");

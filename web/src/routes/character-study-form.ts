@@ -35,8 +35,8 @@ export const maxStudies = 4;
 export async function generateStudies(path: { brandId: number; characterId: number; version: number }, form: FormData): Promise<FormResult> {
   const source = String(form.get("source") ?? "");
   const count = Number(form.get("count"));
-  if (!isSource(source)) return { error: "Pilih sumber Study.", field: "source" };
-  if (!Number.isInteger(count) || count < 1 || count > maxStudies) return { error: `Pilih jumlah Study, 1 sampai ${maxStudies}.`, field: "count" };
+  if (!isSource(source)) return { error: "Pilih sumbernya.", field: "source" };
+  if (!Number.isInteger(count) || count < 1 || count > maxStudies) return { error: `Pilih jumlahnya, 1 sampai ${maxStudies}.`, field: "count" };
   const spec = studySources.find((s) => s.value === source)!;
   const body: { source: Source; count: number; sceneId?: number; setting?: string; voiceVersionId?: number; sceneCheckId?: number } = { source, count };
   if (spec.group === "lip_sync") {
@@ -80,8 +80,8 @@ export const samplePreviews: Record<string, string> = {
 export async function generateVoiceStudies(path: { brandId: number; characterId: number; version: number }, form: FormData): Promise<FormResult> {
   const source = String(form.get("source") ?? "");
   const count = Number(form.get("count"));
-  if (source !== "voice_description" && source !== "voice_design") return { error: "Pilih sumber Study.", field: "source" };
-  if (!Number.isInteger(count) || count < 1 || count > maxStudies) return { error: `Pilih jumlah Study, 1 sampai ${maxStudies}.`, field: "count" };
+  if (source !== "voice_description" && source !== "voice_design") return { error: "Pilih sumbernya.", field: "source" };
+  if (!Number.isInteger(count) || count < 1 || count > maxStudies) return { error: `Pilih jumlahnya, 1 sampai ${maxStudies}.`, field: "count" };
   let body: { source: typeof source; count: number; studyId?: number; language?: string; previewText?: string } = { source, count };
   if (source === "voice_design") {
     const studyId = Number(form.get("studyId"));

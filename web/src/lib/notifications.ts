@@ -10,7 +10,7 @@ function title(n: Notification): string {
     case "generation_limit_reached":
       return `Shot ${n.shotPosition} mencapai batas generasi`;
     case "purge_deadline":
-      return n.stage === "overdue" ? `Video Version ${n.videoVersion} melewati Purge Deadline` : `Video Version ${n.videoVersion} harus di-Purge dalam 2 hari`;
+      return n.stage === "overdue" ? `Video Version ${n.videoVersion} melewati batas hapus permanen` : `Video Version ${n.videoVersion} harus dihapus permanen dalam 2 hari`;
     case "take_failed":
       return `Take Shot ${n.shotPosition} gagal QC`;
     case "video_failed":

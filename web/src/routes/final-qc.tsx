@@ -13,6 +13,7 @@ import { VideoPlayer } from "@/design-system/components/video-player";
 import { Alert, AlertDescription, AlertTitle } from "@/design-system/ui/alert";
 import { Button } from "@/design-system/ui/button";
 import { toast } from "@/design-system/ui/sonner";
+import { fileSize, oneDecimal, shortDateTime } from "@/lib/format";
 import { finalAspects, finalOutcome, type FinalJudgement } from "@/routes/final-qc-form";
 import { reasonNeeded, reviewReferences, type Verdict } from "@/routes/qc-form";
 import { useReviewNotes } from "@/routes/qc-notes";
@@ -22,7 +23,7 @@ type SaveResult = { error?: string; saved?: boolean };
 
 const refusals: Record<number, string> = {
   400: "Nilai ketujuh aspek, atau tandai satu aspek yang gagal.",
-  403: "Anda tidak boleh meninjau video ini. Brand mengaktifkan Segregation of Duties dan Anda yang mengunggahnya.",
+  403: "Anda tidak boleh meninjau video ini. Di Brand ini pemeriksa tidak boleh menilai hasilnya sendiri, dan Anda yang mengunggahnya.",
   404: "Video Version ini tidak ditemukan.",
   409: "Video Version ini sudah ditinjau.",
 };
@@ -39,8 +40,6 @@ export async function recordFinalReview(form: FormData): Promise<SaveResult> {
   return { error: refusals[response.status] ?? "Keputusan belum tersimpan. Coba lagi." };
 }
 
-const day = new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
-const seconds = new Intl.NumberFormat("id-ID", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const title = (v: QCVideoVersion) => `Variant ${v.variantPosition}, Video Version ${v.version}`;
 const originLabel = (v: QCVideoVersion) => (v.origin === "external" ? "External Finish" : "Dirakit otomatis");
 
@@ -99,13 +98,13 @@ function Detail({ video, fetcher }: { video: QCVideoVersion; fetcher: FetcherWit
               items={[
                 { label: "Pesan inti", value: video.coreMessage },
                 { label: "Asal", value: originLabel(video) },
-                { label: "Durasi", value: `${seconds.format(video.durationMs / 1000)} detik` },
-                { label: "Ukuran", value: `${(video.sizeBytes / 1_000_000).toFixed(1)} MB, dibuat ${day.format(new Date(video.createdAt))}` },
+                { label: "Durasi", value: `${oneDecimal(video.durationMs / 1000)} detik` },
+                { label: "Ukuran", value: `${fileSize(video.sizeBytes)}, dibuat ${shortDateTime(video.createdAt)}` },
                 ...(ext
                   ? [
                       { label: "Resolusi berkas", value: `${ext.width}×${ext.height}` },
                       { label: "Aset tambahan", value: ext.assets.length ? ext.assets.map((a) => `${a.label} (${a.license})`).join("; ") : "Tidak ada" },
-                      { label: "Approved Claim", value: ext.claims.length ? ext.claims.map((c) => c.text).join("; ") : "Tidak ada" },
+                      { label: "Klaim yang disetujui", value: ext.claims.length ? ext.claims.map((c) => c.text).join("; ") : "Tidak ada" },
                     ]
                   : []),
               ]}
@@ -124,7 +123,7 @@ function Detail({ video, fetcher }: { video: QCVideoVersion; fetcher: FetcherWit
         ) : (
           <Alert role="status">
             <AlertTitle>Video ini tidak bisa Anda tinjau</AlertTitle>
-            <AlertDescription>Brand mengaktifkan Segregation of Duties, dan Anda yang mengunggah External Finish ini.</AlertDescription>
+            <AlertDescription>Di Brand ini pemeriksa tidak boleh menilai hasilnya sendiri, dan Anda yang mengunggah External Finish ini.</AlertDescription>
           </Alert>
         )}
       </ReviewPane>
@@ -159,7 +158,7 @@ export function FinalQCQueue({ items, more }: { items: QCVideoVersion[]; more: b
               id: v.id,
               title: title(v),
               meta: `${severalBrands ? `${v.brandName} · ` : ""}${v.campaignName} · ${originLabel(v)}`,
-              trailing: day.format(new Date(v.createdAt)),
+              trailing: shortDateTime(v.createdAt),
             }))}
             selectedId={current.id}
             onSelect={(id) => setChosen({ id, position: items.findIndex((v) => v.id === id) })}

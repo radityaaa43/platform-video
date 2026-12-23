@@ -24,8 +24,8 @@ export function GrantDialog({ brandName, assets, trigger }: { brandName: string;
       <DialogTrigger render={trigger} />
       <DialogContent className="max-h-[calc(100svh-2rem)] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>Catat Usage Grant</DialogTitle>
-          <DialogDescription>Izin untuk {brandName} memakai Character atau Voice milik Agency. Wajah dan suara dicatat dan dicabut sendiri-sendiri.</DialogDescription>
+          <DialogTitle>Catat izin pakai</DialogTitle>
+          <DialogDescription>Izin pakai untuk {brandName} atas Character atau Voice milik Agency. Wajah dan suara dicatat dan dicabut sendiri-sendiri.</DialogDescription>
         </DialogHeader>
         <GrantForm assets={assets} onDone={() => setOpen(false)} />
       </DialogContent>
@@ -161,7 +161,7 @@ function GrantForm({ assets, onDone }: { assets: Asset[]; onDone: () => void }) 
         </Field>
       </FieldGroup>
       <Button type="submit" loading={submitting} className="max-md:h-11">
-        Simpan Usage Grant
+        Simpan izin pakai
       </Button>
     </fetcher.Form>
   );

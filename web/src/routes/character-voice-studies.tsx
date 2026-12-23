@@ -11,14 +11,14 @@ import { FormDialog } from "@/routes/library-dialog";
 
 type Study = components["schemas"]["CharacterStudies"]["studies"][number];
 
-const countField = {
+const countField = (noun: string) => ({
   type: "select" as const,
   name: "count",
-  label: "Jumlah Study",
-  options: Array.from({ length: maxStudies }, (_, i) => ({ value: String(i + 1), label: `${i + 1} Study` })),
+  label: `Jumlah ${noun}`,
+  options: Array.from({ length: maxStudies }, (_, i) => ({ value: String(i + 1), label: `${i + 1} ${noun}` })),
   defaultValue: "1",
-  hint: `Satu tindakan membuat 1 sampai ${maxStudies} Study.`,
-};
+  hint: `Satu tindakan membuat 1 sampai ${maxStudies} ${noun}.`,
+});
 
 function statusBadge(s: Study, saved: string) {
   if (s.chosen) return <StatusBadge tone="pass">{saved}</StatusBadge>;
@@ -59,11 +59,11 @@ export function VoiceStudyPanel({
             {hasMaster ? (
               <FormDialog
                 title="Tulis deskripsi suara"
-                description="Studio menulis prompt ElevenLabs Voice Design dari potret master dengan Prompt Template Langkah 04. Setiap Study dibuat sebagai Render Job dan biayanya dicatat."
+                description="Studio menulis prompt ElevenLabs Voice Design dari potret master dengan Prompt Template Langkah 04. Setiap deskripsi menjadi satu proses pembuatan dan biayanya dicatat."
                 submitLabel="Tulis deskripsi"
                 savedMessage="Deskripsi suara sedang ditulis."
                 hidden={{ ...hidden, intent: "voice-studies", source: "voice_description" }}
-                fields={[countField]}
+                fields={[countField("deskripsi")]}
                 trigger={
                   <Button variant="outline" size="sm" className="max-md:h-11">
                     <SparklesIcon data-icon="inline-start" />
@@ -75,7 +75,7 @@ export function VoiceStudyPanel({
             {ready.length > 0 ? (
               <FormDialog
                 title="Desain preview suara"
-                description="ElevenLabs Voice Design membuat satu preview per Study dari deskripsi suara, mengucapkan teks preview dalam bahasa Campaign. Biaya hanya informasi."
+                description="ElevenLabs Voice Design membuat preview dari deskripsi suara, yang mengucapkan teks preview dalam bahasa Campaign. Biaya hanya informasi."
                 submitLabel="Desain preview"
                 savedMessage="Preview suara sedang dibuat."
                 hidden={{ ...hidden, intent: "voice-studies", source: "voice_design" }}
@@ -89,7 +89,7 @@ export function VoiceStudyPanel({
                   },
                   { type: "select", name: "language", label: "Bahasa preview", options: [...previewLanguages], defaultValue: "id" },
                   { type: "textarea", name: "previewText", label: "Teks preview", defaultValue: samplePreviews.id, hint: "100 sampai 1000 karakter, dalam bahasa preview." },
-                  countField,
+                  countField("preview"),
                 ]}
                 trigger={
                   <Button variant="outline" size="sm" className="max-md:h-11">

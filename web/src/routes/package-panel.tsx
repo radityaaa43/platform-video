@@ -16,10 +16,11 @@ import { Field, FieldContent, FieldDescription, FieldGroup, FieldLabel, FieldLeg
 import { Input } from "@/design-system/ui/input";
 import { toast } from "@/design-system/ui/sonner";
 import { Textarea } from "@/design-system/ui/textarea";
+import { seconds } from "@/lib/format";
 import { UnsavedWork, useKept, type UnsavedWorkRef } from "@/lib/unsaved-work";
 import { errorMessage } from "@/messages";
 import { decisionLabel } from "@/routes/approval-form";
-import { accountName, accountNames, byAccount, captionSourceLabel, coverSeconds, packageEdited, readPackage, reviewLink, splitSuperseded, type PackageResult, type PublicationPackage } from "@/routes/publication-form";
+import { accountName, accountNames, byAccount, captionSourceLabel, packageEdited, readPackage, reviewLink, splitSuperseded, type PackageResult, type PublicationPackage } from "@/routes/publication-form";
 
 type Claim = components["schemas"]["ApprovedClaim"];
 
@@ -44,7 +45,7 @@ export async function packageAction({ params, request }: ActionFunctionArgs): Pr
 
   const submitted = await api.POST("/brands/{brandId}/publication-packages/{packageId}/submissions", { params: { path } });
   if (submitted.response.status === 401) throw redirect("/login");
-  return submitted.error ? { error: errorMessage(submitted.error.error) } : { ok: true, message: "Package diajukan." };
+  return submitted.error ? { error: errorMessage(submitted.error.error) } : { ok: true, message: "Paket posting diajukan." };
 }
 
 /** What Auto Publication does with a package, shown wherever packages are followed while the Brand Mandate has it on. */
@@ -52,8 +53,8 @@ export function AutoPublicationNote() {
   return (
     <Alert role="status">
       <AlertDescription>
-        Auto Publication aktif. Package yang lolos QC, dan Approval bila diwajibkan, langsung dijadwalkan dan dikirim tanpa Publisher, setelah hak dan klaim diperiksa ulang. Instagram dikirim lewat API; TikTok menjadi paket siap
-        unggah yang diunggah Publisher sendiri.
+        Fitur Terbitkan otomatis aktif. Paket posting yang lulus QC, dan disetujui bila persetujuan diwajibkan, langsung dijadwalkan dan dikirim tanpa Publisher, setelah hak dan klaim diperiksa ulang. Instagram dikirim lewat API; untuk
+        TikTok, Publisher mengunggah sendiri paket posting yang sudah siap.
       </AlertDescription>
     </Alert>
   );
@@ -64,7 +65,7 @@ function AutoSubmitNote() {
   return (
     <Alert role="status">
       <AlertDescription>
-        Package diajukan otomatis begitu caption dari AI siap, karena Brand Mandate tidak mewajibkan Approval. Tidak ada yang perlu mengajukan. Bila caption AI gagal, tulis caption sendiri lalu ajukan.
+        Paket posting diajukan otomatis begitu caption dari AI siap, karena aturan persetujuan Brand tidak mewajibkan persetujuan. Tidak ada yang perlu mengajukan. Bila caption AI gagal, tulis caption sendiri lalu ajukan.
       </AlertDescription>
     </Alert>
   );
@@ -73,7 +74,7 @@ function AutoSubmitNote() {
 /** The packages of one Variant, one block per account and channel for its current Video Version; older Video Versions are folded away. Without `canManage` they are read-only. */
 export function PackagesSection({ brandId, packages, canManage, autoPublication, autoSubmit }: { brandId: number; packages: PublicationPackage[]; canManage: boolean; autoPublication: boolean; autoSubmit: boolean }) {
   if (packages.length === 0) {
-    return <EmptyState title="Belum ada Publication Package" description="Package dibuat otomatis untuk setiap akun Brand setelah Video Version lolos Final Video QC." />;
+    return <EmptyState title="Belum ada paket posting" description="Paket posting dibuat otomatis untuk setiap akun Brand setelah Video Version lulus Final Video QC." />;
   }
   const { current, previous } = splitSuperseded(packages);
   const drafts = canManage ? current.filter((p) => p.status === "draft" && p.caption !== "") : [];
@@ -154,8 +155,8 @@ function PackageFacts({ pack }: { pack: PublicationPackage }) {
       items={[
         { label: "Caption", value: pack.caption ? <span className="whitespace-pre-line">{pack.caption}</span> : "Belum ada caption" },
         { label: "Sumber caption", value: captionSourceLabel[pack.captionSource] },
-        { label: "Approved Claim yang dikutip", value: pack.claims.length ? pack.claims.map((c) => c.text).join("; ") : "Tidak ada" },
-        { label: "Cover", value: `Detik ke-${coverSeconds(pack.coverMs)}` },
+        { label: "Klaim disetujui yang dikutip", value: pack.claims.length ? pack.claims.map((c) => c.text).join("; ") : "Tidak ada" },
+        { label: "Cover", value: `Detik ke-${seconds(pack.coverMs)}` },
         { label: "Video Version", value: `Versi ${pack.videoVersionNumber}` },
         { label: "AI Disclosure", value: "Aktif" },
         ...(pack.approval?.decisions.length
@@ -226,15 +227,15 @@ function PackageForm({ brandId, pack, revising, onSaved }: { brandId: number; pa
           <FieldDescription>
             {revising
               ? `Versi ${pack.version} sudah diajukan dan tidak berubah. Perubahan Anda disimpan sebagai versi ${pack.version + 1}.`
-              : `${captionSourceLabel[pack.captionSource]}. Hanya boleh mengutip Approved Claim yang berlaku untuk semua SKU di video ini.`}
+              : `${captionSourceLabel[pack.captionSource]}. Hanya boleh mengutip klaim disetujui yang berlaku untuk semua SKU di video ini.`}
           </FieldDescription>
         </Field>
         <FieldSet>
-          <FieldLegend variant="label">Approved Claim yang dikutip</FieldLegend>
-          {claims === null ? <FieldDescription>Memuat Approved Claim...</FieldDescription> : null}
+          <FieldLegend variant="label">Klaim disetujui yang dikutip</FieldLegend>
+          {claims === null ? <FieldDescription>Memuat klaim yang disetujui...</FieldDescription> : null}
           {/* Until the choices load, the citations still belong to the form: a save must not drop them, nor their arrival count as a change. */}
           {claims === null ? [...cited].map((c) => <input key={c} type="hidden" name="claimId" value={c} />) : null}
-          {claims && offered.length + stale.length === 0 ? <FieldDescription>Brand ini belum punya Approved Claim yang berlaku.</FieldDescription> : null}
+          {claims && offered.length + stale.length === 0 ? <FieldDescription>Brand ini belum punya klaim disetujui yang berlaku.</FieldDescription> : null}
           {[...offered.map((c) => ({ id: c.id, text: c.versions[0]!.text })), ...stale].map((c) => (
             <Field key={c.id} orientation="horizontal">
               <Checkbox id={`${id}-claim-${c.id}`} name="claimId" value={String(c.id)} defaultChecked={cited.has(c.id)} />
@@ -246,8 +247,8 @@ function PackageForm({ brandId, pack, revising, onSaved }: { brandId: number; pa
         </FieldSet>
         <Field>
           <FieldLabel htmlFor={`${id}-cover`}>Cover (detik ke-)</FieldLabel>
-          <Input id={`${id}-cover`} name="coverSeconds" inputMode="decimal" defaultValue={was?.get("coverSeconds") ?? coverSeconds(pack.coverMs)} autoComplete="off" className="max-md:h-11 sm:max-w-40" />
-          <FieldDescription>Frame video yang jadi cover, dari 0 sampai {coverSeconds(pack.durationMs)} detik.</FieldDescription>
+          <Input id={`${id}-cover`} name="coverSeconds" inputMode="decimal" defaultValue={was?.get("coverSeconds") ?? seconds(pack.coverMs)} autoComplete="off" className="max-md:h-11 sm:max-w-40" />
+          <FieldDescription>Frame video yang jadi cover, dari 0 sampai {seconds(pack.durationMs)} detik.</FieldDescription>
         </Field>
         <Field orientation="horizontal">
           <Checkbox id={`${id}-disclosure`} checked disabled aria-describedby={`${id}-disclosure-note`} />
@@ -255,7 +256,7 @@ function PackageForm({ brandId, pack, revising, onSaved }: { brandId: number; pa
             <FieldLabel htmlFor={`${id}-disclosure`} className="font-normal">
               AI Disclosure
             </FieldLabel>
-            <FieldDescription id={`${id}-disclosure-note`}>Selalu aktif di setiap package dan tidak bisa dimatikan.</FieldDescription>
+            <FieldDescription id={`${id}-disclosure-note`}>Selalu aktif di setiap paket posting dan tidak bisa dimatikan.</FieldDescription>
           </FieldContent>
         </Field>
       </FieldGroup>

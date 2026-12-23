@@ -56,14 +56,14 @@ test("an Agency Admin purges a whole Brand: the dialog asks for its name, then i
   expect(added.status()).toBe(201);
 
   const dialog = page.getByRole("dialog");
-  const confirm = dialog.getByRole("button", { name: "Purge", exact: true });
+  const confirm = dialog.getByRole("button", { name: "Hapus permanen", exact: true });
   const typed = dialog.getByLabel(`Ketik "${brandName}" untuk mengonfirmasi`);
 
   await test.step("the dialog names the Brand, says it cannot be undone and keeps the button off until the exact name is typed", async () => {
     await page.goto(`/brands/${brand.id}/settings`);
-    await expect(page.getByRole("heading", { name: "Purge media" })).toBeVisible();
-    await page.getByRole("button", { name: "Purge Brand", exact: true }).click();
-    await expect(dialog.getByRole("heading", { name: `Purge ${brandName}?` })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Hapus permanen media" })).toBeVisible();
+    await page.getByRole("button", { name: "Hapus permanen Brand", exact: true }).click();
+    await expect(dialog.getByRole("heading", { name: `Hapus permanen ${brandName}?` })).toBeVisible();
     await expect(dialog).toContainText("tidak bisa dibatalkan");
     await expect(dialog).toContainText("Character dan Voice milik Agency tidak ikut dihapus");
     await expect(typed).toBeEnabled(); // the preview has loaded
@@ -80,7 +80,7 @@ test("an Agency Admin purges a whole Brand: the dialog asks for its name, then i
 
   await test.step("on a phone, the typed name purges the Brand and the Scene shows as Purged", async () => {
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.getByRole("button", { name: "Purge Brand", exact: true }).click();
+    await page.getByRole("button", { name: "Hapus permanen Brand", exact: true }).click();
     await expect(typed).toBeEnabled();
     await expectNoHorizontalOverflow(page);
     await expectNoAxeViolations(page);
@@ -89,12 +89,12 @@ test("an Agency Admin purges a whole Brand: the dialog asks for its name, then i
     await expect(confirm).toBeEnabled();
     await confirm.click();
     await expect(dialog).toBeHidden();
-    await expect(page.getByRole("status").filter({ hasText: "Media sudah di-Purge." })).toBeVisible();
+    await expect(page.getByRole("status").filter({ hasText: "Media sudah dihapus permanen." })).toBeVisible();
     await expectNoHorizontalOverflow(page);
     await shot(page, "purged-settings-390");
 
     await page.goto(`/brands/${brand.id}/scenes`);
-    await expect(page.getByText("Media sudah di-Purge", { exact: true }).first()).toBeVisible();
+    await expect(page.getByText("Media sudah dihapus permanen", { exact: true }).first()).toBeVisible();
     await expect(page.getByRole("img", { name: /Gambar Scene Dapur/ })).toHaveCount(0);
     await expectNoHorizontalOverflow(page);
     await expectNoAxeViolations(page);
@@ -104,7 +104,7 @@ test("an Agency Admin purges a whole Brand: the dialog asks for its name, then i
   await test.step("on a desktop, the same page reads the same after a reload", async () => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.reload();
-    await expect(page.getByText("Media sudah di-Purge", { exact: true }).first()).toBeVisible();
+    await expect(page.getByText("Media sudah dihapus permanen", { exact: true }).first()).toBeVisible();
     await expectNoAxeViolations(page);
     await shot(page, "purged-scenes-1440");
   });

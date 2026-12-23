@@ -14,6 +14,7 @@ import { Button, buttonVariants } from "@/design-system/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/design-system/ui/tabs";
 import { useIsReadOnly } from "@/lib/brand-roles";
 import { cn } from "@/lib/utils";
+import { termHint } from "@/messages";
 import { PackagesSection } from "@/routes/package-panel";
 import { ProductionSection } from "@/routes/production-jobs";
 import { expressivenessOf, extendLimit, regenerateShot } from "@/routes/generation-limit-form";
@@ -73,7 +74,7 @@ export async function storyboardAction({ params, request }: ActionFunctionArgs) 
   }
 }
 
-const tabLabels = { shot: "Shot", produksi: "Produksi", take: "Take", video: "Video", paket: "Paket" } as const;
+const tabLabels = { shot: "Shot", produksi: "Produksi", take: "Take", video: "Video", paket: "Paket posting" } as const;
 type Tab = keyof typeof tabLabels;
 
 const snippet = (s: string) => (s.length > 90 ? `${s.slice(0, 90)}...` : s);
@@ -188,7 +189,7 @@ export function StoryboardPage() {
 
       <Tabs value={tab} onValueChange={(next) => open(next as Tab)} className="gap-6">
         {tabs.length > 1 ? (
-          <TabsList variant="line" aria-label="Tampilan Variant" className="w-full justify-start gap-5 border-b px-0 group-data-horizontal/tabs:h-auto">
+          <TabsList variant="line" aria-label="Tampilan Variant" className="w-full justify-start gap-4 border-b md:gap-5 px-0 group-data-horizontal/tabs:h-auto">
             {tabs.map((t) => (
               // A click on the tab already open pins it in the URL, so a stage change while polling never moves the view away.
               <TabsTrigger key={t} value={t} onClick={() => t === tab && t !== picked && open(t)} className="flex-none px-0 max-md:h-11 max-md:min-w-11">
@@ -204,6 +205,7 @@ export function StoryboardPage() {
           <StoryboardTimeline key={`linimasa-${version.id}`} versionId={version.id} shots={shots} targetSeconds={campaign.targetDurationSeconds} editable={canManage && !locked} />
 
           <Section title="Shot">
+            <p className="max-w-[70ch] text-meta text-muted-foreground">{termHint.shot} {termHint.variant}</p>
             {fetcher.data?.error ? (
               <Alert variant="destructive" role="alert">
                 <AlertDescription>{fetcher.data.error}</AlertDescription>

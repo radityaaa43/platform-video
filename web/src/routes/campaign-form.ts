@@ -95,11 +95,6 @@ export async function saveCampaign(brandId: number, form: FormData, campaignId?:
   return { errors: { form: errorMessage(error.error) } };
 }
 
-const day = new Intl.DateTimeFormat("id-ID", { dateStyle: "long", timeZone: "UTC" });
-
-/** A deadline such as "2027-01-31", written for people. */
-export const formatDeadline = (date: string) => day.format(new Date(`${date}T00:00:00Z`));
-
 export const channelsText = (channels: string[]) => channels.map((c) => channelLabels[c] ?? c).join(", ");
 
 export const characterLabel = (c: { name: string; version: number; agencyOwned: boolean }) => `${c.name}, versi ${c.version}${c.agencyOwned ? " (milik Agency)" : ""}`;
