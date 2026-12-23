@@ -1,7 +1,7 @@
 // Package storyboard owns the Ad of a Campaign, its Variants and their draft Storyboard Versions: the Shots an Ad
 // shares between its Variants, the hook and CTA Shots each Variant owns, and the order a Variant shows them in. The
-// Access module decides who may read or change them (ADR 0008). Cost appears only as an information-only estimate
-// and totals for roles that may see cost (ADR 0013); nothing here calls a Provider or stops work on cost.
+// Access module decides who may read or change them (ADR 0008). Cost appears only as information: the
+// estimate for whoever starts the work, the totals for an Agency Admin (ADR 0013); nothing here calls a Provider or stops work on cost.
 package storyboard
 
 import (
@@ -138,7 +138,7 @@ type Character struct {
 type VariantSummary struct {
 	ID, StoryboardVersionID                int64
 	Position, Version, TotalSeconds, Shots int32
-	Cost                                   *cost.Totals  // its own Shots only; nil for roles that may not see cost
+	Cost                                   *cost.Totals  // its own Shots only; nil for anyone but an Agency Admin
 	State                                  string        // StateDraft, StateLocked or StateVideoReady, of its latest Storyboard Version
 	Video                                  *VideoSummary // its newest Video Version; nil without one, and for a role that may not see video
 }
@@ -165,10 +165,10 @@ type AdSummary struct {
 	CoreMessage string
 	CreatedAt   time.Time
 	Variants    []VariantSummary
-	Cost        *cost.Shared // the whole Ad with its shared Shots counted once; nil for roles that may not see cost
+	Cost        *cost.Shared // the whole Ad with its shared Shots counted once; nil for anyone but an Agency Admin
 }
 
-// AdList is a Campaign's Ads. Estimate is nil for roles that may not see cost.
+// AdList is a Campaign's Ads. Estimate is nil for roles that may not create a storyboard.
 type AdList struct {
 	Brand     db.GetBrandAccessRow
 	CanManage bool
@@ -222,14 +222,14 @@ func (s *Service) List(ctx context.Context, actor access.Actor, brandID, campaig
 		return AdList{}, notFound(err)
 	}
 	ads, err := summaries(ctx, q, brandID, campaignID, 0, canDo(brand, access.ReadVideo))
-	if err == nil && canDo(brand, access.ReadCost) {
+	if err == nil && access.SeesCostTotals(actor) {
 		err = addCosts(ctx, q, brandID, campaignID, ads)
 	}
 	if err != nil {
 		return AdList{}, err
 	}
 	out := AdList{Brand: brand, CanManage: canDo(brand, access.ManageStoryboards), Ads: ads}
-	if canDo(brand, access.ReadCost) {
+	if out.CanManage {
 		e := s.estimate()
 		out.Estimate = &e
 	}
@@ -313,16 +313,16 @@ func (s *Service) Get(ctx context.Context, actor access.Actor, brandID, campaign
 	if err != nil {
 		return AdView{}, err
 	}
-	return adView(ctx, q, brand, campaignID, adID)
+	return adView(ctx, q, actor, brand, campaignID, adID)
 }
 
-func adView(ctx context.Context, q *db.Queries, brand db.GetBrandAccessRow, campaignID, adID int64) (AdView, error) {
+func adView(ctx context.Context, q *db.Queries, actor access.Actor, brand db.GetBrandAccessRow, campaignID, adID int64) (AdView, error) {
 	a, err := q.GetAd(ctx, db.GetAdParams{ID: adID, BrandID: brand.ID, CampaignID: campaignID})
 	if err != nil {
 		return AdView{}, notFound(err)
 	}
 	ads, err := summaries(ctx, q, brand.ID, campaignID, adID, canDo(brand, access.ReadVideo))
-	if err == nil && canDo(brand, access.ReadCost) {
+	if err == nil && access.SeesCostTotals(actor) {
 		err = addCosts(ctx, q, brand.ID, campaignID, ads)
 	}
 	if err != nil {
@@ -484,7 +484,7 @@ func (s *Service) Create(ctx context.Context, actor access.Actor, brandID, campa
 				return err
 			}
 		}
-		out, err = adView(ctx, q, brand, campaignID, adID)
+		out, err = adView(ctx, q, actor, brand, campaignID, adID)
 		return err
 	})
 	if err != nil && d != nil { // the paid call stays on record: its row keeps the actual cost and says the save failed

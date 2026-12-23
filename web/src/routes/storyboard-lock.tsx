@@ -13,7 +13,7 @@ import { roleLabels, type GateGap, type LockResult, type Shot, type StoryboardPl
 
 const dateTime = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short" });
 
-/** The Render Jobs a lock implies, Shot by Shot, and the cost estimate when the role may see it. Production starts at the lock, so this only announces what will run. */
+/** The Render Jobs a lock implies, Shot by Shot, and the cost estimate for the roles that may lock. Production starts at the lock, so this only announces what will run. */
 export function PlanSummary({ plan, shots }: { plan: StoryboardPlan; shots: Shot[] }) {
   return (
     <div className="flex flex-col gap-3">

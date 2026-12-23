@@ -51,6 +51,11 @@ func Authorize(actor Actor, action Action) error {
 // material is never covered: it needs a Brand Assignment even for an Agency Admin.
 func SeesEveryBrand(actor Actor) bool { return actor.AgencyRole == "agency_admin" }
 
+// SeesCostTotals reports whether the actor may see cost totals (Agency Overhead, Client, Brand, Campaign, Ad and Variant): only an
+// Agency Admin, whatever roles they or anyone else hold on the Brand (ADR 0013). It opens no production material: a Campaign's
+// or Variant's total is part of that Campaign's responses, which still need a Brand Assignment.
+func SeesCostTotals(actor Actor) bool { return actor.AgencyRole == "agency_admin" }
+
 // AssignmentOnBrandCreate returns the Brand Assignment role the creator of a Brand receives, if any.
 func AssignmentOnBrandCreate(actor Actor) (role string, ok bool) {
 	if actor.AgencyRole == "account_manager" {
@@ -123,8 +128,8 @@ const (
 	ReadCampaigns                            // see Campaigns and their briefs; no cost is part of them
 	ManageCampaigns                          // create and edit Campaigns: Account Manager only
 	ReadStoryboards                          // see Ads, Variants, Shots and draft Storyboard Versions; no cost is part of them
-	ManageStoryboards                        // create a storyboard and edit its Shots: Editor and Account Manager
-	ReadCost                                 // see cost estimates: Agency staff roles only, never a Brand Approver or Client Viewer (ADR 0013)
+	ManageStoryboards                        // create a storyboard, edit its Shots and lock it, and see the estimate of the paid generation that starts (ADR 0013): Editor and Account Manager
+	ReadProduction                           // see the Render Jobs and Takes of a locked version and what each Render Job and AI draft cost, never a total (SeesCostTotals): Agency staff roles only
 	ExtendGenerationLimit                    // give a stopped Shot more attempts: Editor only, no approval (ADR 0013)
 	ReviewTakes                              // list the Takes waiting for QC and record Take QC: QC Reviewer only
 	ReadVideo                                // see, play and download Video Versions before they are packaged, and play Takes: Agency staff roles only
@@ -157,7 +162,7 @@ func AuthorizeBrand(held []string, action BrandAction) error {
 		if slices.Contains(held, "editor") {
 			return nil
 		}
-	case ReadCost, ReadVideo, ReadProductionNotes:
+	case ReadProduction, ReadVideo, ReadProductionNotes:
 		if slices.ContainsFunc(held, func(r string) bool {
 			return slices.Contains([]string{"account_manager", "editor", "qc_reviewer", "publisher"}, r)
 		}) {

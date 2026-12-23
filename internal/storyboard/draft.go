@@ -204,7 +204,7 @@ func checkScript(req provider.ScriptRequest, sc provider.Script, offered map[int
 	return nil
 }
 
-// Draft is what an AI draft cost; only roles that may see cost get it (ADR 0013).
+// Draft is what an AI draft cost; only Agency staff roles get it (access.ReadProduction).
 type Draft struct {
 	Provider, Model               string
 	EstimatedMicros, ActualMicros int64

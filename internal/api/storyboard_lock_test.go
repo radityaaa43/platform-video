@@ -230,7 +230,7 @@ func TestLockingRecordsWhoAndWhenAndShowsTheRenderJobsAsInformation(t *testing.T
 		t.Errorf("first plan after the second lock: %+v", again.Plan)
 	}
 
-	// Cost is for Agency staff only; the Client Viewer sees the jobs and the lock but no money.
+	// The estimate is for the roles that may lock; the Client Viewer sees the jobs and the lock but no money.
 	seen, _ := f.viewer.storyboard(f.brandID, vs[0].ID)
 	if seen.LockedAt == nil || seen.Plan.RenderJobs != 25 || seen.Plan.Estimate != nil || strings.Contains(f.viewer.body, "icros") {
 		t.Errorf("the Client Viewer's plan: %s", f.viewer.body)

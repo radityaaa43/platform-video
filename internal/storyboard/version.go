@@ -92,12 +92,12 @@ type VersionView struct {
 	TargetSeconds, TotalSeconds     int32
 	Shots                           []Shot
 	Options                         *Options
-	// Production is the Render Jobs and Takes of a locked version's Shots. It is nil for a draft and for roles that may not
-	// see cost (ADR 0013): vendor, Provider and price stay with Agency staff.
+	// Production is the Render Jobs and Takes of a locked version's Shots. It is nil for a draft and for roles without
+	// access.ReadProduction: vendor, Provider and the price of a job stay with Agency staff.
 	Production *Production
 	// DraftedByAI marks a version the script planner drafted: an Editor must review and lock it before production.
 	DraftedByAI bool
-	Draft       *Draft // what the draft cost; nil for roles that may not see cost (ADR 0013)
+	Draft       *Draft // what the draft cost; nil for roles without access.ReadProduction
 	// LockGaps are the Step 06 conditions the draft does not meet yet, the same list a refused lock returns. It is nil for a
 	// locked version and for roles that may not lock; empty when the draft can be locked.
 	LockGaps []GateGap
@@ -254,7 +254,7 @@ func (s *Service) loadVersion(ctx context.Context, q *db.Queries, brand db.GetBr
 	if v.Plan, err = s.plan(ctx, q, v); err != nil {
 		return v, err
 	}
-	if v.LockedAt != nil && canDo(brand, access.ReadCost) {
+	if v.LockedAt != nil && canDo(brand, access.ReadProduction) {
 		v.Production, err = loadProduction(ctx, q, brand.ID, versionID, v.Shots)
 		if err == nil {
 			v.Production.CanExtendLimit = canDo(brand, access.ExtendGenerationLimit)
@@ -278,7 +278,7 @@ func versionView(ctx context.Context, q *db.Queries, brand db.GetBrandAccessRow,
 		Version: v.Version, VariantPosition: v.VariantPosition, CoreMessage: v.CoreMessage, CampaignName: v.CampaignName,
 		TargetSeconds: v.TargetDurationSeconds, Shots: shots, DraftedByAI: v.DraftedByAi,
 	}
-	if v.DraftedByAi && canDo(brand, access.ReadCost) {
+	if v.DraftedByAi && canDo(brand, access.ReadProduction) {
 		d, err := q.GetAdDraft(ctx, db.GetAdDraftParams{AdID: pgtype.Int8{Int64: v.AdID, Valid: true}, BrandID: brand.ID})
 		if err != nil {
 			return VersionView{}, err

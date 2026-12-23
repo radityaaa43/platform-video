@@ -92,19 +92,14 @@ SELECT b.id AS brand_id,
        COALESCE(sum(l.actual_micros), 0)::bigint AS actual_micros
 FROM brands b
 LEFT JOIN cost_ledger l ON l.brand_id = b.id
-WHERE ($1::boolean OR EXISTS (
-        SELECT 1 FROM brand_assignments a WHERE a.brand_id = b.id AND a.user_id = $2::bigint AND a.role = ANY($3::text[])))
-  AND ($4::bigint IS NULL OR b.client_id = $4)
-  AND ($5::bigint IS NULL OR b.id = $5)
+WHERE ($1::bigint IS NULL OR b.client_id = $1)
+  AND ($2::bigint IS NULL OR b.id = $2)
 GROUP BY b.id
 `
 
 type BrandCostsParams struct {
-	AllBrands bool
-	UserID    int64
-	Roles     []string
-	ClientID  pgtype.Int8
-	BrandID   pgtype.Int8
+	ClientID pgtype.Int8
+	BrandID  pgtype.Int8
 }
 
 type BrandCostsRow struct {
@@ -113,16 +108,9 @@ type BrandCostsRow struct {
 	ActualMicros    int64
 }
 
-// Per Brand, with the same scope as ClientCosts, optionally of one Client or one Brand. A Brand without Cost Entries is
-// listed with zeros, so a listed Brand is one whose cost the actor may see.
+// Per Brand, optionally of one Client or one Brand. A Brand without Cost Entries is listed with zeros.
 func (q *Queries) BrandCosts(ctx context.Context, arg BrandCostsParams) ([]BrandCostsRow, error) {
-	rows, err := q.db.Query(ctx, brandCosts,
-		arg.AllBrands,
-		arg.UserID,
-		arg.Roles,
-		arg.ClientID,
-		arg.BrandID,
-	)
+	rows, err := q.db.Query(ctx, brandCosts, arg.ClientID, arg.BrandID)
 	if err != nil {
 		return nil, err
 	}
@@ -201,16 +189,8 @@ SELECT b.client_id,
        COALESCE(sum(l.actual_micros), 0)::bigint AS actual_micros
 FROM cost_ledger l
 JOIN brands b ON b.id = l.brand_id
-WHERE $1::boolean OR EXISTS (
-    SELECT 1 FROM brand_assignments a WHERE a.brand_id = b.id AND a.user_id = $2::bigint AND a.role = ANY($3::text[]))
 GROUP BY b.client_id
 `
-
-type ClientCostsParams struct {
-	AllBrands bool
-	UserID    int64
-	Roles     []string
-}
 
 type ClientCostsRow struct {
 	ClientID        int64
@@ -219,10 +199,10 @@ type ClientCostsRow struct {
 }
 
 // Cost totals in micro-USD, summed from the cost_ledger view (ADR 0013). Agency Overhead (brand_id NULL) is never part of a
-// Brand or Client total. The caller decides who may see cost; these only sum. An actual cost not yet known counts as 0.
-// Per Client, over the Brands the actor may see cost for: every Brand for @all_brands, else assigned ones holding one of @roles.
-func (q *Queries) ClientCosts(ctx context.Context, arg ClientCostsParams) ([]ClientCostsRow, error) {
-	rows, err := q.db.Query(ctx, clientCosts, arg.AllBrands, arg.UserID, arg.Roles)
+// Brand or Client total. Only an Agency Admin may see a total: the caller checks it, these only sum. An actual cost not yet known counts as 0.
+// Per Client, over all its Brands.
+func (q *Queries) ClientCosts(ctx context.Context) ([]ClientCostsRow, error) {
+	rows, err := q.db.Query(ctx, clientCosts)
 	if err != nil {
 		return nil, err
 	}
@@ -242,28 +222,20 @@ func (q *Queries) ClientCosts(ctx context.Context, arg ClientCostsParams) ([]Cli
 }
 
 const costTotal = `-- name: CostTotal :one
-SELECT COALESCE(sum(l.estimated_micros), 0)::bigint AS estimated_micros,
-       COALESCE(sum(l.actual_micros), 0)::bigint AS actual_micros
-FROM cost_ledger l
-JOIN brands b ON b.id = l.brand_id
-WHERE $1::boolean OR EXISTS (
-    SELECT 1 FROM brand_assignments a WHERE a.brand_id = b.id AND a.user_id = $2::bigint AND a.role = ANY($3::text[]))
+SELECT COALESCE(sum(estimated_micros), 0)::bigint AS estimated_micros,
+       COALESCE(sum(actual_micros), 0)::bigint AS actual_micros
+FROM cost_ledger
+WHERE brand_id IS NOT NULL
 `
-
-type CostTotalParams struct {
-	AllBrands bool
-	UserID    int64
-	Roles     []string
-}
 
 type CostTotalRow struct {
 	EstimatedMicros int64
 	ActualMicros    int64
 }
 
-// Everything of the Brands the actor may see cost for, with the same scope as ClientCosts; Agency Overhead excluded.
-func (q *Queries) CostTotal(ctx context.Context, arg CostTotalParams) (CostTotalRow, error) {
-	row := q.db.QueryRow(ctx, costTotal, arg.AllBrands, arg.UserID, arg.Roles)
+// Everything of every Brand; Agency Overhead excluded.
+func (q *Queries) CostTotal(ctx context.Context) (CostTotalRow, error) {
+	row := q.db.QueryRow(ctx, costTotal)
 	var i CostTotalRow
 	err := row.Scan(&i.EstimatedMicros, &i.ActualMicros)
 	return i, err

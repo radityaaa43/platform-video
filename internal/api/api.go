@@ -451,10 +451,10 @@ type brandJSON struct {
 
 func (s *server) listClients(w http.ResponseWriter, r *http.Request) {
 	type summary struct {
-		ID         int64       `json:"id"`
-		Name       string      `json:"name"`
-		BrandCount int64       `json:"brandCount"`
-		Cost       cost.Totals `json:"cost"`
+		ID         int64        `json:"id"`
+		Name       string       `json:"name"`
+		BrandCount int64        `json:"brandCount"`
+		Cost       *cost.Totals `json:"cost,omitempty"` // only for an Agency Admin
 	}
 	rows, err := s.org.ListClients(r.Context(), actor(r))
 	if err != nil {
@@ -469,14 +469,22 @@ func (s *server) listClients(w http.ResponseWriter, r *http.Request) {
 	}
 	out := []summary{}
 	for _, c := range rows {
-		out = append(out, summary{ID: c.ID, Name: c.Name, BrandCount: c.BrandCount, Cost: totals[c.ID]})
+		item := summary{ID: c.ID, Name: c.Name, BrandCount: c.BrandCount}
+		if totals != nil {
+			t := totals[c.ID]
+			item.Cost = &t
+		}
+		out = append(out, item)
 	}
 	total, err := cost.Total(r.Context(), q, actor(r))
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	res := map[string]any{"clients": out, "total": total}
+	res := map[string]any{"clients": out}
+	if total != nil {
+		res["total"] = total
+	}
 	// Agency Overhead belongs to no Brand or Client: only an Agency Admin sees it.
 	if overhead, err := cost.Overhead(r.Context(), q, actor(r)); err != nil {
 		s.fail(w, r, err)
@@ -508,7 +516,7 @@ func (s *server) getClient(w http.ResponseWriter, r *http.Request) {
 		brandJSON
 		CampaignCount int32        `json:"campaignCount"`
 		ApprovalCount int32        `json:"approvalCount"`  // submitted packages still waiting for their Approval
-		Cost          *cost.Totals `json:"cost,omitempty"` // left out for a Brand whose cost the actor may not see
+		Cost          *cost.Totals `json:"cost,omitempty"` // only for an Agency Admin
 	}
 	brands := []brandCard{}
 	for _, b := range c.Brands {
@@ -518,7 +526,11 @@ func (s *server) getClient(w http.ResponseWriter, r *http.Request) {
 		}
 		brands = append(brands, card)
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"id": c.ID, "name": c.Name, "contractEndDate": c.ContractEndDate, "retentionMonths": c.RetentionMonths, "cost": clientTotals[c.ID], "brands": brands})
+	res := map[string]any{"id": c.ID, "name": c.Name, "contractEndDate": c.ContractEndDate, "retentionMonths": c.RetentionMonths, "brands": brands}
+	if clientTotals != nil {
+		res["cost"] = clientTotals[c.ID]
+	}
+	writeJSON(w, http.StatusOK, res)
 }
 
 func (s *server) createClient(w http.ResponseWriter, r *http.Request) {
@@ -864,7 +876,7 @@ func (s *server) listBrandMembers(w http.ResponseWriter, r *http.Request) {
 		"members":        members,
 		"invitations":    invitations,
 	}
-	// The Brand overview shows the Brand's cost to whoever may see cost (Agency Admin or a Brand role that may).
+	// The Brand overview shows the Brand's cost to an Agency Admin.
 	totals, err := cost.Brands(r.Context(), db.New(s.ids.Pool), actor(r), 0, m.Brand.ID)
 	if err != nil {
 		s.fail(w, r, err)

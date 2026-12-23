@@ -53,7 +53,7 @@ func toAdJSON(brandID int64, a storyboard.AdSummary) adJSON {
 	return out
 }
 
-// estimateJSON is omitted for roles that may not see cost.
+// estimateJSON is omitted for roles that may not create a storyboard.
 type estimateJSON struct {
 	Currency         string `json:"currency"`
 	SharedMicros     int64  `json:"sharedMicros"`
