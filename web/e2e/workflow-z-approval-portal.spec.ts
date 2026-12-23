@@ -301,7 +301,7 @@ test("the Variant counts as one Deliverable, and the Editor reads the Brand Appr
   const tiktok = editor.getByRole("region", { name: "TikTok @lumbung.oat" });
   await expect(tiktok.getByText("Perlu revisi")).toBeVisible();
   await expect(tiktok.getByText(/Ganti klaim di caption/)).toBeVisible();
-  await expect(editor.getByRole("region", { name: "Instagram @lumbung.oat" }).getByText("Disetujui")).toBeVisible();
+  await expect(editor.getByRole("region", { name: "Instagram @lumbung.oat" }).getByText(/^Disetujui/)).toBeVisible();
 });
 
 for (const theme of themes) {
