@@ -125,6 +125,37 @@ func TestFinalVideoQCRefusesWhatIsNotAJudgementOfEveryAspect(t *testing.T) {
 	}
 }
 
+func TestAFailingFinalVideoReviewNeedsAReasonAndTheEditorReadsIt(t *testing.T) {
+	f := newQCFixture(t)
+	failed, passed := f.assembleVersion(f.vs[0]), f.assembleVersion(f.vs[1])
+	review := func(id int64, aspects map[string]string, notes string) int {
+		return f.qc.do("POST", fmt.Sprintf("/api/v1/brands/%d/video-versions/%d/review", f.brandID, id), map[string]any{"aspects": aspects, "notes": notes}, nil)
+	}
+	for _, notes := range []string{"", " \n "} {
+		if st := review(failed.ID, map[string]string{"cta": "FAIL"}, notes); st != http.StatusBadRequest || !strings.Contains(f.qc.body, "reason_required") {
+			t.Errorf("FAIL with notes %q: status %d, %s, want 400 reason_required", notes, st, f.qc.body)
+		}
+	}
+	if n := f.e.count(`SELECT count(*) FROM video_version_reviews`); n != 0 {
+		t.Fatalf("%d reviews stored for refused decisions, want 0", n)
+	}
+	if st := review(failed.ID, map[string]string{"cta": "FAIL"}, "Ajakan terpotong"); st != http.StatusCreated {
+		t.Fatalf("FAIL with a reason: status %d, want 201", st)
+	}
+	if vv := f.videoVersion(f.other, f.vs[0], failed.ID); vv.QC == nil || vv.QC.Result != "FAIL" || vv.QC.Aspects["cta"] != "FAIL" || vv.QC.Notes != "Ajakan terpotong" {
+		t.Errorf("the Editor does not read why Final Video QC failed: %+v", vv.QC)
+	}
+	approver := f.e.joined(f.admin, f.brandID, "approver@teh.test", "brand_approver")
+	for name, who := range map[string]*browser{"Client Viewer": f.viewer, "Brand Approver": approver} {
+		if got := f.video(who, f.vs[0].ID); got.Video != nil || strings.Contains(who.body, "Ajakan terpotong") {
+			t.Errorf("the %s reads the failed Final Video QC: %s", name, who.body)
+		}
+	}
+	if st := review(passed.ID, passFinal(), ""); st != http.StatusCreated {
+		t.Errorf("PASS without a note: status %d, want 201", st)
+	}
+}
+
 func TestFinalVideoQCIsForQCReviewersOfTheVideoVersionsBrand(t *testing.T) {
 	f := newQCFixture(t)
 	vv := f.assembleVersion(f.vs[0])

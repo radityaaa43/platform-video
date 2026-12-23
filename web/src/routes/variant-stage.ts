@@ -1,6 +1,7 @@
 // Where a Variant stands on its journey (Shot, Produksi, Take, Video, Paket), the tab to open and the one next step,
 // read from what the page already loaded. Roles that may not see production get no strip, only the next step.
 import type { components } from "@/api/schema";
+import { finalAspects } from "@/routes/final-qc-form";
 import { failReasons } from "@/routes/qc-form";
 import type { GateGap } from "@/routes/storyboard-form";
 
@@ -131,6 +132,15 @@ export function variantStage(i: Input): { stages: Stage[] | null; open: StageKey
       ...manage({ label: "Buka Produksi", target: "produksi" }),
     };
   };
+  const finalFailStep = (qc: components["schemas"]["FinalVideoQC"]): NextStep => {
+    const qcFailed = finalAspects.filter((a) => qc.aspects[a.key] === "FAIL").map((a) => a.key);
+    const reasons = failReasons({ qcFailed, qcReasons: qc.reasons, qcNotes: qc.notes }, finalAspects).map(sentence).join(" ");
+    return {
+      title: "Final Video QC gagal",
+      detail: `${reasons} ${i.canManage ? "Pilih Selected Take lain agar video dirakit ulang, atau unggah External Finish di tab Video." : "Editor perlu memperbaiki videonya."}`,
+      action: i.canManage ? { label: "Pilih Take", target: "take" } : { label: "Lihat Video", target: "video" },
+    };
+  };
   let next: NextStep;
   switch (open) {
     case "produksi": {
@@ -153,13 +163,17 @@ export function variantStage(i: Input): { stages: Stage[] | null; open: StageKey
           : waitStep(waitingTakes(unselected));
       break;
     }
-    case "video":
+    case "video": {
+      const newest = video?.versions[0];
       next = video?.failure
         ? { title: "Perakitan video gagal", detail: "Lihat penyebabnya di tab Video.", action: { label: "Lihat Video", target: "video" } }
-        : video?.versions.length
-          ? { title: "Menunggu Final Video QC", detail: "Video Version perlu lulus Final Video QC sebelum dikemas.", action: { label: "Lihat Video", target: "video" } }
-          : { title: "Video sedang dirakit", detail: "Perakitan berjalan otomatis setelah setiap Shot punya Selected Take." };
+        : !newest || video?.assembling
+          ? { title: "Video sedang dirakit", detail: "Perakitan berjalan otomatis setelah setiap Shot punya Selected Take." }
+          : newest.qc?.result === "FAIL"
+            ? finalFailStep(newest.qc)
+            : { title: "Menunggu Final Video QC", detail: "Video Version perlu lulus Final Video QC sebelum dikemas.", action: { label: "Lihat Video", target: "video" } };
       break;
+    }
     default: {
       const step = packageSteps.find((s) => submitted.some((p) => packageState(p) === s.state));
       const here = submitted.filter((p) => packageState(p) === step?.state);

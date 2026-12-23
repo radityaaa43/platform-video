@@ -391,7 +391,8 @@ export interface paths {
         /**
          * Records Final Video QC of a Video Version, assembled or External Finish: PASS or FAIL for each aspect (continuity,
          *     audio, subtitles, cta, ai_disclosure, claims, export_spec). A FAIL on any aspect makes the review FAIL and the Video
-         *     Version not packageable; a PASS needs all seven judged (else 400 invalid_input). The record stores the aspects, the
+         *     Version not packageable and needs notes that tell the Editor why (else 400 reason_required); a PASS needs all
+         *     seven judged (else 400 invalid_input). The record stores the aspects, the
          *     reviewer, kind "human" and the Brand Mandate version in force. A Video Version is reviewed once (409
          *     already_reviewed); a changed mind is a new Video Version. An assembled version that a newer one replaced is not
          *     reviewed any more (409 video_version_superseded). A review of an External Finish judges the uploaded file,
@@ -6036,6 +6037,7 @@ export interface operations {
                     aspects: {
                         [key: string]: "PASS" | "FAIL";
                     };
+                    /** @description Required when an aspect is FAIL. */
                     notes?: string;
                 };
             };

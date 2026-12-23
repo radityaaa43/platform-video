@@ -12,7 +12,8 @@ const production = (takes: ReturnType<typeof take>[], extra: { pending?: boolean
   shots: extra.awaiting ? [{ shotId: 1, step: "action" as const, attempts: 3, limit: 3, awaitingExtension: true, regenerationMicros: 0 }] : [],
   canExtendLimit: true,
 });
-const video = (versions: { packageable: boolean }[], extra: { assembling?: boolean; pending?: boolean } = {}) =>
+type FinalQC = { result: "PASS" | "FAIL"; aspects: Record<string, "PASS" | "FAIL">; notes?: string; reasons?: Record<string, string> };
+const video = (versions: { packageable: boolean; qc?: FinalQC }[], extra: { assembling?: boolean; pending?: boolean } = {}) =>
   ({ versions: versions.map((v, i) => ({ id: i + 1, ...v })), assembling: extra.assembling ?? false, pending: extra.pending ?? false, canRetry: true, canFinish: true }) as never;
 const base = { locked: true, staff: true, canManage: true, canManagePackages: true, shots, packages: [] as PackageView[] };
 const states = (r: ReturnType<typeof variantStage>) => r.stages?.map((s) => s.state).join(",");
@@ -73,6 +74,28 @@ describe("variantStage", () => {
     const review = variantStage({ ...base, production: selected, video: video([{ packageable: false }]) });
     expect(review.open).toBe("video");
     expect(review.next.title).toBe("Menunggu Final Video QC");
+  });
+
+  it("a failed Final Video QC says what failed, why and what the Editor does next", () => {
+    const selected = production([take(1, { qc: "PASS", selected: true }), take(2, { qc: "PASS", selected: true })]);
+    const failed = { packageable: false, qc: { result: "FAIL" as const, aspects: { audio: "PASS" as const, cta: "FAIL" as const }, notes: "Ajakan terpotong" } };
+    const at = (v: never, canManage = true) => variantStage({ ...base, canManage, production: selected, video: v });
+
+    const human = at(video([failed]));
+    expect(human.open).toBe("video");
+    expect(human.next).toEqual({
+      title: "Final Video QC gagal",
+      detail: "Aspek gagal: Ajakan bertindak. Catatan QC Reviewer: Ajakan terpotong. Pilih Selected Take lain agar video dirakit ulang, atau unggah External Finish di tab Video.",
+      action: { label: "Pilih Take", target: "take" },
+    });
+
+    const automated = at(video([{ packageable: false, qc: { result: "FAIL", aspects: { audio: "FAIL" }, notes: "", reasons: { audio: "Suara pecah di detik ke-3." } } }]), false);
+    expect(automated.next.detail).toBe("Audio: Suara pecah di detik ke-3. Editor perlu memperbaiki videonya.");
+    expect(automated.next.action).toEqual({ label: "Lihat Video", target: "video" });
+
+    // The failure is history once the Editor acts on it: a new version is assembled, then waits for its own review.
+    expect(at(video([failed], { assembling: true })).next.title).toBe("Video sedang dirakit");
+    expect(at(video([{ packageable: false }, failed])).next.title).toBe("Menunggu Final Video QC");
   });
 
   it("keyframes that only wait for QC name who is awaited and offer no regeneration", () => {
