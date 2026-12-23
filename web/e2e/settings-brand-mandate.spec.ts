@@ -101,8 +101,19 @@ test("an Account Manager versions the Brand Mandate that other roles only read",
     await expect(m.getByLabel("Take bicara per Shot")).toHaveValue("2");
     await expect(m.getByLabel("Ronde koreksi aksi per Shot")).toHaveValue("2");
     await expect(m.getByRole("alert")).toHaveCount(0); // no read-only banner for the Account Manager
+    await expect(m.getByText("Belum ada Brand Approver yang dipilih")).toBeVisible(); // nobody can approve or publish yet
+    await expect(m.getByText("Belum ada Publisher yang dipilih")).toBeVisible();
     await expect(m.getByRole("button", { name: "Simpan sebagai versi baru" })).toBeDisabled();
     await expectNoAxeViolations(m);
+  });
+
+  await test.step("a Brand Approver nobody selected is told why nothing waits for them, and whom to contact", async () => {
+    const a = approver.page;
+    await a.goto(`${new URL(m.url()).pathname.replace(/\/settings$/, "")}/approvals`);
+    const notice = a.getByRole("status").filter({ hasText: "Anda belum dipilih sebagai Brand Approver" });
+    await expect(notice).toContainText(`Hubungi Account Manager Brand ini: ${managerEmail}.`);
+    await expect(a.getByText("Tidak ada package yang menunggu Anda")).toHaveCount(0);
+    await expectNoAxeViolations(a);
   });
 
   await test.step("waiving Approval hides Approval Policy and Segregation of Duties and saves version 2", async () => {
@@ -114,6 +125,8 @@ test("an Account Manager versions the Brand Mandate that other roles only read",
     await expect(m.getByText("Versi 2 tersimpan dan berlaku sekarang.")).toBeVisible();
     await expect(m.getByText("Versi 2", { exact: true })).toBeVisible();
     await expect(m.getByText(`Diubah oleh ${managerEmail}`)).toBeVisible();
+    await expect(m.getByText("Belum ada Brand Approver yang dipilih")).toBeHidden(); // no Approval, so none is needed
+    await expect(m.getByText("Belum ada Publisher yang dipilih")).toBeVisible();
     await expect(approvalSwitch(m)).not.toBeChecked();
     await expect(m.getByText("Segregation of Duties", { exact: true })).toBeHidden();
   });
@@ -149,7 +162,8 @@ test("an Account Manager versions the Brand Mandate that other roles only read",
   await test.step("the Editor sees the mandate read-only with an explanation", async () => {
     const e = editor.page;
     await openSettings(e);
-    await expect(e.getByRole("status")).toContainText("Brand Mandate hanya bisa diubah oleh Account Manager");
+    await expect(e.getByRole("status").filter({ hasText: "Hanya bisa dilihat" })).toContainText("Brand Mandate hanya bisa diubah oleh Account Manager");
+    await expect(e.getByRole("status").filter({ hasText: "Belum ada Publisher yang dipilih" })).toContainText(`Hubungi Account Manager Brand ini: ${managerEmail}.`);
     await expect(e.getByText("Versi 3", { exact: true })).toBeVisible();
     await expect(approvalSwitch(e)).toBeDisabled();
     await expect(e.getByLabel("Take bicara per Shot")).toBeDisabled();
@@ -192,4 +206,59 @@ test("the Brand Mandate page fits a 390 px phone", async ({ browser }) => {
   await expectNoHorizontalOverflow(page);
   await expectNoAxeViolations(page);
   await context.close();
+});
+
+test("an Account Manager who gives a role can select the person in the Brand Mandate at once", async ({ page, browser }) => {
+  await page.goto("/login");
+  await signIn(page, managerEmail);
+  await expect(page).toHaveURL(/\/clients$/);
+  await page.goto("/brands");
+  await openSettings(page, false);
+  const settings = page.url();
+  const offer = page.getByRole("dialog").getByRole("checkbox", { name: "Pilih juga di Aturan persetujuan Brand" });
+
+  await test.step("assigning a Publisher with the offer ticked makes version 5", async () => {
+    await page.getByRole("link", { name: "Akses Brand" }).click();
+    await page.getByRole("button", { name: "Aksi lain" }).click();
+    await page.getByRole("menuitem", { name: "Beri akses" }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByLabel("Email akun").fill(editorEmail);
+    await expect(offer).toHaveCount(0); // an Editor needs no selection
+    await dialog.getByRole("radio", { name: "Publisher" }).click();
+    await expect(offer).not.toBeChecked();
+    await offer.check();
+    await dialog.getByRole("radio", { name: "Brand Approver" }).click();
+    await expect(offer).not.toBeChecked(); // a tick never carries over to another role
+    await dialog.getByRole("radio", { name: "Publisher" }).click();
+    await offer.check();
+    await expectNoAxeViolations(page);
+    await dialog.getByRole("button", { name: "Beri akses" }).click();
+    await expect(dialog).toBeHidden();
+    await page.goto(settings);
+    await expect(page.getByText("Versi 5", { exact: true })).toBeVisible();
+    await expect(page.getByRole("checkbox", { name: editorEmail })).toBeChecked();
+    await expect(page.getByText("Belum ada Publisher yang dipilih")).toHaveCount(0);
+    await expect(page.getByText("Belum ada Brand Approver yang dipilih")).toBeVisible();
+  });
+
+  await test.step("an invited Brand Approver is selected once they accept, as version 6", async () => {
+    const invited = "approver2@mandat.test";
+    await page.getByRole("link", { name: "Akses Brand" }).click();
+    await page.getByRole("button", { name: "Undang orang" }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByLabel("Email").fill(invited);
+    await dialog.getByRole("radio", { name: "Brand Approver" }).click();
+    await offer.check();
+    await expectNoAxeViolations(page);
+    await dialog.getByRole("button", { name: "Buat undangan" }).click();
+    const link = await dialog.getByLabel("Tautan undangan").inputValue();
+    await page.goto(settings);
+    await expect(page.getByText("Versi 5", { exact: true })).toBeVisible();
+    const joined = await acceptAndSignIn(browser, link, invited);
+    await joined.context.close();
+    await page.reload();
+    await expect(page.getByText("Versi 6", { exact: true })).toBeVisible();
+    await expect(page.getByRole("checkbox", { name: invited })).toBeChecked();
+    await expect(page.getByText("Belum ada Brand Approver yang dipilih")).toHaveCount(0);
+  });
 });

@@ -125,6 +125,35 @@ func (q *Queries) InsertMandateVersion(ctx context.Context, arg InsertMandateVer
 	return id, err
 }
 
+const listAccountManagerEmails = `-- name: ListAccountManagerEmails :many
+SELECT u.email
+FROM brand_assignments a
+JOIN users u ON u.id = a.user_id
+WHERE a.brand_id = $1 AND a.role = 'account_manager' AND u.disabled_at IS NULL
+ORDER BY u.email
+`
+
+// Whom to ask about the mandate: the active Account Managers of the Brand.
+func (q *Queries) ListAccountManagerEmails(ctx context.Context, brandID int64) ([]string, error) {
+	rows, err := q.db.Query(ctx, listAccountManagerEmails, brandID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var email string
+		if err := rows.Scan(&email); err != nil {
+			return nil, err
+		}
+		items = append(items, email)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listMandateAuthorized = `-- name: ListMandateAuthorized :many
 SELECT a.mandate_id, a.role, a.user_id, u.email
 FROM brand_mandate_authorized a

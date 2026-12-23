@@ -155,6 +155,7 @@ func newPublishFixture(t *testing.T) *publishFixture {
 		t.Fatalf("no connected account: %+v", accounts)
 	}
 	f.mandate(true, "any", 0, 1)
+	f.selectPublishers("publisher@mitra.test")
 	return f
 }
 

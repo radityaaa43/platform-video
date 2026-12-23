@@ -42,10 +42,11 @@ type BrandMembers struct {
 	Invitations    []BrandInvitation
 }
 
-// CreateInvitation invites email to the Brand with one role and returns the Invitation with its one-time link.
-func (s *Service) CreateInvitation(ctx context.Context, actor access.Actor, brandID int64, email, role string) (BrandInvitation, error) {
+// CreateInvitation invites email to the Brand with one role and returns the Invitation with its one-time link. With
+// selectInMandate, accepting it also selects the person in the Brand Mandate.
+func (s *Service) CreateInvitation(ctx context.Context, actor access.Actor, brandID int64, email, role string, selectInMandate bool) (BrandInvitation, error) {
 	email = normalizeEmail(email)
-	if !validEmail(email) || !slices.Contains(access.BrandRoles, role) {
+	if !validEmail(email) || !slices.Contains(access.BrandRoles, role) || selectInMandate && !slices.Contains(access.MandateRoles, role) {
 		return BrandInvitation{}, ErrInvalidInput
 	}
 	raw, hash := newSecret()
@@ -59,14 +60,18 @@ func (s *Service) CreateInvitation(ctx context.Context, actor access.Actor, bran
 		if err := access.AuthorizeInvitation(actor, brand.HeldRoles, role); err != nil {
 			return err
 		}
+		if selectInMandate && access.AuthorizeBrand(brand.HeldRoles, access.ManageMandate) != nil {
+			return access.ErrForbidden
+		}
 		if out.ID, err = q.CreateInvitation(ctx, db.CreateInvitationParams{
-			Email:      email,
-			AgencyRole: text(access.AgencyRoleFor(role)),
-			TokenHash:  hash,
-			InvitedBy:  pgtype.Int8{Int64: actor.UserID, Valid: true},
-			ExpiresAt:  ts(out.ExpiresAt),
-			BrandID:    pgtype.Int8{Int64: brandID, Valid: true},
-			Role:       text(role),
+			Email:           email,
+			AgencyRole:      text(access.AgencyRoleFor(role)),
+			TokenHash:       hash,
+			InvitedBy:       pgtype.Int8{Int64: actor.UserID, Valid: true},
+			ExpiresAt:       ts(out.ExpiresAt),
+			BrandID:         pgtype.Int8{Int64: brandID, Valid: true},
+			Role:            text(role),
+			SelectInMandate: selectInMandate,
 		}); err != nil {
 			return err
 		}

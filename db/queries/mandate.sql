@@ -54,3 +54,11 @@ FROM brand_assignments a
 JOIN users u ON u.id = a.user_id
 WHERE a.brand_id = $1 AND a.role IN ('brand_approver', 'publisher') AND u.disabled_at IS NULL
 ORDER BY u.email, u.id;
+
+-- name: ListAccountManagerEmails :many
+-- Whom to ask about the mandate: the active Account Managers of the Brand.
+SELECT u.email
+FROM brand_assignments a
+JOIN users u ON u.id = a.user_id
+WHERE a.brand_id = $1 AND a.role = 'account_manager' AND u.disabled_at IS NULL
+ORDER BY u.email;

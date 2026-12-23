@@ -835,13 +835,14 @@ func toInvitationJSON(i identity.BrandInvitation) invitationJSON {
 
 func (s *server) createInvitation(w http.ResponseWriter, r *http.Request) {
 	var in struct {
-		Email string `json:"email"`
-		Role  string `json:"role"`
+		Email           string `json:"email"`
+		Role            string `json:"role"`
+		SelectInMandate bool   `json:"selectInMandate"`
 	}
 	if !decode(w, r, &in) {
 		return
 	}
-	inv, err := s.ids.CreateInvitation(r.Context(), actor(r), brandID(r), in.Email, in.Role)
+	inv, err := s.ids.CreateInvitation(r.Context(), actor(r), brandID(r), in.Email, in.Role, in.SelectInMandate)
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -897,13 +898,14 @@ func (s *server) listBrandMembers(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) grantAssignment(w http.ResponseWriter, r *http.Request) {
 	var in struct {
-		Email string `json:"email"`
-		Role  string `json:"role"`
+		Email           string `json:"email"`
+		Role            string `json:"role"`
+		SelectInMandate bool   `json:"selectInMandate"`
 	}
 	if !decode(w, r, &in) {
 		return
 	}
-	if err := s.ids.GrantAssignment(r.Context(), actor(r), brandID(r), in.Email, in.Role); err != nil {
+	if err := s.ids.GrantAssignment(r.Context(), actor(r), brandID(r), in.Email, in.Role, in.SelectInMandate); err != nil {
 		s.fail(w, r, err)
 		return
 	}

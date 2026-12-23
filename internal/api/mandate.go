@@ -61,9 +61,10 @@ func (s *server) getMandate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"brand":     brandJSON{ID: v.Brand.ID, ClientID: v.Brand.ClientID, Name: v.Brand.Name},
-		"canManage": v.CanManage,
-		"version":   toMandateVersionJSON(v.Version),
+		"brand":           brandJSON{ID: v.Brand.ID, ClientID: v.Brand.ClientID, Name: v.Brand.Name},
+		"canManage":       v.CanManage,
+		"version":         toMandateVersionJSON(v.Version),
+		"accountManagers": append([]string{}, v.AccountManagers...), // never null
 		"candidates": map[string]any{
 			"brandApprovers": toPeopleJSON(v.Candidates.BrandApprovers),
 			"publishers":     toPeopleJSON(v.Candidates.Publishers),

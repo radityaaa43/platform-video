@@ -1,6 +1,6 @@
 -- name: CreateInvitation :one
-INSERT INTO invitations (email, agency_role, token_hash, invited_by, expires_at, brand_id, role)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
+INSERT INTO invitations (email, agency_role, token_hash, invited_by, expires_at, brand_id, role, select_in_mandate)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 RETURNING id;
 
 -- name: GetInvitationByTokenHash :one

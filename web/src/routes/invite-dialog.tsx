@@ -9,12 +9,13 @@ import { Field, FieldContent, FieldDescription, FieldError, FieldGroup, FieldLab
 import { Input } from "@/design-system/ui/input";
 import { RadioGroup, RadioGroupItem } from "@/design-system/ui/radio-group";
 import { brandRoleHint, brandRoleLabel } from "@/messages";
+import { SelectInMandate } from "@/routes/mandate-selection";
 
 /** What the Brand route's action answers an invitation request with. */
 export type InviteResult = { invited: { email: string; role: string; link: string } } | { error: string; field?: "email" | "role" };
 
 /** A button that opens the invitation form; after the Invitation exists it shows the link once. */
-export function InviteDialog({ roles, brandName }: { roles: string[]; brandName: string }) {
+export function InviteDialog({ roles, brandName, canManageMandate }: { roles: string[]; brandName: string; canManageMandate: boolean }) {
   const [open, setOpen] = useState(false);
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -28,14 +29,15 @@ export function InviteDialog({ roles, brandName }: { roles: string[]; brandName:
       />
       <DialogContent>
         {/* Mounted only while open: every opening starts with an empty form and no link in memory. */}
-        <InviteForm roles={roles} brandName={brandName} onDone={() => setOpen(false)} />
+        <InviteForm roles={roles} brandName={brandName} canManageMandate={canManageMandate} onDone={() => setOpen(false)} />
       </DialogContent>
     </Dialog>
   );
 }
 
-function InviteForm({ roles, brandName, onDone }: { roles: string[]; brandName: string; onDone: () => void }) {
+function InviteForm({ roles, brandName, canManageMandate, onDone }: { roles: string[]; brandName: string; canManageMandate: boolean; onDone: () => void }) {
   const fetcher = useFetcher<InviteResult>();
+  const [selectedRole, setSelectedRole] = useState(roles.includes("editor") ? "editor" : (roles[0] ?? ""));
   const result = fetcher.data;
   if (result && "invited" in result) return <InviteLink {...result.invited} brandName={brandName} onDone={onDone} />;
 
@@ -70,7 +72,7 @@ function InviteForm({ roles, brandName, onDone }: { roles: string[]; brandName: 
           </Field>
           <FieldSet data-invalid={invalid?.field === "role" || undefined}>
             <FieldLegend variant="label">Peran</FieldLegend>
-            <RadioGroup name="role" defaultValue={roles.includes("editor") ? "editor" : roles[0]} aria-label="Peran">
+            <RadioGroup name="role" value={selectedRole} onValueChange={(v) => setSelectedRole(String(v))} aria-label="Peran">
               {roles.map((role) => (
                 <Field key={role} orientation="horizontal">
                   <RadioGroupItem id={`role-${role}`} value={role} aria-describedby={`role-${role}-hint`} />
@@ -83,6 +85,7 @@ function InviteForm({ roles, brandName, onDone }: { roles: string[]; brandName: 
             </RadioGroup>
             {invalid?.field === "role" ? <FieldError>{invalid.error}</FieldError> : null}
           </FieldSet>
+          <SelectInMandate id="invite-select" role={selectedRole} canManage={canManageMandate} invited />
         </FieldGroup>
         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <DialogClose render={<Button variant="outline" className="max-md:h-11" />}>Batal</DialogClose>

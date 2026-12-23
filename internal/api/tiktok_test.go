@@ -132,6 +132,11 @@ func TestTikTokDueIntentBecomesUploadReadyAndOnlyManualProofPublishesIt(t *testi
 	// A person of another Brand finds neither the package nor the proof endpoint: the intent does not exist for them.
 	other := f.admin.createBrand(f.admin.createClient("Teh Hutan").ID, "Teh Pagi")
 	stranger := f.e.joined(f.admin, other.ID, "stranger@teh.test", "publisher")
+	selected := defaultMandate(1)
+	selected.PublisherIDs = []int64{f.e.userID("stranger@teh.test")}
+	if _, st := f.e.joined(f.admin, other.ID, "am@teh.test", "account_manager").putMandate(other.ID, selected); st != http.StatusOK {
+		t.Fatalf("select the stranger as Publisher of Brand 2: status %d", st)
+	}
 	for _, brandID := range []int64{f.brandID, other.ID} {
 		if st := stranger.uploadPackage(brandID, i.ID); st != http.StatusNotFound {
 			t.Errorf("stranger downloads through Brand %d: status %d, want 404", brandID, st)

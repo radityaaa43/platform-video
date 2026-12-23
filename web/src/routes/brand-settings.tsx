@@ -15,7 +15,7 @@ import { Input } from "@/design-system/ui/input";
 import { RadioGroup, RadioGroupItem } from "@/design-system/ui/radio-group";
 import { toast } from "@/design-system/ui/sonner";
 import { Switch } from "@/design-system/ui/switch";
-import { useIsReadOnly } from "@/lib/brand-roles";
+import { useBrandRoles, useIsReadOnly } from "@/lib/brand-roles";
 import { errorMessage, refusal } from "@/messages";
 import type { appLoader } from "@/routes/app-layout";
 import { AccountsSection } from "@/routes/brand-accounts";
@@ -23,6 +23,7 @@ import { MusicSection } from "@/routes/brand-music";
 import { musicFailure, readMusic } from "@/routes/brand-music-form";
 import type { FormResult } from "@/routes/library-dialog";
 import { uploadBody } from "@/routes/library-upload";
+import { missingSelections, MissingSelectionWarning } from "@/routes/mandate-selection";
 import { PurgeBrand } from "@/routes/purge";
 import { accountHandle, invalidHandle, maxHandle, publicationSummary, type PackageResult } from "@/routes/publication-form";
 
@@ -141,6 +142,7 @@ export function BrandSettingsPage() {
   const result = useActionData<SettingsResult>();
   const { brand, canManage, version, accounts, music } = mandate;
   const reduced = useIsReadOnly(brand.id);
+  const isApprover = useBrandRoles(brand.id).includes("brand_approver");
   const saved = result && "saved" in result ? result.saved : undefined;
   useEffect(() => {
     if (saved) toast(`Versi ${saved} tersimpan dan berlaku sekarang.`);
@@ -174,6 +176,11 @@ export function BrandSettingsPage() {
           </AlertDescription>
         </Alert>
       )}
+      {missingSelections(mandate)
+        .filter((role) => !reduced || (role === "brand_approver" && isApprover))
+        .map((role) => (
+          <MissingSelectionWarning key={role} role={role} mandate={mandate} />
+        ))}
       {reduced ? null : (
         <Alert role="note">
           <InfoIcon />

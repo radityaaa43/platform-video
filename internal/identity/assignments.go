@@ -11,6 +11,7 @@ import (
 	"github.com/radityaaa43/platform-video/internal/access"
 	auditlog "github.com/radityaaa43/platform-video/internal/audit"
 	"github.com/radityaaa43/platform-video/internal/db"
+	"github.com/radityaaa43/platform-video/internal/mandate"
 )
 
 var (
@@ -20,10 +21,11 @@ var (
 )
 
 // GrantAssignment gives the existing account email one more role on the Brand, under the same authority rules as
-// an Invitation. Only an Agency Admin may name their own email: that self-assignment is audited as such.
-func (s *Service) GrantAssignment(ctx context.Context, actor access.Actor, brandID int64, email, role string) error {
+// an Invitation. Only an Agency Admin may name their own email: that self-assignment is audited as such. With
+// selectInMandate the person is also selected in the Brand Mandate, as a new version in the same transaction.
+func (s *Service) GrantAssignment(ctx context.Context, actor access.Actor, brandID int64, email, role string, selectInMandate bool) error {
 	email = normalizeEmail(email)
-	if !validEmail(email) || !slices.Contains(access.BrandRoles, role) {
+	if !validEmail(email) || !slices.Contains(access.BrandRoles, role) || selectInMandate && !slices.Contains(access.MandateRoles, role) {
 		return ErrInvalidInput
 	}
 	return pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
@@ -34,6 +36,9 @@ func (s *Service) GrantAssignment(ctx context.Context, actor access.Actor, brand
 		}
 		if err := access.AuthorizeInvitation(actor, brand.HeldRoles, role); err != nil {
 			return err
+		}
+		if selectInMandate && access.AuthorizeBrand(brand.HeldRoles, access.ManageMandate) != nil {
+			return access.ErrForbidden
 		}
 		target, err := q.GetUserByEmail(ctx, email)
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -63,8 +68,11 @@ func (s *Service) GrantAssignment(ctx context.Context, actor access.Actor, brand
 		if target.ID == actor.UserID {
 			action = "brand_assignment.self_assigned"
 		}
-		return auditlog.Record(ctx, q, auditlog.Event{Actor: actor.UserID, Action: action, Brand: brandID, SubjectType: "brand", SubjectID: brandID,
-			Metadata: map[string]string{"userId": strconv.FormatInt(target.ID, 10), "role": role}})
+		if err := auditlog.Record(ctx, q, auditlog.Event{Actor: actor.UserID, Action: action, Brand: brandID, SubjectType: "brand", SubjectID: brandID,
+			Metadata: map[string]string{"userId": strconv.FormatInt(target.ID, 10), "role": role}}); err != nil || !selectInMandate {
+			return err
+		}
+		return mandate.Select(ctx, q, actor.UserID, brandID, target.ID, role)
 	})
 }
 

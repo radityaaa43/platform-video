@@ -39,7 +39,7 @@ func TestPublicationIsolationMatrix(t *testing.T) {
 	p := newPilot(t)
 	readers := []string{"account_manager", "editor", "qc_reviewer", "publisher", "brand_approver"}
 	changers := []string{"account_manager", "editor"}
-	schedulers := []string{"account_manager", "publisher"}
+	schedulers := []string{"account_manager"} // no mandate here selects a Publisher, so the role alone is refused
 	path := func(brand, rest string) string { return fmt.Sprintf("/api/v1/brands/%d%s", p.id(brand), rest) }
 
 	// Each Brand has an account and three draft packages: one to edit, one to submit (it has no caption, so the submit is

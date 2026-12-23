@@ -1201,7 +1201,7 @@ paths:
                 required: [brand, canSchedule, autoPublication, intents]
                 properties:
                   brand: { $ref: "#/components/schemas/Brand" }
-                  canSchedule: { type: boolean, description: "The user may schedule, retry and close Takedown Tasks in this Brand." }
+                  canSchedule: { type: boolean, description: "The user may schedule, retry and close Takedown Tasks in this Brand: an Account Manager, or a Publisher the Brand Mandate in force selects." }
                   autoPublication: { type: boolean, description: "The mandate in force has Auto Publication on." }
                   intents:
                     type: array
@@ -3769,11 +3769,15 @@ components:
           items: { $ref: "#/components/schemas/MandatePerson" }
     BrandMandate:
       type: object
-      required: [brand, canManage, version, candidates]
+      required: [brand, canManage, version, accountManagers, candidates]
       properties:
         brand: { $ref: "#/components/schemas/Brand" }
         canManage: { type: boolean, description: True for an Account Manager assigned to the Brand. }
         version: { $ref: "#/components/schemas/MandateVersion" }
+        accountManagers:
+          type: array
+          description: Emails of the Brand's active Account Managers, whom to ask for a change. Shown to Agency staff and to a Brand Approver the version does not select; empty for other Client roles.
+          items: { type: string }
         candidates:
           type: object
           description: Active people holding the role on the Brand. Empty unless canManage.
@@ -3839,6 +3843,11 @@ components:
       properties:
         email: { type: string, maxLength: 254 }
         role: { $ref: "#/components/schemas/BrandRole" }
+        selectInMandate:
+          type: boolean
+          description: |
+            Also select the person in the Brand Mandate (default false), as a new version by the inviter once the Invitation is accepted. Skipped when the inviter may no longer manage the mandate by then.
+            Only for brand_approver and publisher (else 400), and only from someone who may manage the mandate (else 403).
     InvitationStatus:
       type: string
       enum: [pending, accepted, expired, revoked]
@@ -3886,6 +3895,11 @@ components:
       properties:
         email: { type: string, maxLength: 254 }
         role: { $ref: "#/components/schemas/BrandRole" }
+        selectInMandate:
+          type: boolean
+          description: |
+            Also select the person in the Brand Mandate (default false), as a new version recorded with the grant.
+            Only for brand_approver and publisher (else 400), and only from someone who may manage the mandate (else 403).
     AgencyUser:
       type: object
       required: [id, email, agencyRole, disabled, brandRoles]
