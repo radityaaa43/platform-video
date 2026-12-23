@@ -21,6 +21,7 @@ import (
 	"github.com/radityaaa43/platform-video/internal/catalog"
 	"github.com/radityaaa43/platform-video/internal/db"
 	"github.com/radityaaa43/platform-video/internal/mandate"
+	"github.com/radityaaa43/platform-video/internal/notification"
 	"github.com/radityaaa43/platform-video/internal/purge"
 	"github.com/radityaaa43/platform-video/internal/storage"
 )
@@ -275,6 +276,11 @@ func (s *Service) Record(ctx context.Context, actor access.Actor, brandID, takeI
 			Metadata: map[string]string{"result": result, "kind": "human", "shot_id": fmt.Sprint(take.ShotID.Int64),
 				"mandate_version": fmt.Sprint(mv.Number), "failed_aspects": strings.Join(failed, ",")}}); err != nil {
 			return err
+		}
+		if result == "FAIL" {
+			if err := notification.Tell(ctx, q, notification.Handoff{Kind: notification.TakeFailed, BrandID: brandID, ActorID: actor.UserID, TakeID: takeID}); err != nil {
+				return err
+			}
 		}
 		return s.queueAnimation(ctx, tx, brandID, takeID, take.Kind, result)
 	})

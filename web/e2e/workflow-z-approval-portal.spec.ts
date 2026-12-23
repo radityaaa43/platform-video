@@ -241,6 +241,40 @@ test("the Variant counts as one Deliverable, and the Editor reads the Brand Appr
   await expect(editor.getByRole("region", { name: "Instagram @lumbung.oat" }).getByText("Disetujui")).toBeVisible();
 });
 
+for (const theme of themes) {
+  for (const screen of screens) {
+    test(`the bell tells the Editor of the Revision Request and links to the package, ${theme} theme, ${screen.width} px`, async ({ browser }) => {
+      const e = await newPerson(browser, editorEmail, screen, theme);
+      await e.getByRole("button", { name: /^Notifikasi/ }).click();
+      const revision = e.getByRole("dialog").getByRole("link", { name: /Paket posting perlu direvisi/ });
+      await expect(revision).toHaveCount(1);
+      await expect(revision).toContainText("TikTok @lumbung.oat, Variant 1,");
+      await expectNoHorizontalOverflow(e);
+      await expectNoAxeViolations(e);
+      await shot(e, `bell-editor-${theme}-${screen.width}`);
+      await revision.click();
+      await expect(e).toHaveURL(/\/storyboards\/\d+\?variant=\d+&tab=paket$/);
+      await expect(e.getByRole("region", { name: "TikTok @lumbung.oat" }).getByText("Perlu revisi")).toBeVisible();
+    });
+  }
+}
+
+test("the bell tells the Brand Approver of each submitted package and the Account Manager of the approved one", async ({ browser }) => {
+  const approver = await newPerson(browser, approverEmail);
+  await approver.getByRole("button", { name: /^Notifikasi/ }).click();
+  const submitted = approver.getByRole("dialog").getByRole("link", { name: /Paket posting menunggu keputusan Anda/ });
+  await expect(submitted).toHaveCount(2);
+  await submitted.filter({ hasText: "Instagram @lumbung.oat" }).click();
+  await expect(approver).toHaveURL(/\/brands\/\d+\/approvals\/\d+$/);
+
+  const manager = await newPerson(browser, managerEmail);
+  await manager.getByRole("button", { name: /^Notifikasi/ }).click();
+  const approved = manager.getByRole("dialog").getByRole("link", { name: /Paket posting disetujui, menunggu dijadwalkan/ });
+  await expect(approved).toHaveCount(1);
+  await approved.click();
+  await expect(manager).toHaveURL(/\/brands\/\d+\/publication\?jadwalkan=\d+$/);
+});
+
 for (const [role, email, theme] of [
   ["Client Viewer", viewerEmail, "light"],
   ["Brand Approver", approverEmail, "dark"],

@@ -18,6 +18,7 @@ import (
 	"github.com/radityaaa43/platform-video/internal/audit"
 	"github.com/radityaaa43/platform-video/internal/db"
 	"github.com/radityaaa43/platform-video/internal/instagram"
+	"github.com/radityaaa43/platform-video/internal/notification"
 	"github.com/radityaaa43/platform-video/internal/tiktok"
 )
 
@@ -269,6 +270,11 @@ func (p *Publisher) settle(ctx context.Context, q *db.Queries, in db.LockIntentR
 	if err := Transition(ctx, q, db.TransitionIntentParams{ID: in.ID, BrandID: in.BrandID, ToStatus: to, FromStatuses: []string{"scheduled", "uncertain", "failed"}, ExternalRef: text(ref), Now: timestamptz(now)}); err != nil {
 		return err
 	}
+	if to == "upload_ready" {
+		if err := notification.Tell(ctx, q, notification.Handoff{Kind: notification.ManualUpload, BrandID: in.BrandID, IntentID: in.ID}); err != nil {
+			return err
+		}
+	}
 	return audit.Record(ctx, q, event(in.BrandID, in.ID, "publication_intent."+to, map[string]string{"attempt": itoa(int64(attempt)), "outcome": outcome, "operation_id": operationID(in.ID)}))
 }
 
@@ -295,6 +301,9 @@ func (s *Service) hold(ctx context.Context, q *db.Queries, in db.LockIntentRow, 
 		}
 	}
 	if err := Transition(ctx, q, db.TransitionIntentParams{ID: in.ID, BrandID: in.BrandID, ToStatus: "held", FromStatuses: []string{"scheduled", "upload_ready"}, Now: timestamptz(now)}); err != nil {
+		return err
+	}
+	if err := notification.Tell(ctx, q, notification.Handoff{Kind: notification.PublicationHold, BrandID: in.BrandID, IntentID: in.ID}); err != nil {
 		return err
 	}
 	return audit.Record(ctx, q, event(in.BrandID, in.ID, "publication_intent.held", map[string]string{"reasons": join(reasons)}))

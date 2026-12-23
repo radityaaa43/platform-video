@@ -72,6 +72,7 @@ func TestAutoPublicationSchedulesAnApprovedPackageWithoutAPublisherAndTheWorkerS
 	if _, st := f.approvers[0].decide(f.brandID, p.ID, "approved", ""); st != http.StatusCreated {
 		t.Fatalf("approve: status %d, %s", st, f.approvers[0].body)
 	}
+	told(t, "scheduled by Auto Publication", "package_to_schedule", 0, map[string]*browser{"Account Manager": f.manager, "Publisher": f.publisher})
 	if _, st := f.approvers[0].decide(f.brandID, tt.ID, "approved", ""); st != http.StatusCreated {
 		t.Fatalf("approve TikTok: status %d, %s", st, f.approvers[0].body)
 	}
