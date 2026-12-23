@@ -723,6 +723,8 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 		writeError(w, http.StatusConflict, "take_not_reviewable")
 	case errors.Is(err, qc.ErrNotPass):
 		writeError(w, http.StatusConflict, "take_not_pass")
+	case errors.Is(err, qc.ErrReasonRequired):
+		writeError(w, http.StatusBadRequest, "reason_required")
 	case errors.Is(err, qc.ErrInvalidInput):
 		writeError(w, http.StatusBadRequest, "invalid_input")
 	case errors.Is(err, storyboard.ErrVersionLocked):

@@ -267,7 +267,7 @@ test("locking starts production by itself and the Variant page shows each Render
   await expect(hook).toHaveCount(5);
   await expect(hook.filter({ hasText: /^Voice/ })).toContainText("Selesai");
   await expect(hook.filter({ hasText: "Talking video" })).toHaveCount(2);
-  await expect(hook.filter({ hasText: "Talking video 2" })).toContainText("Selesai");
+  await expect(hook.filter({ hasText: "Talking video 2" })).toContainText("Menunggu QC"); // the job is done, its Take is not reviewed yet
   await expect(group("Shot 3, Demonstration").getByRole("listitem").filter({ hasText: "Image-to-video" })).toContainText("US$0,30 / US$0,30");
   // A voice-over Shot makes its own speech too, laid under its video when the Variant is assembled.
   await expect(group("Shot 3, Demonstration").getByRole("listitem").filter({ hasText: /^Voice/ })).toContainText("Selesai");

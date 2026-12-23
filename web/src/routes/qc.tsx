@@ -15,11 +15,10 @@ import { VideoPlayer } from "@/design-system/components/video-player";
 import { Alert, AlertDescription, AlertTitle } from "@/design-system/ui/alert";
 import { AspectRatio } from "@/design-system/ui/aspect-ratio";
 import { Button } from "@/design-system/ui/button";
-import { Field, FieldLabel } from "@/design-system/ui/field";
 import { toast } from "@/design-system/ui/sonner";
-import { Textarea } from "@/design-system/ui/textarea";
 import { FinalQCQueue, recordFinalReview } from "@/routes/final-qc";
-import { aspectsFor, outcome, reviewReferences, type Judgement, type Verdict } from "@/routes/qc-form";
+import { aspectsFor, outcome, reasonNeeded, reviewReferences, type Judgement, type Verdict } from "@/routes/qc-form";
+import { useReviewNotes } from "@/routes/qc-notes";
 import { framingLabels, roleLabels } from "@/routes/storyboard-form";
 
 type QCTake = components["schemas"]["QCTake"];
@@ -53,6 +52,7 @@ export async function qcAction({ request }: ActionFunctionArgs): Promise<SaveRes
   if (response.status === 401) throw redirect("/login");
   if (response.ok) return { saved: true };
   if (response.status === 403 && (error as { error?: string } | undefined)?.error === "creator_unknown") return { error: unknownCreator };
+  if ((error as { error?: string } | undefined)?.error === "reason_required") return { error: reasonNeeded };
   return { error: refusals[response.status] ?? "Keputusan belum tersimpan. Coba lagi." };
 }
 
@@ -64,9 +64,9 @@ const where = (t: QCTake) => `Variant ${t.variantPosition} · ${t.campaignName}`
 
 function ReviewForm({ take, fetcher, played }: { take: QCTake; fetcher: FetcherWithComponents<SaveResult>; played: boolean }) {
   const [judgement, setJudgement] = useState<Judgement>({});
-  const [notes, setNotes] = useState("");
   const shown = aspectsFor(take.talking);
   const { result, missing } = outcome(judgement, take.talking);
+  const { notes, lacksReason, field } = useReviewNotes("qc-notes", result);
   const busy = fetcher.state !== "idle";
   const verdict =
     result === "PASS"
@@ -79,18 +79,16 @@ function ReviewForm({ take, fetcher, played }: { take: QCTake; fetcher: FetcherW
 
   return (
     <form
+      noValidate
       className="flex flex-col gap-5"
       onSubmit={(e) => {
         e.preventDefault();
-        if (!result) return;
+        if (!result || lacksReason()) return;
         void fetcher.submit({ brandId: String(take.brandId), takeId: String(take.id), aspects: JSON.stringify(judgement), notes }, { method: "post" });
       }}
     >
       <AspectList aspects={shown} judgement={judgement} onChange={setJudgement} allPassBlocked={played ? undefined : "Putar Take ini dulu sebelum menandai semua aspek lulus."} />
-      <Field>
-        <FieldLabel htmlFor="qc-notes">Catatan (opsional)</FieldLabel>
-        <Textarea id="qc-notes" value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={1000} rows={2} />
-      </Field>
+      {field}
       <ReviewActions verdict={verdict} error={fetcher.data?.error}>
         <Button type="submit" loading={busy} disabled={!result} className="max-md:h-11">
           Simpan keputusan

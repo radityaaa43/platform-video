@@ -75,7 +75,8 @@ func (s *Service) FinalQueue(ctx context.Context, actor access.Actor) (items []F
 }
 
 // RecordFinal stores the actor's Final Video QC decision for a Video Version: the aspects, the reviewer, kind 'human' and the
-// Brand Mandate version in force. One FAIL fails the Video Version, which then cannot be packaged. With Segregation of
+// Brand Mandate version in force. One FAIL fails the Video Version, which then cannot be packaged, and needs notes that
+// tell the Editor why. With Segregation of
 // Duties on, whoever uploaded an External Finish may not review it. A Video Version is reviewed once, and no review
 // carries over to another one: an External Finish is judged on its own file, never on its base manifest.
 func (s *Service) RecordFinal(ctx context.Context, actor access.Actor, brandID, videoVersionID int64, aspects map[string]string, notes string) (FinalReview, error) {
@@ -109,6 +110,9 @@ func (s *Service) RecordFinal(ctx context.Context, actor access.Actor, brandID, 
 		result, err := judge(aspects, FinalAspects)
 		if err != nil {
 			return err
+		}
+		if result == "FAIL" && notes == "" {
+			return ErrReasonRequired
 		}
 		row, err := q.InsertVideoVersionReview(ctx, db.InsertVideoVersionReviewParams{VideoVersionID: videoVersionID, BrandID: brandID, Result: result,
 			ReviewerID: pgtype.Int8{Int64: actor.UserID, Valid: true}, MandateVersionID: mv.ID, Notes: notes})

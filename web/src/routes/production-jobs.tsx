@@ -10,7 +10,9 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/design-sy
 import { Progress } from "@/design-system/ui/progress";
 import { ShotLimit } from "@/routes/generation-limit";
 import { money } from "@/lib/money";
+import { failReasons } from "@/routes/qc-form";
 import { roleLabels, routeLabels, type Shot } from "@/routes/storyboard-form";
+import { inFlight, shotQC } from "@/routes/variant-stage";
 
 type Production = components["schemas"]["StoryboardProduction"];
 type RenderJob = components["schemas"]["ProductionRenderJob"];
@@ -34,15 +36,25 @@ const statusLabels: Record<RenderJob["status"], { label: string; tone: Tone }> =
   failed: { label: "Gagal", tone: "fail" },
   cancelled: { label: "Dibatalkan", tone: "neutral" },
 };
+/** A finished job is not finished work until its Take passed QC. */
+const qcStatus: Record<"waiting" | "failed", { label: string; tone: Tone }> = {
+  waiting: { label: "Menunggu QC", tone: "waiting" },
+  failed: { label: "QC gagal", tone: "fail" },
+};
 const running: RenderJob["status"][] = ["queued", "submitting", "pending_provider", "processing", "needs_reconciliation"];
 
-/** One row of a Shot's group: what it is on the left, and on the right its Provider, estimate / actual cost and status. On a phone the status stays on the first line and the rest is one muted line under it. */
-function Row({ name, detail, status }: { name: React.ReactNode; detail?: React.ReactNode; status: React.ReactNode }) {
+/** One row of a Shot's group: what it is on the left, and on the right its Provider, estimate / actual cost and status. On a phone the status stays on the first line and the rest is one muted line under it. `reasons` say why its Take failed QC. */
+function Row({ name, detail, status, reasons = [] }: { name: React.ReactNode; detail?: React.ReactNode; status: React.ReactNode; reasons?: string[] }) {
   return (
     <li className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-0.5 py-2.5 md:grid-cols-[minmax(0,1fr)_auto_11rem]">
       <span className="font-medium">{name}</span>
       <span className="justify-self-end md:col-start-3 md:row-start-1">{status}</span>
       {detail ? <span className="col-span-2 flex flex-wrap items-center gap-x-3 text-meta text-muted-foreground tabular-nums md:col-span-1 md:col-start-2 md:row-start-1">{detail}</span> : null}
+      {reasons.map((r) => (
+        <span key={r} className="col-span-full text-meta break-words">
+          {r}
+        </span>
+      ))}
     </li>
   );
 }
@@ -79,9 +91,10 @@ export function ProductionSection({ production, shots, versionId, canManage, cos
           const nth = (j: RenderJob) => jobs.filter((x) => x.step === j.step).indexOf(j) + 1;
           const limit = production.shots.find((s) => s.shotId === shot.id);
           const failed = jobs.filter((j) => j.status === "failed").length;
+          const qc = shotQC(production.takes, shot.id);
           const active = jobs.filter((j) => running.includes(j.status)).length;
           return (
-            <Collapsible key={shot.id} id={`shot-${shot.id}`} tabIndex={-1} className="scroll-mt-20 flex flex-col gap-1 outline-none md:grid md:grid-cols-[minmax(0,1fr)_auto] md:items-center">
+            <Collapsible key={shot.id} defaultOpen={qc === "failed"} id={`shot-${shot.id}`} tabIndex={-1} className="scroll-mt-20 flex flex-col gap-1 outline-none md:grid md:grid-cols-[minmax(0,1fr)_auto] md:items-center">
               <div className="flex min-w-0 flex-col">
                 <h3 className="font-semibold">
                   <CollapsibleTrigger className="group flex min-h-11 w-full items-center gap-2 rounded-md text-left md:min-h-9">
@@ -93,6 +106,7 @@ export function ProductionSection({ production, shots, versionId, canManage, cos
                   {real ? (takes > 0 ? `${takes} Take` : "Menunggu klip") : `${jobs.filter((j) => j.status === "succeeded").length} dari ${jobs.length} job selesai`}
                   {failed > 0 ? <StatusBadge tone="fail">{`${failed} gagal`}</StatusBadge> : null}
                   {active > 0 ? <StatusBadge tone="info">{`${active} berjalan`}</StatusBadge> : null}
+                  {qc === "waiting" || qc === "failed" ? <StatusBadge tone={qcStatus[qc].tone}>{qcStatus[qc].label}</StatusBadge> : null}
                 </p>
               </div>
               {limit ? (
@@ -100,9 +114,9 @@ export function ProductionSection({ production, shots, versionId, canManage, cos
                   label={`Shot ${shot.position}, ${roleLabels[shot.role]}`}
                   shot={limit}
                   versionId={versionId}
-                  canRegenerate={canManage}
+                  canRegenerate={canManage && !(limit.step === "keyframe" && qc === "waiting")} // nothing failed yet: another keyframe would only cost money
                   canExtend={production.canExtendLimit}
-                  inFlight={jobs.some((j) => !["succeeded", "failed", "cancelled"].includes(j.status))}
+                  inFlight={inFlight(jobs, shot.id)}
                 />
               ) : null}
               <CollapsibleContent className="md:col-span-2">
@@ -115,7 +129,8 @@ export function ProductionSection({ production, shots, versionId, canManage, cos
                     />
                   ) : (
                     jobs.map((j) => {
-                      const status = statusLabels[j.status];
+                      const take = production.takes.find((t) => t.renderJobId === j.id && t.kind !== "audio");
+                      const status = take && take.qc !== "PASS" ? qcStatus[take.qc ? "failed" : "waiting"] : statusLabels[j.status];
                       const est = money(j.estimatedMicros);
                       const act = j.actualMicros != null ? money(j.actualMicros) : null;
                       return (
@@ -130,6 +145,7 @@ export function ProductionSection({ production, shots, versionId, canManage, cos
                             </>
                           }
                           status={<StatusBadge tone={status.tone}>{status.label}</StatusBadge>}
+                          reasons={take && failReasons(take)}
                         />
                       );
                     })

@@ -42,7 +42,7 @@ func (s *server) listFinalQC(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"videoVersions": out, "more": more})
 }
 
-// recordFinalReview records one Final Video QC decision: the seven aspects and optional notes, as the signed-in reviewer.
+// recordFinalReview records one Final Video QC decision: the seven aspects and the notes, which a FAIL needs, as the signed-in reviewer.
 func (s *server) recordFinalReview(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Aspects map[string]string `json:"aspects"`

@@ -28,16 +28,20 @@ describe("Take QC outcome", () => {
   });
 });
 
-describe("Automated QC fail reasons", () => {
+describe("Take QC fail reasons", () => {
   it("names each failed aspect with its reason, in the order of the gate", () => {
-    expect(failReasons({ lip_sync: "Bibir tertinggal dari suara.", anatomy: "Enam jari di tangan kiri." })).toEqual([
+    expect(failReasons({ qcFailed: ["anatomy", "lip_sync"], qcReasons: { lip_sync: "Bibir tertinggal dari suara.", anatomy: "Enam jari di tangan kiri." } })).toEqual([
       "Anatomi: Enam jari di tangan kiri.",
       "Sinkronisasi bibir: Bibir tertinggal dari suara.",
     ]);
   });
 
   it("is empty for a Take with no reasons", () => {
-    expect(failReasons(undefined)).toEqual([]);
+    expect(failReasons({})).toEqual([]);
+  });
+
+  it("names the aspects a QC Reviewer failed and their note", () => {
+    expect(failReasons({ qcFailed: ["claims", "anatomy"], qcNotes: "Enam jari" })).toEqual(["Aspek gagal: Anatomi, Klaim", "Catatan QC Reviewer: Enam jari"]);
   });
 });
 

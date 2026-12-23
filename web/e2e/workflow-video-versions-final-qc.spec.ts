@@ -97,9 +97,16 @@ test("the QC Reviewer watches the newest assembled Video Version in the QC queue
   await expect(review(p).getByText("Hasil: Lulus.")).toBeVisible();
   await review(p).getByRole("button", { name: "Ajakan bertindak: gagal" }).click();
   await expect(review(p).getByText("Hasil: Gagal.")).toBeVisible();
+  // A failing decision needs a reason, which the Editor reads.
+  await review(p).getByRole("button", { name: "Simpan keputusan" }).click();
+  const reason = review(p).getByLabel("Alasan gagal");
+  await expect(reason).toBeFocused();
+  await expect(reason).toHaveAccessibleDescription("Isi alasan agar Editor tahu apa yang perlu diperbaiki.");
+  await expect(queue(p).getByRole("option")).toHaveCount(1); // nothing was saved
   await expectNoAxeViolations(p);
   await expectNoHorizontalOverflow(p);
   await shot(p, "final-qc-queue", review(p));
+  await reason.fill("Ajakan terpotong di akhir video.");
   await review(p).getByRole("button", { name: "Simpan keputusan" }).click();
   await expect(p.getByText("Keputusan Final QC tersimpan")).toBeVisible();
   await expect(queue(p)).toHaveCount(0);
@@ -112,6 +119,8 @@ test("the Variant page shows the failed Final Video QC and that the Video Versio
   await expect(s.getByRole("heading", { name: "Final Video QC" })).toBeVisible();
   await expect(s.getByText("Gagal", { exact: true }).first()).toBeVisible();
   await expect(s.getByText("Belum bisa dikemas", { exact: true })).toBeVisible();
+  await expect(s.getByText("Ajakan terpotong di akhir video.", { exact: true })).toBeVisible();
+  await expect(e.getByText("Final Video QC gagal", { exact: true })).toBeVisible();
   // The summary line names what failed; every aspect result is one click away.
   await s.getByRole("button", { name: "Gagal: Ajakan bertindak. 6 dari 7 aspek lulus, oleh qc@katalog.test" }).click();
   await expect(s.getByRole("listitem").filter({ hasText: /^Ajakan bertindak\s*Gagal$/ })).toHaveCount(1);

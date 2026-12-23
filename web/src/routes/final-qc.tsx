@@ -12,11 +12,10 @@ import { StatusBadge } from "@/design-system/components/status-badge";
 import { VideoPlayer } from "@/design-system/components/video-player";
 import { Alert, AlertDescription, AlertTitle } from "@/design-system/ui/alert";
 import { Button } from "@/design-system/ui/button";
-import { Field, FieldLabel } from "@/design-system/ui/field";
 import { toast } from "@/design-system/ui/sonner";
-import { Textarea } from "@/design-system/ui/textarea";
 import { finalAspects, finalOutcome, type FinalJudgement } from "@/routes/final-qc-form";
-import { reviewReferences, type Verdict } from "@/routes/qc-form";
+import { reasonNeeded, reviewReferences, type Verdict } from "@/routes/qc-form";
+import { useReviewNotes } from "@/routes/qc-notes";
 
 type QCVideoVersion = components["schemas"]["QCVideoVersion"];
 type SaveResult = { error?: string; saved?: boolean };
@@ -30,12 +29,14 @@ const refusals: Record<number, string> = {
 
 /** Posts one Final Video QC decision (the QC page's action hands the form over when it names a Video Version); the queue reloads without it. */
 export async function recordFinalReview(form: FormData): Promise<SaveResult> {
-  const { response } = await api.POST("/brands/{brandId}/video-versions/{videoVersionId}/review", {
+  const { response, error } = await api.POST("/brands/{brandId}/video-versions/{videoVersionId}/review", {
     params: { path: { brandId: Number(form.get("brandId")), videoVersionId: Number(form.get("videoVersionId")) } },
     body: { aspects: JSON.parse(String(form.get("aspects"))) as Record<string, Verdict>, notes: String(form.get("notes") ?? "") },
   });
   if (response.status === 401) throw redirect("/login");
-  return response.ok ? { saved: true } : { error: refusals[response.status] ?? "Keputusan belum tersimpan. Coba lagi." };
+  if (response.ok) return { saved: true };
+  if ((error as { error?: string } | undefined)?.error === "reason_required") return { error: reasonNeeded };
+  return { error: refusals[response.status] ?? "Keputusan belum tersimpan. Coba lagi." };
 }
 
 const day = new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
@@ -45,8 +46,8 @@ const originLabel = (v: QCVideoVersion) => (v.origin === "external" ? "External 
 
 function ReviewForm({ video, fetcher, played }: { video: QCVideoVersion; fetcher: FetcherWithComponents<SaveResult>; played: boolean }) {
   const [judgement, setJudgement] = useState<FinalJudgement>({});
-  const [notes, setNotes] = useState("");
   const { result, missing } = finalOutcome(judgement);
+  const { notes, lacksReason, field } = useReviewNotes("final-qc-notes", result);
   const verdict =
     result === "PASS"
       ? "Hasil: Lulus. Video Version ini bisa dikemas."
@@ -55,18 +56,16 @@ function ReviewForm({ video, fetcher, played }: { video: QCVideoVersion; fetcher
         : `${missing} aspek belum dinilai.`;
   return (
     <form
+      noValidate
       className="flex flex-col gap-5"
       onSubmit={(e) => {
         e.preventDefault();
-        if (!result) return;
+        if (!result || lacksReason()) return;
         void fetcher.submit({ brandId: String(video.brandId), videoVersionId: String(video.id), aspects: JSON.stringify(judgement), notes }, { method: "post", action: "/qc" });
       }}
     >
       <AspectList aspects={finalAspects} judgement={judgement} onChange={setJudgement} allPassBlocked={played ? undefined : "Putar video ini dulu sebelum menandai semua aspek lulus."} />
-      <Field>
-        <FieldLabel htmlFor="final-qc-notes">Catatan (opsional)</FieldLabel>
-        <Textarea id="final-qc-notes" value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={1000} rows={2} />
-      </Field>
+      {field}
       <ReviewActions verdict={verdict} error={fetcher.data?.error}>
         <Button type="submit" loading={fetcher.state !== "idle"} disabled={!result} className="max-md:h-11">
           Simpan keputusan
