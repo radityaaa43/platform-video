@@ -2699,6 +2699,35 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/brands/{brandId}/storyboard-versions/{versionId}/spread": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                versionId: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Spreads the difference between this draft's total and the Campaign target over its Shots, all or nothing, one second
+         *     per Shot in turn and each within 1 to 60 seconds. The Shots only this version lists take it first, so the other
+         *     Variants keep their totals; the Shots other versions list give only what is left, by the rules of updateShot: a used
+         *     one forks, an unused shared one changes in every draft that lists it. A draft on target is left as it is.
+         *     `shots` is the whole draft the caller saw, in order; 409 storyboard_changed answers, and nothing changes, when any
+         *     Shot was saved, replaced, added or moved since. Also 409 duration_unreachable when these Shots cannot total the
+         *     target, version_locked once locked. Editor and Account Manager only. Records shot.updated or shot.forked per
+         *     changed Shot. Needs X-CSRF-Token.
+         */
+        post: operations["spreadDuration"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/brands/{brandId}/storyboard-versions/{versionId}/lock": {
         parameters: {
             query?: never;
@@ -4454,6 +4483,12 @@ export interface components {
              * @enum {string|null}
              */
             productState: "closed" | "open" | "in_use" | null;
+        };
+        ShotBase: {
+            /** Format: int64 */
+            shotId: number;
+            /** @description The version of the Shot the caller saw. */
+            baseVersion: number;
         };
         ShotInput: {
             /** @description The version of the Shot the edit was made from. */
@@ -9300,6 +9335,40 @@ export interface operations {
         };
         responses: {
             /** @description The Storyboard Version in its new order. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoryboardVersion"];
+                };
+            };
+            400: components["responses"]["InvalidCampaign"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    spreadDuration: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brandId: number;
+                versionId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    shots: components["schemas"]["ShotBase"][];
+                };
+            };
+        };
+        responses: {
+            /** @description The Storyboard Version, on target. */
             200: {
                 headers: {
                     [name: string]: unknown;

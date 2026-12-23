@@ -255,6 +255,7 @@ func New(cfg Config, ids *identity.Service) http.Handler {
 			r.Get("/brands/{brandID}/campaigns/{campaignID}/ads/{adID}", s.getAd)
 			r.Get("/brands/{brandID}/storyboard-versions/{versionID}", s.getStoryboardVersion)
 			r.Put("/brands/{brandID}/storyboard-versions/{versionID}/order", s.reorderShots)
+			r.Post("/brands/{brandID}/storyboard-versions/{versionID}/spread", s.spreadDuration)
 			r.Post("/brands/{brandID}/storyboard-versions/{versionID}/lock", s.lockStoryboardVersion)
 			r.Put("/brands/{brandID}/storyboard-versions/{versionID}/shots/{shotID}", s.updateShot)
 			r.Post("/brands/{brandID}/storyboard-versions/{versionID}/shots/{shotID}/duplicate", s.duplicateShot)
@@ -728,6 +729,8 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 		writeError(w, http.StatusConflict, "storyboard_changed")
 	case errors.Is(err, storyboard.ErrTooManyShots):
 		writeError(w, http.StatusConflict, "shot_limit")
+	case errors.Is(err, storyboard.ErrDurationUnreachable):
+		writeError(w, http.StatusConflict, "duration_unreachable")
 	case errors.Is(err, campaign.ErrVersionNotLocked):
 		writeError(w, http.StatusConflict, "character_version_not_locked")
 	case errors.Is(err, mandate.ErrChanged):

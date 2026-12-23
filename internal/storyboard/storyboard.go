@@ -409,6 +409,9 @@ func (s *Service) Create(ctx context.Context, actor access.Actor, brandID, campa
 		if in, err = clean(in); err != nil {
 			return err
 		}
+		if d != nil {
+			fitScript(int(campaign.TargetDurationSeconds), &d.script)
+		}
 
 		adID, err := q.InsertAd(ctx, db.InsertAdParams{BrandID: brandID, CampaignID: campaignID, CoreMessage: in.CoreMessage, CharacterVersionID: campaign.DefaultCharacterVersionID, CreatedBy: actor.UserID})
 		if err != nil {

@@ -35,6 +35,7 @@ const messages: Record<string, string> = {
   version_locked: "Versi ini sudah terkunci dan tidak bisa diubah lagi. Muat ulang halaman untuk melihat keadaan terbarunya.",
   storyboard_changed: "Storyboard ini sudah diubah orang lain. Halaman memuat versi terbarunya; ulangi perubahan Anda di sana.",
   shot_limit: "Storyboard ini sudah berisi 20 Shot, batas maksimalnya. Ubah Shot yang ada, bukan menambah yang baru.",
+  duration_unreachable: "Target durasi tidak bisa dicapai, karena setiap Shot hanya boleh 1 sampai 60 detik. Ubah target durasi Campaign, atau duplikat Shot jika totalnya masih kurang.",
   claim_not_approved:
     "Draf AI menyebut klaim yang bukan Approved Claim berlaku untuk SKU Campaign ini, jadi draf tidak disimpan. Coba lagi, atau pilih Tulis sendiri.",
   draft_provider_failed: "Penyedia AI menolak permintaan draf, dan tidak ada storyboard yang dibuat. Coba lagi, atau pilih Tulis sendiri.",

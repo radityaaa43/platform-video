@@ -214,24 +214,26 @@ test("flow 1: the lock gate names what is missing in Indonesian, then the Editor
   const e = await newPerson(browser, editorEmail);
   await openStoryboard(e, flow1.campaign, flow1.message);
 
-  // The Fake planner drafts 20 seconds against a 30 second target: the list says so, and a try at the lock turns it red.
-  await expect(lockGaps(e).getByText("Total durasi 20 detik belum sama dengan target 30 detik.")).toBeVisible();
+  // The AI draft already meets the 30 second target, so nothing is missing until a Shot is changed.
+  await expect(lockGaps(e)).toContainText("7 dari 7 selesai");
+  await editShotByKeyboard(e, "Shot 3, Demonstration", { seconds: 18 });
+  await expect(lockGaps(e).getByText("Total durasi 40 detik belum sama dengan target 30 detik.")).toBeVisible();
   await expect(lockGaps(e)).toContainText("6 dari 7 selesai");
   await expect(lockButton(e)).toHaveAccessibleDescription(/Selesaikan 1 syarat penguncian di atas/);
   await expectNoAxeViolations(e);
 
-  // Variant 2 may not reuse Variant 1's Hook. The shared Demonstration Shot, lengthened once, fixes both Variants' total.
-  await editShotByKeyboard(e, "Shot 3, Demonstration", { seconds: 16 });
+  // Variant 2 may not reuse Variant 1's Hook. The shared Demonstration Shot, shortened once, fixes both Variants' total.
+  await editShotByKeyboard(e, "Shot 3, Demonstration", { seconds: 8 });
   await expect(e.getByText("Total 30 dari target 30 detik")).toBeVisible();
   await expect(lockGaps(e)).toContainText("7 dari 7 selesai");
   await openVariant(e, 2);
-  await editShotByKeyboard(e, "Shot 1, Hook", { seconds: 3, dialogue: `Hook 1: ${flow1.message}` });
+  await editShotByKeyboard(e, "Shot 1, Hook", { seconds: 5, dialogue: `Hook 1: ${flow1.message}` });
   await expect(lockGaps(e).getByText("Hook sama dengan Hook Variant 1. Tulis Hook yang berbeda.")).toBeVisible();
   await lockButton(e).click();
   await expect(e.getByRole("alert", { name: "Syarat penguncian" })).toBeVisible();
   await expectNoAxeViolations(e);
   await shot(e, "f1-lock-gate-1440");
-  await editShotByKeyboard(e, "Shot 1, Hook", { seconds: 3, dialogue: `Hook 2: ${flow1.message}` });
+  await editShotByKeyboard(e, "Shot 1, Hook", { seconds: 5, dialogue: `Hook 2: ${flow1.message}` });
   await expect(lockGaps(e)).toContainText("7 dari 7 selesai");
 
   await lock(e);
@@ -518,12 +520,10 @@ test("flow 2: on a waived Brand with Auto Publication nobody reviews, approves o
   await setMandate(manager, { waived: true, autoPublication: true });
   await createCampaign(manager, flow2.campaign);
 
-  // The Editor drafts one Variant with AI, lengthens the shared Demonstration Shot to meet the 30 second target, and locks. That is the last
+  // The Editor drafts one Variant with AI, which already meets the 30 second target, and locks. That is the last
   // time a person touches production: Automated QC passes the Takes, selects them and passes the Video Version.
   const e = await newPerson(browser, editorEmail);
   await draftWithAI(e, flow2.campaign, flow2.message, 1);
-  await expect(lockGaps(e).getByText("Total durasi 20 detik belum sama dengan target 30 detik.")).toBeVisible();
-  await editShotByKeyboard(e, "Shot 3, Demonstration", { seconds: 16 });
   await expect(lockGaps(e)).toContainText("7 dari 7 selesai");
   await lock(e);
   await inspect(e, "f2-locked");

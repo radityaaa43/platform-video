@@ -365,6 +365,21 @@ func (s *server) updateShot(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, status, toShotJSON(sh))
 }
 
+func (s *server) spreadDuration(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Shots []storyboard.ShotBase `json:"shots"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	v, err := s.sb.Spread(r.Context(), actor(r), brandID(r), pathID(r, "versionID"), in.Shots)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, versionJSON(v))
+}
+
 func (s *server) lockStoryboardVersion(w http.ResponseWriter, r *http.Request) {
 	v, err := s.sb.Lock(r.Context(), actor(r), brandID(r), pathID(r, "versionID"))
 	if err != nil {

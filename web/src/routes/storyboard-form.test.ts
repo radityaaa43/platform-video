@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { api } from "@/api/client";
-import { adProgress, createStoryboard, variantFacts, variantStage, draftCostText, emptyMessage, estimateText, readShot, saveShot } from "@/routes/storyboard-form";
+import { adProgress, createStoryboard, durationForm, variantFacts, variantStage, draftCostText, emptyMessage, estimateText, readShot, saveShot, type Shot } from "@/routes/storyboard-form";
 import { storyboardAction } from "@/routes/storyboard";
 
 vi.mock("@/api/client", () => ({ api: { PUT: vi.fn(), POST: vi.fn() } }));
@@ -56,6 +56,25 @@ describe("saveShot", () => {
     vi.mocked(api.PUT).mockResolvedValueOnce({ error: { error: "version_locked" }, response: new Response(null, { status: 409 }) } as never);
     const request = new Request("http://studio.test/", { method: "POST", body: form({ intent: "update", versionId: "2", shotId: "9", baseVersion: "3", durationSeconds: "5" }) });
     expect(await storyboardAction({ params: { brandId: "1" }, request, context: {} } as never)).toMatchObject({ init: { status: 400 } });
+  });
+});
+
+describe("durationForm", () => {
+  const shot: Shot = {
+    id: 9, version: 4, variantId: null, parentShotId: null, role: "demonstration", position: 3, usedBy: 2, durationSeconds: 6, framing: "medium", action: "Oleskan serum", dialogue: "Rasakan lembapnya.",
+    audioMode: "voice_over", productionRoute: "hybrid", suggestedRoute: "full_ai", routeChosen: true, sku: { id: 3, name: "Rose 02", productName: "Rose Lipstick" }, skuAsset: { id: 7, version: 1, kind: "image" },
+    scene: { versionId: 5, sceneId: 4, name: "Dapur", version: 1 }, sourceAssets: [{ id: 7, version: 1, kind: "image" }], claims: [{ id: 4, text: "Lembap 24 jam" }], productState: "open",
+  };
+
+  it("changes the duration and sends the rest of the Shot back as it is, based on the version shown", () => {
+    expect(readShot(durationForm(1, shot, 8))).toEqual({
+      body: { baseVersion: 4, durationSeconds: 8, framing: "medium", action: "Oleskan serum", dialogue: "Rasakan lembapnya.", audioMode: "voice_over", productionRoute: "hybrid", skuId: 3, skuAssetId: 7, sceneVersionId: 5, sourceAssetIds: [7], claimIds: [4], productState: "open" },
+    });
+  });
+
+  it("keeps an unchosen route a suggestion and an empty choice empty", () => {
+    const bare = readShot(durationForm(1, { ...shot, routeChosen: false, sku: null, skuAsset: null, scene: null, sourceAssets: [], claims: [], productState: null }, 8));
+    expect("body" in bare && bare.body).toMatchObject({ productionRoute: "", skuId: null, skuAssetId: null, sceneVersionId: null, sourceAssetIds: [], claimIds: [], productState: null });
   });
 });
 

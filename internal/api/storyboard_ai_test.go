@@ -206,6 +206,59 @@ func TestAIDraftThatBreaksAShotRuleIsRefused(t *testing.T) {
 	}
 }
 
+// The planner never has to do the sum: whatever seconds it returns, every Variant's draft totals the Campaign target and
+// each Shot stays within 1 to 60 seconds, from the one paid call.
+func TestAIDraftTotalsTheCampaignTargetWhateverThePlannerReturns(t *testing.T) {
+	all := func(sec int) func(*provider.Script) {
+		return func(s *provider.Script) {
+			for i := range s.Shared {
+				s.Shared[i].Seconds = sec
+			}
+			for i := range s.Variants {
+				s.Variants[i].Hook.Seconds, s.Variants[i].CTA.Seconds = sec, sec
+			}
+		}
+	}
+	for name, c := range map[string]struct {
+		target int
+		edit   func(*provider.Script)
+	}{
+		"too short":                        {30, nil}, // the Fake drafts 20 seconds
+		"exact":                            {20, nil},
+		"too long":                         {30, all(20)},
+		"seconds out of range":             {30, all(0)},
+		"absurd seconds":                   {30, all(100_000)},
+		"shortest Campaign":                {5, nil},
+		"longest Campaign":                 {180, nil},
+		"Variants of different lengths":    {30, func(s *provider.Script) { s.Variants[1].Hook.Seconds, s.Variants[2].CTA.Seconds = 12, 1 }},
+		"one Variant's own Shots fill all": {30, func(s *provider.Script) { s.Variants[0].Hook.Seconds, s.Variants[0].CTA.Seconds = 60, 60 }},
+		"shared Shots over the target":     {30, func(s *provider.Script) { s.Shared[1].Seconds = 60 }},
+	} {
+		t.Run(name, func(t *testing.T) {
+			fake := &provider.Fake{}
+			f := newStoryboardFixture(t, withPlanner(fake, c.edit))
+			body := f.body("Kampanye durasi")
+			body["targetDurationSeconds"] = c.target
+			campaign, st := f.manager.createCampaign(f.brandID, body)
+			if st != http.StatusCreated {
+				t.Fatalf("campaign: status %d", st)
+			}
+			ad, st := f.other.createAIAd(f.brandID, campaign.ID, "Pesan", 3)
+			if st != http.StatusCreated || fake.Calls() != 1 {
+				t.Fatalf("draft: status %d, %s, %d planner calls", st, f.other.body, fake.Calls())
+			}
+			for i, v := range f.versions(f.other, ad) {
+				if v.TotalSeconds != c.target {
+					t.Errorf("variant %d totals %d of %d: %v", i+1, v.TotalSeconds, c.target, v.seconds())
+				}
+				if slices.Min(v.seconds()) < 1 || slices.Max(v.seconds()) > 60 {
+					t.Errorf("variant %d has a Shot out of range: %v", i+1, v.seconds())
+				}
+			}
+		})
+	}
+}
+
 func TestAIDraftNeedsAPlannerAnEditorRoleAndValidInput(t *testing.T) {
 	fake := &provider.Fake{}
 	f := newStoryboardFixture(t, withPlanner(fake, nil))

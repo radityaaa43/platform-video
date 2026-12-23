@@ -11,6 +11,7 @@ import { errorMessage } from "@/messages";
 export type Shot = components["schemas"]["Shot"];
 export type StoryboardOptions = components["schemas"]["StoryboardOptions"];
 export type StoryboardEstimate = components["schemas"]["StoryboardEstimate"];
+export type ShotBase = components["schemas"]["ShotBase"];
 export type StoryboardPlan = components["schemas"]["StoryboardPlan"];
 export type GateGap = components["schemas"]["StoryboardGateGap"];
 type Variant = components["schemas"]["Variant"];
@@ -74,6 +75,8 @@ export type ShotField = "durationSeconds" | "action" | "dialogue" | "skuId" | "s
 /** `forked`: the Shot was already used by a locked Storyboard Version, so the change made a new Shot in its place. `stale`: someone saved it since this form opened; nothing changed. */
 export type ShotResult = { ok: true; forked: boolean } | { errors: Partial<Record<ShotField | "form", string>> } | { stale: true };
 
+export const staleShotMessage = "Belum tersimpan: Shot ini sudah diubah orang lain";
+
 const shotMessages: Record<ShotField, string> = {
   durationSeconds: "Isi durasi target antara 1 dan 60 detik.",
   action: "Aksi paling banyak 1.000 karakter.",
@@ -117,6 +120,31 @@ export function readShot(form: FormData): { body: ShotInput } | { errors: Partia
   return bad.length === 0 ? { body } : { errors: Object.fromEntries(bad.map((f) => [f, shotMessages[f]])) };
 }
 
+/** The form of a Shot with only its duration changed, for an edit on the timeline; saveShot reads it like the dialog's. */
+export function durationForm(versionId: number, shot: Shot, seconds: number): FormData {
+  const form = new FormData();
+  const fields = {
+    intent: "update",
+    versionId,
+    shotId: shot.id,
+    baseVersion: shot.version,
+    durationSeconds: seconds,
+    framing: shot.framing,
+    action: shot.action,
+    dialogue: shot.dialogue,
+    audioMode: shot.audioMode,
+    productionRoute: shot.routeChosen ? shot.productionRoute : "",
+    skuId: shot.sku?.id ?? "",
+    skuAssetId: shot.skuAsset?.id ?? "",
+    sceneVersionId: shot.scene?.versionId ?? "",
+    productState: shot.productState ?? "",
+  };
+  for (const [name, value] of Object.entries(fields)) form.set(name, String(value));
+  for (const a of shot.sourceAssets) form.append("sourceAssetId", String(a.id));
+  for (const c of shot.claims) form.append("claimId", String(c.id));
+  return form;
+}
+
 export async function saveShot(brandId: number, versionId: number, form: FormData): Promise<ShotResult> {
   const read = readShot(form);
   if ("errors" in read) return read;
@@ -133,11 +161,18 @@ export async function saveShot(brandId: number, versionId: number, form: FormDat
   return { errors: { form: errorMessage(error.error) } };
 }
 
-/** What a reorder or a duplicate answers with: nothing on success, a message when it was refused. */
+/** What a reorder, a duplicate or a spread answers with: nothing on success, a message when it was refused. */
 export type MoveResult = { error?: string };
 
 export async function duplicateShot(brandId: number, versionId: number, shotId: number): Promise<MoveResult> {
   const { error, response } = await api.POST("/brands/{brandId}/storyboard-versions/{versionId}/shots/{shotId}/duplicate", { params: { path: { brandId, versionId, shotId } } });
+  if (response.status === 401) throw redirect("/login");
+  return error ? { error: errorMessage(error.error) } : {};
+}
+
+/** Spreads the difference between the draft's total and the Campaign target over its Shots, in one request. `shots`: the draft as the person saw it. */
+export async function spreadDuration(brandId: number, versionId: number, shots: ShotBase[]): Promise<MoveResult> {
+  const { error, response } = await api.POST("/brands/{brandId}/storyboard-versions/{versionId}/spread", { params: { path: { brandId, versionId } }, body: { shots } });
   if (response.status === 401) throw redirect("/login");
   return error ? { error: errorMessage(error.error) } : {};
 }
