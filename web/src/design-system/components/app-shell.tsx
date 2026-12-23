@@ -83,12 +83,16 @@ function useScrollPosition() {
   const shownPath = useRef(pathname);
   const entry = `${key} ${pathname}${hash}`; // the skip link's entry has the key of the first page, "default"
   useLayoutEffect(() => {
-    const saved = type === "POP" ? positions.current.get(entry) : undefined;
-    const top = saved ?? (pathname === shownPath.current ? undefined : 0);
+    const top = (type === "POP" ? positions.current.get(entry) : undefined) ?? (pathname === shownPath.current ? undefined : 0);
     shownPath.current = pathname;
     if (top !== undefined) ref.current!.scrollTop = top;
-    positions.current.set(entry, ref.current!.scrollTop);
   }, [entry, pathname, type]);
+  // Again once the page's own effects ran: one that scrolls to its #link must not win over the place the person left.
+  useEffect(() => {
+    const saved = type === "POP" ? positions.current.get(entry) : undefined;
+    if (saved !== undefined) ref.current!.scrollTop = saved;
+    positions.current.set(entry, ref.current!.scrollTop);
+  }, [entry, type]);
   return { ref, onScroll: (e: React.UIEvent<HTMLElement>) => void positions.current.set(entry, e.currentTarget.scrollTop) };
 }
 

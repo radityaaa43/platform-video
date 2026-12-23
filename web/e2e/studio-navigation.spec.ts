@@ -112,7 +112,7 @@ test("a new page starts at the top, Back and Forward return to the place, and a 
   await test.step("a filter on the same page keeps the position", async () => {
     await main.evaluate((el) => el.scrollTo(0, 40));
     await main.locator("a[href*='period=7d']").click();
-    await expect(page).toHaveURL(/\?period=7d$/);
+    await expect(main.locator("a[href*='period=7d']")).toHaveAttribute("aria-current", "true"); // the filtered page is on screen
     expect(await scrollTop(page)).toBe(40);
     await page.goBack();
     await expect(page).toHaveURL(/performance-report$/);

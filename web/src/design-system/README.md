@@ -18,7 +18,7 @@ Graphite with a single cyan voice. Values are exact; every pair below was measur
 - **Surface raised** (dark `#262626`, light `#EFEFED`): hover, selected row, muted fills, disabled controls. CSS `--muted`, `--secondary`, `--accent`.
 - **Line** (dark `#2B2B2B`, light `#E0E0DD`): decorative dividers and card borders. CSS `--border`. It is never the only thing that identifies a control.
 - **Line strong** (dark `#3D3D3D`, light `#C9C9C5`): outline-button borders, scrollbar thumbs. CSS `--border-strong`.
-- **Control border** (dark `#6B6B6B`, light `#85857F`): borders of text fields, the only boundary a field has. CSS `--input`.
+- **Control border** (dark `#6B6B6B`, light `#85857F`): borders of text fields, the only boundary a field has; also the shade of `scroll-cue`. CSS `--input`.
 - **Text** (dark `#EDEDED`, light `#141414`) and **Text muted** (dark `#A3A3A3`, light `#5B5B57`): CSS `--foreground`, `--muted-foreground`.
 
 ### Accent and status
