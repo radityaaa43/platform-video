@@ -149,6 +149,11 @@ func TestBrandOverviewReportsEachSetupStepOnceItIsUsable(t *testing.T) {
 	_, st = manager.createClaim(brandID, expired)
 	must("expired claim", st, http.StatusCreated)
 	check("a Claim that has expired")
+	later := claimBody("Resep baru", wholeBrand)
+	later["validFrom"], later["validUntil"] = "2099-01-01T00:00:00Z", "2099-02-01T00:00:00Z"
+	_, st = manager.createClaim(brandID, later)
+	must("claim that starts later", st, http.StatusCreated)
+	check("a Claim that has not started")
 	claim, st := manager.createClaim(brandID, claimBody("Biji kopi arabika", wholeBrand))
 	must("claim", st, http.StatusCreated)
 	want.claim = true

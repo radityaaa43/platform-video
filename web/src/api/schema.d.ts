@@ -4229,7 +4229,7 @@ export interface components {
             hasTestScenes: boolean;
             /** @description At least one SKU has an image Reference. */
             hasSkuPhoto: boolean;
-            /** @description The Brand has an Approved Claim that is neither revoked nor expired. */
+            /** @description The Brand has an Approved Claim valid today. */
             hasClaim: boolean;
             /** @description At least one Brand account is recorded. */
             hasAccount: boolean;

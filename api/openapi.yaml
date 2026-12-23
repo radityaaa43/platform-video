@@ -4509,7 +4509,7 @@ components:
         hasVoice: { type: boolean, description: "The Brand has a Voice Version with a vendor voice ID." }
         hasTestScenes: { type: boolean, description: "The Brand has the two Scenes the Character acceptance gate tests." }
         hasSkuPhoto: { type: boolean, description: "At least one SKU has an image Reference." }
-        hasClaim: { type: boolean, description: "The Brand has an Approved Claim that is neither revoked nor expired." }
+        hasClaim: { type: boolean, description: "The Brand has an Approved Claim valid today." }
         hasAccount: { type: boolean, description: "At least one Brand account is recorded." }
         approvalReady: { type: boolean, description: "The mandate in force waives Approval, or authorizes a Brand Approver who still holds the role." }
         variantsInProduction: { type: integer, description: "Variants whose latest Storyboard Version is locked and has no Video Version yet." }

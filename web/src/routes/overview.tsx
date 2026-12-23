@@ -112,7 +112,7 @@ export function OverviewPage() {
     },
   ];
   const ready = steps.every((s) => s.done);
-  const next = steps.find((s) => !s.done && s.action);
+  const firstActionable = steps.find((s) => !s.done && s.action);
   return (
     <div className="flex w-full flex-col gap-6">
       <PageHeader
@@ -135,17 +135,17 @@ export function OverviewPage() {
             {steps.map((s) => (
               <DataListRow
                 key={s.key}
-                leading={s.done ? <CircleCheckIcon className="size-5 text-success" aria-hidden="true" /> : <CircleIcon className="size-5 text-muted-foreground" aria-hidden="true" />}
                 title={
-                  <>
+                  <span className="flex items-center gap-2">
+                    {s.done ? <CircleCheckIcon className="size-5 shrink-0 text-success" aria-hidden="true" /> : <CircleIcon className="size-5 shrink-0 text-muted-foreground" aria-hidden="true" />}
                     <span className="sr-only">{s.done ? "Selesai: " : "Belum: "}</span>
                     {s.title}
-                  </>
+                  </span>
                 }
                 meta={s.description}
                 trailing={
                   s.done || !s.action ? null : (
-                    <Button variant={s === next ? "default" : "outline"} className="max-md:h-11" render={<Link to={s.to} />}>
+                    <Button variant={s === firstActionable ? "default" : "outline"} className="max-md:h-11" render={<Link to={s.to} />}>
                       {s.action}
                     </Button>
                   )

@@ -107,7 +107,6 @@ test("a Brand link lands on the overview, which guides a new Brand to its first 
     publisherIds: rules.publishers.map((p) => p.id),
   });
 
-
   for (const colorScheme of themes) {
     for (const viewport of screens) {
       const phone = viewport.width < 768;

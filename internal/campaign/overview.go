@@ -4,10 +4,9 @@ import (
 	"context"
 	"slices"
 
-	"github.com/jackc/pgx/v5/pgtype"
-
 	"github.com/radityaaa43/platform-video/internal/access"
 	"github.com/radityaaa43/platform-video/internal/db"
+	"github.com/radityaaa43/platform-video/internal/rights"
 )
 
 // RunningVariant is a Variant in production: its latest Storyboard Version is locked and has no Video Version yet.
@@ -48,11 +47,15 @@ func (s *Service) Overview(ctx context.Context, actor access.Actor, brandID int6
 	if err != nil {
 		return Overview{}, err
 	}
-	counts, err := q.GetBrandOverviewCounts(ctx, db.GetBrandOverviewCountsParams{BrandID: brandID, Now: pgtype.Timestamptz{Time: s.now(), Valid: true}})
+	counts, err := q.GetBrandOverviewCounts(ctx, brandID)
 	if err != nil {
 		return Overview{}, err
 	}
 	versions, err := q.ListUsableCharacterVersions(ctx, s.usable(brandID, 0))
+	if err != nil {
+		return Overview{}, err
+	}
+	claims, err := (&rights.Service{Pool: s.Pool, Now: s.Now}).ListClaims(ctx, actor, brandID)
 	if err != nil {
 		return Overview{}, err
 	}
@@ -79,7 +82,7 @@ func (s *Service) Overview(ctx context.Context, actor access.Actor, brandID int6
 		Campaigns:          counts.Campaigns, SKUs: counts.Skus, TakesWaitingForQC: counts.TakesWaitingForQc,
 		HasLockedCharacter: slices.ContainsFunc(versions, func(v db.ListUsableCharacterVersionsRow) bool { return v.Locked }),
 		HasVoice:           counts.HasVoice, HasTestScenes: counts.HasTestScenes, HasSKUPhoto: counts.HasSkuPhoto,
-		HasClaim: counts.HasClaim, HasAccount: counts.HasAccount,
+		HasClaim: slices.ContainsFunc(claims.Claims, func(c rights.Claim) bool { return c.Status == "active" }), HasAccount: counts.HasAccount,
 		ApprovalReady: !mandate.ApprovalAndQcRequired || len(approvers) > 0,
 		Variants:      make([]RunningVariant, len(running)),
 		SKUList:       make([]OverviewSKU, len(skus)),

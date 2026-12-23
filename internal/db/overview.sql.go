@@ -7,8 +7,6 @@ package db
 
 import (
 	"context"
-
-	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const getBrandOverviewCounts = `-- name: GetBrandOverviewCounts :one
@@ -22,15 +20,8 @@ SELECT (SELECT count(*) FROM campaigns WHERE brand_id = $1::bigint)::int AS camp
           AND v.purge_state = 'available')::boolean AS has_test_scenes,
        EXISTS (SELECT 1 FROM reference_files r WHERE r.brand_id = $1::bigint AND r.kind = 'image'
           AND r.purge_state = 'available')::boolean AS has_sku_photo,
-       EXISTS (SELECT 1 FROM approved_claims c WHERE c.brand_id = $1::bigint AND c.revoked_at IS NULL
-          AND (SELECT v.valid_until FROM approved_claim_versions v WHERE v.claim_id = c.id ORDER BY v.version DESC LIMIT 1) > $2::timestamptz)::boolean AS has_claim,
        EXISTS (SELECT 1 FROM brand_accounts a WHERE a.brand_id = $1::bigint)::boolean AS has_account
 `
-
-type GetBrandOverviewCountsParams struct {
-	BrandID int64
-	Now     pgtype.Timestamptz
-}
 
 type GetBrandOverviewCountsRow struct {
 	Campaigns         int32
@@ -39,15 +30,14 @@ type GetBrandOverviewCountsRow struct {
 	HasVoice          bool
 	HasTestScenes     bool
 	HasSkuPhoto       bool
-	HasClaim          bool
 	HasAccount        bool
 }
 
 // What the Brand overview counts. A Take waits for QC while it is a video Take or keyframe still with no review, as in the QC queue.
 // The has_ columns are the setup steps: a Voice Version with its vendor voice, the two Scenes the Character gate tests,
-// a SKU's reference photo, an Approved Claim whose newest version has not expired, and a recorded account.
-func (q *Queries) GetBrandOverviewCounts(ctx context.Context, arg GetBrandOverviewCountsParams) (GetBrandOverviewCountsRow, error) {
-	row := q.db.QueryRow(ctx, getBrandOverviewCounts, arg.BrandID, arg.Now)
+// a SKU's reference photo and a recorded account.
+func (q *Queries) GetBrandOverviewCounts(ctx context.Context, brandID int64) (GetBrandOverviewCountsRow, error) {
+	row := q.db.QueryRow(ctx, getBrandOverviewCounts, brandID)
 	var i GetBrandOverviewCountsRow
 	err := row.Scan(
 		&i.Campaigns,
@@ -56,7 +46,6 @@ func (q *Queries) GetBrandOverviewCounts(ctx context.Context, arg GetBrandOvervi
 		&i.HasVoice,
 		&i.HasTestScenes,
 		&i.HasSkuPhoto,
-		&i.HasClaim,
 		&i.HasAccount,
 	)
 	return i, err
