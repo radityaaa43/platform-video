@@ -11,9 +11,27 @@ export const api = createClient<paths>({ baseUrl: "/api/v1" });
 
 let csrfToken = "";
 
-/** Remember the session's CSRF token; every mutation sends it as X-CSRF-Token. */
+/** localStorage key that outlives the tab and the session cookie: this browser signed in and has not signed out. */
+const SIGNED_IN = "studio-signed-in";
+
+/** Remember the session's CSRF token; every mutation sends it as X-CSRF-Token. An empty token means signed out. */
 export function setCsrfToken(token: string) {
   csrfToken = token;
+  try {
+    if (token) localStorage.setItem(SIGNED_IN, "1");
+    else localStorage.removeItem(SIGNED_IN);
+  } catch {
+    /* storage blocked: only this page load remembers */
+  }
+}
+
+/** Whether a 401 now means a session ended, rather than that nobody signed in here. */
+export function hadSession(): boolean {
+  try {
+    return csrfToken !== "" || localStorage.getItem(SIGNED_IN) !== null;
+  } catch {
+    return csrfToken !== "";
+  }
 }
 
 api.use({

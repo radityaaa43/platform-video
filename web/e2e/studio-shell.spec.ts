@@ -78,6 +78,7 @@ test("the sidebar remembers each person's last opened Brand and drops it once ac
 
   await test.step("the Agency Admin sets up the Client, two Brands and two Client Viewers", async () => {
     await signIn(page, adminEmail);
+    await page.goto("/clients");
     await page.getByRole("button", { name: "Tambah Client" }).click();
     await page.getByRole("dialog").getByLabel("Nama Client").fill("Mitra Shell");
     await page.getByRole("dialog").getByRole("button", { name: "Simpan Client" }).click();

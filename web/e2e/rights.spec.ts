@@ -22,7 +22,7 @@ async function signedIn(browser: import("@playwright/test").Browser, email: stri
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Kata sandi", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Masuk" }).click();
-  await expect(page).toHaveURL(/\/(clients|brands)$/); // the sidebar, and so the email, is collapsed on a phone
+  await expect(page).toHaveURL(/\/dashboard$/); // the sidebar, and so the email, is collapsed on a phone
   return { context, page };
 }
 

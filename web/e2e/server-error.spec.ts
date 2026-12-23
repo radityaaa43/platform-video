@@ -10,7 +10,7 @@ test("a server 500 says the server could not load the page, and the page can be 
   await page.getByLabel("Email").fill("admin@agency.test");
   await page.getByLabel("Kata sandi", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Masuk" }).click();
-  await expect(page).toHaveURL(/\/clients$/);
+  await expect(page).toHaveURL(/\/dashboard$/);
 
   await page.route("**/api/v1/brands", (route) => route.fulfill({ status: 500, json: { error: "internal" } }));
   await page.getByRole("link", { name: "Brand saya" }).click();

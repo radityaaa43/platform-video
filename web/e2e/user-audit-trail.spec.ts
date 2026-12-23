@@ -100,7 +100,7 @@ test("the audit page fits a 390 px phone", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/login");
   await signIn(page, adminEmail);
-  await expect(page).toHaveURL(/\/clients$/);
+  await expect(page).toHaveURL(/\/dashboard$/);
   await page.goto("/audit");
   await expect(page.getByRole("heading", { name: "Jejak audit", level: 1 })).toBeVisible();
   await expectNoHorizontalOverflow(page);

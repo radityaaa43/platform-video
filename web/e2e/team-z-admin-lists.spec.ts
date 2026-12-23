@@ -9,7 +9,7 @@ const clientName = "Klien Daftar";
 const brands = ["Batik Kopi", "Bumi Kopi", "Bima Kopi", "Bayu Kopi", "Bali Kopi", "Bogor Kopi"];
 
 async function signIn(page: Page) {
-  await page.goto("/login");
+  await page.goto("/clients");
   await page.getByLabel("Email").fill(adminEmail);
   await page.getByLabel("Kata sandi", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Masuk" }).click();

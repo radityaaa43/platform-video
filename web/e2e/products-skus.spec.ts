@@ -71,7 +71,7 @@ test("an Account Manager builds Products and SKUs that a Client Viewer only read
   let otherBrandId = "";
 
   await test.step("the Agency Admin sets up two Brands and invites a manager and a viewer to one", async () => {
-    await page.goto("/login");
+    await page.goto("/clients");
     await signIn(page, adminEmail);
     await addClientAndBrand(page, "Mitra Katalog", "Brand Katalog");
     await page.goBack(); // to the Client, to add a second Brand
@@ -136,8 +136,10 @@ test("an Account Manager builds Products and SKUs that a Client Viewer only read
     await expectNoAxeViolations(m);
   });
 
-  await test.step("the Client Viewer lands on their Brands and sees the catalog read-only", async () => {
+  await test.step("the Client Viewer lands on the Dashboard, opens their Brands and sees the catalog read-only", async () => {
     const v = viewer.page;
+    await expect(v).toHaveURL(/\/dashboard$/);
+    await v.getByRole("link", { name: "Brand saya", exact: true }).click();
     await expect(v).toHaveURL(/\/brands$/);
     await expect(v.getByRole("link", { name: "Client", exact: true })).toBeHidden();
     await expect(v.getByRole("link", { name: /Brand Katalog/ })).toBeVisible();
@@ -173,7 +175,7 @@ test("the Brand and Product pages fit a 390 px phone", async ({ browser }) => {
   const page = await context.newPage();
   await page.goto("/login");
   await signIn(page, managerEmail);
-  await expect(page).toHaveURL(/\/clients$/);
+  await expect(page).toHaveURL(/\/dashboard$/);
   await page.goto("/brands");
   await expect(page.getByRole("heading", { name: "Brand saya", level: 1 })).toBeVisible();
   await expectNoHorizontalOverflow(page);

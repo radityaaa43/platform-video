@@ -39,7 +39,7 @@ async function openBrand(page: Page) {
 }
 
 test("an Agency Admin self-assigns, grants a role to an existing account and revokes it", async ({ page }) => {
-  await page.goto("/login");
+  await page.goto("/clients");
   await signIn(page, adminEmail);
   await openBrand(page);
 
@@ -107,7 +107,7 @@ async function newPerson(browser: Browser) {
 }
 
 test("disabling a user ends their session and sign-in at once", async ({ page, browser }) => {
-  await page.goto("/login");
+  await page.goto("/clients");
   await signIn(page, adminEmail);
   await openBrand(page);
 
@@ -153,7 +153,7 @@ test("disabling a user ends their session and sign-in at once", async ({ page, b
     await expectNoAxeViolations(page);
 
     await leaver.page.reload();
-    await expect(leaver.page).toHaveURL(/\/login$/);
+    await expect(leaver.page.getByText("Sesi Anda sudah berakhir.")).toBeVisible();
     await signIn(leaver.page, leaverEmail);
     await expect(leaver.page.getByRole("alert")).toContainText("Email atau kata sandi salah");
   });
@@ -164,7 +164,7 @@ test("the Pengguna page and the grant dialog fit a 390 px phone", async ({ page 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/login");
   await signIn(page, adminEmail);
-  await expect(page).toHaveURL(/\/clients$/);
+  await expect(page).toHaveURL(/\/dashboard$/);
   await page.goto("/users");
   await expect(page.getByRole("heading", { name: "Pengguna", level: 1 })).toBeVisible();
   await expectNoHorizontalOverflow(page);
