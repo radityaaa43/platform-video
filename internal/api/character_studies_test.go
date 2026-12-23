@@ -266,11 +266,10 @@ func TestAnAgencyCharacterStudyIsAgencyOverhead(t *testing.T) {
 	if st != http.StatusCreated {
 		t.Fatalf("create: status %d", st)
 	}
-	// The Agency library has no identity form yet; the description is set as the draft's own.
-	if _, err := e.pool.Exec(t.Context(), `UPDATE character_versions SET physical_description = 'A portrait of a man.' WHERE id = $1`, c.Versions[0].ID); err != nil {
-		t.Fatal(err)
+	path := agencyVersionPath(c.ID)
+	if st := admin.do("PUT", path, map[string]string{"subject": "man", "pronouns": "he_him", "physicalDescription": "A portrait of a man."}, nil); st != http.StatusOK {
+		t.Fatalf("identity: status %d", st)
 	}
-	path := fmt.Sprintf("/api/v1/agency/characters/%d/versions/1", c.ID)
 	if _, st := admin.generateStudies(path, "description", 1); st != http.StatusCreated {
 		t.Fatalf("generate: status %d, %s", st, admin.body)
 	}

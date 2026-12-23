@@ -2,6 +2,7 @@ import { redirect } from "react-router";
 
 import { api } from "@/api/client";
 import { errorMessage } from "@/messages";
+import { versionRoute, type VersionPath } from "@/routes/character-path";
 import type { FormResult } from "@/routes/library-dialog";
 
 /** The pronoun sets a Character Version may use, labelled as the Prompt Templates write them. */
@@ -19,14 +20,14 @@ const isPronouns = (v: string): v is Pronouns => pronounOptions.some((o) => o.va
 const length = (s: string) => [...s].length;
 
 /** Saves a draft Character Version's subject, pronouns and physical description from the identity dialog. */
-export async function saveIdentity(path: { brandId: number; characterId: number; version: number }, form: FormData): Promise<FormResult> {
+export async function saveIdentity(path: VersionPath, form: FormData): Promise<FormResult> {
   const subject = String(form.get("subject") ?? "").trim();
   const pronouns = String(form.get("pronouns") ?? "");
   const physicalDescription = String(form.get("physicalDescription") ?? "").trim();
   if (length(subject) > 100) return { error: "Subjek paling banyak 100 karakter.", field: "subject" };
   if (!isPronouns(pronouns)) return { error: "Pilih kata ganti.", field: "pronouns" };
   if (length(physicalDescription) > 4000) return { error: "Deskripsi fisik paling banyak 4000 karakter.", field: "physicalDescription" };
-  const { error, response } = await api.PUT("/brands/{brandId}/characters/{characterId}/versions/{version}", {
+  const { error, response } = await api.PUT(versionRoute(path), {
     params: { path },
     body: { subject, pronouns, physicalDescription },
   });

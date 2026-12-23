@@ -2,6 +2,7 @@ import { redirect } from "react-router";
 
 import { api } from "@/api/client";
 import { errorMessage } from "@/messages";
+import { versionRoute, type VersionPath } from "@/routes/character-path";
 import type { FormResult } from "@/routes/library-dialog";
 
 /**
@@ -32,7 +33,7 @@ const isSource = (v: string): v is Source => studySources.some((s) => s.value ==
 export const maxStudies = 4;
 
 /** Queues 1 to 4 Studies of a draft Character Version from a generate dialog. */
-export async function generateStudies(path: { brandId: number; characterId: number; version: number }, form: FormData): Promise<FormResult> {
+export async function generateStudies(path: VersionPath, form: FormData): Promise<FormResult> {
   const source = String(form.get("source") ?? "");
   const count = Number(form.get("count"));
   if (!isSource(source)) return { error: "Pilih sumbernya.", field: "source" };
@@ -53,7 +54,7 @@ export async function generateStudies(path: { brandId: number; characterId: numb
       if (!body.setting) return { error: "Isi latar untuk Place atau Street.", field: "setting" };
     }
   }
-  const { error, response } = await api.POST("/brands/{brandId}/characters/{characterId}/versions/{version}/studies", {
+  const { error, response } = await api.POST(`${versionRoute(path)}/studies` as const, {
     params: { path },
     body,
   });
@@ -77,7 +78,7 @@ export const samplePreviews: Record<string, string> = {
  * Queues voice Studies (SOP Step 04): voice descriptions written from the master portrait, or voice previews designed
  * from one description, with the preview text in the chosen language.
  */
-export async function generateVoiceStudies(path: { brandId: number; characterId: number; version: number }, form: FormData): Promise<FormResult> {
+export async function generateVoiceStudies(path: VersionPath, form: FormData): Promise<FormResult> {
   const source = String(form.get("source") ?? "");
   const count = Number(form.get("count"));
   if (source !== "voice_description" && source !== "voice_design") return { error: "Pilih sumbernya.", field: "source" };
@@ -93,16 +94,16 @@ export async function generateVoiceStudies(path: { brandId: number; characterId:
     if (length < 100 || length > 1000) return { error: `Teks preview harus 100 sampai 1000 karakter; sekarang ${length}.`, field: "previewText" };
     body = { ...body, studyId, language, previewText };
   }
-  const { error, response } = await api.POST("/brands/{brandId}/characters/{characterId}/versions/{version}/studies", { params: { path }, body });
+  const { error, response } = await api.POST(`${versionRoute(path)}/studies` as const, { params: { path }, body });
   if (response.status === 401) throw redirect("/login");
   return error ? { error: errorMessage(error.error) } : { ok: true };
 }
 
 /** Saves a voice preview as a new Voice: its first Voice Version carries the ElevenLabs voice ID made from the preview. */
-export async function saveStudyVoice(path: { brandId: number; characterId: number; version: number }, form: FormData): Promise<FormResult> {
+export async function saveStudyVoice(path: VersionPath, form: FormData): Promise<FormResult> {
   const name = String(form.get("name") ?? "").trim();
   if (!name) return { error: "Isi nama Voice.", field: "name" };
-  const { error, response } = await api.POST("/brands/{brandId}/characters/{characterId}/versions/{version}/studies/{studyId}/voice", {
+  const { error, response } = await api.POST(`${versionRoute(path)}/studies/{studyId}/voice` as const, {
     params: { path: { ...path, studyId: Number(form.get("studyId")) } },
     body: { name },
   });

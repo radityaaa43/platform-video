@@ -27,6 +27,7 @@ type characterCheckJSON struct {
 	Check          string `json:"check"`
 	SceneID        int64  `json:"sceneId"`
 	SceneName      string `json:"sceneName"`
+	Setting        string `json:"setting"`
 	VoiceVersionID int64  `json:"voiceVersionId"`
 	VoiceName      string `json:"voiceName"`
 	VoiceVersion   int32  `json:"voiceVersion"`
@@ -140,10 +141,16 @@ func (b *browser) recordVoiceCheck(brandID, characterID, voiceVersionID int64) (
 	return v, st
 }
 
-// lockCharacter locks version 1. A gate failure comes back as the list of missing checks.
+// lockCharacter locks version 1 of a Brand's Character.
 func (b *browser) lockCharacter(brandID, characterID int64) (v characterVersionJSON, missing []gateGapJSON, status int) {
 	b.e.t.Helper()
-	status = b.do("POST", versionPath(brandID, characterID, 1)+"/lock", nil, &v)
+	return b.lockAt(versionPath(brandID, characterID, 1))
+}
+
+// lockAt locks the Character Version at path. A gate failure comes back as the list of missing checks.
+func (b *browser) lockAt(path string) (v characterVersionJSON, missing []gateGapJSON, status int) {
+	b.e.t.Helper()
+	status = b.do("POST", path+"/lock", nil, &v)
 	if status == http.StatusConflict {
 		var f struct {
 			Error   string        `json:"error"`

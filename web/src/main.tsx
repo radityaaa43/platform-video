@@ -269,6 +269,19 @@ const router: DataRouter = createBrowserRouter([
             lazy: () => import("@/routes/voices").then((m) => ({ Component: m.VoicesPage, loader: m.voicesLoader, action: m.voicesAction })),
             handle: { crumb: (data) => (data === undefined ? undefined : "Voice") } satisfies CrumbHandle,
           },
+          {
+            path: "characters",
+            lazy: () => import("@/routes/characters").then((m) => ({ Component: m.CharactersPage, loader: m.charactersLoader, action: m.charactersAction })),
+            handle: { crumb: (data) => (data === undefined ? undefined : "Character") } satisfies CrumbHandle,
+          },
+          {
+            path: "characters/:characterId",
+            lazy: () => import("@/routes/character").then((m) => ({ Component: m.CharacterPage, loader: m.characterLoader, action: m.characterAction })),
+            handle: {
+              crumb: (data) => (data as { character: { name: string } } | undefined)?.character.name,
+              parents: () => [{ to: "/agency/characters", label: "Character" }],
+            } satisfies CrumbHandle,
+          },
         ],
       },
       { path: "search", lazy: () => import("@/routes/search").then((m) => ({ Component: m.SearchPage, loader: m.searchLoader })), handle: { crumb: () => "Cari" } satisfies CrumbHandle },

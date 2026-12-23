@@ -2381,6 +2381,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/agency/characters/{characterId}/versions/{version}/images": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                characterId: number;
+                version: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Like addCharacterImage, for a Character the Agency owns. Agency Admin and Account Manager only. */
+        post: operations["addAgencyCharacterImage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/agency/characters/{characterId}/versions/{version}/images/{imageId}/preview": {
         parameters: {
             query?: never;
@@ -2402,6 +2422,97 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/agency/characters/{characterId}/versions/{version}/checks/{check}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                characterId: number;
+                version: number;
+                check: components["schemas"]["GateCheckKey"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Like recordCharacterCheck, for a Character the Agency owns, with two differences. scene_test takes the text field
+         *     "setting" before the file instead of a Scene: the setting in words, such as "kafe" (cafe). The gate needs two
+         *     different settings; spellings that differ only in case or spaces are the same setting, and recording it again
+         *     replaces the earlier record. A sceneId answers 400. voice_version takes a saved Voice Version the Agency owns;
+         *     a Brand's answers 404. Agency Admin and Account Manager only.
+         */
+        post: operations["recordAgencyCharacterCheck"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agency/characters/{characterId}/versions/{version}/checks/{checkId}/evidence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                characterId: number;
+                version: number;
+                checkId: number;
+            };
+            cookie?: never;
+        };
+        /** Like previewCharacterEvidence, for a Character the Agency owns. Agency Admin and Account Manager only. */
+        get: operations["previewAgencyCharacterEvidence"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agency/characters/{characterId}/versions/{version}/lock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                characterId: number;
+                version: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Like lockCharacterVersion, for a Character the Agency owns: the Scene test must be recorded in two different
+         *     settings. Agency Admin and Account Manager only.
+         */
+        post: operations["lockAgencyCharacterVersion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agency/characters/{characterId}/versions/{version}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                characterId: number;
+                version: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** Like setCharacterIdentity, for a Character the Agency owns. Agency Admin and Account Manager only. */
+        put: operations["setAgencyCharacterIdentity"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/agency/characters/{characterId}/versions/{version}/studies": {
         parameters: {
             query?: never;
@@ -2414,7 +2525,7 @@ export interface paths {
         };
         /**
          * The Character Studies of a Character Version, newest first, with the estimates of one more master portrait and
-         *     of one more lip-sync Study (ADR-0014). Studies are internal production notes: a Brand Approver or Client Viewer gets 403. Agency Admin only.
+         *     of one more lip-sync Study (ADR-0014). Studies are internal production notes: a Brand Approver or Client Viewer gets 403. Agency Admin and Account Manager only.
          */
         get: operations["listAgencyCharacterStudies"];
         put?: never;
@@ -2428,7 +2539,8 @@ export interface paths {
          *     with a Cost Entry attributed to the Character's Brand, or to Agency Overhead for an Agency-owned
          *     Character. A count outside 1 to 4, an unknown source, one the draft cannot fill yet, or a sceneId or
          *     setting the source does not take answers 400 invalid_input; a Scene outside the Brand 404; a locked
-         *     version 409 version_locked. Agency Admin only. Needs X-CSRF-Token.
+         *     version 409 version_locked. Agency Admin and Account Manager only. Needs X-CSRF-Token.
+         *     The Agency owns no Scene, so a placement (recreate, place, street) answers 404 for every sceneId.
          *     SOP Step 04 (ticket #197): source "voice_description" writes the ElevenLabs Voice Design prompt from the master
          *     portrait with the Step 04 Prompt Template; "voice_design" makes one voice preview per Study from a voice description.
          *     SOP Step 05 (ticket #198): source "lip_sync" speaks the step05.pilot test line with ElevenLabs in the language of the
@@ -2464,7 +2576,7 @@ export interface paths {
          *     Agency Overhead for an Agency-owned Character, and the description it writes fills the draft's physical
          *     description. A refused or uncertain call is a failed Study, never retried. A missing or blank note, or a draft
          *     without subject and pronouns, answers 400 invalid_input; a locked version 409 version_locked; no extractor
-         *     configured 503 extractor_unavailable. Editor and Account Manager only. Needs X-CSRF-Token.
+         *     configured 503 extractor_unavailable. Agency Admin and Account Manager only. Needs X-CSRF-Token.
          */
         post: operations["extractAgencyCharacterTraits"];
         delete?: never;
@@ -2512,10 +2624,9 @@ export interface paths {
         put?: never;
         /**
          * Put a Study's image into the draft Character Version: a master-portrait Study as its master portrait, an angle
-         *     Study as an angle reference and the reference-angle evidence, a placement Study as the Scene test in its Scene, a
-         *     lip_sync Study's clip as the lip-sync evidence. A
-         *     cross-scene Study is only compared and answers 400 invalid_input. A Study without an image (pending,
-         *     refused or failed) answers 409 study_not_ready; a locked version 409 version_locked. Agency Admin only. Needs
+         *     Study as an angle reference and the reference-angle evidence, a cross-scene Study as the Scene test in its
+         *     setting ("kafe", cafe, or "pantai", beach), a lip_sync Study's clip as the lip-sync evidence. A Study without an
+         *     image (pending, refused or failed) answers 409 study_not_ready; a locked version 409 version_locked. Agency Admin and Account Manager only. Needs
          *     X-CSRF-Token.
          */
         post: operations["chooseAgencyCharacterStudy"];
@@ -2542,7 +2653,7 @@ export interface paths {
          * Save a voice-design Study's preview as a new Voice named name: the ElevenLabs voice is created from the preview, and
          *     the preview becomes the Voice's first Voice Version with that voice ID, which the draft's Voice Version check then
          *     cites. A Study without a preview answers 409 study_not_ready; one already saved 409 study_saved; a name in use 409; a refusal by ElevenLabs 400
-         *     voice_rejected; a locked version 409 version_locked. Agency Admin only. Needs X-CSRF-Token.
+         *     voice_rejected; a locked version 409 version_locked. Agency Admin and Account Manager only. Needs X-CSRF-Token.
          */
         post: operations["saveAgencyCharacterStudyVoice"];
         delete?: never;
@@ -4001,10 +4112,12 @@ export interface components {
             check: components["schemas"]["GateCheckKey"];
             /**
              * Format: int64
-             * @description The Scene tested; only for scene_test.
+             * @description The Scene tested; only for scene_test of a Brand's Character.
              */
             sceneId?: number;
             sceneName?: string;
+            /** @description The setting tested, in words; only for scene_test of an Agency-owned Character. */
+            setting?: string;
             /**
              * Format: int64
              * @description The saved Voice Version; only for voice_version.
@@ -9121,6 +9234,43 @@ export interface operations {
             409: components["responses"]["Error"];
         };
     };
+    addAgencyCharacterImage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                characterId: number;
+                version: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** @enum {string} */
+                    kind: "master" | "angle";
+                    /** Format: binary */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Added. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CharacterVersion"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
     previewAgencyCharacterImage: {
         parameters: {
             query?: never;
@@ -9141,6 +9291,141 @@ export interface operations {
             404: components["responses"]["Error"];
             410: components["responses"]["Error"];
             416: components["responses"]["RangeNotSatisfiable"];
+        };
+    };
+    recordAgencyCharacterCheck: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                characterId: number;
+                version: number;
+                check: components["schemas"]["GateCheckKey"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** @description The setting tested; only and always for scene_test. */
+                    setting?: string;
+                    /** Format: binary */
+                    file: string;
+                };
+                "application/json": {
+                    /** Format: int64 */
+                    voiceVersionId: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Recorded. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CharacterVersion"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    previewAgencyCharacterEvidence: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                characterId: number;
+                version: number;
+                checkId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["ReferenceContent"];
+            206: components["responses"]["ReferenceContent"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            416: components["responses"]["RangeNotSatisfiable"];
+        };
+    };
+    lockAgencyCharacterVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                characterId: number;
+                version: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Locked. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CharacterVersion"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            /** @description gate_failed (with the missing checks) or version_locked. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GateFailure"];
+                };
+            };
+        };
+    };
+    setAgencyCharacterIdentity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                characterId: number;
+                version: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    subject: string;
+                    /** @enum {string} */
+                    pronouns: "" | "she_her" | "he_him" | "they_them";
+                    physicalDescription: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Saved. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CharacterVersion"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
         };
     };
     listAgencyCharacterStudies: {

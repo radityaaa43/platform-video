@@ -18,17 +18,21 @@ import { dateTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { errorMessage, refusal, termHint } from "@/messages";
 import { pronounOptions, saveIdentity } from "@/routes/character-identity-form";
+import { versionRoute, type VersionPath } from "@/routes/character-path";
 import { PromptPanel } from "@/routes/character-prompts";
 import { StudyPanel } from "@/routes/character-studies";
 import { generateStudies, generateVoiceStudies, saveStudyVoice } from "@/routes/character-study-form";
 import { VoiceStudyPanel } from "@/routes/character-voice-studies";
+import { charactersLoader } from "@/routes/characters";
 import { FormDialog, type FieldSpec, type FormResult } from "@/routes/library-dialog";
 import { evidenceMessages, fileFailure, imageMessages, pickFile, uploadBody } from "@/routes/library-upload";
 
 type GateKey = "skin_texture" | "reference_angles" | "scene_test" | "voice_version" | "lip_sync";
 
+type Gate = { key: GateKey; step: string; title: string; hint: string };
+
 // Workflow V2 Steps 01 to 05. `hint` says what evidence to attach.
-const gate: { key: GateKey; step: string; title: string; hint: string }[] = [
+const gate: Gate[] = [
   { key: "skin_texture", step: "01", title: "Tekstur kulit realistis", hint: "Gambar close-up wajah yang menunjukkan tekstur kulit alami." },
   { key: "reference_angles", step: "02", title: "Sudut referensi", hint: "Gambar atau video yang menunjukkan wajah tetap konsisten dari beberapa sudut." },
   { key: "scene_test", step: "03", title: "Uji di dua Scene berbeda", hint: "Catat satu uji per Scene. Perlu sedikitnya dua Scene yang berbeda." },
@@ -36,34 +40,39 @@ const gate: { key: GateKey; step: string; title: string; hint: string }[] = [
   { key: "lip_sync", step: "05", title: "Uji lip-sync", hint: "Video pendek yang menunjukkan gerak bibir mengikuti suara." },
 ];
 
-export async function characterLoader({ params }: LoaderFunctionArgs) {
-  const path = { brandId: Number(params.brandId) };
-  const [chars, scenes, voices] = await Promise.all([
-    api.GET("/brands/{brandId}/characters", { params: { path } }),
-    api.GET("/brands/{brandId}/scenes", { params: { path } }),
-    api.GET("/brands/{brandId}/voices", { params: { path } }),
+// The Agency has no Scenes, so the Scene test of its Characters names a setting (ADR-0008).
+const settingGate: Gate = { key: "scene_test", step: "03", title: "Uji di dua latar berbeda", hint: "Catat satu uji per latar, misalnya kafe dan pantai. Perlu sedikitnya dua latar yang berbeda." };
+
+/** The owner is the Brand in the address, or the Agency on /agency/characters, whose address names none. */
+const ownerId = (params: LoaderFunctionArgs["params"]) => (params.brandId ? Number(params.brandId) : undefined);
+
+export async function characterLoader(args: LoaderFunctionArgs) {
+  const brandId = ownerId(args.params);
+  const [library, scenes, voices] = await Promise.all([
+    charactersLoader(args),
+    brandId === undefined ? undefined : api.GET("/brands/{brandId}/scenes", { params: { path: { brandId } } }), // the Agency has none
+    brandId === undefined ? api.GET("/agency/voices") : api.GET("/brands/{brandId}/voices", { params: { path: { brandId } } }),
   ]);
-  if (chars.response.status === 401) throw redirect("/login");
-  if (!chars.data) throw new Response(null, { status: chars.response.status });
-  const character = chars.data.characters.find((c) => c.id === Number(params.characterId));
+  const character = library.characters.find((c) => c.id === Number(args.params.characterId));
   if (!character) throw new Response(null, { status: 404 });
   // Studies are internal production notes: a Client role gets 403, and the page shows none.
-  const studies = await api.GET("/brands/{brandId}/characters/{characterId}/versions/{version}/studies", {
-    params: { path: { ...path, characterId: character.id, version: character.versions[0]!.version } },
-  });
-  return { brand: chars.data.brand, canManage: chars.data.canManage, character, scenes: scenes.data?.scenes ?? [], voices: voices.data?.voices ?? [], studies: studies.data };
+  const path: VersionPath = { brandId, characterId: character.id, version: character.versions[0]!.version };
+  const studies = await api.GET(`${versionRoute(path)}/studies` as const, { params: { path } });
+  return { brand: library.brand, canManage: library.canManage, character, scenes: scenes?.data?.scenes ?? [], voices: voices.data?.voices ?? [], studies: studies.data };
 }
 
 export type GateResult = FormResult | { gate: { check: string; message: string }[] };
 
 const invalidScene = "Pilih Scene yang diuji.";
+const invalidSetting = "Isi latar yang diuji, paling banyak 100 karakter.";
 const invalidVoice = "Pilih Voice Version yang sudah disimpan.";
 
 /** The form's `intent` says which request this is: set the identity, add an image, record a gate check, or lock the version. */
 export async function characterAction({ params, request }: ActionFunctionArgs): Promise<GateResult> {
   const form = await request.formData();
   const intent = form.get("intent");
-  const path = { brandId: Number(params.brandId), characterId: Number(params.characterId), version: Number(form.get("version")) };
+  const path: VersionPath = { brandId: ownerId(params), characterId: Number(params.characterId), version: Number(form.get("version")) };
+  const route = versionRoute(path);
   const versionLocked = { error: errorMessage("version_locked") };
 
   if (intent === "identity") return saveIdentity(path, form);
@@ -73,7 +82,7 @@ export async function characterAction({ params, request }: ActionFunctionArgs): 
   if (intent === "save-voice") return saveStudyVoice(path, form);
 
   if (intent === "choose-study") {
-    const { error, response } = await api.POST("/brands/{brandId}/characters/{characterId}/versions/{version}/studies/{studyId}/choose", {
+    const { error, response } = await api.POST(`${route}/studies/{studyId}/choose` as const, {
       params: { path: { ...path, studyId: Number(form.get("studyId")) } },
     });
     if (response.status === 401) throw redirect("/login");
@@ -81,7 +90,7 @@ export async function characterAction({ params, request }: ActionFunctionArgs): 
   }
 
   if (intent === "lock") {
-    const { error, response } = await api.POST("/brands/{brandId}/characters/{characterId}/versions/{version}/lock", { params: { path } });
+    const { error, response } = await api.POST(`${route}/lock` as const, { params: { path } });
     if (response.status === 401) throw redirect("/login");
     if (!error) return { ok: true };
     if (error.error === "gate_failed") return { gate: "missing" in error ? (error.missing ?? []) : [] };
@@ -91,7 +100,7 @@ export async function characterAction({ params, request }: ActionFunctionArgs): 
   if (intent === "check" && form.get("check") === "voice_version") {
     const voiceVersionId = Number(form.get("voiceVersionId"));
     if (!voiceVersionId) return { error: invalidVoice, field: "voiceVersionId" };
-    const { error, response } = await api.POST("/brands/{brandId}/characters/{characterId}/versions/{version}/checks/{check}", {
+    const { error, response } = await api.POST(`${route}/checks/{check}` as const, {
       params: { path: { ...path, check: "voice_version" } },
       body: { voiceVersionId },
     });
@@ -104,7 +113,7 @@ export async function characterAction({ params, request }: ActionFunctionArgs): 
   if (!(file instanceof File)) return file;
   if (intent === "image") {
     const kind = form.get("kind") === "master" ? "master" : "angle";
-    const { error, response } = await api.POST("/brands/{brandId}/characters/{characterId}/versions/{version}/images", {
+    const { error, response } = await api.POST(`${route}/images` as const, {
       params: { path },
       body: { kind, file: "" },
       bodySerializer: () => uploadBody({ kind }, file),
@@ -116,11 +125,15 @@ export async function characterAction({ params, request }: ActionFunctionArgs): 
 
   const check = String(form.get("check")) as GateKey;
   const text: Record<string, string> = {};
-  if (check === "scene_test") {
+  // The API reads the Scene or the setting before the file.
+  if (check === "scene_test" && path.brandId === undefined) {
+    text.setting = String(form.get("setting") ?? "").trim();
+    if (!text.setting || [...text.setting].length > 100) return { error: invalidSetting, field: "setting" };
+  } else if (check === "scene_test") {
     if (!form.get("sceneId")) return { error: invalidScene, field: "sceneId" };
-    text.sceneId = String(form.get("sceneId")); // the API reads it before the file
+    text.sceneId = String(form.get("sceneId"));
   }
-  const { error, response } = await api.POST("/brands/{brandId}/characters/{characterId}/versions/{version}/checks/{check}", {
+  const { error, response } = await api.POST(`${route}/checks/{check}` as const, {
     params: { path: { ...path, check } },
     body: { file: "" },
     bodySerializer: () => uploadBody(text, file),
@@ -138,15 +151,16 @@ export function CharacterPage() {
   const { brand, canManage, character, scenes, voices, studies } = useLoaderData<typeof characterLoader>();
   const v = character.versions[0]!;
   const editable = canManage && !v.locked;
-  const readOnly = useIsReadOnly(brand.id);
-  const base = `/api/v1/brands/${brand.id}/characters/${character.id}/versions/${v.version}`;
+  const readOnly = useIsReadOnly(brand?.id ?? 0); // a role on the Brand; the Agency's library has none
+  const library = brand ? `/brands/${brand.id}/characters` : "/agency/characters";
+  const base = `/api/v1${library}/${character.id}/versions/${v.version}`;
   const image = (id: number) => `${base}/images/${id}/preview`;
   const images = [...(v.master ? [v.master] : []), ...v.angles];
   const hidden = { version: String(v.version) };
   return (
     <div className="flex w-full flex-col gap-8">
       <PageHeader
-        back={{ to: `/brands/${brand.id}/characters`, label: "Character" }}
+        back={{ to: library, label: "Character" }}
         title={character.name}
         description={character.persona || "Belum ada deskripsi persona."}
         actions={
@@ -217,6 +231,7 @@ export function CharacterPage() {
 
       <StudyPanel
         studies={studies}
+        agency={!brand}
         base={base}
         editable={editable}
         ready={{
@@ -227,7 +242,7 @@ export function CharacterPage() {
           stills: [
             ...v.checks
               .filter((k) => k.check === "scene_test" && k.purgeState === "available" && k.contentType?.startsWith("image/"))
-              .map((k) => ({ value: String(k.id), label: `Uji Scene: ${k.sceneName ?? k.filename}` })),
+              .map((k) => ({ value: String(k.id), label: k.setting ? `Uji latar: ${k.setting}` : `Uji Scene: ${k.sceneName ?? k.filename}` })),
             ...(v.master?.purgeState === "available" ? [{ value: "0", label: "Potret master" }] : []),
           ],
         }}
@@ -247,15 +262,15 @@ export function CharacterPage() {
       {readOnly ? null : (
         <Section title="Pemeriksaan sebelum dikunci">
           <DataList>
-            {gate.map((g) => (
-              <GateRow key={g.key} g={g} v={v} brandId={brand.id} base={base} editable={editable} hidden={hidden} scenes={scenes} voices={voices} />
+            {(brand ? gate : gate.map((g) => (g.key === "scene_test" ? settingGate : g))).map((g) => (
+              <GateRow key={g.key} g={g} v={v} brandId={brand?.id} base={base} editable={editable} hidden={hidden} scenes={scenes} voices={voices} />
             ))}
           </DataList>
         </Section>
       )}
 
       <LockPanel v={v} editable={editable} />
-      {!canManage ? <p className="text-meta text-muted-foreground">Anda hanya bisa melihat Character milik {brand.name}.</p> : null}
+      {brand && !canManage ? <p className="text-meta text-muted-foreground">Anda hanya bisa melihat Character milik {brand.name}.</p> : null}
     </div>
   );
 }
@@ -269,7 +284,7 @@ type Version = Loaded["character"]["versions"][number];
 /** The Scene the next Scene test should use: the first one without a recorded test. */
 const untestedScene = (v: Version, scenes: Loaded["scenes"]) => scenes.find((s) => !v.checks.some((k) => k.check === "scene_test" && k.sceneId === s.id))?.id.toString();
 
-function GateRow({ g, v, brandId, base, editable, hidden, scenes, voices }: { g: (typeof gate)[number]; brandId: number; v: Version; base: string; editable: boolean; hidden: Record<string, string>; scenes: Loaded["scenes"]; voices: Loaded["voices"] }) {
+function GateRow({ g, v, brandId, base, editable, hidden, scenes, voices }: { g: Gate; brandId?: number; v: Version; base: string; editable: boolean; hidden: Record<string, string>; scenes: Loaded["scenes"]; voices: Loaded["voices"] }) {
   const recorded = v.checks.filter((k) => k.check === g.key);
   const satisfied = g.key === "scene_test" ? recorded.length >= 2 : recorded.length >= 1;
   const evidence = (k: Version["checks"][number], name: string) =>
@@ -284,12 +299,16 @@ function GateRow({ g, v, brandId, base, editable, hidden, scenes, voices }: { g:
     );
   const voiceOptions = voices.flatMap((vo) => vo.versions.map((ver) => ({ value: String(ver.id), label: `${vo.name}, versi ${ver.version} (${ver.language})` })));
   const sceneOptions = scenes.map((s) => ({ value: String(s.id), label: s.name }));
-  const choices = g.key === "voice_version" ? voiceOptions : g.key === "scene_test" ? sceneOptions : null;
+  const choices = g.key === "voice_version" ? voiceOptions : g.key === "scene_test" && brandId !== undefined ? sceneOptions : null;
+  const tested: FieldSpec =
+    brandId === undefined
+      ? { type: "text", name: "setting", label: "Latar yang diuji", hint: "Tempat pada gambar, misalnya kafe atau pantai. Paling banyak 100 karakter. Latar yang sama menggantikan catatan sebelumnya." }
+      : { type: "select", name: "sceneId", label: "Scene yang diuji", options: sceneOptions, defaultValue: untestedScene(v, scenes), hint: termHint.scene };
   const fields: FieldSpec[] =
     g.key === "voice_version"
       ? [{ type: "select", name: "voiceVersionId", label: "Voice Version", options: voiceOptions, hint: g.hint }]
       : [
-          ...(g.key === "scene_test" ? [{ type: "select", name: "sceneId", label: "Scene yang diuji", options: sceneOptions, defaultValue: untestedScene(v, scenes), hint: termHint.scene } satisfies FieldSpec] : []),
+          ...(g.key === "scene_test" ? [tested] : []),
           { type: "file", name: "file", label: "Berkas bukti", accept: "image/png,image/jpeg,video/mp4", hint: `${g.hint} Gambar PNG atau JPEG, atau video MP4. Paling besar 50 MB.` },
         ];
   const missingPrerequisite = editable && choices !== null && choices.length === 0;
@@ -308,7 +327,7 @@ function GateRow({ g, v, brandId, base, editable, hidden, scenes, voices }: { g:
           <>
             {recorded.map((k) => (
               <span key={k.id} className="block break-words">
-                {k.sceneName ? `${k.sceneName}: ` : ""}
+                {k.sceneName ?? k.setting ? `${k.sceneName ?? k.setting}: ` : ""}
                 {k.filename ? evidence(k, k.filename) : `${k.voiceName}, versi ${k.voiceVersion}`}
                 {" · "}
                 dicatat oleh <span className="break-all">{k.recordedBy}</span> pada {dateTime(k.recordedAt)}
@@ -320,7 +339,7 @@ function GateRow({ g, v, brandId, base, editable, hidden, scenes, voices }: { g:
       trailing={
         <>
           <StatusBadge tone={satisfied ? "pass" : "waiting"}>
-            {g.key === "scene_test" ? `${Math.min(recorded.length, 2)} dari 2 Scene` : satisfied ? "Tercatat" : "Belum"}
+            {g.key === "scene_test" ? `${Math.min(recorded.length, 2)} dari 2 ${brandId === undefined ? "latar" : "Scene"}` : satisfied ? "Tercatat" : "Belum"}
           </StatusBadge>
           {missingPrerequisite && g.key === "voice_version" ? (
             <a href="#desain-suara" className={cn(buttonVariants({ variant: "outline", size: "sm" }), "max-md:h-11")}>

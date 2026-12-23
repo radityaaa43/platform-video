@@ -31,7 +31,7 @@ type Option = { value: string; label: string };
 
 const sourceOf = (s: Study) => studySources.find((o) => o.value === s.source);
 
-/** What choosing a Study makes of it, by its source's group; a cross-scene Study is only compared. */
+/** What choosing a Study makes of it, by its source's group; a Brand's cross-scene Study is only compared. */
 const chosenAs: Record<string, { badge: string; action: string }> = {
   master: { badge: "Potret master", action: "Pilih sebagai potret master" },
   angle: { badge: "Sudut referensi", action: "Pilih sebagai sudut referensi" },
@@ -39,13 +39,16 @@ const chosenAs: Record<string, { badge: string; action: string }> = {
   lip_sync: { badge: "Bukti lip-sync", action: "Pilih sebagai bukti lip-sync" },
 };
 
+/** The Agency has no Scenes: the setting of a cross-scene Study (kafe, pantai) is its Character's Scene test. */
+const crossAsSetting = { badge: "Bukti uji latar", action: "Pilih sebagai bukti uji latar" };
+
 /**
  * The Character Studies of a draft (ADR-0014): master portraits, the reference angles and cross-scene test from the
  * master portrait, Step 03 placements into a Brand Scene, and Step 05 lip-sync clips. Generate 1 to 4 with the estimate shown first, compare them
  * side by side and choose one into the draft or its gate. The API leaves Studies out for Client roles, so then nothing
- * shows.
+ * shows. The costs of an Agency-owned Character's Studies are Agency Overhead.
  */
-export function StudyPanel({ studies, base, editable, ready, hidden, scenes, nextScene }: { studies?: Studies; base: string; editable: boolean; ready: StudyReadiness; hidden: Record<string, string>; scenes: Option[]; nextScene?: string }) {
+export function StudyPanel({ studies, agency, base, editable, ready, hidden, scenes, nextScene }: { studies?: Studies; agency: boolean; base: string; editable: boolean; ready: StudyReadiness; hidden: Record<string, string>; scenes: Option[]; nextScene?: string }) {
   // The page follows the worker until every Study has ended.
   const { revalidate, state } = useRevalidator();
   const pending = Boolean(studies?.studies.some((s) => s.status === "pending"));
@@ -98,7 +101,7 @@ export function StudyPanel({ studies, base, editable, ready, hidden, scenes, nex
                 sources={lipSync}
                 extra={[
                   { type: "select", name: "voiceVersionId", label: "Voice Version", options: ready.voices, defaultValue: ready.voices[0]!.value, hint: "Hanya Voice Version yang punya ID suara ElevenLabs." },
-                  { type: "select", name: "sceneCheckId", label: "Gambar", options: ready.stills, defaultValue: ready.stills[0]!.value, hint: "Gambar uji Scene, atau potret master." },
+                  { type: "select", name: "sceneCheckId", label: "Gambar", options: ready.stills, defaultValue: ready.stills[0]!.value, hint: agency ? "Gambar uji latar, atau potret master." : "Gambar uji Scene, atau potret master." },
                 ]}
               />
             ) : null}
@@ -109,12 +112,17 @@ export function StudyPanel({ studies, base, editable, ready, hidden, scenes, nex
       <p className="max-w-[70ch] text-muted-foreground">
         {editable && !anything
           ? "Isi deskripsi fisik, atau subjek dan kata ganti, agar gambar uji bisa dibuat."
-          : "Potret master dari deskripsi fisik atau dengan Option 3 dan Option 4, lalu dari potret master: tiga sudut referensi, uji lintas Scene dan penempatan di Scene Brand, serta klip uji lip-sync. Bandingkan hasilnya, lalu pilih yang dipakai sebagai potret master, sudut referensi, bukti uji Scene atau bukti lip-sync."}
+          : agency
+            ? "Potret master dari deskripsi fisik atau dengan Option 3 dan Option 4, lalu dari potret master: tiga sudut referensi dan uji lintas Scene di kafe atau pantai, serta klip uji lip-sync. Bandingkan hasilnya, lalu pilih yang dipakai sebagai potret master, sudut referensi, bukti uji latar atau bukti lip-sync."
+            : "Potret master dari deskripsi fisik atau dengan Option 3 dan Option 4, lalu dari potret master: tiga sudut referensi, uji lintas Scene dan penempatan di Scene Brand, serta klip uji lip-sync. Bandingkan hasilnya, lalu pilih yang dipakai sebagai potret master, sudut referensi, bukti uji Scene atau bukti lip-sync."}
       </p>
+      {agency ? (
+        <p className="max-w-[70ch] text-muted-foreground">Biaya gambar uji, video uji, dan desain suara Character ini dicatat sebagai Overhead Agency, bukan biaya Brand.</p>
+      ) : null}
       {portraits.length > 0 ? (
         <MediaGrid>
           {portraits.map((s, i) => (
-            <StudyTile key={s.id} s={s} n={portraits.length - i} base={base} editable={editable} hidden={hidden} />
+            <StudyTile key={s.id} s={s} n={portraits.length - i} agency={agency} base={base} editable={editable} hidden={hidden} />
           ))}
         </MediaGrid>
       ) : null}
@@ -157,12 +165,12 @@ function GenerateDialog({ title, intro, noun = "gambar uji", trigger, sources, e
   );
 }
 
-function StudyTile({ s, n, base, editable, hidden }: { s: Study; n: number; base: string; editable: boolean; hidden: Record<string, string> }) {
+function StudyTile({ s, n, agency, base, editable, hidden }: { s: Study; n: number; agency: boolean; base: string; editable: boolean; hidden: Record<string, string> }) {
   const fetcher = useFetcher<FormResult>();
   const [playing, setPlaying] = useState(false);
   const failure = fetcher.data && "error" in fetcher.data ? fetcher.data.error : undefined;
   const src = sourceOf(s);
-  const as = src && chosenAs[src.group];
+  const as = src && (agency && src.group === "cross" ? crossAsSetting : chosenAs[src.group]);
   const clip = src?.group === "lip_sync"; // an MP4 that plays in place; every other Study here is a still
   const label = `${clip ? "Video" : "Gambar"} uji ${n}`;
   const media = `${base}/studies/${s.id}/image`;

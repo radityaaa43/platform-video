@@ -256,7 +256,8 @@ func (f *qcFixture) expectPinnedReferences(refs []qcReferenceJSON) {
 func (f *qcFixture) hideReferences() {
 	f.e.t.Helper()
 	for _, sql := range []string{
-		`UPDATE reference_files SET purge_state = 'purge_pending'`, `UPDATE character_images SET brand_id = NULL`, `UPDATE character_checks SET brand_id = NULL`,
+		`UPDATE reference_files SET purge_state = 'purge_pending'`, `UPDATE character_images SET brand_id = NULL`,
+		`UPDATE character_checks SET brand_id = NULL, scene_id = NULL, setting = 'latar ' || scene_id`, // the Agency's Scene test names a setting
 		`UPDATE character_versions SET brand_id = NULL`, `UPDATE characters SET brand_id = NULL`,
 	} {
 		if _, err := f.e.pool.Exec(f.e.t.Context(), sql); err != nil {
