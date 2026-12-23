@@ -38,7 +38,10 @@ function GrantForm({ assets, onDone }: { assets: Asset[]; onDone: () => void }) 
   const fetcher = useFetcher<GrantResult>();
   const submitting = fetcher.state !== "idle";
   const error = fetcher.data && "error" in fetcher.data ? fetcher.data.error : undefined;
-  const errors: GrantErrors = fetcher.data && "errors" in fetcher.data ? fetcher.data.errors : {};
+  const errors: GrantErrors = fetcher.data && "errors" in fetcher.data ? { ...fetcher.data.errors } : {};
+  // A new kind or asset settles the asset error of the answer on screen, which may name the other kind.
+  const [settled, setSettled] = useState<GrantResult>();
+  if (settled === fetcher.data) delete errors.assetId;
   const done = fetcher.state === "idle" && fetcher.data && "ok" in fetcher.data;
   useEffect(() => {
     if (done) onDone();
@@ -51,6 +54,10 @@ function GrantForm({ assets, onDone }: { assets: Asset[]; onDone: () => void }) 
 
   const [kind, setKind] = useState<string>("character");
   const [assetId, setAssetId] = useState<string | null>(null);
+  const choose = (id: string | null) => {
+    setAssetId(id);
+    setSettled(fetcher.data);
+  };
   const kindName = assetKindName[kind];
   const choices = assets.filter((a) => a.assetKind === kind);
   const items = choices.map((a) => ({ value: String(a.assetId), label: a.name }));
@@ -77,7 +84,7 @@ function GrantForm({ assets, onDone }: { assets: Asset[]; onDone: () => void }) 
             value={kind}
             onValueChange={(value: string) => {
               setKind(value);
-              setAssetId(null);
+              choose(null);
             }}
             aria-label="Aset"
           >
@@ -96,7 +103,7 @@ function GrantForm({ assets, onDone }: { assets: Asset[]; onDone: () => void }) 
             Nama {kindName}
           </FieldLabel>
           <input type="hidden" name="assetId" value={assetId ?? ""} />
-          <Select items={items} value={assetId} onValueChange={setAssetId}>
+          <Select items={items} value={assetId} onValueChange={choose}>
             <SelectTrigger id="grant-asset" className="w-full max-md:h-11" aria-required="true" {...bad("assetId")}>
               <SelectValue placeholder={`Pilih ${kindName}`} />
             </SelectTrigger>

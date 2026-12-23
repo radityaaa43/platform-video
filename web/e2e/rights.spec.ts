@@ -190,6 +190,8 @@ test("an Agency Admin records Usage Grants and revokes the face and the Voice se
     await expect(dialog.getByLabel("Nama Character")).toHaveAccessibleDescription("Pilih satu Character.");
     await expect(dialog.getByLabel("Berlaku sampai")).toHaveAccessibleDescription("Isi tanggal berakhir.");
     await expectNoAxeViolations(a);
+    await dialog.getByRole("radio", { name: "Voice (suara)" }).click();
+    await expect(dialog.getByRole("alert")).toHaveText(["Isi lingkup izin.", "Isi tanggal mulai.", "Isi tanggal berakhir."]); // the asset error named a Character
     await a.keyboard.press("Escape");
     await expect(a.getByRole("dialog")).toBeHidden();
     await record("Character (wajah)", "Nama Character", "Maya");
