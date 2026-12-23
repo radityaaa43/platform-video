@@ -61,7 +61,7 @@ function missingPrerequisites({ characters, skus }: CampaignOptions) {
   return [
     {
       title: "Character terkunci",
-      description: "Buat Character lalu kunci satu versinya; Anda perlu satu Voice dan dua Scene. Character milik Agency juga bisa dipakai dengan Izin pakai.",
+      description: "Buat Character lalu kunci satu versinya; Anda perlu satu Voice dan dua Scene. Character milik Agency juga bisa dipakai dengan izin pakai.",
       page: "characters",
       action: "Buka Character",
       ok: characters.length > 0,
@@ -328,7 +328,7 @@ function CampaignForm({ submitLabel, options, from, item, unsaved, onDone }: Omi
               </SelectGroup>
             </SelectContent>
           </Select>
-          <FieldDescription>Hanya versi Character yang terkunci, milik Brand atau dengan Usage Grant yang berlaku. Semua Variant memakainya.</FieldDescription>
+          <FieldDescription>Hanya versi Character yang terkunci, milik Brand atau dengan izin pakai yang berlaku. Semua Variant memakainya.</FieldDescription>
           {message("defaultCharacterVersionId")}
         </Field>
         <FieldSet data-invalid={errors.skuIds ? true : undefined}>

@@ -60,7 +60,7 @@ test("an Account Manager generates master-portrait Studies, compares them and ch
     await expect(m.getByRole("heading", { name: "Rina", level: 1 })).toBeVisible();
     characterUrl = m.url();
 
-    const studies = m.getByRole("region", { name: "Character Study", exact: true });
+    const studies = m.getByRole("region", { name: "Gambar uji Character", exact: true });
     // The uploaded master portrait already allows angles; a master-portrait Study needs the identity first.
     await expect(studies.getByRole("button", { name: "Sudut dan lintas Scene" })).toBeVisible();
     await expect(studies.getByRole("button", { name: "Potret master", exact: true })).toHaveCount(0);
@@ -74,22 +74,22 @@ test("an Account Manager generates master-portrait Studies, compares them and ch
   });
 
   await test.step("the estimate shows before generating, and two Studies from the description are generated", async () => {
-    const studies = m.getByRole("region", { name: "Character Study", exact: true });
+    const studies = m.getByRole("region", { name: "Gambar uji Character", exact: true });
     await studies.getByRole("button", { name: "Potret master", exact: true }).click();
     const dialog = m.getByRole("dialog");
-    await expect(dialog).toContainText(/Perkiraan biaya .+ per Study, .+ untuk 4 Study\./);
+    await expect(dialog).toContainText(/Perkiraan biaya .+ per gambar uji, .+ untuk 4 gambar uji\./);
     await expect(dialog.getByRole("combobox", { name: "Sumber" })).toContainText("Deskripsi fisik (text-to-image)");
-    await choose(m, "Jumlah Study", "2 Study");
+    await choose(m, "Jumlah gambar uji", "2 gambar uji");
     await expectNoAxeViolations(m);
-    await dialog.getByRole("button", { name: "Buat Study" }).click();
+    await dialog.getByRole("button", { name: "Buat gambar uji" }).click();
     await expect(dialog).toBeHidden();
-    for (const n of [1, 2]) await expect(studies.getByRole("listitem").filter({ hasText: `Study ${n}` })).toBeVisible();
+    for (const n of [1, 2]) await expect(studies.getByRole("listitem").filter({ hasText: `Gambar uji ${n}` })).toBeVisible();
   });
 
   await test.step("both Studies finish side by side and are compared", async () => {
-    const studies = m.getByRole("region", { name: "Character Study", exact: true });
+    const studies = m.getByRole("region", { name: "Gambar uji Character", exact: true });
     for (const n of [1, 2]) {
-      await expect(studies.getByRole("button", { name: `Pilih sebagai potret master: Study ${n}` })).toBeVisible({ timeout: 60_000 });
+      await expect(studies.getByRole("button", { name: `Pilih sebagai potret master: Gambar uji ${n}` })).toBeVisible({ timeout: 60_000 });
     }
     await expect(studies.getByText("Sedang dibuat")).toHaveCount(0);
     await expect(studies.getByRole("listitem").filter({ hasText: "Deskripsi fisik (text-to-image)" })).toHaveCount(2);
@@ -98,30 +98,30 @@ test("an Account Manager generates master-portrait Studies, compares them and ch
   });
 
   await test.step("choosing a Study makes it the master portrait of the draft", async () => {
-    const studies = m.getByRole("region", { name: "Character Study", exact: true });
-    await studies.getByRole("button", { name: "Pilih sebagai potret master: Study 2" }).click();
-    const chosen = studies.getByRole("listitem").filter({ hasText: "Study 2" });
+    const studies = m.getByRole("region", { name: "Gambar uji Character", exact: true });
+    await studies.getByRole("button", { name: "Pilih sebagai potret master: Gambar uji 2" }).click();
+    const chosen = studies.getByRole("listitem").filter({ hasText: "Gambar uji 2" });
     await expect(chosen.getByText("Potret master", { exact: true })).toBeVisible();
-    await expect(studies.getByRole("button", { name: "Pilih sebagai potret master: Study 2" })).toHaveCount(0);
-    await expect(studies.getByRole("button", { name: "Pilih sebagai potret master: Study 1" })).toBeVisible();
+    await expect(studies.getByRole("button", { name: "Pilih sebagai potret master: Gambar uji 2" })).toHaveCount(0);
+    await expect(studies.getByRole("button", { name: "Pilih sebagai potret master: Gambar uji 1" })).toBeVisible();
     await expectNoAxeViolations(m);
   });
 
   await test.step("a side-profile Study from the chosen master becomes an angle reference", async () => {
-    const studies = m.getByRole("region", { name: "Character Study", exact: true });
+    const studies = m.getByRole("region", { name: "Gambar uji Character", exact: true });
     await studies.getByRole("button", { name: "Sudut dan lintas Scene" }).click();
     const dialog = m.getByRole("dialog");
     await expect(dialog.getByRole("combobox", { name: "Sumber" })).toContainText("Sudut: side profile");
-    await dialog.getByRole("button", { name: "Buat Study" }).click();
+    await dialog.getByRole("button", { name: "Buat gambar uji" }).click();
     await expect(dialog).toBeHidden();
-    await studies.getByRole("button", { name: "Pilih sebagai sudut referensi: Study 3" }).click({ timeout: 60_000 });
-    await expect(studies.getByRole("listitem").filter({ hasText: "Study 3" }).getByText("Sudut referensi", { exact: true })).toBeVisible();
+    await studies.getByRole("button", { name: "Pilih sebagai sudut referensi: Gambar uji 3" }).click({ timeout: 60_000 });
+    await expect(studies.getByRole("listitem").filter({ hasText: "Gambar uji 3" }).getByText("Sudut referensi", { exact: true })).toBeVisible();
     await expectNoAxeViolations(m);
   });
 
   await test.step("on a phone the Studies stack and stay usable", async () => {
     await m.setViewportSize({ width: 390, height: 844 });
-    await expect(m.getByRole("region", { name: "Character Study", exact: true }).getByRole("button", { name: "Pilih sebagai potret master: Study 1" })).toBeVisible();
+    await expect(m.getByRole("region", { name: "Gambar uji Character", exact: true }).getByRole("button", { name: "Pilih sebagai potret master: Gambar uji 1" })).toBeVisible();
     await expectNoHorizontalOverflow(m);
     await expectNoAxeViolations(m);
   });
@@ -131,7 +131,7 @@ test("an Account Manager generates master-portrait Studies, compares them and ch
     const viewer = await newPerson(browser, "viewer@katalog.test");
     await viewer.page.goto(characterUrl);
     await expect(viewer.page.getByRole("heading", { name: "Rina", level: 1 })).toBeVisible();
-    await expect(viewer.page.getByRole("region", { name: "Character Study", exact: true })).toHaveCount(0);
+    await expect(viewer.page.getByRole("region", { name: "Gambar uji Character", exact: true })).toHaveCount(0);
     await viewer.context.close();
   });
 });

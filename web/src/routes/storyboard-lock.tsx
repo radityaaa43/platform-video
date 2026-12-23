@@ -17,7 +17,7 @@ export function PlanSummary({ plan, shots }: { plan: StoryboardPlan; shots: Shot
   return (
     <div className="flex flex-col gap-3">
       <p>
-        <span className="font-semibold">{plan.renderJobs} Render Job baru</span> untuk Storyboard Version ini.
+        <span className="font-semibold">{plan.renderJobs} proses pembuatan baru</span> untuk Storyboard Version ini.
       </p>
       <ul className="flex flex-col divide-y border-y">
         {plan.shots.map((p) => {
@@ -25,7 +25,7 @@ export function PlanSummary({ plan, shots }: { plan: StoryboardPlan; shots: Shot
           return (
             <li key={p.shotId} className="flex flex-wrap justify-between gap-x-4 gap-y-1 py-2">
               <span className="font-medium">{shot ? `Shot ${p.position}, ${roleLabels[shot.role]}` : `Shot ${p.position}`}</span>
-              <span className="text-muted-foreground">{p.notChargedAgain ? "Sudah diproduksi untuk Variant lain, tidak dikenakan biaya lagi" : `${p.renderJobs} Render Job baru`}</span>
+              <span className="text-muted-foreground">{p.notChargedAgain ? "Sudah diproduksi untuk Variant lain, tidak dikenakan biaya lagi" : `${p.renderJobs} proses pembuatan baru`}</span>
             </li>
           );
         })}

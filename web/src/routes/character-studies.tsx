@@ -69,12 +69,12 @@ export function StudyPanel({ studies, base, editable, ready, hidden, scenes, nex
   const portraits = studies.studies.filter((s) => s.source !== "voice_description" && s.source !== "voice_design");
   return (
     <Section
-      title="Character Study"
+      title="Gambar uji Character"
       action={
         editable && (anything || lipSync.length > 0) ? (
           <div className="flex flex-wrap gap-2">
-            {masters.length > 0 ? <GenerateDialog {...dialog} title="Buat Study potret master" trigger="Potret master" sources={masters} /> : null}
-            {references.length > 0 ? <GenerateDialog {...dialog} title="Buat Study sudut dan uji lintas Scene" trigger="Sudut dan lintas Scene" sources={references} /> : null}
+            {masters.length > 0 ? <GenerateDialog {...dialog} title="Buat gambar uji potret master" trigger="Potret master" sources={masters} /> : null}
+            {references.length > 0 ? <GenerateDialog {...dialog} title="Buat gambar uji sudut dan lintas Scene" trigger="Sudut dan lintas Scene" sources={references} /> : null}
             {placements.length > 0 ? (
               <GenerateDialog
                 {...dialog}
@@ -92,12 +92,13 @@ export function StudyPanel({ studies, base, editable, ready, hidden, scenes, nex
                 estimate={studies.lipSyncEstimateMicros}
                 hidden={hidden}
                 title="Buat uji lip-sync"
-                intro="ElevenLabs mengucapkan kalimat uji Langkah 05 dalam bahasa Voice Version, lalu HeyGen Avatar IV menggerakkan still dengan suara itu."
+                noun="video uji"
+                intro="ElevenLabs mengucapkan kalimat uji Langkah 05 dalam bahasa Voice Version, lalu HeyGen Avatar IV menggerakkan gambarnya dengan suara itu."
                 trigger="Uji lip-sync"
                 sources={lipSync}
                 extra={[
                   { type: "select", name: "voiceVersionId", label: "Voice Version", options: ready.voices, defaultValue: ready.voices[0]!.value, hint: "Hanya Voice Version yang punya ID suara ElevenLabs." },
-                  { type: "select", name: "sceneCheckId", label: "Still", options: ready.stills, defaultValue: ready.stills[0]!.value, hint: "Gambar uji Scene, atau potret master." },
+                  { type: "select", name: "sceneCheckId", label: "Gambar", options: ready.stills, defaultValue: ready.stills[0]!.value, hint: "Gambar uji Scene, atau potret master." },
                 ]}
               />
             ) : null}
@@ -107,7 +108,7 @@ export function StudyPanel({ studies, base, editable, ready, hidden, scenes, nex
     >
       <p className="max-w-[70ch] text-muted-foreground">
         {editable && !anything
-          ? "Isi deskripsi fisik, atau subjek dan kata ganti, agar Study bisa dibuat."
+          ? "Isi deskripsi fisik, atau subjek dan kata ganti, agar gambar uji bisa dibuat."
           : "Potret master dari deskripsi fisik atau dengan Option 3 dan Option 4, lalu dari potret master: tiga sudut referensi, uji lintas Scene dan penempatan di Scene Brand, serta klip uji lip-sync. Bandingkan hasilnya, lalu pilih yang dipakai sebagai potret master, sudut referensi, bukti uji Scene atau bukti lip-sync."}
       </p>
       {portraits.length > 0 ? (
@@ -121,18 +122,18 @@ export function StudyPanel({ studies, base, editable, ready, hidden, scenes, nex
   );
 }
 
-function GenerateDialog({ title, intro, trigger, sources, extra = [], estimate, hidden }: { title: string; intro?: string; trigger: string; sources: readonly Source[]; extra?: FieldSpec[]; estimate?: number; hidden: Record<string, string> }) {
+function GenerateDialog({ title, intro, noun = "gambar uji", trigger, sources, extra = [], estimate, hidden }: { title: string; intro?: string; noun?: string; trigger: string; sources: readonly Source[]; extra?: FieldSpec[]; estimate?: number; hidden: Record<string, string> }) {
   return (
     <FormDialog
       title={title}
       description={
         (intro ? `${intro} ` : "") +
         (estimate !== undefined
-          ? `Perkiraan biaya ${money(estimate)} per Study, ${money(estimate * maxStudies)} untuk ${maxStudies} Study. Biaya hanya informasi dan tidak membatasi pembuatan.`
-          : "Setiap Study dibuat sebagai Render Job dan biayanya dicatat.")
+          ? `Perkiraan biaya ${money(estimate)} per ${noun}, ${money(estimate * maxStudies)} untuk ${maxStudies} ${noun}. Biaya hanya informasi dan tidak membatasi pembuatan.`
+          : `Setiap ${noun} menjadi satu proses pembuatan dan biayanya dicatat.`)
       }
-      submitLabel="Buat Study"
-      savedMessage="Study sedang dibuat."
+      submitLabel={`Buat ${noun}`}
+      savedMessage={`${noun[0]!.toUpperCase()}${noun.slice(1)} sedang dibuat.`}
       hidden={{ ...hidden, intent: "studies" }}
       fields={[
         { type: "select", name: "source", label: "Sumber", options: sources.map(({ value, label }) => ({ value, label })), defaultValue: sources[0]!.value },
@@ -140,10 +141,10 @@ function GenerateDialog({ title, intro, trigger, sources, extra = [], estimate, 
         {
           type: "select",
           name: "count",
-          label: "Jumlah Study",
-          options: Array.from({ length: maxStudies }, (_, i) => ({ value: String(i + 1), label: `${i + 1} Study` })),
+          label: `Jumlah ${noun}`,
+          options: Array.from({ length: maxStudies }, (_, i) => ({ value: String(i + 1), label: `${i + 1} ${noun}` })),
           defaultValue: "1",
-          hint: `Satu tindakan membuat 1 sampai ${maxStudies} Study.`,
+          hint: `Satu tindakan membuat 1 sampai ${maxStudies} ${noun}.`,
         },
       ]}
       trigger={
@@ -159,11 +160,11 @@ function GenerateDialog({ title, intro, trigger, sources, extra = [], estimate, 
 function StudyTile({ s, n, base, editable, hidden }: { s: Study; n: number; base: string; editable: boolean; hidden: Record<string, string> }) {
   const fetcher = useFetcher<FormResult>();
   const [playing, setPlaying] = useState(false);
-  const label = `Study ${n}`;
   const failure = fetcher.data && "error" in fetcher.data ? fetcher.data.error : undefined;
   const src = sourceOf(s);
   const as = src && chosenAs[src.group];
   const clip = src?.group === "lip_sync"; // an MP4 that plays in place; every other Study here is a still
+  const label = `${clip ? "Video" : "Gambar"} uji ${n}`;
   const media = `${base}/studies/${s.id}/image`;
   return (
     <MediaTile

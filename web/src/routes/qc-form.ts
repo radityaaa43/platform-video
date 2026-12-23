@@ -8,7 +8,7 @@ export const aspects = [
   { key: "anatomy", label: qcAspectLabel.anatomy, hint: "Tangan, jari, dan proporsi tubuh wajar." },
   { key: "contact", label: qcAspectLabel.contact, hint: "Kontak fisik dengan produk dan benda masuk akal." },
   { key: "sku_colour_logo", label: qcAspectLabel.sku_colour_logo, hint: "Warna dan logo sama dengan Product Reference Pack." },
-  { key: "claims", label: qcAspectLabel.claims, hint: "Ucapan dan teks hanya memuat Approved Claim." },
+  { key: "claims", label: qcAspectLabel.claims, hint: "Ucapan dan teks hanya memuat klaim yang disetujui." },
   { key: "rights", label: qcAspectLabel.rights, hint: "Hak pakai Character, Voice, dan footage masih berlaku." },
   { key: "lip_sync", label: qcAspectLabel.lip_sync, hint: "Gerak bibir mengikuti suara." },
 ] as const;

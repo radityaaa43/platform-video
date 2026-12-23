@@ -130,7 +130,7 @@ test("an Editor locks a Variant only when the Step 06 gate holds, reads it as lo
   // The confirmation shows what the lock implies.
   await lockButton.click();
   const confirm = e.getByRole("dialog");
-  await expect(confirm.getByText("22 Render Job baru untuk Storyboard Version ini.")).toBeVisible();
+  await expect(confirm.getByText("22 proses pembuatan baru untuk Storyboard Version ini.")).toBeVisible();
   await expect(confirm.getByText(/Perkiraan biaya US\$/)).toBeVisible(); // information only, for staff
   await expectNoAxeViolations(e);
   await confirm.getByRole("button", { name: "Kunci versi" }).click();
@@ -193,7 +193,7 @@ test("no Shot is animated until a QC Reviewer passes one of its keyframe stills"
   const e = await newPerson(browser, editorEmail);
   await openStoryboard(e);
   await e.getByRole("tab", { name: "Produksi", exact: true }).click();
-  await expect(e.getByRole("region", { name: "Produksi" }).getByText("15 dari 15 Render Job selesai")).toBeVisible({ timeout: 60_000 });
+  await expect(e.getByRole("region", { name: "Produksi" }).getByText("15 dari 15 proses pembuatan selesai")).toBeVisible({ timeout: 60_000 });
 
   // The Agency Admin invites a QC Reviewer to Brand Katalog.
   const admin = await newPerson(browser, adminEmail);
@@ -218,24 +218,24 @@ test("no Shot is animated until a QC Reviewer passes one of its keyframe stills"
   // A still waits in the QC queue like any Take: seen at once, judged on the critical aspects, with no lip-sync.
   const r = await newPerson(browser, reviewerEmail);
   await r.goto("/qc");
-  const still = r.getByRole("option").filter({ hasText: /· Keyframe 1/ }).first();
+  const still = r.getByRole("option").filter({ hasText: /· Gambar awal Shot 1/ }).first();
   await expect(still).toBeVisible();
   await still.click();
   const pane = r.getByRole("region", { name: "Tinjauan", exact: true });
-  await expect(pane.getByRole("img", { name: /· Keyframe 1$/ })).toBeVisible();
+  await expect(pane.getByRole("img", { name: /· Gambar awal Shot 1$/ })).toBeVisible();
   await expect(pane.locator("video")).toHaveCount(0);
   await expect(pane.getByRole("button", { name: "Identitas: lulus" })).toBeVisible();
   await expect(pane.getByRole("button", { name: /^Sinkronisasi bibir/ })).toHaveCount(0);
   await expectNoAxeViolations(r);
   await shot(r, "keyframe-qc-1440", "t186");
   await r.setViewportSize(screens[1]);
-  await expect(pane.getByRole("img", { name: /· Keyframe 1$/ })).toBeVisible();
+  await expect(pane.getByRole("img", { name: /· Gambar awal Shot 1$/ })).toBeVisible();
   await expectNoHorizontalOverflow(r);
   await expectNoAxeViolations(r);
   await shot(r, "keyframe-qc-390", "t186");
   await r.setViewportSize(screens[0]);
   await pane.getByRole("button", { name: "Semua lulus" }).click();
-  await expect(pane.getByText("Hasil: Lulus. Shot ini dianimasikan dari keyframe pertama yang lulus.")).toBeVisible();
+  await expect(pane.getByText("Hasil: Lulus. Shot ini dianimasikan dari gambar awal pertama yang lulus.")).toBeVisible();
   await pane.getByRole("button", { name: "Simpan keputusan" }).click();
   await expect(r.getByText("Keputusan QC tersimpan").first()).toBeVisible();
   // The other 13 stills of Variants 1 and 2 pass too, so every Shot is animated.
@@ -248,17 +248,17 @@ test("locking starts production by itself and the Variant page shows each Render
   // Variant 1 was locked above and its stills passed QC: its fake action videos finish with no further action.
   await e.getByRole("tab", { name: "Produksi", exact: true }).click(); // the page opens on the current stage, which production has moved past
   const production = e.getByRole("region", { name: "Produksi" });
-  await expect(production.getByText("22 dari 22 Render Job selesai")).toBeVisible({ timeout: 60_000 });
+  await expect(production.getByText("22 dari 22 proses pembuatan selesai")).toBeVisible({ timeout: 60_000 });
   await expect(production.getByRole("progressbar", { name: "Kemajuan produksi" })).toHaveAttribute("aria-valuenow", "100");
   // The per-Shot plan list is gone once jobs exist; each Shot is one summary row that opens onto its jobs.
   await expect(e.getByText("Rencana produksi")).toHaveCount(0);
   const group = (name: string) => production.locator("[id^=shot-]").filter({ has: e.getByRole("heading", { name, level: 3 }) });
   await expect(production.getByRole("listitem")).toHaveCount(0);
-  await expect(group("Shot 1, Hook")).toContainText("5 dari 5 job selesai");
+  await expect(group("Shot 1, Hook")).toContainText("5 dari 5 proses selesai");
   await expect(production.getByText(/^\d+ (gagal|berjalan)$/)).toHaveCount(0); // a badge shows only for an exception
   await expect(production.getByText("Selesai", { exact: true })).toHaveCount(0);
   for (const name of ["Shot 1, Hook", "Shot 3, Demonstration"]) await group(name).getByRole("button", { name, exact: true }).click();
-  const keyframe = group("Shot 1, Hook").getByRole("listitem").filter({ hasText: "Keyframe 1" });
+  const keyframe = group("Shot 1, Hook").getByRole("listitem").filter({ hasText: "Gambar awal Shot 1" });
   await expect(keyframe).toContainText("Selesai");
   await expect(keyframe).toContainText("Provider fake");
   await expect(keyframe).toContainText("US$0,04 / US$0,04");
@@ -276,7 +276,7 @@ test("locking starts production by itself and the Variant page shows each Render
   // Variant 2 shows the shared Shots' jobs, made once for Variant 1, with its own hook and CTA.
   await openVariant(e, 2);
   await e.getByRole("tab", { name: "Produksi", exact: true }).click(); // Variant 2 also opens on its current stage
-  await expect(production.getByText("22 dari 22 Render Job selesai")).toBeVisible({ timeout: 60_000 });
+  await expect(production.getByText("22 dari 22 proses pembuatan selesai")).toBeVisible({ timeout: 60_000 });
 });
 
 test("a Client Viewer reads a locked Storyboard Version with no control and no cost", async ({ browser }) => {
@@ -287,7 +287,7 @@ test("a Client Viewer reads a locked Storyboard Version with no control and no c
   await expect(v.getByRole("region", { name: "Shot" })).toBeVisible();
   await expect(v.getByText(/dikunci pada/)).toHaveCount(0); // who locked it and when is for staff
   await expect(v.getByRole("button", { name: /^(Ubah|Duplikat|Naikkan|Turunkan|Kunci)/ })).toHaveCount(0);
-  await expect(v.getByText(/biaya|cost|US\$|\bRp\b|Render Job/i)).toHaveCount(0);
+  await expect(v.getByText(/biaya|cost|US\$|\bRp\b|proses pembuatan/i)).toHaveCount(0);
   await expectNoAxeViolations(v);
 });
 
@@ -341,7 +341,7 @@ for (const theme of themes) {
 
       await openVariant(page, 1);
       await page.getByRole("tab", { name: "Produksi", exact: true }).click();
-      await expect(page.getByRole("region", { name: "Produksi" }).getByText("22 dari 22 Render Job selesai")).toBeVisible({ timeout: 60_000 });
+      await expect(page.getByRole("region", { name: "Produksi" }).getByText("22 dari 22 proses pembuatan selesai")).toBeVisible({ timeout: 60_000 });
       await shot(page, `production-${theme}-${screen.width}`, "t22");
       await shot(page, `production-${theme}-${screen.width}`, "t23");
     });

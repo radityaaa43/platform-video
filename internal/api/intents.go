@@ -149,7 +149,7 @@ func (s *server) downloadUploadPackage(w http.ResponseWriter, r *http.Request) {
 	body := s.video.OpenFile(r.Context(), p.Video.Uri, p.Video.SizeBytes)
 	defer body.Close()
 	w.Header().Set("Content-Type", "application/zip")
-	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="paket-unggah-%d.zip"`, pathID(r, "intentID")))
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="paket-posting-%d.zip"`, pathID(r, "intentID")))
 	if err := tiktok.WriteUploadPackage(w, body, p.Caption, p.CoverMs); err != nil {
 		slog.ErrorContext(r.Context(), "writing an upload package", "intent_id", pathID(r, "intentID"), "error", err) // the answer has begun: it cannot change
 	}

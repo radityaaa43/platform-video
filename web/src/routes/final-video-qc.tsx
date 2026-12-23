@@ -32,8 +32,8 @@ const failures: Record<string, string> = {
   invalid_assets: "Tulis setiap aset tambahan di satu baris dengan format: nama | lisensi.",
   version_not_locked: "Versi storyboard ini belum terkunci. Kunci dulu, lalu unggah External Finish.",
   forbidden: "Hanya Editor dan Account Manager yang bisa mengunggah External Finish.",
-  claim_not_approved: "Salah satu Approved Claim yang dideklarasikan tidak berlaku untuk setiap SKU yang dipakai Shot storyboard ini (dicabut, kedaluwarsa, belum mulai, atau di luar cakupan). Pilih Claim lain.",
-  invalid_input: "Aset atau Approved Claim yang dideklarasikan terlalu banyak. Paling banyak 20 aset dan 10 Approved Claim.",
+  claim_not_approved: "Salah satu klaim disetujui yang dideklarasikan tidak berlaku untuk setiap SKU yang dipakai Shot storyboard ini (dicabut, kedaluwarsa, belum mulai, atau di luar cakupan). Pilih klaim lain.",
+  invalid_input: "Aset atau klaim yang dideklarasikan terlalu banyak. Paling banyak 20 aset dan 10 klaim.",
 };
 const targets: Record<string, Target> = { invalid_assets: "assets", claim_not_approved: "claims", version_not_locked: "form", forbidden: "form", invalid_input: "form" };
 // Any other code that blames the input comes from checking the video (missing, too large, not an MP4 H.264, too long); the rest is about the form.
@@ -110,9 +110,9 @@ function FinishForm({ brandId, versionId, onDone }: { brandId: number; versionId
           {assetsError ? <FieldError id="finish-assets-error">{assetsError}</FieldError> : null}
         </Field>
         <FieldSet data-invalid={claimsError ? true : undefined}>
-          <FieldLegend variant="label">Approved Claim tambahan (opsional)</FieldLegend>
-          {claims === null ? <FieldDescription>Memuat Approved Claim...</FieldDescription> : null}
-          {claims?.length === 0 ? <FieldDescription>Brand ini belum punya Approved Claim yang berlaku.</FieldDescription> : null}
+          <FieldLegend variant="label">Klaim disetujui tambahan (opsional)</FieldLegend>
+          {claims === null ? <FieldDescription>Memuat klaim yang disetujui...</FieldDescription> : null}
+          {claims?.length === 0 ? <FieldDescription>Brand ini belum punya klaim disetujui yang berlaku.</FieldDescription> : null}
           {claims?.map((c) => (
             <Field key={c.id} orientation="horizontal">
               <Checkbox id={`finish-claim-${c.id}`} name="claimId" value={String(c.id)} aria-describedby={claimsError ? "finish-claims-error" : undefined} {...(claimsError ? { "aria-invalid": true } : {})} />
@@ -121,7 +121,7 @@ function FinishForm({ brandId, versionId, onDone }: { brandId: number; versionId
               </FieldLabel>
             </Field>
           ))}
-          <FieldDescription>Claim yang diucapkan atau ditulis di video dan belum ada di storyboard. Harus berlaku untuk setiap SKU yang dipakai Shot-nya.</FieldDescription>
+          <FieldDescription>Klaim yang diucapkan atau ditulis di video dan belum ada di storyboard. Harus berlaku untuk setiap SKU yang dipakai Shot-nya.</FieldDescription>
           {claimsError ? <FieldError id="finish-claims-error">{claimsError}</FieldError> : null}
         </FieldSet>
       </FieldGroup>
@@ -180,11 +180,11 @@ export function FinalQCPanel({ brandId, versionId, current, canFinish }: { brand
           </FoldedGroup>
           <DetailList
             items={[
-              { label: "Brand Mandate", value: `Versi ${qc.mandateVersion}` },
+              { label: "Aturan persetujuan Brand", value: `Versi ${qc.mandateVersion}` },
               ...(qc.notes ? [{ label: "Catatan", value: qc.notes }] : []),
             ]}
           />
-          {!current?.packageable ? <p className="text-meta text-muted-foreground">Satu aspek yang gagal menahan Video Version ini: belum bisa masuk Publication Package.</p> : null}
+          {!current?.packageable ? <p className="text-meta text-muted-foreground">Satu aspek yang gagal menahan Video Version ini: belum bisa masuk paket posting.</p> : null}
         </>
       ) : current ? (
         <p className="text-meta text-muted-foreground">{heldLine(current.qcHeld) ?? "QC Reviewer menilai video ini di Antrean QC. Sebelum lulus, Video Version belum bisa dikemas."}</p>
@@ -195,7 +195,7 @@ export function FinalQCPanel({ brandId, versionId, current, canFinish }: { brand
             items={[
               { label: "Resolusi berkas", value: `${ext.width}×${ext.height}` },
               { label: "Aset tambahan", value: ext.assets.length ? ext.assets.map((a) => `${a.label} (${a.license})`).join("; ") : "Tidak ada" },
-              { label: "Approved Claim", value: ext.claims.length ? ext.claims.map((c) => c.text).join("; ") : "Tidak ada" },
+              { label: "Klaim yang disetujui", value: ext.claims.length ? ext.claims.map((c) => c.text).join("; ") : "Tidak ada" },
             ]}
           />
           <Alert role="note">

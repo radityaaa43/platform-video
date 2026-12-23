@@ -17,6 +17,7 @@ import { AspectRatio } from "@/design-system/ui/aspect-ratio";
 import { Button } from "@/design-system/ui/button";
 import { toast } from "@/design-system/ui/sonner";
 import { oneDecimal, shortDateTime } from "@/lib/format";
+import { termHint } from "@/messages";
 import { FinalQCQueue, recordFinalReview } from "@/routes/final-qc";
 import { aspectsFor, outcome, reasonNeeded, reviewReferences, type Judgement, type Verdict } from "@/routes/qc-form";
 import { useReviewNotes } from "@/routes/qc-notes";
@@ -35,12 +36,12 @@ export async function qcLoader() {
 
 const refusals: Record<number, string> = {
   400: "Nilai ketujuh aspek, atau tandai satu aspek yang gagal.",
-  403: "Anda tidak boleh meninjau Take ini. Brand mengaktifkan Segregation of Duties dan Anda yang membuatnya.",
+  403: "Anda tidak boleh meninjau Take ini. Di Brand ini pemeriksa tidak boleh menilai hasilnya sendiri, dan Anda yang membuatnya.",
   404: "Take ini tidak ditemukan.",
   409: "Take ini sudah ditinjau.",
 };
 
-const unknownCreator = "Anda tidak boleh meninjau Take ini. Brand mengaktifkan Segregation of Duties, dan tidak tercatat siapa yang membuat Take ini.";
+const unknownCreator = "Anda tidak boleh meninjau Take ini. Di Brand ini pemeriksa tidak boleh menilai hasilnya sendiri, dan tidak tercatat siapa yang membuat Take ini.";
 
 /** Posts one Take QC decision; the queue reloads without the Take. */
 export async function qcAction({ request }: ActionFunctionArgs): Promise<SaveResult> {
@@ -58,8 +59,8 @@ export async function qcAction({ request }: ActionFunctionArgs): Promise<SaveRes
 }
 
 const sourceLabels = { generated: "Dihasilkan Provider", imported: "Footage berlisensi" } as const;
-/** "Shot 1, Hook · Take 2" (or "· Keyframe 2" for a still): the Shot as the Variant page names it, and which of its Takes. */
-const takeTitle = (t: QCTake) => `Shot ${t.shotPosition}, ${roleLabels[t.shotRole] ?? t.shotRole} · ${t.kind === "image" ? "Keyframe" : "Take"} ${t.takeNumber}`;
+/** "Shot 1, Hook · Take 2" (or "· Gambar awal Shot 2" for a still): the Shot as the Variant page names it, and which of its Takes. */
+const takeTitle = (t: QCTake) => `Shot ${t.shotPosition}, ${roleLabels[t.shotRole] ?? t.shotRole} · ${t.kind === "image" ? "Gambar awal Shot" : "Take"} ${t.takeNumber}`;
 const where = (t: QCTake) => `Variant ${t.variantPosition} · ${t.campaignName}`;
 
 function ReviewForm({ take, fetcher, played }: { take: QCTake; fetcher: FetcherWithComponents<SaveResult>; played: boolean }) {
@@ -71,7 +72,7 @@ function ReviewForm({ take, fetcher, played }: { take: QCTake; fetcher: FetcherW
   const verdict =
     result === "PASS"
       ? take.kind === "image"
-        ? "Hasil: Lulus. Shot ini dianimasikan dari keyframe pertama yang lulus."
+        ? "Hasil: Lulus. Shot ini dianimasikan dari gambar awal pertama yang lulus."
         : "Hasil: Lulus. Take ini bisa dipilih sebagai Selected Take."
       : result === "FAIL"
         ? "Hasil: Gagal. Satu aspek yang gagal menahan Shot ini."
@@ -140,7 +141,7 @@ function Detail({ take, fetcher }: { take: QCTake; fetcher: FetcherWithComponent
         ) : (
           <Alert role="status">
             <AlertTitle>Take ini tidak bisa Anda tinjau</AlertTitle>
-            <AlertDescription>Brand mengaktifkan Segregation of Duties, dan Anda yang membuat Take ini atau tidak tercatat siapa yang membuatnya.</AlertDescription>
+            <AlertDescription>Di Brand ini pemeriksa tidak boleh menilai hasilnya sendiri, dan Anda yang membuat Take ini atau tidak tercatat siapa yang membuatnya.</AlertDescription>
           </Alert>
         )}
       </ReviewPane>
@@ -168,11 +169,11 @@ export function QCPage() {
 
   return (
     <div className="flex w-full flex-col gap-6">
-      <PageHeader title="Antrean QC" description="Tinjau Take video, keyframe, dan Video Version dari Brand tempat Anda menjadi QC Reviewer. Satu aspek yang gagal menahan Shot atau video." />
+      <PageHeader title="Antrean QC" description={`Tinjau Take video, gambar awal Shot, dan Video Version dari Brand tempat Anda menjadi QC Reviewer. ${termHint.take} Satu aspek yang gagal menahan Shot atau video.`} />
       {takes.length === 0 && videoVersions.length === 0 ? (
         <EmptyState
           title="Tidak ada Take yang menunggu"
-          description="Take video, keyframe, dan Video Version baru yang siap ditinjau dari Brand tempat Anda menjadi QC Reviewer muncul di sini."
+          description="Take video, gambar awal Shot, dan Video Version baru yang siap ditinjau dari Brand tempat Anda menjadi QC Reviewer muncul di sini."
         />
       ) : null}
       {current ? (

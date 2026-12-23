@@ -14,6 +14,7 @@ import { Button, buttonVariants } from "@/design-system/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/design-system/ui/tabs";
 import { useIsReadOnly } from "@/lib/brand-roles";
 import { cn } from "@/lib/utils";
+import { termHint } from "@/messages";
 import { PackagesSection } from "@/routes/package-panel";
 import { ProductionSection } from "@/routes/production-jobs";
 import { expressivenessOf, extendLimit, regenerateShot } from "@/routes/generation-limit-form";
@@ -73,7 +74,7 @@ export async function storyboardAction({ params, request }: ActionFunctionArgs) 
   }
 }
 
-const tabLabels = { shot: "Shot", produksi: "Produksi", take: "Take", video: "Video", paket: "Paket" } as const;
+const tabLabels = { shot: "Shot", produksi: "Produksi", take: "Take", video: "Video", paket: "Paket posting" } as const;
 type Tab = keyof typeof tabLabels;
 
 const snippet = (s: string) => (s.length > 90 ? `${s.slice(0, 90)}...` : s);
@@ -204,6 +205,7 @@ export function StoryboardPage() {
           <StoryboardTimeline key={`linimasa-${version.id}`} versionId={version.id} shots={shots} targetSeconds={campaign.targetDurationSeconds} editable={canManage && !locked} />
 
           <Section title="Shot">
+            <p className="text-meta text-muted-foreground">{termHint.shot} {termHint.variant}</p>
             {fetcher.data?.error ? (
               <Alert variant="destructive" role="alert">
                 <AlertDescription>{fetcher.data.error}</AlertDescription>

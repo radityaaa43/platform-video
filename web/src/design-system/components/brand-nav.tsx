@@ -33,8 +33,8 @@ const groups: { label: string; entries: Entry[] }[] = [
   {
     label: "Klaim & izin",
     entries: [
-      { label: "Approved Claim", to: "claims", icon: FileCheck2Icon, notForClientViewer: true },
-      { label: "Usage Grant", to: "usage-grants", icon: ShieldCheckIcon, notForClientViewer: true },
+      { label: "Klaim yang disetujui", to: "claims", icon: FileCheck2Icon, notForClientViewer: true },
+      { label: "Izin pakai", to: "usage-grants", icon: ShieldCheckIcon, notForClientViewer: true },
     ],
   },
   {
@@ -70,7 +70,7 @@ export function BrandNav({ brandId, approvalCount = 0 }: { brandId: number; appr
                   {e.to === "approvals" && approvalCount > 0 ? (
                     <SidebarMenuBadge>
                       {approvalCount}
-                      <span className="sr-only"> package menunggu keputusan Anda</span>
+                      <span className="sr-only"> paket posting menunggu keputusan Anda</span>
                     </SidebarMenuBadge>
                   ) : null}
                 </SidebarMenuItem>

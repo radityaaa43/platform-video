@@ -59,8 +59,8 @@ test("an Account Manager records, versions and revokes Approved Claims that a Cl
   const m = manager.page;
 
   await test.step("the Brand starts without claims", async () => {
-    await openBrandSection(m, "Approved Claim");
-    await expect(m.getByText("Belum ada Approved Claim")).toBeVisible();
+    await openBrandSection(m, "Klaim yang disetujui");
+    await expect(m.getByText("Belum ada klaim yang disetujui")).toBeVisible();
     await expectNoAxeViolations(m);
   });
 
@@ -109,7 +109,7 @@ test("an Account Manager records, versions and revokes Approved Claims that a Cl
     const viewer = await signedIn(browser, viewerEmail);
     await openAsViewer(viewer.page, "claims");
     await expect(viewer.page.getByText("Tahan air selama 8 jam")).toBeVisible();
-    await expect(viewer.page.getByText("Anda hanya bisa melihat Approved Claim di Brand ini.")).toBeVisible();
+    await expect(viewer.page.getByText("Anda hanya bisa melihat klaim yang disetujui di Brand ini.")).toBeVisible();
     await expect(viewer.page.getByRole("button", { name: /klaim|Versi baru|Cabut/ })).toHaveCount(0);
     await expectNoAxeViolations(viewer.page);
     await viewer.context.close();
@@ -157,13 +157,13 @@ test("an Agency Admin records Usage Grants and revokes the face and the Voice se
     await a.goto(link);
     await a.getByRole("button", { name: "Terima undangan" }).click();
     await expect(a.getByRole("heading", { name: "Undangan diterima" })).toBeVisible();
-    await openBrandSection(a, "Usage Grant");
-    await expect(a.getByText("Belum ada Usage Grant")).toBeVisible();
+    await openBrandSection(a, "Izin pakai");
+    await expect(a.getByText("Belum ada izin pakai")).toBeVisible();
     await expectNoAxeViolations(a);
   });
 
   async function record(kind: "Character (wajah)" | "Voice (suara)", label: string, asset: string) {
-    await a.getByRole("button", { name: "Catat Usage Grant" }).click();
+    await a.getByRole("button", { name: "Catat izin pakai" }).click();
     const dialog = a.getByRole("dialog");
     await dialog.getByRole("radio", { name: kind }).click();
     await dialog.getByLabel(label).click();
@@ -177,14 +177,14 @@ test("an Agency Admin records Usage Grants and revokes the face and the Voice se
     await dialog.getByLabel("Lingkup izin").fill("Kampanye skincare di media sosial");
     await dialog.getByLabel("Berlaku mulai").fill("2020-01-01T00:00");
     await dialog.getByLabel("Berlaku sampai").fill("2099-01-01T00:00");
-    await dialog.getByRole("button", { name: "Simpan Usage Grant" }).click();
+    await dialog.getByRole("button", { name: "Simpan izin pakai" }).click();
     await expect(dialog).toBeHidden();
   }
 
   await test.step("an incomplete grant is refused, then a face grant and a Voice grant are recorded", async () => {
-    await a.getByRole("button", { name: "Catat Usage Grant" }).click();
+    await a.getByRole("button", { name: "Catat izin pakai" }).click();
     const dialog = a.getByRole("dialog");
-    await dialog.getByRole("button", { name: "Simpan Usage Grant" }).click();
+    await dialog.getByRole("button", { name: "Simpan izin pakai" }).click();
     await expect(dialog.getByRole("alert")).toHaveText(["Pilih satu Character.", "Isi lingkup izin.", "Isi tanggal mulai.", "Isi tanggal berakhir."]);
     await expect(dialog.getByLabel("Nama Character")).toBeFocused();
     await expect(dialog.getByLabel("Nama Character")).toHaveAccessibleDescription("Pilih satu Character.");
@@ -217,7 +217,7 @@ test("an Agency Admin records Usage Grants and revokes the face and the Voice se
     const viewer = await signedIn(browser, viewerEmail);
     await openAsViewer(viewer.page, "usage-grants");
     await expect(viewer.page.getByRole("listitem").filter({ hasText: "Voice (suara)" })).toBeVisible();
-    await expect(viewer.page.getByText("Anda hanya bisa melihat Usage Grant di Brand ini.")).toBeVisible();
+    await expect(viewer.page.getByText("Anda hanya bisa melihat izin pakai di Brand ini.")).toBeVisible();
     await expect(viewer.page.getByRole("button", { name: /Catat|Cabut/ })).toHaveCount(0);
     await expectNoAxeViolations(viewer.page);
     await viewer.context.close();
@@ -226,7 +226,7 @@ test("an Agency Admin records Usage Grants and revokes the face and the Voice se
 
 test("the claim and Usage Grant pages and their forms fit a 390 px phone", async ({ browser }) => {
   const { context, page } = await signedIn(browser, managerEmail, { width: 390, height: 844 });
-  await openBrandSection(page, "Approved Claim");
+  await openBrandSection(page, "Klaim yang disetujui");
   await expectNoHorizontalOverflow(page);
   await expectNoAxeViolations(page);
   await page.getByRole("button", { name: "Tambah klaim" }).click();
@@ -235,11 +235,11 @@ test("the claim and Usage Grant pages and their forms fit a 390 px phone", async
   await expectNoAxeViolations(page);
   await page.keyboard.press("Escape");
 
-  await openSection(page, "Usage Grant");
+  await openSection(page, "Izin pakai");
   await expect(page.getByRole("listitem").filter({ hasText: "Voice (suara)" })).toBeVisible();
   await expectNoHorizontalOverflow(page);
   await expectNoAxeViolations(page);
-  await page.getByRole("button", { name: "Catat Usage Grant" }).click();
+  await page.getByRole("button", { name: "Catat izin pakai" }).click();
   await expectNoHorizontalOverflow(page);
   await expectNoAxeViolations(page);
   await page.getByRole("dialog").getByLabel("Nama Character").click();

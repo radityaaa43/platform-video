@@ -144,7 +144,7 @@ describe("variantStage", () => {
   it("reads a passed Video Version through its approval, then through the status of its packages", () => {
     const pass = { ...base, qc: "PASS" as const };
     const packaged = (v: object, status: PublicationStatus) => variantStage({ ...video({ ...pass, ...v }), publicationStatus: status });
-    expect(variantStage(video(pass))).toMatchObject({ label: "Paket belum diajukan", tone: "waiting", tab: "paket" });
+    expect(variantStage(video(pass))).toMatchObject({ label: "Paket posting belum diajukan", tone: "waiting", tab: "paket" });
     expect(packaged({ approval: "pending" }, "waiting_for_approval")).toMatchObject({ label: "Menunggu persetujuan", tone: "waiting" });
     expect(packaged({ approval: "revision_requested" }, "revision_requested")).toMatchObject({ label: "Perlu revisi", tone: "fail" });
     expect(packaged({ approval: "approved" }, "approved")).toMatchObject({ label: "Disetujui", tone: "pass" });

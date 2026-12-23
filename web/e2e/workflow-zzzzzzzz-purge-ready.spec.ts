@@ -8,7 +8,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { serverEnv } from "../playwright.config";
 import { expectNoAxeViolations } from "./axe";
 
-// The "Siap di-Purge" list (#172). It runs after the Brand Purge spec (files run alphabetically, one worker). It makes its own Client, whose
+// The "Siap dihapus permanen" (due for a Purge) list (#172). It runs after the Brand Purge spec (files run alphabetically, one worker). It makes its own Client, whose
 // Retention Policy ended long ago, and Brand with one Scene, so no other spec of the chain loses its media. Eligibility and the deadline
 // rules are proved at the API seam (internal/api/purge_ready_test.go); the Video Version group is drawn from a stubbed answer, because a
 // Video Version whose first Post is five days old cannot be made here.
@@ -62,8 +62,8 @@ test("an Agency Admin sees what is due for a Purge and Purges a Brand from its r
 
   await test.step("the navigation leads to the list, which names the Brand and when its retention ended", async () => {
     await page.goto("/dashboard");
-    await page.getByRole("navigation", { name: "Navigasi utama" }).getByRole("link", { name: "Siap di-Purge" }).click();
-    await expect(page.getByRole("heading", { level: 1, name: "Siap di-Purge" })).toBeVisible();
+    await page.getByRole("navigation", { name: "Navigasi utama" }).getByRole("link", { name: "Siap dihapus permanen" }).click();
+    await expect(page.getByRole("heading", { level: 1, name: "Siap dihapus permanen" })).toBeVisible();
     await expect(row).toContainText("Klien Siap Purge Uji");
     await expect(row).toContainText("Masa retensi berakhir 31 Januari 2021");
     await expectNoHorizontalOverflow(page);
@@ -75,13 +75,13 @@ test("an Agency Admin sees what is due for a Purge and Purges a Brand from its r
     await page.setViewportSize({ width: 390, height: 844 });
     await expectNoHorizontalOverflow(page);
     await shot(page, "list-390");
-    await row.getByRole("button", { name: `Purge Brand ${brandName}` }).click();
-    await expect(dialog.getByRole("heading", { name: `Purge ${brandName}?` })).toBeVisible();
+    await row.getByRole("button", { name: `Hapus permanen Brand ${brandName}` }).click();
+    await expect(dialog.getByRole("heading", { name: `Hapus permanen ${brandName}?` })).toBeVisible();
     const typed = dialog.getByLabel(`Ketik "${brandName}" untuk mengonfirmasi`);
     await expect(typed).toBeEnabled();
     await expectNoAxeViolations(page);
     await typed.fill(brandName);
-    await dialog.getByRole("button", { name: "Purge", exact: true }).click();
+    await dialog.getByRole("button", { name: "Hapus permanen", exact: true }).click();
     await expect(dialog).toBeHidden();
     await expect(row).toHaveCount(0);
     await expectNoHorizontalOverflow(page);
@@ -103,7 +103,7 @@ test("an Agency Admin sees what is due for a Purge and Purges a Brand from its r
     await page.goto("/purge-ready");
     await expect(page.getByRole("row").filter({ hasText: "Video Version 3" })).toContainText("Mendekati batas");
     await expect(page.getByRole("row").filter({ hasText: "Video Version 4" })).toContainText("Lewat batas");
-    await expect(page.getByRole("button", { name: `Purge Video Version 3 ${brandName}` })).toBeVisible();
+    await expect(page.getByRole("button", { name: `Hapus permanen Video Version 3 ${brandName}` })).toBeVisible();
     await expectNoHorizontalOverflow(page);
     await expectNoAxeViolations(page);
     await shot(page, "deadline-390");
@@ -115,7 +115,7 @@ test("an Agency Admin sees what is due for a Purge and Purges a Brand from its r
     await page.unroute("**/api/v1/purge-ready");
     await page.route("**/api/v1/purge-ready", (route) => route.fulfill({ json: { brands: [], videoVersions: [] } }));
     await page.goto("/purge-ready");
-    await expect(page.getByText("Belum ada yang siap di-Purge")).toBeVisible();
+    await expect(page.getByText("Belum ada yang siap dihapus permanen")).toBeVisible();
     await expectNoAxeViolations(page);
     await shot(page, "empty-1440");
   });

@@ -26,7 +26,7 @@ describe("generateStudies", () => {
 
   it("refuses a count outside 1 to 4, on the count field", async () => {
     for (const count of ["0", "5", "2.5", ""]) {
-      expect(await generateStudies(path, form("description", count))).toEqual({ error: "Pilih jumlah Study, 1 sampai 4.", field: "count" });
+      expect(await generateStudies(path, form("description", count))).toEqual({ error: "Pilih jumlahnya, 1 sampai 4.", field: "count" });
     }
   });
 
@@ -35,7 +35,7 @@ describe("generateStudies", () => {
   });
 
   it("refuses an unknown source, on the source field", async () => {
-    expect(await generateStudies(path, form("selfie", "1"))).toEqual({ error: "Pilih sumber Study.", field: "source" });
+    expect(await generateStudies(path, form("selfie", "1"))).toEqual({ error: "Pilih sumbernya.", field: "source" });
   });
 
   it("sends a reference angle or cross-scene test from the master portrait, without a Scene", async () => {
@@ -85,7 +85,7 @@ describe("generateVoiceStudies", () => {
   });
 
   it("refuses a source that is not a voice Study", async () => {
-    expect(await generateVoiceStudies(path, design({ source: "option4" }))).toEqual({ error: "Pilih sumber Study.", field: "source" });
+    expect(await generateVoiceStudies(path, design({ source: "option4" }))).toEqual({ error: "Pilih sumbernya.", field: "source" });
   });
 
   it("offers sample preview texts the API accepts", () => {

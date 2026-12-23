@@ -59,7 +59,7 @@ async function openSettings(page: Page, viaMenu = true) {
   await expect(page.getByRole("heading", { name: "Pengaturan Brand", level: 1 })).toBeVisible();
 }
 
-const approvalSwitch = (page: Page) => page.getByRole("switch", { name: "Approval Brand dan QC manusia wajib" });
+const approvalSwitch = (page: Page) => page.getByRole("switch", { name: "Persetujuan Brand dan QC manusia wajib" });
 
 test("an Account Manager versions the Brand Mandate that other roles only read", async ({ page, browser }) => {
   let managerLink = "";
@@ -94,10 +94,10 @@ test("an Account Manager versions the Brand Mandate that other roles only read",
     await expect(m.getByRole("note")).toContainText("Belum ada akun media sosial");
     await expect(approvalSwitch(m)).toBeChecked();
     await expect(m.getByRole("radio", { name: /Salah satu Brand Approver/ })).toBeChecked();
-    await expect(m.getByRole("switch", { name: "Segregation of Duties" })).not.toBeChecked();
-    await expect(m.getByRole("switch", { name: "Auto Publication" })).not.toBeChecked();
-    await expect(m.getByLabel("Still per Shot, minimal")).toHaveValue("2");
-    await expect(m.getByLabel("Still per Shot, maksimal")).toHaveValue("4");
+    await expect(m.getByRole("switch", { name: "Pemeriksa tidak boleh menilai hasilnya sendiri" })).not.toBeChecked();
+    await expect(m.getByRole("switch", { name: "Terbitkan otomatis" })).not.toBeChecked();
+    await expect(m.getByLabel("Gambar awal per Shot, minimal")).toHaveValue("2");
+    await expect(m.getByLabel("Gambar awal per Shot, maksimal")).toHaveValue("4");
     await expect(m.getByLabel("Take bicara per Shot")).toHaveValue("2");
     await expect(m.getByLabel("Ronde koreksi aksi per Shot")).toHaveValue("2");
     await expect(m.getByRole("alert")).toHaveCount(0); // no read-only banner for the Account Manager
@@ -112,14 +112,14 @@ test("an Account Manager versions the Brand Mandate that other roles only read",
     await a.goto(`${new URL(m.url()).pathname.replace(/\/settings$/, "")}/approvals`);
     const notice = a.getByRole("status").filter({ hasText: "Anda belum dipilih sebagai Brand Approver" });
     await expect(notice).toContainText(`Hubungi Account Manager Brand ini: ${managerEmail}.`);
-    await expect(a.getByText("Tidak ada package yang menunggu Anda")).toHaveCount(0);
+    await expect(a.getByText("Tidak ada paket posting yang menunggu Anda")).toHaveCount(0);
     await expectNoAxeViolations(a);
   });
 
   await test.step("waiving Approval hides Approval Policy and Segregation of Duties and saves version 2", async () => {
     await approvalSwitch(m).click();
     await expect(m.getByText("Approval Policy", { exact: true })).toBeHidden();
-    await expect(m.getByRole("switch", { name: "Segregation of Duties" })).toBeHidden();
+    await expect(m.getByRole("switch", { name: "Pemeriksa tidak boleh menilai hasilnya sendiri" })).toBeHidden();
     await expectNoAxeViolations(m);
     await m.getByRole("button", { name: "Simpan sebagai versi baru" }).click();
     await expect(m.getByText("Versi 2 tersimpan dan berlaku sekarang.")).toBeVisible();
@@ -128,14 +128,14 @@ test("an Account Manager versions the Brand Mandate that other roles only read",
     await expect(m.getByText("Belum ada Brand Approver yang dipilih")).toBeHidden(); // no Approval, so none is needed
     await expect(m.getByText("Belum ada Publisher yang dipilih")).toBeVisible();
     await expect(approvalSwitch(m)).not.toBeChecked();
-    await expect(m.getByText("Segregation of Duties", { exact: true })).toBeHidden();
+    await expect(m.getByText("Pemeriksa tidak boleh menilai hasilnya sendiri", { exact: true })).toBeHidden();
   });
 
   await test.step("requiring Approval again, ALL policy, Segregation of Duties, limits and approver save version 3", async () => {
     await approvalSwitch(m).click();
     await m.getByRole("radio", { name: /Semua Brand Approver/ }).click();
-    await m.getByRole("switch", { name: "Segregation of Duties" }).click();
-    await m.getByRole("switch", { name: "Auto Publication" }).click();
+    await m.getByRole("switch", { name: "Pemeriksa tidak boleh menilai hasilnya sendiri" }).click();
+    await m.getByRole("switch", { name: "Terbitkan otomatis" }).click();
     await m.getByLabel("Take bicara per Shot").fill("3");
     await m.getByRole("checkbox", { name: approverEmail }).check();
     await expectNoAxeViolations(m);
@@ -144,16 +144,16 @@ test("an Account Manager versions the Brand Mandate that other roles only read",
     await m.reload();
     await expect(approvalSwitch(m)).toBeChecked();
     await expect(m.getByRole("radio", { name: /Semua Brand Approver/ })).toBeChecked();
-    await expect(m.getByRole("switch", { name: "Segregation of Duties" })).toBeChecked();
-    await expect(m.getByRole("switch", { name: "Auto Publication" })).toBeChecked();
+    await expect(m.getByRole("switch", { name: "Pemeriksa tidak boleh menilai hasilnya sendiri" })).toBeChecked();
+    await expect(m.getByRole("switch", { name: "Terbitkan otomatis" })).toBeChecked();
     await expect(m.getByLabel("Take bicara per Shot")).toHaveValue("3");
     await expect(m.getByRole("checkbox", { name: approverEmail })).toBeChecked();
   });
 
   await test.step("an invalid Generation Limit is explained and saves nothing", async () => {
-    await m.getByLabel("Still per Shot, minimal").fill("5");
+    await m.getByLabel("Gambar awal per Shot, minimal").fill("5");
     await m.getByRole("button", { name: "Simpan sebagai versi baru" }).click();
-    await expect(m.getByRole("alert")).toContainText("Still minimal tidak boleh lebih besar dari Still maksimal");
+    await expect(m.getByRole("alert")).toContainText("gambar awal minimal tidak boleh lebih besar dari gambar awal maksimal");
     await expectNoAxeViolations(m);
     await m.reload();
     await expect(m.getByText("Versi 3", { exact: true })).toBeVisible();
@@ -162,7 +162,7 @@ test("an Account Manager versions the Brand Mandate that other roles only read",
   await test.step("the Editor sees the mandate read-only with an explanation", async () => {
     const e = editor.page;
     await openSettings(e);
-    await expect(e.getByRole("status").filter({ hasText: "Hanya bisa dilihat" })).toContainText("Brand Mandate hanya bisa diubah oleh Account Manager");
+    await expect(e.getByRole("status").filter({ hasText: "Hanya bisa dilihat" })).toContainText("Aturan persetujuan Brand hanya bisa diubah oleh Account Manager");
     await expect(e.getByRole("status").filter({ hasText: "Belum ada Publisher yang dipilih" })).toContainText(`Hubungi Account Manager Brand ini: ${managerEmail}.`);
     await expect(e.getByText("Versi 3", { exact: true })).toBeVisible();
     await expect(approvalSwitch(e)).toBeDisabled();

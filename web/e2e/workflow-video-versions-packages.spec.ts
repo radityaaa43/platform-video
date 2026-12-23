@@ -71,9 +71,9 @@ const tiktok = (page: Page) => block(page, "TikTok @lumbung.oat");
 test("the Publikasi page lists a draft package per account and channel, and opens the Variant's package tab", async ({ browser }) => {
   const p = await newPerson(browser, editorEmail);
   await openPublication(p);
-  await expect(p.getByRole("region", { name: "Package Instagram" }).getByRole("listitem")).toHaveCount(1);
-  await expect(p.getByRole("region", { name: "Package TikTok" }).getByRole("listitem")).toHaveCount(1);
-  const row = p.getByRole("region", { name: "Package Instagram" }).getByRole("listitem");
+  await expect(p.getByRole("region", { name: "Paket posting Instagram" }).getByRole("listitem")).toHaveCount(1);
+  await expect(p.getByRole("region", { name: "Paket posting TikTok" }).getByRole("listitem")).toHaveCount(1);
+  const row = p.getByRole("region", { name: "Paket posting Instagram" }).getByRole("listitem");
   await expect(row).toContainText(message);
   await expect(row).toContainText("Peluncuran Serum Rose, Variant 1");
   await expect(row).toContainText("Draf, versi 1");
@@ -82,7 +82,7 @@ test("the Publikasi page lists a draft package per account and channel, and open
   await shot(p, "publication-1440");
 
   await row.getByRole("link").click();
-  await expect(p.getByRole("tab", { name: "Paket", selected: true })).toBeVisible();
+  await expect(p.getByRole("tab", { name: "Paket posting", selected: true })).toBeVisible();
   await expect(instagram(p)).toBeVisible();
   await expect(tiktok(p)).toBeVisible();
 });
@@ -134,7 +134,7 @@ test("a submitted package cannot be edited; a change is the next version, a draf
   await openPackages(p);
   const ig = instagram(p);
   await ig.getByRole("button", { name: "Ajukan" }).click();
-  await expect(p.getByText("Package diajukan.")).toBeVisible();
+  await expect(p.getByText("Paket posting diajukan.")).toBeVisible();
   await expect(ig.getByText("Menunggu persetujuan, versi 1")).toBeVisible();
   await expect(ig.getByLabel("Caption", { exact: true })).toHaveCount(0);
   await expect(ig.getByRole("button", { name: "Ajukan" })).toHaveCount(0);
@@ -154,7 +154,7 @@ test("a submitted package cannot be edited; a change is the next version, a draf
   await expect(tiktok(p).getByText("Draf, versi 1")).toBeVisible();
   await p.goto(p.url().replace(/\/campaigns\/.*$/, "/publication"));
   await expect(p.getByRole("heading", { name: "Publikasi", level: 1 })).toBeVisible();
-  await expect(p.getByRole("region", { name: "Package Instagram" }).getByRole("listitem")).toContainText("Draf, versi 2");
+  await expect(p.getByRole("region", { name: "Paket posting Instagram" }).getByRole("listitem")).toContainText("Draf, versi 2");
 });
 
 for (const theme of themes) {

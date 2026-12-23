@@ -140,7 +140,7 @@ export function PublicationPage() {
       <PageHeader
         back={{ to: `/brands/${brand.id}/campaigns`, label: brand.name }}
         title="Publikasi"
-        description="Akun media sosial Brand per channel dan Publication Package yang dibuat untuk setiap akun setelah video lolos Final Video QC."
+        description="Akun media sosial Brand per channel dan paket posting yang dibuat untuk setiap akun setelah video lulus Final Video QC."
       />
 
       {autoPublication ? <AutoPublicationNote /> : null}
@@ -158,7 +158,7 @@ export function PublicationPage() {
         ) : (
           <EmptyState
             title="Belum ada akun"
-            description="Hubungkan atau catat akun Instagram dan TikTok Brand ini di Pengaturan Brand. Setiap video yang lolos Final Video QC mendapat satu package per akun."
+            description="Hubungkan atau catat akun Instagram dan TikTok Brand ini di Pengaturan Brand. Setiap video yang lulus Final Video QC mendapat satu paket posting per akun."
           />
         )}
       </Section>
@@ -170,8 +170,8 @@ export function PublicationPage() {
             title="Belum ada jadwal"
             description={
               canSchedule
-                ? "Package yang sudah disetujui di akun Instagram yang tersambung lewat API, atau di akun TikTok manual, bisa dijadwalkan di sini. Hak dan klaim diperiksa ulang tepat sebelum dikirim atau disiapkan untuk diunggah."
-                : "Account Manager atau Publisher menjadwalkan package yang sudah disetujui."
+                ? "Paket posting yang sudah disetujui di akun Instagram yang tersambung lewat API, atau di akun TikTok manual, bisa dijadwalkan di sini. Hak dan klaim diperiksa ulang tepat sebelum dikirim atau disiapkan untuk diunggah."
+                : "Account Manager atau Publisher menjadwalkan paket posting yang sudah disetujui."
             }
           />
         ) : (
@@ -184,7 +184,7 @@ export function PublicationPage() {
       </Section>
 
       {skipped.length > 0 ? (
-        <Section title="Dilewati Auto Publication">
+        <Section title="Dilewati oleh Terbitkan otomatis">
           <DataList>
             {skipped.map(({ pack, todo }) => (
               <DataListRow
@@ -205,9 +205,9 @@ export function PublicationPage() {
         </Section>
       ) : null}
 
-      <Section title="Publication Package">
+      <Section title="Paket posting">
         {packages.length === 0 ? (
-          <EmptyState title="Belum ada Publication Package" description="Package dibuat di tahap terakhir produksi Variant, untuk setiap akun yang tercatat di Brand ini." />
+          <EmptyState title="Belum ada paket posting" description="Paket posting dibuat di tahap terakhir produksi Variant, untuk setiap akun yang tercatat di Brand ini." />
         ) : (
           <>
             {channels.map((channel) => (
@@ -250,7 +250,7 @@ function IntentRow({ brandId, intent, canSchedule }: { brandId: number; intent: 
           <span className="block">
             {accountName(intent)}, versi {intent.version}, {localWhen(intent)}
           </span>
-          {intent.automatic ? <span className="block">Dijadwalkan otomatis oleh Auto Publication, tanpa Publisher.</span> : null}
+          {intent.automatic ? <span className="block">Dijadwalkan lewat Terbitkan otomatis, tanpa Publisher.</span> : null}
           {note ? <span className="block">{note}</span> : null}
           {intent.manualProof ? (
             <span className="block">
@@ -258,7 +258,7 @@ function IntentRow({ brandId, intent, canSchedule }: { brandId: number; intent: 
             </span>
           ) : null}
           {intent.holds.length > 0 ? (
-            <span className="block font-medium text-foreground">Publication Hold: {intent.holds.map((h) => holdReason(h.reason)).join(", ")}.</span>
+            <span className="block font-medium text-foreground">Posting ditahan: {intent.holds.map((h) => holdReason(h.reason)).join(", ")}.</span>
           ) : null}
           {showAttempts(intent) ? <span className="block">Percobaan kirim: {intent.attempts.length}</span> : null}
           {intent.takedownTasks.map((t) => (
@@ -284,11 +284,11 @@ function IntentRow({ brandId, intent, canSchedule }: { brandId: number; intent: 
               <a
                 href={`/api/v1/brands/${brandId}/publication-intents/${intent.id}/upload-package`}
                 download
-                aria-label={`Unduh paket ${intent.variant.coreMessage}`}
+                aria-label={`Unduh paket posting ${intent.variant.coreMessage}`}
                 className={buttonVariants({ variant: "outline", size: "sm", className: "max-md:h-11" })}
               >
                 <DownloadIcon data-icon="inline-start" />
-                Unduh paket
+                Unduh paket posting
               </a>
               <ProofDialog intent={intent} />
             </>
@@ -434,7 +434,7 @@ function TakedownTask({ task, channel, canSchedule }: { task: PublicationIntent[
   return (
     <span className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-destructive/40 px-3 py-2">
       <span className="min-w-0 flex-1 basis-60">
-        <span className="block font-medium text-foreground">Takedown Task {task.status === "done" ? "selesai" : "terbuka"}</span>
+        <span className="block font-medium text-foreground">{task.status === "done" ? "Posting sudah diturunkan" : "Posting harus diturunkan"}</span>
         <span className="block">
           {task.status === "done"
             ? "Postingan sudah diturunkan oleh seorang rekan."
@@ -486,7 +486,7 @@ function ScheduleDialog({ packages, packageId, open, onOpenChange }: ScheduleDia
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Jadwalkan publikasi</DialogTitle>
-          <DialogDescription>Pilih package yang sudah disetujui dan waktu setempat. Hak dan klaim diperiksa ulang tepat sebelum dikirim; jika gagal, publikasi ditahan.</DialogDescription>
+          <DialogDescription>Pilih paket posting yang sudah disetujui dan waktu setempat. Hak dan klaim diperiksa ulang tepat sebelum dikirim; jika gagal, posting ditahan.</DialogDescription>
         </DialogHeader>
         <ScheduleForm packages={packages} initial={packages.find((p) => p.id === packageId)} onDone={onDone} />
       </DialogContent>
@@ -523,7 +523,7 @@ function ScheduleForm({ packages = [], initial = packages[0], intent, onDone }: 
       <FieldGroup>
         {intent ? null : (
           <Field>
-            <FieldLabel htmlFor="schedule-package">Package</FieldLabel>
+            <FieldLabel htmlFor="schedule-package">Paket posting</FieldLabel>
             <Select name="packageId" items={options} defaultValue={initial && String(initial.id)}>
               <SelectTrigger id="schedule-package" className="w-full max-md:h-11">
                 <SelectValue />
@@ -577,7 +577,7 @@ type ChannelPackagesProps = { brandId: number; channel: string; packages: Public
 
 function ChannelPackages({ brandId, channel, packages, scheduleFrom }: ChannelPackagesProps) {
   return (
-    <section aria-label={`Package ${channelLabel[channel]}`} className="flex flex-col gap-2">
+    <section aria-label={`Paket posting ${channelLabel[channel]}`} className="flex flex-col gap-2">
       <h3 className="text-sm font-medium text-muted-foreground">{channelLabel[channel]}</h3>
       <DataList>
         {packages.map((p) => (

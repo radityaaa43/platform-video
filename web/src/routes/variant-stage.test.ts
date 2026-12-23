@@ -168,10 +168,10 @@ describe("variantStage", () => {
     it("a Revision Request is the next step, with the Brand Approver's comment, before anything else", () => {
       const r = at({ status: "draft", publicationStatus: "draft" }, submitted("live"), revision);
       expect(states(r)).toBe("done,done,done,done,current");
-      expect(r.next.title).toBe("Perlu revisi (1 dari 3 Paket posting)");
+      expect(r.next.title).toBe("Perlu revisi (1 dari 3 paket posting)");
       expect(r.next.detail).toContain("Ganti caption");
       expect(r.next.detail).not.toContain("Bagus");
-      expect(r.next.action).toEqual({ label: "Buka Paket", target: "paket" });
+      expect(r.next.action).toEqual({ label: "Buka Paket posting", target: "paket" });
     });
 
     it.each([
@@ -193,8 +193,8 @@ describe("variantStage", () => {
     });
 
     it("the package that needs someone most decides the step", () => {
-      expect(at(submitted("live"), submitted("waiting_for_approval", "pending")).next.title).toBe("Menunggu persetujuan (1 dari 2 Paket posting)");
-      expect(at(submitted("waiting_for_approval", "pending"), submitted("on_hold")).next.title).toBe("Posting ditahan (1 dari 2 Paket posting)");
+      expect(at(submitted("live"), submitted("waiting_for_approval", "pending")).next.title).toBe("Menunggu persetujuan (1 dari 2 paket posting)");
+      expect(at(submitted("waiting_for_approval", "pending"), submitted("on_hold")).next.title).toBe("Posting ditahan (1 dari 2 paket posting)");
     });
   });
 
@@ -204,7 +204,7 @@ describe("variantStage", () => {
     const draft = variantStage({ ...base, production: selected, video: passed, packages: [{ status: "draft", publicationStatus: "draft" }, { status: "submitted", publicationStatus: "waiting_for_approval", approval: { state: "pending", decisions: [] } }] });
     expect(states(draft)).toBe("done,done,done,done,current");
     expect(draft.open).toBe("paket");
-    expect(draft.next.title).toBe("Ajukan 1 Publication Package");
+    expect(draft.next.title).toBe("Ajukan 1 paket posting");
   });
 });
 

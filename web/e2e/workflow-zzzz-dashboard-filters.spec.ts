@@ -103,7 +103,7 @@ test("an Agency Admin who self-assigned combines the Dashboard filters; rows, to
     await expect(page).toHaveURL(/deadline=2000-01-01/);
     await expect(campaigns(page).getByText("Tidak ada Campaign yang cocok")).toBeVisible();
     expect(await tile(page, "Deliverable disetujui")).toBe(0);
-    expect(await tile(page, "Post terbit")).toBe(0);
+    expect(await tile(page, "Post tayang")).toBe(0);
     await campaigns(page).getByRole("link", { name: "Atur ulang filter" }).click();
     await expect(page).toHaveURL(/\/dashboard$/);
     await expect(rows(page).first()).toBeVisible();
@@ -125,7 +125,7 @@ test("an Agency Admin who self-assigned combines the Dashboard filters; rows, to
     await choose(page, "Brand", /Brand Katalog/);
     await expect(page).toHaveURL(/brandId=\d+/);
     const deliverables = await tile(page, "Deliverable disetujui");
-    const posts = await tile(page, "Post terbit");
+    const posts = await tile(page, "Post tayang");
     const dashboard = page.url();
 
     await campaigns(page).getByRole("link", { name: /Lihat daftar: Deliverable disetujui/ }).click();
@@ -135,9 +135,9 @@ test("an Agency Admin who self-assigned combines the Dashboard filters; rows, to
     await page.goBack();
     await expect(page).toHaveURL(dashboard);
 
-    await campaigns(page).getByRole("link", { name: /Lihat daftar: Post terbit/ }).click();
+    await campaigns(page).getByRole("link", { name: /Lihat daftar: Post tayang/ }).click();
     await expect(page).toHaveURL(/\/dashboard\/posts\?.*brandId=\d+/);
-    await expect(page.getByRole("heading", { name: "Post terbit", level: 1 })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Post tayang", level: 1 })).toBeVisible();
     await expect(page.getByRole("main").getByRole("listitem")).toHaveCount(posts);
   });
 });
@@ -160,7 +160,7 @@ for (const theme of themes) {
       await expectNoAxeViolations(page);
       await shot(page, `dashboard-${theme}-${screen.width}`);
 
-      for (const [path, heading] of [["deliverables", "Deliverable disetujui"], ["posts", "Post terbit"]] as const) {
+      for (const [path, heading] of [["deliverables", "Deliverable disetujui"], ["posts", "Post tayang"]] as const) {
         await page.goto(`/dashboard/${path}?deadline=2099-12-31`);
         await expect(page.getByRole("heading", { name: heading, level: 1 })).toBeVisible();
         await expectNoHorizontalOverflow(page);

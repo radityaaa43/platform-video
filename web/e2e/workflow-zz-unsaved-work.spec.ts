@@ -154,14 +154,14 @@ test("Brand settings ask before a link, a sign-out or closing the tab drops a ch
 
 test("a caption asks before another tab drops it, and not once it is saved", async ({ browser }) => {
   const e = await newPerson(browser, editorEmail);
-  await openVariant(e, 1, "Paket");
+  await openVariant(e, 1, "Paket posting");
   const caption = instagram(e).getByLabel("Caption", { exact: true });
   const toVideo = () => e.getByRole("tab", { name: "Video", exact: true }).click();
   const videoOpen = e.getByRole("tab", { name: "Video", exact: true, selected: true });
-  const toPackages = () => e.getByRole("tab", { name: "Paket", exact: true }).click();
+  const toPackages = () => e.getByRole("tab", { name: "Paket posting", exact: true }).click();
 
   // The Approved Claims load after the form; their arrival is not a change.
-  await expect(instagram(e).getByText("Memuat Approved Claim...")).toHaveCount(0);
+  await expect(instagram(e).getByText("Memuat klaim yang disetujui...")).toHaveCount(0);
   await toVideo();
   await expect(videoOpen).toBeVisible();
 
@@ -245,7 +245,7 @@ test.describe("an ended session", () => {
 
   test("keeps a caption for the person who typed it, and for nobody else", async ({ browser }) => {
     const e = await newPerson(browser, editorEmail);
-    await openVariant(e, 1, "Paket");
+    await openVariant(e, 1, "Paket posting");
     const caption = instagram(e).getByLabel("Caption", { exact: true });
     const save = () => instagram(e).getByRole("button", { name: "Simpan", exact: true }).click();
     await caption.fill("Lembap 14 hari, #serumrose");

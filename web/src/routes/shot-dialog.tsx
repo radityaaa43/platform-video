@@ -11,6 +11,7 @@ import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectVa
 import { toast } from "@/design-system/ui/sonner";
 import { Textarea } from "@/design-system/ui/textarea";
 import { UnsavedWork, useKept, type UnsavedWorkRef } from "@/lib/unsaved-work";
+import { termHint } from "@/messages";
 import { audioLabels, framingLabels, productStateLabels, roleLabels, routeLabels, staleShotMessage, type Shot, type ShotField, type ShotResult, type StoryboardOptions } from "@/routes/storyboard-form";
 
 type Item = { value: string; label: string };
@@ -137,7 +138,7 @@ function ShotForm({ shot, versionId, options, unsaved, autoFocus, onDone, onLoad
         <Field data-invalid={errors.action ? true : undefined}>
           <FieldLabel htmlFor="shot-action">Aksi</FieldLabel>
           <Textarea id="shot-action" name="action" defaultValue={was?.get("action") ?? shot.action} maxLength={1000} {...ariaBad("action")} />
-          <FieldDescription>Apa yang terlihat di layar. Saran Production Route dihitung dari risiko aksi ini.</FieldDescription>
+          <FieldDescription>Apa yang terlihat di layar. Saran cara produksi dihitung dari risiko aksi ini.</FieldDescription>
           {message("action")}
         </Field>
         <Field data-invalid={errors.dialogue ? true : undefined}>
@@ -151,11 +152,11 @@ function ShotForm({ shot, versionId, options, unsaved, autoFocus, onDone, onLoad
             <Choice id="shot-audio" name="audioMode" label="Mode audio" items={Object.entries(audioLabels).map(([value, label]) => ({ value, label }))} value={audio} onChange={setAudio} />
           </Field>
           <Field>
-            <FieldLabel htmlFor="shot-route">Production Route</FieldLabel>
+            <FieldLabel htmlFor="shot-route">Cara produksi</FieldLabel>
             <Choice
               id="shot-route"
               name="productionRoute"
-              label="Production Route"
+              label="Cara produksi"
               items={[{ value: "", label: `Ikuti saran (${routeLabels[shot.suggestedRoute]})` }, ...Object.entries(routeLabels).map(([value, label]) => ({ value, label }))]}
               value={route}
               onChange={setRoute}
@@ -188,7 +189,7 @@ function ShotForm({ shot, versionId, options, unsaved, autoFocus, onDone, onLoad
         <Field data-invalid={errors.productState ? true : undefined}>
           <FieldLabel htmlFor="shot-product-state">Product State</FieldLabel>
           <Choice id="shot-product-state" name="productState" label="Product State" items={Object.entries(productStateLabels).map(([value, label]) => ({ value, label }))} value={productState} onChange={setProductState} {...bad("productState")} />
-          <FieldDescription>Kondisi SKU di Shot ini. Keyframe menampilkan produk dalam kondisi ini.</FieldDescription>
+          <FieldDescription>Kondisi SKU di Shot ini. Gambar awal Shot menampilkan produk dalam kondisi ini.</FieldDescription>
           {message("productState")}
         </Field>
         <FieldSet data-invalid={errors.sourceAssetIds ? true : undefined}>
@@ -211,9 +212,9 @@ function ShotForm({ shot, versionId, options, unsaved, autoFocus, onDone, onLoad
           {message("sourceAssetIds")}
         </FieldSet>
         <FieldSet data-invalid={errors.claimIds ? true : undefined}>
-          <FieldLegend variant="label">Approved Claim yang dikutip</FieldLegend>
+          <FieldLegend variant="label">Klaim disetujui yang dikutip</FieldLegend>
           <FieldDescription>Centang klaim yang diucapkan di Shot ini. Saat versi dikunci, setiap klaim harus masih berlaku untuk SKU Shot.</FieldDescription>
-          {options.claims.length === 0 ? <FieldDescription>Brand ini belum punya Approved Claim.</FieldDescription> : null}
+          {options.claims.length === 0 ? <FieldDescription>Brand ini belum punya klaim yang disetujui.</FieldDescription> : null}
           {options.claims.map((c) => (
             <Field key={c.id} orientation="horizontal">
               <Checkbox
@@ -241,6 +242,7 @@ function ShotForm({ shot, versionId, options, unsaved, autoFocus, onDone, onLoad
             onChange={setScene}
             {...bad("sceneVersionId")}
           />
+          <FieldDescription>{termHint.scene}</FieldDescription>
           {message("sceneVersionId")}
         </Field>
       </FieldGroup>

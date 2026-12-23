@@ -60,8 +60,8 @@ export function UsageGrantsPage() {
     <div className="flex w-full flex-col gap-6">
       <PageHeader
         back={{ to: `/brands/${brand.id}`, label: brand.name }}
-        title="Usage Grant"
-        description={canManage ? "Usage Grant mencatat izin Brand memakai Character atau Voice milik Agency." : "Anda hanya bisa melihat Usage Grant di Brand ini."}
+        title="Izin pakai"
+        description={canManage ? "Izin pakai mencatat Character atau Voice milik Agency yang boleh dipakai Brand ini." : "Anda hanya bisa melihat izin pakai di Brand ini."}
         actions={
           canManage ? (
             <GrantDialog
@@ -70,7 +70,7 @@ export function UsageGrantsPage() {
               trigger={
                 <Button className="max-md:h-11">
                   <PlusIcon data-icon="inline-start" />
-                  Catat Usage Grant
+                  Catat izin pakai
                 </Button>
               }
             />
@@ -80,7 +80,7 @@ export function UsageGrantsPage() {
 
       {grants.length === 0 ? (
         <EmptyState
-          title="Belum ada Usage Grant"
+          title="Belum ada izin pakai"
           description={canManage ? "Izin yang Anda catat akan tampil di sini, lengkap dengan lingkup dan masa berlakunya." : "Izin yang dicatat Agency akan tampil di sini."}
         />
       ) : (
@@ -104,7 +104,7 @@ export function UsageGrantsPage() {
                   <StatusBadge tone={rightsStatusTone[g.status]}>{rightsStatusLabel[g.status]}</StatusBadge>
                   {canManage && g.status !== "revoked" ? (
                     <RevokeDialog
-                      title="Cabut Usage Grant"
+                      title="Cabut izin pakai"
                       description={`Izin ${assetLabel(g)} untuk ${brand.name} dihentikan. Izin lain untuk Character atau Voice yang sama tidak ikut dicabut.`}
                       confirmLabel="Cabut izin"
                       hidden={{ intent: "revoke", grantId: String(g.id) }}

@@ -23,7 +23,7 @@ type SaveResult = { error?: string; saved?: boolean };
 
 const refusals: Record<number, string> = {
   400: "Nilai ketujuh aspek, atau tandai satu aspek yang gagal.",
-  403: "Anda tidak boleh meninjau video ini. Brand mengaktifkan Segregation of Duties dan Anda yang mengunggahnya.",
+  403: "Anda tidak boleh meninjau video ini. Di Brand ini pemeriksa tidak boleh menilai hasilnya sendiri, dan Anda yang mengunggahnya.",
   404: "Video Version ini tidak ditemukan.",
   409: "Video Version ini sudah ditinjau.",
 };
@@ -104,7 +104,7 @@ function Detail({ video, fetcher }: { video: QCVideoVersion; fetcher: FetcherWit
                   ? [
                       { label: "Resolusi berkas", value: `${ext.width}×${ext.height}` },
                       { label: "Aset tambahan", value: ext.assets.length ? ext.assets.map((a) => `${a.label} (${a.license})`).join("; ") : "Tidak ada" },
-                      { label: "Approved Claim", value: ext.claims.length ? ext.claims.map((c) => c.text).join("; ") : "Tidak ada" },
+                      { label: "Klaim yang disetujui", value: ext.claims.length ? ext.claims.map((c) => c.text).join("; ") : "Tidak ada" },
                     ]
                   : []),
               ]}
@@ -123,7 +123,7 @@ function Detail({ video, fetcher }: { video: QCVideoVersion; fetcher: FetcherWit
         ) : (
           <Alert role="status">
             <AlertTitle>Video ini tidak bisa Anda tinjau</AlertTitle>
-            <AlertDescription>Brand mengaktifkan Segregation of Duties, dan Anda yang mengunggah External Finish ini.</AlertDescription>
+            <AlertDescription>Di Brand ini pemeriksa tidak boleh menilai hasilnya sendiri, dan Anda yang mengunggah External Finish ini.</AlertDescription>
           </Alert>
         )}
       </ReviewPane>

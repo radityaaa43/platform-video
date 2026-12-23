@@ -85,16 +85,16 @@ var templates = []template{
 		settings: "Input: master portrait final. Hasilnya menjadi prompt ElevenLabs Voice Design · teks preview 100–1000 karakter",
 		text:     `Create a voice prompt for a voice that will perfectly fit the model in the image I've uploaded. Prompt for the ElevenLabs "Design Voice" feature.`},
 	{id: "step05.pilot", version: 1, step: "05", model: "ElevenLabs text-to-speech + HeyGen Avatar IV",
-		settings: "Still Scene dari Langkah 03 · suara dari Voice Version · 9:16 · 1080p · expressiveness high",
+		settings: "Gambar uji Scene dari Langkah 03 · suara dari Voice Version · 9:16 · 1080p · expressiveness high",
 		byLanguage: map[string]string{
 			"en": "This is a test lip-sync video to see if we've selected the right voice for this AI influencer!",
 			"id": "Ini video uji lip-sync untuk melihat apakah kita sudah memilih suara yang tepat untuk AI influencer ini!",
 		}},
-	{id: "step06.planner", version: 1, step: "06", model: "Claude", settings: "Diikuti brief, Character, SKU, Scene dan Approved Claims dengan ID-nya · output JSON storyboard",
+	{id: "step06.planner", version: 1, step: "06", model: "Claude", settings: "Diikuti brief, Character, SKU, Scene dan klaim yang disetujui dengan ID-nya · output JSON storyboard",
 		text: "Create a {duration}-second vertical {language} {category} product demo. Return a shot list with shot ID, duration, framing, action, dialogue or voice-over, product visibility, and required source assets. Use only approved claims. Avoid fabricated testimonials and exaggerated before/after results. Use natural spoken {language} and short sentences."},
 	{id: "step08.composition", version: 2, step: "08", model: stillModel, settings: "Gambar: master portrait dan sudut, Scene, referensi SKU · " + vertical,
 		text: "{references}. Preserve the same fictional adult character, natural unretouched skin, hairstyle and wardrobe. Create a vertical smartphone {framing} frame: the {subject} {action}, natural wrist angle, realistic fingers, correct product scale and orientation. Preserve the exact packaging{product state} and visible logo. Soft window light, eye-level camera, no beauty filter. Do not invent text or alter the product colour."},
-	{id: "step09.i2v", version: 1, step: "09", model: "Wan 2.2 image-to-video (fal.ai)", settings: "Dari keyframe yang lulus Take QC · 720p, diskalakan ke 1080×1920 saat assembly",
+	{id: "step09.i2v", version: 1, step: "09", model: "Wan 2.2 image-to-video (fal.ai)", settings: "Dari gambar awal Shot yang lulus Take QC · 720p, diskalakan ke 1080×1920 saat assembly",
 		text: "A single continuous smartphone shot. The {subject} {action}, then holds still. Preserve {their} face, natural skin, fingers and the exact product geometry. No sudden movement, no camera zoom, no object morphing. Keep natural lighting and realistic grip."},
 	{id: "step09.motion", version: 1, step: "09", model: "Wan 2.2 Animate (fal.ai)", settings: "Referensi gerak berlisensi · 720p, diskalakan ke 1080×1920 saat assembly",
 		text: "A single fixed smartphone close-up. The adult model {action}. Preserve the product geometry, product colour, hand anatomy, facial identity, and natural lighting. No camera zoom or object morphing."},
@@ -153,7 +153,7 @@ func Portrait(description string) Prompt {
 // VoiceDesign is the Step 04 ElevenLabs Voice Design request: the voice description Step 04's voice prompt wrote is the
 // whole prompt, so it has no template ID, and the preview text goes with it.
 func VoiceDesign(description string) Prompt {
-	return Prompt{Step: "04", Model: "ElevenLabs Voice Design (eleven_ttv_v3)", Settings: "Teks preview 100–1000 karakter dalam bahasa Campaign · 1 preview per Study", Text: description}
+	return Prompt{Step: "04", Model: "ElevenLabs Voice Design (eleven_ttv_v3)", Settings: "Teks preview 100–1000 karakter dalam bahasa Campaign · 1 preview per proses pembuatan", Text: description}
 }
 
 // Render fills the template id from in. A reference the keyframe does not have is left out and the images after it

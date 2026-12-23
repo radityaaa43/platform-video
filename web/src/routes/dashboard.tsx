@@ -40,7 +40,7 @@ const phrase = (i: WorkItem, n: number) => {
     case "notification":
       return `${n} batas generasi tercapai`;
     case "purge_overdue":
-      return `${n} Video Version melewati Purge Deadline, belum di-Purge`;
+      return `${n} Video Version melewati batas hapus permanen`;
     case "campaign_without_storyboard":
       return "Belum ada Storyboard";
     case "take_to_select":
@@ -195,7 +195,7 @@ function CampaignSection({ board, brands, query }: { board: Board | null; brands
             <FieldLabel htmlFor="dashboard-held" className="font-normal">
               Hanya Campaign dengan materi tertahan
             </FieldLabel>
-            <FieldDescription>Publication Hold atau Takedown Task yang masih terbuka.</FieldDescription>
+            <FieldDescription>Ada posting yang ditahan atau harus diturunkan.</FieldDescription>
           </FieldContent>
         </Field>
       </div>
@@ -206,10 +206,10 @@ function CampaignSection({ board, brands, query }: { board: Board | null; brands
             <StatTile
               label="Deliverable disetujui"
               value={board.totals.approvedDeliverables}
-              hint="Satu per Variant, berapa pun paket dan channel-nya"
+              hint="Satu per Variant, berapa pun paket posting dan channel-nya"
               to={`/dashboard/deliverables${search}`}
             />
-            <StatTile label="Post terbit" value={board.totals.publishedPosts} hint="Dihitung terpisah dari Deliverable" to={`/dashboard/posts${search}`} />
+            <StatTile label="Post tayang" value={board.totals.publishedPosts} hint="Dihitung terpisah dari Deliverable" to={`/dashboard/posts${search}`} />
           </StatGrid>
           {board.campaigns.length ? (
             <DataList>

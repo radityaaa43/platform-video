@@ -42,7 +42,7 @@ const router: DataRouter = createBrowserRouter([
       {
         path: "dashboard/posts",
         lazy: () => import("@/routes/dashboard-records").then((m) => ({ Component: m.PostsPage, loader: m.postsLoader })),
-        handle: { crumb: () => "Post terbit", parents: () => [{ to: "/dashboard", label: "Dashboard" }] } satisfies CrumbHandle,
+        handle: { crumb: () => "Post tayang", parents: () => [{ to: "/dashboard", label: "Dashboard" }] } satisfies CrumbHandle,
       },
       { path: "design-system", lazy: () => import("@/design-system/showcase/showcase-page").then((m) => ({ Component: m.DesignSystemPage })), loader: agencyStaffLoader, handle: { crumb: () => "Design system" } satisfies CrumbHandle },
       {
@@ -236,7 +236,7 @@ const router: DataRouter = createBrowserRouter([
             path: ":brandId/claims",
             lazy: () => import("@/routes/claims").then((m) => ({ Component: m.ClaimsPage, loader: m.claimsLoader, action: m.claimsAction })),
             handle: {
-              crumb: () => "Approved Claim",
+              crumb: () => "Klaim yang disetujui",
               parents: (params, data) => {
                 const brand = (data as { brand: { name: string } } | undefined)?.brand;
                 return brand ? [{ to: `/brands/${params.brandId}`, label: brand.name }] : [];
@@ -248,7 +248,7 @@ const router: DataRouter = createBrowserRouter([
             path: ":brandId/usage-grants",
             lazy: () => import("@/routes/usage-grants").then((m) => ({ Component: m.UsageGrantsPage, loader: m.grantsLoader, action: m.grantsAction })),
             handle: {
-              crumb: () => "Usage Grant",
+              crumb: () => "Izin pakai",
               parents: (params, data) => {
                 const brand = (data as { brand: { name: string } } | undefined)?.brand;
                 return brand ? [{ to: `/brands/${params.brandId}`, label: brand.name }] : [];
@@ -260,7 +260,7 @@ const router: DataRouter = createBrowserRouter([
       { path: "search", lazy: () => import("@/routes/search").then((m) => ({ Component: m.SearchPage, loader: m.searchLoader })), handle: { crumb: () => "Cari" } satisfies CrumbHandle },
       { path: "qc", lazy: () => import("@/routes/qc").then((m) => ({ Component: m.QCPage, loader: m.qcLoader, action: m.qcAction })), handle: { crumb: () => "Antrean QC" } satisfies CrumbHandle },
       { path: "audit", lazy: () => import("@/routes/audit").then((m) => ({ Component: m.AuditPage, loader: m.auditLoader })), handle: { crumb: () => "Jejak audit" } satisfies CrumbHandle },
-      { path: "purge-ready", lazy: () => import("@/routes/purge-ready").then((m) => ({ Component: m.PurgeReadyPage, loader: m.purgeReadyLoader })), handle: { crumb: () => "Siap di-Purge" } satisfies CrumbHandle },
+      { path: "purge-ready", lazy: () => import("@/routes/purge-ready").then((m) => ({ Component: m.PurgeReadyPage, loader: m.purgeReadyLoader })), handle: { crumb: () => "Siap dihapus permanen" } satisfies CrumbHandle },
       { path: "users", lazy: () => import("@/routes/users").then((m) => ({ Component: m.UsersPage, loader: m.usersLoader, action: m.usersAction })), handle: { crumb: () => "Pengguna" } satisfies CrumbHandle },
       {
         path: "clients",

@@ -10,8 +10,8 @@ const variant = "/brands/2/campaigns/3/storyboards/4?variant=5";
 describe("notificationItem", () => {
   it.each<[Partial<Notification> & Pick<Notification, "kind">, string, string]>([
     [{ kind: "generation_limit_reached", ...shot, step: "action" }, "Shot 2 mencapai batas generasi", `${variant}#shot-7`],
-    [{ kind: "purge_deadline", videoVersion: 3, stage: "overdue" }, "Video Version 3 melewati Purge Deadline", `${variant}&tab=video`],
-    [{ kind: "purge_deadline", videoVersion: 3, stage: "day_5" }, "Video Version 3 harus di-Purge dalam 2 hari", `${variant}&tab=video`],
+    [{ kind: "purge_deadline", videoVersion: 3, stage: "overdue" }, "Video Version 3 melewati batas hapus permanen", `${variant}&tab=video`],
+    [{ kind: "purge_deadline", videoVersion: 3, stage: "day_5" }, "Video Version 3 harus dihapus permanen dalam 2 hari", `${variant}&tab=video`],
     [{ kind: "take_failed", ...shot }, "Take Shot 2 gagal QC", `${variant}#shot-7`],
     [{ kind: "video_failed", videoVersion: 3 }, "Video Version 3 gagal Final Video QC", `${variant}&tab=video`],
     [{ kind: "revision_requested", ...pack }, "Paket posting perlu direvisi", `${variant}&tab=paket`],

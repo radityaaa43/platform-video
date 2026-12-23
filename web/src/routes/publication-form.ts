@@ -83,10 +83,10 @@ export function readiness(accounts: BrandAccount[], now: Date = new Date()): str
     .join(", ");
 }
 
-/** Where a video that passes goes, in a sentence: "Video yang lolos QC dan Approval langsung dikirim ke Instagram; TikTok menunggu unggah manual." */
+/** Where a video that passes goes, in a sentence: "Video yang lulus QC dan disetujui langsung dikirim ke Instagram; TikTok menunggu unggah manual." */
 export function publicationSummary(accounts: BrandAccount[], mandate: { autoPublication: boolean; approvalAndQcRequired: boolean }, now: Date = new Date()): string {
-  if (accounts.length === 0) return "Belum ada akun media sosial, jadi video yang lolos belum punya tujuan publikasi.";
-  const lead = mandate.approvalAndQcRequired ? "Video yang lolos QC dan Approval" : "Video yang lolos Automated QC";
+  if (accounts.length === 0) return "Belum ada akun media sosial, jadi video yang lulus belum punya tujuan publikasi.";
+  const lead = mandate.approvalAndQcRequired ? "Video yang lulus QC dan disetujui" : "Video yang lulus Automated QC";
   const instagram = accounts.filter((a) => a.channel === "instagram");
   const api = instagram.filter((a) => a.mode === "api");
   const parts = [];
@@ -131,7 +131,7 @@ export function splitSuperseded(packages: PublicationPackage[]): { current: Publ
 
 export const intentStatusNote: Partial<Record<PublicationIntent["status"], string>> = {
   held: "Tidak dikirim karena pemeriksaan terakhir gagal. Perbaiki penyebabnya, lalu jadwalkan lagi.",
-  upload_ready: "Belum ada yang tayang. Unduh paketnya, unggah sendiri ke TikTok, lalu catat tautan dan waktu posting sebagai bukti.",
+  upload_ready: "Belum ada yang tayang. Unduh paket postingnya, unggah sendiri ke TikTok, lalu catat tautan dan waktu posting sebagai bukti.",
   failed: "Instagram menolak kiriman ini dan tidak ada yang tayang. Coba ulang setelah memeriksa penyebabnya.",
   uncertain: "Hasil kiriman belum diketahui. Studio mencocokkannya dengan Instagram lebih dulu, jadi tidak akan tayang dua kali.",
 };
@@ -159,7 +159,7 @@ export const timeZones = [
   { value: "Asia/Jayapura", label: "WIT (Asia/Jayapura)" },
 ];
 
-export const invalidSchedule = "Pilih package, tanggal dan jam yang belum lewat.";
+export const invalidSchedule = "Pilih paket posting, tanggal dan jam yang belum lewat.";
 
 export const invalidTime = "Pilih tanggal dan jam yang belum lewat.";
 
@@ -211,6 +211,6 @@ export function autoSkipped(packages: PublicationPackage[], intents: Publication
     if (intents.some((i) => i.packageId === pack.id && i.version === pack.version)) return [];
     const expired = account.mode === "api" && accountStatus(account, now).tone === "fail";
     if (account.mode === "api" && !expired) return [];
-    return [{ pack, account, todo: expired ? "Token akun sudah kedaluwarsa. Hubungkan ulang akun ini, lalu jadwalkan package-nya." : "Akun ini belum tersambung lewat API. Hubungkan akun ini, lalu jadwalkan package-nya." }];
+    return [{ pack, account, todo: expired ? "Token akun sudah kedaluwarsa. Hubungkan ulang akun ini, lalu jadwalkan paket postingnya." : "Akun ini belum tersambung lewat API. Hubungkan akun ini, lalu jadwalkan paket postingnya." }];
   });
 }

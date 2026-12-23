@@ -20,7 +20,7 @@ type CostTotals = components["schemas"]["CostTotals"];
 
 
 const stepLabels: Record<RenderJob["step"], string> = {
-  keyframe: "Keyframe",
+  keyframe: "Gambar awal Shot",
   image_to_video: "Image-to-video",
   motion_transfer: "Motion Transfer",
   voice: "Voice",
@@ -74,7 +74,7 @@ export function ProductionSection({ production, shots, versionId, canManage, cos
       title="Produksi"
       action={
         <span role="status" className="text-meta text-muted-foreground tabular-nums">
-          {total === 0 ? "Belum ada Render Job" : `${done} dari ${total} Render Job selesai`}
+          {total === 0 ? "Belum ada proses pembuatan" : `${done} dari ${total} proses pembuatan selesai`}
         </span>
       }
     >
@@ -103,7 +103,7 @@ export function ProductionSection({ production, shots, versionId, canManage, cos
                   </CollapsibleTrigger>
                 </h3>
                 <p className="flex flex-wrap items-center gap-x-2 gap-y-1 pl-6 text-meta text-muted-foreground tabular-nums">
-                  {real ? (takes > 0 ? `${takes} Take` : "Menunggu klip") : `${jobs.filter((j) => j.status === "succeeded").length} dari ${jobs.length} job selesai`}
+                  {real ? (takes > 0 ? `${takes} Take` : "Menunggu klip") : `${jobs.filter((j) => j.status === "succeeded").length} dari ${jobs.length} proses selesai`}
                   {failed > 0 ? <StatusBadge tone="fail">{`${failed} gagal`}</StatusBadge> : null}
                   {active > 0 ? <StatusBadge tone="info">{`${active} berjalan`}</StatusBadge> : null}
                   {qc === "waiting" || qc === "failed" ? <StatusBadge tone={qcStatus[qc].tone}>{qcStatus[qc].label}</StatusBadge> : null}
@@ -124,7 +124,7 @@ export function ProductionSection({ production, shots, versionId, canManage, cos
                   {real ? (
                     <Row
                       name={routeLabels.real_footage}
-                      detail="Tanpa Render Job. Klip berlisensi yang diimpor menjadi Take."
+                      detail="Tanpa proses pembuatan. Klip berlisensi yang diimpor menjadi Take."
                       status={<StatusBadge tone={takes > 0 ? "pass" : "waiting"}>{takes > 0 ? `${takes} Take` : "Menunggu klip"}</StatusBadge>}
                     />
                   ) : (

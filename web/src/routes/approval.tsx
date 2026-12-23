@@ -211,12 +211,12 @@ function Account({ pack, picked, onPick }: { pack: PublicationPackage; picked: b
         items={[
           { label: "Cover", value: `Detik ke-${seconds(pack.coverMs)}` },
           { label: "Sumber caption", value: captionSourceLabel[pack.captionSource] },
-          { label: "Approved Claim yang dikutip", value: pack.claims.length ? pack.claims.map((c) => c.text).join("; ") : "Tidak ada" },
+          { label: "Klaim disetujui yang dikutip", value: pack.claims.length ? pack.claims.map((c) => c.text).join("; ") : "Tidak ada" },
           ...(approval
             ? [
                 {
                   label: "Aturan",
-                  value: approval.state === "not_required" ? "Tidak wajib disetujui Brand saat diajukan" : `${policyLabel[approval.policy]} (Brand Mandate versi ${approval.mandateVersion})`,
+                  value: approval.state === "not_required" ? "Tidak wajib disetujui Brand saat diajukan" : `${policyLabel[approval.policy]} (Aturan persetujuan Brand versi ${approval.mandateVersion})`,
                 },
               ]
             : []),

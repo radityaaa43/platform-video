@@ -280,7 +280,7 @@ function GateRow({ g, v, brandId, base, editable, hidden, scenes, voices }: { g:
       </a>
     ) : (
       <>
-        {name} <StatusBadge tone="neutral">Media sudah di-Purge</StatusBadge>
+        {name} <StatusBadge tone="neutral">Media sudah dihapus permanen</StatusBadge>
       </>
     );
   const voiceOptions = voices.flatMap((vo) => vo.versions.map((ver) => ({ value: String(ver.id), label: `${vo.name}, versi ${ver.version} (${ver.language})` })));

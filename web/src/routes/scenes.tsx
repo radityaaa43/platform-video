@@ -13,7 +13,7 @@ import { Button } from "@/design-system/ui/button";
 import { Card, CardAction, CardDescription, CardFooter, CardHeader, CardTitle } from "@/design-system/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/design-system/ui/dialog";
 import { dateTime, fileSize } from "@/lib/format";
-import { errorMessage, refusal } from "@/messages";
+import { errorMessage, refusal, termHint } from "@/messages";
 import { readName } from "@/routes/name-dialog";
 import { SceneDialog, type SceneResult } from "@/routes/scene-dialog";
 
@@ -79,8 +79,8 @@ export function ScenesPage() {
         title="Scene"
         description={
           canManage
-            ? `Referensi latar milik ${brand.name}. Mengganti gambar membuat versi baru; versi lama dan Shot yang memakainya tidak berubah.`
-            : `Anda hanya bisa melihat Scene milik ${brand.name}.`
+            ? `${termHint.scene} Mengganti gambar membuat versi baru; versi lama dan Shot yang memakainya tidak berubah.`
+            : `${termHint.scene} Anda hanya bisa melihat Scene milik ${brand.name}.`
         }
         actions={
           canManage ? (
@@ -107,7 +107,7 @@ export function ScenesPage() {
           title="Belum ada Scene"
           description={
             canManage
-              ? "Tambahkan referensi latar, misalnya dapur, kafe, atau ruang podcast, supaya keyframe terlihat nyata."
+              ? "Tambahkan referensi latar, misalnya dapur, kafe, atau ruang podcast, supaya gambar awal Shot terlihat nyata."
               : "Scene yang ditambahkan Editor akan tampil di sini."
           }
         />
@@ -200,7 +200,7 @@ function VersionsDialog({ scene, preview }: { scene: Scene; preview: (scene: Sce
                   </span>
                   {v.purgeState === "available" ? null : (
                     <span className="mt-1 block">
-                      <StatusBadge tone="neutral">Media sudah di-Purge</StatusBadge>
+                      <StatusBadge tone="neutral">Media sudah dihapus permanen</StatusBadge>
                     </span>
                   )}
                 </>

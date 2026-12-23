@@ -161,7 +161,7 @@ var studyFailures = map[string]string{
 	"assignment_revoked":   "Dibatalkan karena akses yang memintanya sudah tidak berlaku.",
 	"needs_reconciliation": "Hasil dari Provider belum pasti. Operator mencocokkannya dulu agar tidak dibayar dua kali; jangan buat ulang sekarang.",
 	"audio_failed":         "Suara kalimat uji gagal dibuat, jadi klip lip-sync tidak dibuat. Coba buat ulang nanti.",
-	"":                     "Provider gagal membuat Study ini. Coba buat ulang nanti.",
+	"":                     "Provider gagal membuatnya. Coba buat ulang nanti.",
 }
 
 // ListStudies returns the Studies of a Character Version. They are internal production notes: Client roles get 403.

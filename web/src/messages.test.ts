@@ -46,18 +46,18 @@ describe("audit trail labels", () => {
     expect(auditDetail("brand_account.recorded", { channel: "instagram", handle: "lumbung.oat", mode: "manual" })).toBe("Akun Instagram \u201c@lumbung.oat\u201d dicatat secara manual.");
     expect(auditDetail("brand_account.connected", { channel: "instagram", handle: "lumbung.oat", mode: "api" })).toBe("Akun Instagram \u201c@lumbung.oat\u201d disambungkan lewat API.");
     expect(auditDetail("brand_account.revoked", { channel: "instagram", handle: "lumbung.oat" })).toBe("Akses akun \u201c@lumbung.oat\u201d dicabut: kembali ke manual.");
-    expect(auditDetail("publication_package.caption_drafted", { version: "1", provider: "fake", automatic: "true" })).toBe("Draf caption versi 1 dibuat AI setelah video lolos Final Video QC.");
+    expect(auditDetail("publication_package.caption_drafted", { version: "1", provider: "fake", automatic: "true" })).toBe("Draf caption versi 1 dibuat AI setelah video lulus Final Video QC.");
     expect(auditDetail("publication_package.caption_failed", { code: "outcome_unknown" })).toBe("Hasil draf caption belum pasti; penyedia mungkin sudah memprosesnya.");
     expect(auditDetail("publication_package.versioned", { version: "2" })).toBe("Perubahan setelah pengajuan disimpan sebagai versi 2.");
-    expect(auditDetail("publication_package.approved", { version: "1", mandateVersion: "2", completes: "true" })).toBe("Versi 1 disetujui menurut Brand Mandate versi 2, dan persetujuan sudah lengkap.");
-    expect(auditDetail("publication_package.approved", { version: "1", mandateVersion: "2", completes: "false" })).toBe("Versi 1 disetujui menurut Brand Mandate versi 2, dan menunggu persetujuan lain.");
-    expect(auditDetail("publication_package.revision_requested", { version: "1", mandateVersion: "2" })).toBe("Revisi diminta untuk versi 1 menurut Brand Mandate versi 2. Versi ini tertahan.");
+    expect(auditDetail("publication_package.approved", { version: "1", mandateVersion: "2", completes: "true" })).toBe("Versi 1 disetujui menurut aturan persetujuan Brand versi 2, dan persetujuan sudah lengkap.");
+    expect(auditDetail("publication_package.approved", { version: "1", mandateVersion: "2", completes: "false" })).toBe("Versi 1 disetujui menurut aturan persetujuan Brand versi 2, dan menunggu persetujuan lain.");
+    expect(auditDetail("publication_package.revision_requested", { version: "1", mandateVersion: "2" })).toBe("Revisi diminta untuk versi 1 menurut aturan persetujuan Brand versi 2. Versi ini tertahan.");
   });
 
   it("reads a denied request as what was attempted, not the route", () => {
     const route = "/api/v1/brands/{brandID}/mandate";
-    expect(auditDetail("access.denied", { route, method: "GET", status: "403" }, 15)).toBe("Mencoba membuka Brand Mandate di Brand ID 15 tanpa izin.");
-    expect(auditDetail("access.denied", { route, method: "GET", status: "404" }, 77777)).toBe("Mencoba membuka Brand Mandate di Brand ID 77777, tetapi datanya tidak tersedia bagi akun ini.");
+    expect(auditDetail("access.denied", { route, method: "GET", status: "403" }, 15)).toBe("Mencoba membuka aturan persetujuan Brand di Brand ID 15 tanpa izin.");
+    expect(auditDetail("access.denied", { route, method: "GET", status: "404" }, 77777)).toBe("Mencoba membuka aturan persetujuan Brand di Brand ID 77777, tetapi datanya tidak tersedia bagi akun ini.");
     expect(auditDetail("access.denied", { route: "/api/v1/brands/{brandID}/zzz", method: "POST", status: "403" })).toBe("Mencoba mengubah data Brand tanpa izin.");
   });
 

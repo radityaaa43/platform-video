@@ -1,4 +1,4 @@
-// Where a Variant stands on its journey (Shot, Produksi, Take, Video, Paket), the tab to open and the one next step,
+// Where a Variant stands on its journey (Shot, Produksi, Take, Video, Paket posting), the tab to open and the one next step,
 // read from what the page already loaded. Roles that may not see production get no strip, only the next step.
 import type { components } from "@/api/schema";
 import { finalAspects } from "@/routes/final-qc-form";
@@ -21,7 +21,7 @@ const order: { key: StageKey; label: string }[] = [
   { key: "produksi", label: "Produksi" },
   { key: "take", label: "Take" },
   { key: "video", label: "Video" },
-  { key: "paket", label: "Paket" },
+  { key: "paket", label: "Paket posting" },
 ];
 
 type Input = {
@@ -73,7 +73,7 @@ const packageSteps = [
   { state: "waiting_for_approval", title: "Menunggu persetujuan", detail: "Brand Approver belum memutuskan. Anda akan melihat keputusannya di sini." },
   { state: "approved", title: "Disetujui", detail: "Account Manager atau Publisher bisa menjadwalkannya di Publikasi." },
   { state: "not_required", title: "Siap dijadwalkan", detail: "Brand ini tidak mewajibkan persetujuan. Account Manager atau Publisher bisa menjadwalkannya di Publikasi." },
-  { state: "upload_ready", title: "Siap diunggah manual", detail: "Unduh paketnya di Publikasi, unggah ke channel, lalu catat buktinya." },
+  { state: "upload_ready", title: "Siap diunggah manual", detail: "Unduh paket postingnya di Publikasi, unggah ke channel, lalu catat buktinya." },
   { state: "uncertain", title: "Status posting belum pasti", detail: "Sistem masih memeriksa hasil pengirimannya. Pantau di Publikasi." },
   { state: "sending", title: "Posting sedang dikirim", detail: "Channel sedang memproses posting ini." },
   { state: "scheduled", title: "Terjadwal", detail: "Lihat waktu tayangnya di Publikasi." },
@@ -148,7 +148,7 @@ export function variantStage(i: Input): { stages: Stage[] | null; open: StageKey
       next = failedShots.length
         ? failStep(failedShots)
         : production.pending
-          ? { title: "Produksi sedang berjalan", detail: "Render Job berjalan otomatis. Halaman ini diperbarui sendiri." }
+          ? { title: "Produksi sedang berjalan", detail: "Proses pembuatan berjalan otomatis. Halaman ini diperbarui sendiri." }
           : missing.every((s) => shotQC(production.takes, s.id) === "waiting")
             ? waitStep(waitingTakes(missing))
             : { title: "Produksi perlu perhatian", detail: "Ada Shot yang belum punya Take. Buat ulang Shot itu atau naikkan batas percobaannya di tab Produksi.", ...manage({ label: "Buka Produksi", target: "produksi" }) };
@@ -177,14 +177,14 @@ export function variantStage(i: Input): { stages: Stage[] | null; open: StageKey
     default: {
       const step = packageSteps.find((s) => submitted.some((p) => packageState(p) === s.state));
       const here = submitted.filter((p) => packageState(p) === step?.state);
-      const title = step && `${step.title}${here.length < i.packages.length ? ` (${here.length} dari ${i.packages.length} Paket posting)` : ""}`;
+      const title = step && `${step.title}${here.length < i.packages.length ? ` (${here.length} dari ${i.packages.length} paket posting)` : ""}`;
       next =
         i.packages.length === 0
-          ? { title: "Belum ada Publication Package", detail: "Package dibuat per akun media sosial setelah video lulus Final Video QC. Sambungkan akun di Publikasi.", action: { label: "Buka Publikasi", target: "publication" } }
+          ? { title: "Belum ada paket posting", detail: "Paket posting dibuat per akun media sosial setelah video lulus Final Video QC. Sambungkan akun di Publikasi.", action: { label: "Buka Publikasi", target: "publication" } }
           : step?.state === "revision_requested"
-            ? { title: title!, detail: revisionDetail(here), ...manage({ label: "Buka Paket", target: "paket" }, i.canManagePackages) }
+            ? { title: title!, detail: revisionDetail(here), ...manage({ label: "Buka Paket posting", target: "paket" }, i.canManagePackages) }
             : drafts > 0
-              ? { title: `Ajukan ${drafts} Publication Package`, detail: "Periksa caption dan AI Disclosure, lalu ajukan.", ...manage({ label: "Buka Paket", target: "paket" }, i.canManagePackages) }
+              ? { title: `Ajukan ${drafts} paket posting`, detail: "Periksa caption dan AI Disclosure, lalu ajukan.", ...manage({ label: "Buka Paket posting", target: "paket" }, i.canManagePackages) }
               : { title: title!, detail: step!.detail, action: { label: "Buka Publikasi", target: "publication" } };
     }
   }
@@ -201,7 +201,7 @@ export const lockChecks = [
   { check: "shot_purpose", label: "Setiap Shot punya aksi atau dialog" },
   { check: "shot_assets", label: "Setiap Shot punya aset SKU" },
   { check: "voice", label: "Voice Version punya ElevenLabs voice ID" },
-  { check: "claim", label: "Approved Claim yang dikutip masih berlaku" },
+  { check: "claim", label: "Klaim disetujui yang dikutip masih berlaku" },
   { check: "hook", label: "Hook berbeda dari Variant lain" },
   { check: "cta", label: "CTA berbeda dari Variant lain" },
 ] as const;

@@ -132,7 +132,7 @@ func (s *Service) gaps(ctx context.Context, q *db.Queries, actor access.Actor, v
 				return nil, err
 			}
 			if !val.Valid {
-				gaps = append(gaps, GateGap{Check: "claim", ShotID: sh.ID, Message: fmt.Sprintf("%s mengutip Approved Claim #%d yang %s.", name, c.ID, claimReasons[val.Reason])})
+				gaps = append(gaps, GateGap{Check: "claim", ShotID: sh.ID, Message: fmt.Sprintf("%s mengutip klaim #%d yang %s.", name, c.ID, claimReasons[val.Reason])})
 			}
 		}
 	}

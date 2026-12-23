@@ -86,7 +86,7 @@ const shotMessages: Record<ShotField, string> = {
   skuAssetId: "Pilih aset dari Reference Pack SKU yang dipilih.",
   sourceAssetIds: "Pilih paling banyak 10 aset sumber dari SKU yang dipilih.",
   sceneVersionId: "Pilih versi Scene dari daftar Brand ini.",
-  claimIds: "Pilih paling banyak 10 Approved Claim dari daftar Brand ini.",
+  claimIds: "Pilih paling banyak 10 klaim yang disetujui dari daftar Brand ini.",
   productState: "Pilih Product State dari daftar.",
 };
 
@@ -227,7 +227,7 @@ export function variantStage(v: VariantView): { label: string; tone: Tone; tab: 
   if (v.state === "locked" || !video) return { label: "Produksi", tone: "info", tab: "produksi" };
   if (video.qc === "FAIL") return { label: "QC gagal", tone: "fail", tab: "video" };
   if (!video.qc) return { label: "Menunggu QC", tone: "waiting", tab: "video" };
-  if (!video.approval || !v.publicationStatus) return { label: "Paket belum diajukan", tone: "waiting", tab: "paket" };
+  if (!video.approval || !v.publicationStatus) return { label: "Paket posting belum diajukan", tone: "waiting", tab: "paket" };
   // One package may be approved while another still waits; until something is scheduled, staff see the one that needs work.
   if (!video.publication && video.approval === "revision_requested") return { ...publicationStatus.revision_requested, tab: "paket" };
   if (!video.publication && video.approval === "pending") return { ...publicationStatus.waiting_for_approval, tab: "paket" };

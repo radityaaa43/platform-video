@@ -113,7 +113,7 @@ export function VideoVersionSection({ brandId, versionId, video, production, sho
           poster={current?.posterUrl}
           captions={current?.manifest && !gone ? `${base}/subtitles` : undefined}
           busy={video.assembling}
-          placeholder={gone ? "Media sudah di-Purge." : video.assembling ? "Merakit video..." : video.failure ? "Video belum tersedia." : "Belum ada Video Version."}
+          placeholder={gone ? "Media sudah dihapus permanen." : video.assembling ? "Merakit video..." : video.failure ? "Video belum tersedia." : "Belum ada Video Version."}
         />
         <div className="flex min-w-0 flex-col gap-4">
           {video.failure ? <AssemblyFailure versionId={versionId} brandId={brandId} failure={video.failure} canRetry={video.canRetry} takeName={failedName} /> : null}
@@ -147,7 +147,7 @@ export function VideoVersionSection({ brandId, versionId, video, production, sho
               </div>
               {gone ? (
                 <div className="flex flex-wrap items-center gap-2">
-                  <StatusBadge tone={current.purgeState === "purged" ? "neutral" : "waiting"}>{current.purgeState === "purged" ? "Media sudah di-Purge" : "Purge belum selesai"}</StatusBadge>
+                  <StatusBadge tone={current.purgeState === "purged" ? "neutral" : "waiting"}>{current.purgeState === "purged" ? "Media sudah dihapus permanen" : "Hapus permanen belum selesai"}</StatusBadge>
                   {current.purgedAt ? <span className="text-meta text-muted-foreground">{`${shortDateTime(current.purgedAt)}, oleh ${current.purgedBy}`}</span> : null}
                 </div>
               ) : null}

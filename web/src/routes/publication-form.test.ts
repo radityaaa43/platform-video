@@ -244,15 +244,15 @@ describe("publicationSummary", () => {
   const tiktok = acc(2, "tiktok", "manual");
 
   it("says where a video that passes goes: sent at once to Instagram, TikTok waits for a manual upload", () => {
-    expect(publicationSummary([live, tiktok], { autoPublication: true, approvalAndQcRequired: true }, at)).toBe("Video yang lolos QC dan Approval langsung dikirim ke Instagram; TikTok menunggu unggah manual.");
+    expect(publicationSummary([live, tiktok], { autoPublication: true, approvalAndQcRequired: true }, at)).toBe("Video yang lulus QC dan disetujui langsung dikirim ke Instagram; TikTok menunggu unggah manual.");
   });
   it("leaves the sending to a Publisher while Auto Publication is off, and names Automated QC when no human QC is required", () => {
     expect(publicationSummary([live], { autoPublication: false, approvalAndQcRequired: true }, at)).toBe("Publisher menjadwalkan pengiriman ke Instagram.");
-    expect(publicationSummary([live], { autoPublication: true, approvalAndQcRequired: false }, at)).toBe("Video yang lolos Automated QC langsung dikirim ke Instagram.");
+    expect(publicationSummary([live], { autoPublication: true, approvalAndQcRequired: false }, at)).toBe("Video yang lulus Automated QC langsung dikirim ke Instagram.");
   });
   it("asks for a reconnect on an expired token, a manual upload on an unconnected account, and an account when there is none", () => {
     expect(publicationSummary([acc(1, "instagram", "api", "2026-12-01T00:00:00Z")], { autoPublication: true, approvalAndQcRequired: true }, at)).toBe("Instagram perlu dihubungkan ulang.");
     expect(publicationSummary([acc(1, "instagram", "manual")], { autoPublication: true, approvalAndQcRequired: true }, at)).toBe("Instagram menunggu unggah manual.");
-    expect(publicationSummary([], { autoPublication: true, approvalAndQcRequired: true }, at)).toBe("Belum ada akun media sosial, jadi video yang lolos belum punya tujuan publikasi.");
+    expect(publicationSummary([], { autoPublication: true, approvalAndQcRequired: true }, at)).toBe("Belum ada akun media sosial, jadi video yang lulus belum punya tujuan publikasi.");
   });
 });

@@ -49,10 +49,10 @@ for (const theme of themes) {
       const p = await newPerson(browser, screen, theme);
       const top = async (name: string) => (await p.getByRole("heading", { name, level: 2 }).boundingBox())!.y;
       expect(await top("Akun media sosial")).toBeLessThan(await top("Jadwal publikasi"));
-      expect(await top("Jadwal publikasi")).toBeLessThan(await top("Publication Package"));
+      expect(await top("Jadwal publikasi")).toBeLessThan(await top("Paket posting"));
       await expect(p.getByRole("region", { name: "Akun media sosial" }).getByText(/TikTok manual/)).toBeVisible();
 
-      const packages = p.getByRole("region", { name: "Publication Package", exact: true });
+      const packages = p.getByRole("region", { name: "Paket posting", exact: true });
       const older = packages.getByRole("button", { name: /Versi sebelumnya \(\d+\)/ });
       await expect(older).toHaveAttribute("aria-expanded", "false");
       // Which Video Versions got packages depends on earlier specs, so count rows instead of naming a version.
@@ -69,7 +69,7 @@ for (const theme of themes) {
       const p = await newPerson(browser, screen, theme);
       await p.getByRole("link", { name: /Serum Rose lembap 14 hari/ }).first().click();
       await expect(p).toHaveURL(/tab=paket/);
-      const panel = p.getByRole("tabpanel", { name: "Paket" });
+      const panel = p.getByRole("tabpanel", { name: "Paket posting" });
       await expect(panel).toBeVisible();
       const height = (await panel.boundingBox())!.height;
       // On a phone each form stacks to about a screen and a half by itself, so the budget is the desktop one.

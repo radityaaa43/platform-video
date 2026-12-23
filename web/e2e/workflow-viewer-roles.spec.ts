@@ -236,7 +236,7 @@ for (const [role, email] of [
       await expect(p.getByRole("region", { name: "Orang yang berwenang" })).toBeVisible();
       await expect(p.getByRole("region", { name: "Generation Limit" })).toHaveCount(0);
       await expect(p.getByRole("region", { name: "Publikasi" })).toHaveCount(0);
-      await expect(p.getByText("Auto Publication")).toHaveCount(0);
+      await expect(p.getByText("Terbitkan otomatis")).toHaveCount(0);
       await expect(p.getByText("Publisher yang berwenang")).toHaveCount(0);
       await expectNoAxeViolations(p);
     });

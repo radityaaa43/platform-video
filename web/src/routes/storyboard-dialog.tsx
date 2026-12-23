@@ -8,6 +8,7 @@ import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, Di
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel, FieldLegend, FieldSet } from "@/design-system/ui/field";
 import { Input } from "@/design-system/ui/input";
 import { Textarea } from "@/design-system/ui/textarea";
+import { termHint } from "@/messages";
 import { estimateText, type CreateResult, type StoryboardEstimate } from "@/routes/storyboard-form";
 
 type Props = {
@@ -26,7 +27,7 @@ export function StoryboardDialog({ trigger, ...form }: Props) {
       <DialogContent className="max-h-[calc(100svh-2rem)] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Buat Storyboard</DialogTitle>
-          <DialogDescription>Satu pesan inti menjadi satu Ad. Setiap Variant hanya berbeda di Shot hook dan CTA-nya.</DialogDescription>
+          <DialogDescription>Satu pesan inti menjadi satu Ad. {termHint.variant}</DialogDescription>
         </DialogHeader>
         <StoryboardForm {...form} />
       </DialogContent>
@@ -64,6 +65,7 @@ function StoryboardForm({ brandId, campaignId, estimate }: Omit<Props, "trigger"
         </Field>
         <FieldSet>
           <FieldLegend variant="label">Cara memulai</FieldLegend>
+          <FieldDescription>{termHint.shot}</FieldDescription>
           <ChoiceCardGroup
             name="mode"
             label="Cara memulai"
@@ -71,7 +73,7 @@ function StoryboardForm({ brandId, campaignId, estimate }: Omit<Props, "trigger"
             defaultValue="manual"
             choices={[
               { value: "manual", title: "Tulis sendiri", description: "Shot kosong dengan urutan Workflow V2: hook, product reveal, demonstration, result detail, CTA." },
-              { value: "ai", title: "Draf dengan AI", description: "AI menulis Shot dari brief, Character, SKU, Scene, dan Approved Claim. Anda memeriksa dan mengunci hasilnya; satu draf memanggil penyedia AI satu kali." },
+              { value: "ai", title: "Draf dengan AI", description: "AI menulis Shot dari brief, Character, SKU, Scene, dan klaim yang disetujui. Anda memeriksa dan mengunci hasilnya; satu draf memanggil penyedia AI satu kali." },
             ]}
           />
         </FieldSet>

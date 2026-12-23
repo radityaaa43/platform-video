@@ -257,7 +257,7 @@ test("flow 1: fake production completes, then the QC Reviewer passes a keyframe 
   const e = await newPerson(browser, editorEmail);
   await openStoryboard(e, flow1.campaign, flow1.message);
   await openTab(e, "Produksi");
-  await expect(production(e).getByText(/^(\d+) dari \1 Render Job selesai$/)).toBeVisible({ timeout: 120_000 });
+  await expect(production(e).getByText(/^(\d+) dari \1 proses pembuatan selesai$/)).toBeVisible({ timeout: 120_000 });
   await expectNoAxeViolations(e);
 
   const r = await newPerson(browser, reviewerEmail);
@@ -269,9 +269,9 @@ test("flow 1: fake production completes, then the QC Reviewer passes a keyframe 
   const pane = r.getByRole("region", { name: "Tinjauan", exact: true });
   // Only a keyframe still that passed is animated: the reviewer passes the first still of each Shot, then its clip arrives.
   for (const label of variantOneShots) {
-    const still = r.getByRole("option").filter({ hasText: rowPattern(label, "Keyframe") });
+    const still = r.getByRole("option").filter({ hasText: rowPattern(label, "Gambar awal Shot") });
     await still.first().click();
-    await expect(pane.getByRole("img", { name: /· Keyframe 1$/ })).toBeVisible();
+    await expect(pane.getByRole("img", { name: /· Gambar awal Shot 1$/ })).toBeVisible();
     await pane.getByRole("button", { name: "Semua lulus" }).click();
     await pane.getByRole("button", { name: "Simpan keputusan" }).click();
     await expect(still).toHaveCount(0);
@@ -346,7 +346,7 @@ test("flow 1: the QC Reviewer passes Final Video QC and the Editor submits the p
   const e = await newPerson(browser, editorEmail);
   await openStoryboard(e, flow1.campaign, flow1.message);
   await openVariant(e, 1);
-  await openTab(e, "Paket");
+  await openTab(e, "Paket posting");
   const ig = e.getByRole("region", { name: "Instagram @brand.instagram" });
   const tt = e.getByRole("region", { name: "TikTok @lumbung.oat" });
   await expect(ig.getByText("Draf, versi 1")).toBeVisible();
@@ -418,7 +418,7 @@ test("flow 1: on a phone the Brand Approver is refused a revision without a comm
   const e = await newPerson(browser, editorEmail);
   await openStoryboard(e, flow1.campaign, flow1.message);
   await openVariant(e, 1);
-  await openTab(e, "Paket");
+  await openTab(e, "Paket posting");
   const tt = e.getByRole("region", { name: "TikTok @lumbung.oat" });
   await expect(tt.getByText("Perlu revisi")).toBeVisible();
   await expect(tt.getByText(/Perjelas ajakan beli/)).toBeVisible();
@@ -474,7 +474,7 @@ test("flow 1: the Brand Approver approves both packages in one action on a phone
     await m.getByRole("button", { name: "Jadwalkan", exact: true }).click();
     const dialog = m.getByRole("dialog", { name: "Jadwalkan publikasi" });
     await expectNoAxeViolations(m);
-    await dialog.getByRole("combobox", { name: "Package" }).click();
+    await dialog.getByRole("combobox", { name: "Paket posting" }).click();
     await m.getByRole("option", { name: new RegExp(`${account.source}.*${flow1.message}`) }).click();
     await dialog.getByLabel("Tanggal dan jam").fill(wallClock(at, "Asia/Jakarta"));
     await dialog.getByRole("button", { name: "Jadwalkan" }).click();
@@ -535,14 +535,14 @@ test("flow 2: on a waived Brand with Auto Publication nobody reviews, approves o
   await inspect(e, "f2-video-version");
 
   // Nobody presses "Ajukan": with Approval waived and Auto Publication on, the platform submits each package once its caption is drafted.
-  await openTab(e, "Paket");
+  await openTab(e, "Paket posting");
   const ig = e.getByRole("region", { name: "Instagram @brand.instagram" });
   const tt = e.getByRole("region", { name: "TikTok @lumbung.oat" });
-  await expect(e.getByRole("status").filter({ hasText: "Auto Publication aktif" })).toBeVisible();
-  await expect(e.getByRole("status").filter({ hasText: "Package diajukan otomatis" })).toBeVisible();
+  await expect(e.getByRole("status").filter({ hasText: "Terbitkan otomatis aktif" })).toBeVisible();
+  await expect(e.getByRole("status").filter({ hasText: "Paket posting diajukan otomatis" })).toBeVisible();
   await expect(async () => {
     await e.reload();
-    await openTab(e, "Paket");
+    await openTab(e, "Paket posting");
     for (const pack of [ig, tt]) await expect(pack.getByText(/^(Disetujui|Terjadwal|Siap diunggah manual|Sedang dikirim|Tayang), versi 1$/)).toBeVisible({ timeout: 3000 }); // no Approval to wait for: it moves on by itself
   }).toPass({ timeout: 60_000, intervals: [2000] });
   await expect(e.getByRole("button", { name: "Ajukan" })).toHaveCount(0);
@@ -555,7 +555,7 @@ test("flow 2: on a waived Brand with Auto Publication nobody reviews, approves o
     await expect(intentRow(manager, "Instagram @brand.instagram", flow2.message).getByText("Tayang", { exact: true })).toBeVisible({ timeout: 3000 });
     await expect(intentRow(manager, "TikTok @lumbung.oat", flow2.message).getByText("Siap diunggah manual", { exact: true })).toBeVisible({ timeout: 3000 });
   }).toPass({ timeout: 120_000, intervals: [3000] });
-  await expect(intentRow(manager, "Instagram @brand.instagram", flow2.message)).toContainText("Dijadwalkan otomatis oleh Auto Publication, tanpa Publisher.");
+  await expect(intentRow(manager, "Instagram @brand.instagram", flow2.message)).toContainText("Dijadwalkan lewat Terbitkan otomatis, tanpa Publisher.");
   await inspect(manager, "f2-publication");
 
   // Nobody else had anything to do for this Campaign.
@@ -574,13 +574,13 @@ test("the pages of both flows are accessible and fit a 390 px phone", async ({ b
   const e = await newPerson(browser, editorEmail, phone);
   await openStoryboard(e, flow1.campaign, flow1.message);
   await inspect(e, "f1-storyboard");
-  for (const tab of ["Produksi", "Take", "Video", "Paket"]) {
+  for (const tab of ["Produksi", "Take", "Video", "Paket posting"]) {
     await openTab(e, tab);
     await inspect(e, `f1-${tab.toLowerCase()}`);
   }
   await openStoryboard(e, flow2.campaign, flow2.message);
-  await openTab(e, "Paket");
-  await expect(e.getByRole("status").filter({ hasText: "Auto Publication aktif" })).toBeVisible();
+  await openTab(e, "Paket posting");
+  await expect(e.getByRole("status").filter({ hasText: "Terbitkan otomatis aktif" })).toBeVisible();
   await inspect(e, "f2-packages");
 
   const m = await newPerson(browser, managerEmail, phone);
@@ -601,7 +601,7 @@ test("failure state: revoking the Approved Claim holds the upload-ready packages
   test.setTimeout(120_000);
   const m = await newPerson(browser, managerEmail);
   await m.goto(`/brands/${await katalogId(m)}/claims`);
-  await expect(m.getByRole("heading", { name: "Approved Claim", level: 1 })).toBeVisible();
+  await expect(m.getByRole("heading", { name: "Klaim yang disetujui", level: 1 })).toBeVisible();
   await m.getByRole("button", { name: "Cabut klaim Kulit terasa lembap 24 jam" }).click();
   await m.getByRole("dialog").getByRole("button", { name: "Cabut klaim", exact: true }).click();
   await expect(m.getByRole("dialog")).toBeHidden();
@@ -609,12 +609,12 @@ test("failure state: revoking the Approved Claim holds the upload-ready packages
   await openPublication(m);
   for (const message of [flow1.message, flow2.message]) {
     const row = intentRow(m, "TikTok @lumbung.oat", message);
-    await expect(row).toContainText("Publication Hold: Approved Claim dicabut atau kedaluwarsa.");
+    await expect(row).toContainText("Posting ditahan: Klaim yang disetujui dicabut atau kedaluwarsa.");
     await expect(row.getByText("Posting ditahan", { exact: true })).toBeVisible();
     await expect(row.getByRole("link", { name: /Unduh paket/ })).toHaveCount(0); // a held package is not offered for upload
   }
   // Instagram was already sent for the waived Brand: nothing is deleted, a person takes the post down.
-  await expect(intentRow(m, "Instagram @brand.instagram", flow2.message)).toContainText("Takedown Task terbuka");
+  await expect(intentRow(m, "Instagram @brand.instagram", flow2.message)).toContainText("Posting harus diturunkan");
   await inspect(m, "f1-hold");
   await m.setViewportSize(screens[1]);
   await inspect(m, "f1-hold");

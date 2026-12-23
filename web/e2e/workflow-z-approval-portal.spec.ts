@@ -186,7 +186,7 @@ test("on a phone the Brand Approver reads the package, is refused a revision wit
 
   await test.step("the sidebar counts the packages waiting for this Approver, and marks exactly one item current", async () => {
     const sidebar = await openSidebar(p);
-    await expect(approvalNavItem(sidebar)).toContainText("2 package menunggu keputusan Anda");
+    await expect(approvalNavItem(sidebar)).toContainText("2 paket posting menunggu keputusan Anda");
     await expect(sidebar.locator("[aria-current]")).toHaveCount(1);
     await expect(sidebar.locator("[aria-current]")).toHaveText(/Persetujuan/);
     await expectNoAxeViolations(p);
@@ -206,7 +206,7 @@ test("on a phone the Brand Approver reads the package, is refused a revision wit
   await expect(p.getByRole("region", { name: "Script" }).getByRole("listitem").first()).toContainText("Shot 1");
   for (const name of ["Instagram @lumbung.oat", "TikTok @lumbung.oat"] as const) {
     await expect(account(p, name)).toContainText(/Cover\s*Detik ke-/);
-    await expect(account(p, name)).toContainText("Approved Claim yang dikutip");
+    await expect(account(p, name)).toContainText("Klaim disetujui yang dikutip");
     await expect(account(p, name)).toContainText("Salah satu Brand Approver");
   }
   await expect(p.locator("body")).not.toContainText(/Biaya|Cost|US\$/);
@@ -234,7 +234,7 @@ test("on a phone the Brand Approver reads the package, is refused a revision wit
   await expect(include(p, "Instagram @lumbung.oat")).not.toBeChecked(); // still undecided, and still left out until picked
   await expect(p.getByRole("button", { name: "Setujui" })).toBeDisabled();
   await expect(comment).toHaveValue(""); // the comment was for TikTok only
-  await expect(approvalNavItem(await openSidebar(p))).toContainText("1 package menunggu keputusan Anda"); // counts update after a decision
+  await expect(approvalNavItem(await openSidebar(p))).toContainText("1 paket posting menunggu keputusan Anda"); // counts update after a decision
   await p.keyboard.press("Escape");
   await expectNoAxeViolations(p);
   await shot(p, "approval-revision-390");
@@ -283,10 +283,10 @@ test("the Brand Approver approves the Instagram package on a phone", async ({ br
   await p.keyboard.press("Escape");
 
   await openApprovals(p);
-  await expect(p.getByText("Tidak ada package yang menunggu Anda")).toBeVisible();
-  await expect(p.getByRole("region", { name: "Package lainnya" }).getByRole("listitem")).toHaveCount(1);
-  await expect(p.getByRole("region", { name: "Package lainnya" })).toContainText("Perlu revisi");
-  await expect(p.getByRole("region", { name: "Package lainnya" })).toContainText("Disetujui");
+  await expect(p.getByText("Tidak ada paket posting yang menunggu Anda")).toBeVisible();
+  await expect(p.getByRole("region", { name: "Paket posting lainnya" }).getByRole("listitem")).toHaveCount(1);
+  await expect(p.getByRole("region", { name: "Paket posting lainnya" })).toContainText("Perlu revisi");
+  await expect(p.getByRole("region", { name: "Paket posting lainnya" })).toContainText("Disetujui");
 });
 
 test("the Variant counts as one Deliverable, and the Editor reads the Brand Approver's comment", async ({ browser }) => {
@@ -384,7 +384,7 @@ test("a Client Viewer sees the Deliverable count and no approval or publication 
   await expect(brandMenu.getByRole("link", { name: "Persetujuan" })).toHaveCount(0);
   await expect(brandMenu.getByRole("link", { name: "Publikasi" })).toHaveCount(0);
   const sidebar = v.locator("[data-sidebar='sidebar']");
-  for (const hidden of ["Pengaturan Brand", "Usage Grant", "Approved Claim", "Persetujuan"]) await expect(sidebar.getByRole("link", { name: hidden })).toHaveCount(0);
+  for (const hidden of ["Pengaturan Brand", "Izin pakai", "Klaim yang disetujui", "Persetujuan"]) await expect(sidebar.getByRole("link", { name: hidden })).toHaveCount(0);
   await expect(sidebar.getByRole("link", { name: "Ringkasan" })).toBeVisible();
 });
 

@@ -14,6 +14,7 @@ import { Thumbnail } from "@/design-system/components/thumbnail";
 import { Progress } from "@/design-system/ui/progress";
 import { useBrandRoles, useIsClientViewer } from "@/lib/brand-roles";
 import { calendarDate } from "@/lib/format";
+import { termHint } from "@/messages";
 
 export async function overviewLoader({ params }: LoaderFunctionArgs) {
   const path = { brandId: Number(params.brandId) };
@@ -58,7 +59,7 @@ export function OverviewPage() {
       key: "scenes",
       done: o.hasTestScenes || o.hasLockedCharacter,
       title: "Tambah dua Scene",
-      description: "Siapkan dua gambar latar yang berbeda, PNG atau JPEG. Character diuji di keduanya sebelum dikunci.",
+      description: `${termHint.scene} Siapkan dua gambar yang berbeda, PNG atau JPEG. Character diuji di keduanya sebelum dikunci.`,
       to: `/brands/${brand.id}/scenes`,
       action: o.canManageCatalog ? "Tambah Scene" : undefined,
     },

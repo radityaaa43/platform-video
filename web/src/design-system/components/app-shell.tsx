@@ -212,7 +212,7 @@ export function AppShell({ user, brand, lastBrand, qcCount = 0, qcMore = false, 
                   ) : null}
                   {user.agencyRole === "agency_admin" ? (
                     <NavItem to="/purge-ready" active={onPurgeReady} icon={Trash2Icon}>
-                      Siap di-Purge
+                      Siap dihapus permanen
                     </NavItem>
                   ) : null}
                 </SidebarMenu>

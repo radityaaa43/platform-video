@@ -176,7 +176,7 @@ export function VoicesPage() {
                           />
                         ) : (
                           <span className="mt-2 block">
-                            <StatusBadge tone="neutral">Media sudah di-Purge</StatusBadge>
+                            <StatusBadge tone="neutral">Media sudah dihapus permanen</StatusBadge>
                           </span>
                         )}
                       </>

@@ -67,14 +67,14 @@ const accounts = (page: Page) => page.getByRole("region", { name: "Akun media so
 test("the Account Manager records an Instagram and a TikTok account by hand", async ({ browser }) => {
   const p = await newPerson(browser, managerEmail);
   await openPublication(p);
-  await expect(p.getByText("Belum ada Publication Package")).toBeVisible();
+  await expect(p.getByText("Belum ada paket posting")).toBeVisible();
   await expect(accounts(p).getByText("Belum ada akun")).toBeVisible();
   await expect(accounts(p).getByRole("button")).toHaveCount(0); // accounts are managed in the settings, not here
   await shot(p, "publication-empty-1440", undefined);
   await p.getByRole("link", { name: "Kelola di Pengaturan Brand" }).click();
   await expect(p.getByRole("heading", { name: "Pengaturan Brand", level: 1 })).toBeVisible();
   await expect(accounts(p).getByText("Belum ada akun")).toBeVisible();
-  await expect(p.getByText("Belum ada akun media sosial, jadi video yang lolos belum punya tujuan publikasi.")).toBeVisible();
+  await expect(p.getByText("Belum ada akun media sosial, jadi video yang lulus belum punya tujuan publikasi.")).toBeVisible();
 
   await p.getByRole("button", { name: "Catat akun" }).click();
   const dialog = p.getByRole("dialog", { name: "Catat akun Brand" });

@@ -73,16 +73,16 @@ export function ClaimsPage() {
     <div className="flex w-full flex-col gap-6">
       <PageHeader
         back={{ to: `/brands/${brand.id}`, label: brand.name }}
-        title="Approved Claim"
+        title="Klaim yang disetujui"
         description={
           canManage
-            ? "Approved Claim adalah satu-satunya klaim yang boleh diucapkan dalam naskah dan caption."
-            : "Anda hanya bisa melihat Approved Claim di Brand ini."
+            ? "Klaim yang disetujui adalah satu-satunya klaim yang boleh diucapkan dalam naskah dan caption."
+            : "Anda hanya bisa melihat klaim yang disetujui di Brand ini."
         }
         actions={
           canManage ? (
             <ClaimDialog
-              title="Tambah Approved Claim"
+              title="Tambah klaim yang disetujui"
               description={`Klaim baru dicatat sebagai versi 1 di ${brand.name}.`}
               submitLabel="Simpan klaim"
               hidden={{ intent: "create" }}
@@ -100,7 +100,7 @@ export function ClaimsPage() {
 
       {claims.length === 0 ? (
         <EmptyState
-          title="Belum ada Approved Claim"
+          title="Belum ada klaim yang disetujui"
           description={canManage ? "Klaim yang Anda catat akan tampil di sini, lengkap dengan cakupan dan masa berlakunya." : "Klaim yang dicatat Account Manager akan tampil di sini."}
         />
       ) : (
@@ -125,7 +125,7 @@ export function ClaimsPage() {
                     {canManage && c.status !== "revoked" ? (
                       <>
                         <ClaimDialog
-                          title="Versi baru Approved Claim"
+                          title="Versi baru klaim yang disetujui"
                           description="Versi baru menggantikan isi klaim mulai sekarang. Versi sebelumnya tetap tersimpan."
                           submitLabel="Simpan versi baru"
                           hidden={{ intent: "version", claimId: String(c.id) }}
@@ -138,7 +138,7 @@ export function ClaimsPage() {
                           }
                         />
                         <RevokeDialog
-                          title="Cabut Approved Claim"
+                          title="Cabut klaim yang disetujui"
                           description={`Klaim "${v.text}" tidak boleh dipakai lagi, untuk SKU dan waktu mana pun. Tindakan ini tidak bisa dibatalkan.`}
                           confirmLabel="Cabut klaim"
                           hidden={{ intent: "revoke", claimId: String(c.id) }}
