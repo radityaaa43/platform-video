@@ -246,6 +246,7 @@ test.describe("an ended session", () => {
   test("keeps a caption for the person who typed it, and for nobody else", async ({ browser }) => {
     const e = await newPerson(browser, editorEmail);
     await openVariant(e, 1, "Paket posting");
+    await e.reload(); // the tab's loaders may still run, and their late answer would cover the sign-in page with this one
     const caption = instagram(e).getByLabel("Caption", { exact: true });
     const save = () => instagram(e).getByRole("button", { name: "Simpan", exact: true }).click();
     await caption.fill("Lembap 14 hari, #serumrose");
