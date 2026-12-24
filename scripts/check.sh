@@ -102,9 +102,9 @@ if goJob; then
 		go test $flags ./...
 	else
 		api=github.com/radityaaa43/platform-video/internal/api
-		# In source order, not by name: the slow tests share files, so taking every n-th spreads them over the shards.
+		# Every n-th test by name. Shard 1 also runs the other packages, so it needs a light share.
 		# One process per shard: FFmpeg already uses every core, and three at once ran the tests into their own timeouts.
-		tests=$(go test $flags -list . "$api" | grep '^Test' | awk -v k="$k" -v n="$n" '(NR - 1) % n == k - 1' | paste -sd'|')
+		tests=$(go test $flags -list . "$api" | grep '^Test' | sort | awk -v k="$k" -v n="$n" '(NR - 1) % n == k - 1' | paste -sd'|')
 		[ -n "$tests" ] || { echo "shard $shard selected no internal/api test"; exit 1; }
 		[ -z "$ffmpeg" ] || wait "$ffmpeg"
 		go test $flags -run "^($tests)\$" "$api"

@@ -25,7 +25,7 @@ jobs:
         shard: [1, 2, 3, 4, 5, 6, 7, 8] # internal/api is nearly all of go test; scripts/check.sh splits its tests by GO_SHARD
     services:
       postgres:
-        image: postgres:18
+        image: postgres:18 # data in memory (--tmpfs): the tests truncate, commit and migrate all the time, and disk syncs buy them nothing
         env:
           POSTGRES_USER: platform
           POSTGRES_PASSWORD: platform
@@ -33,6 +33,7 @@ jobs:
         ports:
           - 5432:5432
         options: >-
+          --tmpfs /var/lib/postgresql
           --health-cmd "pg_isready -U platform -d platform_test"
           --health-interval 2s --health-timeout 3s --health-retries 30
       # S3 Storage contract tests (internal/storage, cmd/worker); the same image as compose.yaml, pinned by digest.
@@ -107,7 +108,7 @@ jobs:
         run: scripts/check.sh go
         env:
           GO_SHARD: ${{ matrix.shard }}/8
-          GOTESTFLAGS: -v -race -timeout 4m # the shard's budget: past it, make the slow tests faster or add a shard
+          GOTESTFLAGS: -race -timeout 4m # the shard's budget: past it, make the slow tests faster or add a shard
 
   web:
     runs-on: ubuntu-24.04
@@ -154,7 +155,7 @@ jobs:
         groups: [theme+scene, admin+pilot, publication+layout, campaign+auto, overview+production, journey+library, approval+character, shell+team, video+regeneration, takes+cost, views+unsaved]
     services:
       postgres:
-        image: postgres:18
+        image: postgres:18 # data in memory (--tmpfs): the tests truncate, commit and migrate all the time, and disk syncs buy them nothing
         env:
           POSTGRES_USER: platform
           POSTGRES_PASSWORD: platform
@@ -162,6 +163,7 @@ jobs:
         ports:
           - 5432:5432
         options: >-
+          --tmpfs /var/lib/postgresql
           --health-cmd "pg_isready -U platform -d platform_test"
           --health-interval 2s --health-timeout 3s --health-retries 30
     env:
