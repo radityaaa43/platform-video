@@ -3,7 +3,7 @@ import { expectNoAxeViolations } from "./axe";
 
 import { teamEnv as serverEnv } from "../playwright.config";
 
-// Runs after pilot-shape.spec.ts (files run alphabetically, one worker): the Agency Admin exists by now.
+// Runs first in the team group, after bootstrap.setup.ts: the Agency Admin exists by now.
 const adminEmail = "admin@agency.test";
 const password = "correct horse battery";
 const editorEmail = "editor@mitra.test";

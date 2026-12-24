@@ -7,7 +7,7 @@ import { join } from "node:path";
 
 import { sceneEnv as serverEnv } from "../playwright.config";
 
-// Runs after products-skus.spec.ts (files run alphabetically, one worker): Brand Katalog exists with its Account
+// The scene group, after character.setup.ts: Brand Katalog exists with its Account
 // Manager and Client Viewer.
 const password = "correct horse battery";
 const managerEmail = "manager@katalog.test";

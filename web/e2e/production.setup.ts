@@ -3,7 +3,7 @@ import { test as setup } from "@playwright/test";
 import { seedEnv } from "../playwright.config";
 import { recordAccount, seedKatalog, serumRose } from "./seed";
 
-// What the library group's specs leave for production: Brand Katalog with its Account Manager, Client Viewer and Editor,
+// What the library group's specs leave for the production and overview groups: Brand Katalog with its Account Manager, Client Viewer and Editor,
 // its catalog and locked Character, the two accounts recorded by hand and the Campaign "Peluncuran Serum Rose" as
 // workflow-campaign.spec.ts edits it. The QC Reviewer is invited by this group's specs.
 setup("Brand Katalog has its people, catalog, accounts and Campaign", async ({ browser }) => {

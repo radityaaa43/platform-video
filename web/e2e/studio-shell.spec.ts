@@ -5,7 +5,7 @@ import { expect, test, type Browser, type Page } from "@playwright/test";
 import { shellEnv as serverEnv } from "../playwright.config";
 import { expectNoAxeViolations } from "./axe";
 
-// Runs after settings-brand-mandate.spec.ts (files run alphabetically, one worker): the Agency Admin exists.
+// Runs after studio-navigation.spec.ts (files run alphabetically, one worker): the Agency Admin exists.
 // Builds its own Client "Mitra Shell" with Brand Shell (two Client Viewers), Brand Kosong (the admin self-assigns) and Brand Sepi (nobody assigned).
 const adminEmail = "admin@agency.test";
 const password = "correct horse battery";

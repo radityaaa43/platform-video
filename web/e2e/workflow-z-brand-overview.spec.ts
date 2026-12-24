@@ -5,7 +5,7 @@ import { expectNoAxeViolations } from "./axe";
 import { overviewEnv as serverEnv } from "../playwright.config";
 import * as seed from "./seed";
 
-// Runs last of the workflow specs (files run alphabetically, one worker): Brand Katalog has its SKU, its locked Character
+// Runs after workflow-storyboards-ai.spec.ts (files run alphabetically, one worker): Brand Katalog has its SKU, its locked Character
 // "Nadia" and a Campaign by now; the Agency Admin and the Account Manager of Brand Katalog exist.
 const adminEmail = "admin@agency.test";
 const managerEmail = "manager@katalog.test";

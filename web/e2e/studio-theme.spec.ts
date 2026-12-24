@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { expectNoAxeViolations } from "./axe";
 
-// The theme group, whose tests run in any order, two at a time in CI: theme.setup.ts makes the admin, the Client Kopi Lereng Nusantara that
+// The theme group, whose tests run in any order, three at a time in CI: theme.setup.ts makes the admin, the Client Kopi Lereng Nusantara that
 // pilot-shape.spec.ts leaves in the admin group, and the Editor's Brand Katalog.
 const email = "admin@agency.test";
 const password = "correct horse battery";

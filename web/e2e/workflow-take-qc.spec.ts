@@ -4,7 +4,7 @@ import { join } from "node:path";
 
 import { takesEnv as serverEnv } from "../playwright.config";
 
-// Runs after workflow-storyboards-lock.spec.ts (files run alphabetically, one worker): Brand Katalog has its Account
+// The takes group, after video.setup.ts: Brand Katalog has its Account
 // Manager, its Editor, its QC Reviewer and Variants 1 and 2 locked, whose fake Provider has finished. The three Shots they
 // share each have one video Take, made from the keyframe still the QC Reviewer passed. This file works the queue and picks
 // Selected Takes.
@@ -352,7 +352,7 @@ test("two Takes of one Shot are marked with Bandingkan and play side by side", a
   const e = await newPerson(browser, editorEmail);
   await openStoryboard(e);
   await openTab(e, "Take");
-  // A Shot regenerated into a second Take (workflow-storyboards-regeneration.spec.ts) has two tiles.
+  // A Talking Shot is made twice by default, so it has two tiles.
   const shotGroup = takeSection(e)
     .locator("div")
     .filter({ has: e.getByRole("heading", { level: 3 }) })

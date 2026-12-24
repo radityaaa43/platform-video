@@ -5,7 +5,7 @@ import { expect, test, type Browser, type Locator, type Page } from "@playwright
 import { publicationEnv as serverEnv } from "../playwright.config";
 import { expectNoAxeViolations } from "./axe";
 
-// Runs after workflow-zz-campaign-board.spec.ts (files run alphabetically, one worker): the TikTok Post of Brand Katalog is live and the
+// Runs after workflow-zz-auto-publication.spec.ts (files run alphabetically, one worker): the TikTok Post of Brand Katalog is live and the
 // Publisher has entered its metrics (views 1500, likes 0, completion rate 45.5, the rest left empty) in workflow-z-tiktok-metrics.spec.ts.
 // The Client Viewer reads them in the Performance Report; the rules behind it (access, period, latest reading, no cost) are proved at the
 // API seam in internal/api/report_test.go.

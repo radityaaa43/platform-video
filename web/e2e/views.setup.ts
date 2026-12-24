@@ -3,7 +3,7 @@ import { expect, test as setup } from "@playwright/test";
 import { seedEnv } from "../playwright.config";
 import { call, finishedVideo, lockedAd, produce, recordAccount, seedKatalog, serumRose, signIn } from "./seed";
 
-// What the production and video groups leave for the views group: Brand Katalog with its people, its two accounts recorded by
+// What the production and video groups leave for the views and unsaved groups: Brand Katalog with its people, its two accounts recorded by
 // hand, the Campaign and the Ad "Serum Rose lembap 14 hari" with Variants 1 and 2 locked and produced and Variant 3 a draft. Variant 1
 // has a passed Selected Take per Shot, its assembled Video Version, and a newer one that passed Final Video QC, with its packages.
 // The Brand Approver is invited by this group's specs.

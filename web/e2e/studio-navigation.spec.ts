@@ -6,7 +6,7 @@ import { shellEnv as serverEnv } from "../playwright.config";
 import { expectNoAxeViolations } from "./axe";
 import { adminEmail, call, signIn } from "./seed";
 
-// Runs after first-agency-admin.spec.ts (files run alphabetically, one worker): the Agency Admin exists.
+// Runs first in the shell group, after bootstrap.setup.ts: the Agency Admin exists.
 // Makes its own Client "Mitra Navigasi" and Brand Navigasi, with the admin as its Editor: the longest sidebar there is.
 let brandId = 0;
 

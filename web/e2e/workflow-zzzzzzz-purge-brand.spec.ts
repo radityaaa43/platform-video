@@ -8,7 +8,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { shellEnv as serverEnv } from "../playwright.config";
 import { expectNoAxeViolations } from "./axe";
 
-// Purge of a whole Brand (#171). It runs after the Video Version Purge spec (files run alphabetically, one worker). It makes its own Client
+// Purge of a whole Brand (#171). It runs after studio-shell.spec.ts (files run alphabetically, one worker). It makes its own Client
 // and Brand with one Scene, so no other spec of the chain loses its media. The rules behind the dialog (authorization, Agency assets, files
 // removed, re-run) are proved at the API seam (internal/api/purge_brand_test.go).
 const adminEmail = "admin@agency.test";

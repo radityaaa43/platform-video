@@ -5,7 +5,7 @@ import { expect, test, type Browser, type Locator, type Page } from "@playwright
 import { approvalEnv as serverEnv } from "../playwright.config";
 import { expectNoAxeViolations } from "./axe";
 
-// Runs after workflow-video-versions-final-qc.spec.ts (files run alphabetically, one worker): that spec passed Variant 1's
+// Runs first in the approval group: approval.setup.ts passed Variant 1's
 // newest Video Version in Final Video QC, so Brand Katalog has a draft Publication Package for each account the Account
 // Manager recorded (an Instagram and a TikTok account of @lumbung.oat), each with the caption the AI drafted.
 const editorEmail = "editor@katalog.test";

@@ -5,7 +5,7 @@ import { unsavedEnv as serverEnv } from "../playwright.config";
 import { expectNoAxeViolations } from "./axe";
 import { password } from "./seed";
 
-// Runs last in the views group: Brand Katalog has its Campaign, a draft Variant 3, and draft packages on Variant 1.
+// The unsaved group, after views.setup.ts: Brand Katalog has its Campaign, a draft Variant 3, and draft packages on Variant 1.
 const managerEmail = "manager@katalog.test";
 const editorEmail = "editor@katalog.test";
 const message = "Serum Rose lembap 14 hari";

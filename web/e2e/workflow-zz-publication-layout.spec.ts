@@ -5,7 +5,7 @@ import { expect, test, type Browser, type Page } from "@playwright/test";
 import { layoutEnv as serverEnv } from "../playwright.config";
 import { expectNoAxeViolations } from "./axe";
 
-// Runs after workflow-zz-auto-publication.spec.ts (files run alphabetically, one worker): by then Variant 1 has several Video
+// Runs after workflow-zz-campaign-board.spec.ts (files run alphabetically, one worker): Variant 1 has several Video
 // Versions with packages, so the older ones are superseded. Publikasi leads with the accounts, then the schedule, then the
 // packages of each Variant's current Video Version; the older ones sit behind "Versi sebelumnya", on Publikasi and in the package tab.
 const editorEmail = "editor@katalog.test";

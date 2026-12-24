@@ -3,7 +3,7 @@ import { test as setup } from "@playwright/test";
 import { seedEnv } from "../playwright.config";
 import { lockedAd, produce, recordAccount, seedKatalog, serumRose, signIn } from "./seed";
 
-// What the production group leaves for the video group: Brand Katalog with its people (the Brand Approver not yet authorized by
+// What the production group leaves for the video, cost, regeneration and takes groups: Brand Katalog with its people (the Brand Approver not yet authorized by
 // the mandate, as workflow-viewer-roles.spec.ts invites it), its two accounts recorded by hand, the Campaign and the Ad
 // "Serum Rose lembap 14 hari" with Variants 1 and 2 locked and produced: every keyframe still passed QC, every Shot has a video Take.
 setup("Brand Katalog has its people, accounts and the locked, produced Ad", async ({ browser }) => {

@@ -7,7 +7,7 @@ import { join } from "node:path";
 
 import { characterEnv as serverEnv } from "../playwright.config";
 
-// Runs last (files run alphabetically, one worker): Brand Katalog exists with its Account Manager and Client Viewer.
+// Runs first in the character group, after character.setup.ts: Brand Katalog exists with its Account Manager and Client Viewer.
 const password = "correct horse battery";
 const managerEmail = "manager@katalog.test";
 const viewerEmail = "viewer@katalog.test";

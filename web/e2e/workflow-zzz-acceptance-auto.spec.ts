@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 
 import { managerEmail, editorEmail, reviewerEmail, approverEmail, screens, inspect, newPerson, katalogId, setMandate, openCampaigns, createCampaign, draftWithAI, openStoryboard, lockGaps, lock, openTab, videoSection, waiting, openApprovals, openPublication, intentRow } from "./acceptance";
 
-// The journey-auto group, after journey.setup.ts: flow 2 of the acceptance gate (workflow-zzz-acceptance.spec.ts holds flow 1). Brand Katalog's
+// The auto group, after journey.setup.ts: flow 2 of the acceptance gate (workflow-zzz-acceptance.spec.ts holds flow 1). Brand Katalog's
 // mandate waives Approval and human QC and turns Auto Publication on. Providers, Instagram and TikTok are the development fakes; nothing is live.
 const run = Date.now().toString(36);
 const flow = { campaign: `Peluncuran Otomatis ${run}`, message: `Serum Rose lembap, alur dua ${run}` };

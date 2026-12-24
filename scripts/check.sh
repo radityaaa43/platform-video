@@ -51,7 +51,8 @@ webJob() { [ "$mode" = web ] || [ "$mode" = all ]; } # the steps the web job run
 e2eJob() { [ "$mode" = e2e ] || [ "$mode" = all ]; } # the steps each e2e job runs
 shard=${GO_SHARD:-1/1} k=${shard%/*} n=${shard#*/} # shard 1 also runs the packages other than internal/api
 
-if [ -z "$part" ]; then
+# CI runs these once, in the web job; on a developer's machine `web` alone needs no Docker.
+if [ -z "$part" ] && { goJob || [ -n "${CI:-}" ]; }; then
 	step "sqlc generated code is current"
 	docker run --rm -v "$PWD:/src" -w /src \
 		sqlc/sqlc:1.31.1@sha256:70f53171d27b2424e9358869975455a6e955a5aa8e58a998a270a6e34e525537 diff
@@ -97,6 +98,7 @@ if goJob; then
 	# Local default: internal/api takes over the 10 min go test default when several agents share one PostgreSQL; CI sets its own flags.
 	flags=${GOTESTFLAGS:--timeout 45m}
 	if [ "$n" = 1 ]; then
+		[ -z "$ffmpeg" ] || wait "$ffmpeg"
 		go test $flags ./...
 	else
 		api=github.com/radityaaa43/platform-video/internal/api
@@ -114,7 +116,7 @@ if e2eJob; then
 	step "Playwright and axe (web/e2e against the Go API serving web/dist), groups ${E2E_GROUPS:-all}"
 	(
 		cd web
-		npx playwright install chromium # a no-op when the browser is present, as in CI from actions/cache
+		npx playwright install ${CI:+--only-shell} chromium # a no-op when the browser is present, as in CI from actions/cache
 		# The runner image ships most of Chromium's system packages and the Ubuntu mirror has timed jobs out (#228), so CI
 		# installs them only when Chromium cannot launch.
 		if [ -n "${CI:-}" ]; then
