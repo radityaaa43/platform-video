@@ -4,7 +4,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { libraryEnv as serverEnv } from "../playwright.config";
+import { characterEnv as serverEnv } from "../playwright.config";
 import { expectNoAxeViolations } from "./axe";
 
 // Runs after voice-character-library (files run alphabetically, one worker): Brand Katalog exists with its Account Manager

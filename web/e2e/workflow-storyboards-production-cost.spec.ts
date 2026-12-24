@@ -2,9 +2,9 @@ import { expect, test, type Browser, type Page } from "@playwright/test";
 import { expectNoAxeViolations } from "./axe";
 import { join } from "node:path";
 
-import { videoEnv as serverEnv } from "../playwright.config";
+import { costEnv as serverEnv } from "../playwright.config";
 
-// Runs first in the video group (video.setup.ts seeds what workflow-storyboards-lock.spec.ts leaves): Brand Katalog (Client "Mitra
+// The cost group (video.setup.ts seeds what workflow-storyboards-lock.spec.ts leaves): Brand Katalog (Client "Mitra
 // Katalog") has Variants 1 and 2 locked, so its production has Cost Entries. The Agency Admin sees every total and the
 // Agency Overhead (ADR 0013); the Account Manager and the Client Viewer walk the same pages with no total anywhere.
 const password = "correct horse battery";

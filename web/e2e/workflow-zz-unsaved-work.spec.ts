@@ -1,11 +1,11 @@
 import { expect, test, type Browser, type Locator, type Page } from "@playwright/test";
 import { join } from "node:path";
 
-import { viewsEnv as serverEnv } from "../playwright.config";
+import { unsavedEnv as serverEnv } from "../playwright.config";
 import { expectNoAxeViolations } from "./axe";
 import { password } from "./seed";
 
-// Runs last in the views group: Brand Katalog has its Campaign, a draft Variant 3, and draft packages on Variant 1.
+// The unsaved group, after views.setup.ts: Brand Katalog has its Campaign, a draft Variant 3, and draft packages on Variant 1.
 const managerEmail = "manager@katalog.test";
 const editorEmail = "editor@katalog.test";
 const message = "Serum Rose lembap 14 hari";
@@ -246,6 +246,7 @@ test.describe("an ended session", () => {
   test("keeps a caption for the person who typed it, and for nobody else", async ({ browser }) => {
     const e = await newPerson(browser, editorEmail);
     await openVariant(e, 1, "Paket posting");
+    await e.reload(); // the tab's loaders may still run, and their late answer would cover the sign-in page with this one
     const caption = instagram(e).getByLabel("Caption", { exact: true });
     const save = () => instagram(e).getByRole("button", { name: "Simpan", exact: true }).click();
     await caption.fill("Lembap 14 hari, #serumrose");

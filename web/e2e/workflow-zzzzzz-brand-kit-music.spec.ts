@@ -5,10 +5,10 @@ import { join } from "node:path";
 
 import { expect, test, type Page } from "@playwright/test";
 
-import { campaignEnv as serverEnv } from "../playwright.config";
+import { overviewEnv as serverEnv } from "../playwright.config";
 import { expectNoAxeViolations } from "./axe";
 
-// Brand Kit music (#201). It runs last in the campaign group (files run alphabetically, one worker), where no Video Version is
+// Brand Kit music (#201). It runs last in the overview group (files run alphabetically, one worker), where no Video Version is
 // assembled, so none is assembled after Brand Katalog gains music. The refusals and the mix are proved at the API seam
 // (internal/api/music_test.go); the form's checks by Vitest (brand-music-form.test.ts).
 const managerEmail = "manager@katalog.test";

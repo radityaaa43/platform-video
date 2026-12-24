@@ -50,10 +50,6 @@ type env struct {
 	captioner   *provider.Fake // the caption writer behind "Draf caption dengan AI"; editCaption, when set, changes what it answers
 	editCaption func(*provider.Caption)
 
-	routerOnce sync.Once // checkContract loads api/openapi.yaml once per server, not once per request
-	router     routers.Router
-	routerErr  error
-
 	invitationToken string // the raw token of the last bootstrapAdmin Invitation
 }
 
@@ -152,37 +148,42 @@ func (b *browser) do(method, path string, body, out any) int {
 	return res.StatusCode
 }
 
+// contract is api/openapi.yaml, loaded once for the whole package. contractSchemas keeps its compiled schemas: without it
+// every response compiled its schema again, about two thirds of the package's own CPU time.
+var (
+	contract = sync.OnceValues(func() (routers.Router, error) {
+		doc, err := openapi3.NewLoader().LoadFromFile("../../api/openapi.yaml")
+		if err != nil {
+			return nil, err
+		}
+		if err := doc.Validate(context.Background()); err != nil {
+			return nil, fmt.Errorf("api/openapi.yaml: %w", err)
+		}
+		doc.Servers = openapi3.Servers{{URL: "/api/v1"}} // any host: each env serves on its own port
+		return gorillamux.NewRouter(doc)
+	})
+	contractSchemas openapi3.JSONSchema2020Cache
+)
+
 // checkContract fails the test when a response is not what api/openapi.yaml promises for that
 // route and status. Requests are not validated: tests send invalid ones on purpose.
 func (e *env) checkContract(req *http.Request, res *http.Response, body []byte) {
 	e.t.Helper()
-	ctx := context.Background()
-	e.routerOnce.Do(func() {
-		doc, err := openapi3.NewLoader().LoadFromFile("../../api/openapi.yaml")
-		if err != nil {
-			e.routerErr = err
-			return
-		}
-		if err := doc.Validate(ctx); err != nil {
-			e.routerErr = fmt.Errorf("api/openapi.yaml: %w", err)
-			return
-		}
-		doc.Servers = openapi3.Servers{{URL: e.srv.URL + "/api/v1"}}
-		e.router, e.routerErr = gorillamux.NewRouter(doc)
-	})
-	if e.routerErr != nil {
-		e.t.Fatal(e.routerErr)
+	router, err := contract()
+	if err != nil {
+		e.t.Fatal(err)
 	}
-	route, params, err := e.router.FindRoute(req)
+	route, params, err := router.FindRoute(req)
 	if err != nil {
 		e.t.Fatalf("%s %s is not in api/openapi.yaml: %v", req.Method, req.URL.Path, err)
 	}
-	in := &openapi3filter.RequestValidationInput{Request: req, PathParams: params, Route: route}
-	if err := openapi3filter.ValidateResponse(ctx, &openapi3filter.ResponseValidationInput{
-		RequestValidationInput: in,
+	options := &openapi3filter.Options{SchemaValidationOptions: []openapi3.SchemaValidationOption{openapi3.WithJSONSchema2020Cache(&contractSchemas)}}
+	if err := openapi3filter.ValidateResponse(context.Background(), &openapi3filter.ResponseValidationInput{
+		RequestValidationInput: &openapi3filter.RequestValidationInput{Request: req, PathParams: params, Route: route, Options: options},
 		Status:                 res.StatusCode,
 		Header:                 res.Header,
 		Body:                   io.NopCloser(bytes.NewReader(body)),
+		Options:                options,
 	}); err != nil {
 		e.t.Fatalf("%s %s %d breaks api/openapi.yaml: %v", req.Method, req.URL.Path, res.StatusCode, err)
 	}

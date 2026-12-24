@@ -2,9 +2,9 @@ import { expect, test, type Browser, type Page } from "@playwright/test";
 import { expectNoAxeViolations } from "./axe";
 import { join } from "node:path";
 
-import { campaignEnv as serverEnv } from "../playwright.config";
+import { overviewEnv as serverEnv } from "../playwright.config";
 
-// Runs after workflow-storyboard.spec.ts (files run alphabetically, one worker): Brand Katalog has its Editor, its
+// Runs first in the overview group, after production.setup.ts: Brand Katalog has its Editor, its
 // Client Viewer and the Campaign "Peluncuran Serum Rose". The development server drafts with the Fake planner.
 const password = "correct horse battery";
 const editorEmail = "editor@katalog.test";

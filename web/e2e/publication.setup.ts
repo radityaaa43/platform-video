@@ -3,7 +3,7 @@ import { test as setup } from "@playwright/test";
 import { publicationEnv } from "../playwright.config";
 import { call, finishedVideo, lockedAd, recordAccount, seedKatalog, serumRose, signIn } from "./seed";
 
-// What the video group leaves for the publication group: Brand Katalog with its people and the Brand Approver authorized by the
+// What the approval group leaves for the publication group: Brand Katalog with its people and the Brand Approver authorized by the
 // mandate, its two accounts recorded by hand, the Campaign, the Ad "Serum Rose lembap 14 hari" with Variants 1 and 2 locked, and
 // a Video Version of Variant 1 that passed Final Video QC, whose Instagram package is approved and whose TikTok package has a
 // Revision Request, as workflow-z-approval-portal.spec.ts decides them. The Publisher is invited by this group's specs.

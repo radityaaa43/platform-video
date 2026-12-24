@@ -3,7 +3,7 @@ import { expectNoAxeViolations } from "./axe";
 
 import { libraryEnv as serverEnv } from "../playwright.config";
 
-// Runs first in the library group (library.setup.ts bootstraps the Agency Admin and nothing else).
+// Runs first in the library group (bootstrap.setup.ts bootstraps the Agency Admin and nothing else).
 const adminEmail = "admin@agency.test";
 const password = "correct horse battery";
 const managerEmail = "manager@katalog.test";

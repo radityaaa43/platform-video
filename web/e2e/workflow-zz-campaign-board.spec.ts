@@ -2,10 +2,10 @@ import { join } from "node:path";
 
 import { expect, test, type Browser, type Page } from "@playwright/test";
 
-import { publicationEnv as serverEnv } from "../playwright.config";
+import { layoutEnv as serverEnv } from "../playwright.config";
 import { expectNoAxeViolations } from "./axe";
 
-// Runs after workflow-zz-auto-publication.spec.ts (files run alphabetically, one worker): by then the Ad "Serum Rose lembap 14 hari" of
+// Runs first in the layout group, after layout.setup.ts: the Ad "Serum Rose lembap 14 hari" of
 // Campaign "Peluncuran Serum Rose" has Variants 1 and 2 locked or with Video Versions and Variant 3 still a draft. The Campaign page is
 // a production board: every Variant is a card with its stage and facts, and each card opens the Variant page on the tab that holds its work.
 const editorEmail = "editor@katalog.test";

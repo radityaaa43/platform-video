@@ -2,10 +2,10 @@ import { join } from "node:path";
 
 import { expect, test, type Browser, type Page } from "@playwright/test";
 
-import { campaignEnv as serverEnv } from "../playwright.config";
+import { overviewEnv as serverEnv } from "../playwright.config";
 import { expectNoAxeViolations } from "./axe";
 
-// Runs last in the campaign group (files run alphabetically, one worker): Brand Katalog has Campaigns with Variants, and the
+// Runs after workflow-z-instagram-connection.spec.ts (files run alphabetically, one worker): Brand Katalog has Campaigns with Variants, and the
 // Agency Admin has no assignment on it unless an earlier spec gave one. The Agency Admin self-assigns (ADR-0008), then combines the
 // Dashboard filters: rows, totals and the lists behind the totals follow the same filters, which live in the URL. What the Dashboard
 // holds per filter, and the held-material and Deliverable rules, are proved at the API seam in internal/api/dashboard_test.go.

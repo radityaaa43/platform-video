@@ -7,7 +7,7 @@ import { expect, type Browser, type Page } from "@playwright/test";
 import type { serverEnv } from "../playwright.config";
 import { passKeyframes } from "./keyframes";
 
-// The shared setup of the groups (e2e/<group>.setup.ts): it makes over the API what a group's specs expect earlier
+// The shared setup of the groups (e2e/<seed>.setup.ts): it makes over the API what a group's specs expect earlier
 // specs of the chain to have made, with the same names, so each group starts from an empty database.
 type Env = typeof serverEnv;
 export const password = "correct horse battery";
@@ -40,6 +40,9 @@ export async function signIn(browser: Browser, env: Env, email: string): Promise
 
 type File = { name: string; mimeType: string; buffer: Buffer };
 
+/** Brings every Publication Intent scheduled within ten minutes forward to now, so a spec sees the Publisher act without waiting out the clock. */
+export const makeDue = (env: Env) => execFileSync("go", ["run", "./internal/testdb/e2edb", "make-due"], { cwd: "..", env: { ...process.env, ...env } });
+
 /** Calls the JSON API as `p`; `multipart` sends its text fields before its file, as the API asks. */
 export async function call<T = unknown>(p: Person, method: string, path: string, body?: { data?: unknown; multipart?: Record<string, string | number | File> }): Promise<T> {
   const res = await p.page.request.fetch(`/api/v1${path}`, {
@@ -70,6 +73,12 @@ export const tone = (name: string) => ffmpeg(name, "audio/wav", "-i", "sine=freq
 const clip = (name: string) =>
   ffmpeg(name, "video/mp4", "-i", "testsrc=size=320x256:rate=10:duration=2", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-movflags", "+faststart");
 
+/** Client "Mitra Katalog" with Brand Katalog; answers the Brand's id. */
+export async function katalogBrand(admin: Person) {
+  const client = await call<{ id: number }>(admin, "POST", "/clients", { data: { name: "Mitra Katalog" } });
+  return (await call<{ id: number }>(admin, "POST", `/clients/${client.id}/brands`, { data: { name: "Brand Katalog" } })).id;
+}
+
 export type Katalog = { brandId: number; admin: Person; manager: Person; skuId: number; characterVersionId: number };
 
 /**
@@ -80,8 +89,7 @@ export type Katalog = { brandId: number; admin: Person; manager: Person; skuId: 
 export async function seedKatalog(browser: Browser, env: Env, people: [email: string, role: string][]): Promise<Katalog> {
   await bootstrapAdmin(browser, env);
   const admin = await signIn(browser, env, adminEmail);
-  const client = await call<{ id: number }>(admin, "POST", "/clients", { data: { name: "Mitra Katalog" } });
-  const { id: brandId } = await call<{ id: number }>(admin, "POST", `/clients/${client.id}/brands`, { data: { name: "Brand Katalog" } });
+  const brandId = await katalogBrand(admin);
   for (const [email, role] of people) await invite(browser, admin, brandId, email, role);
   await call(admin, "POST", `/brands/${brandId}/assignments`, { data: { email: adminEmail, role: "editor" } });
 
@@ -123,15 +131,11 @@ async function roseLipstick(p: Person, brandId: number) {
 
 /**
  * For a group whose Agency Admin already exists: Client "Mitra Katalog" with Brand Katalog, its Editor
- * editor@katalog.test and Rose Lipstick / Rose 02 with rose-02.png. Makes nothing when Mitra Katalog exists, so a retried
- * worker can run it again.
+ * editor@katalog.test and Rose Lipstick / Rose 02 with rose-02.png.
  */
 export async function seedKatalogEditor(browser: Browser, env: Env) {
   const admin = await signIn(browser, env, adminEmail);
-  const { clients } = await call<{ clients: { name: string }[] }>(admin, "GET", "/clients");
-  if (clients.some((c) => c.name === "Mitra Katalog")) return;
-  const client = await call<{ id: number }>(admin, "POST", "/clients", { data: { name: "Mitra Katalog" } });
-  const { id: brandId } = await call<{ id: number }>(admin, "POST", `/clients/${client.id}/brands`, { data: { name: "Brand Katalog" } });
+  const brandId = await katalogBrand(admin);
   await invite(browser, admin, brandId, "editor@katalog.test", "editor");
   await roseLipstick(await signIn(browser, env, "editor@katalog.test"), brandId);
 }
@@ -139,6 +143,14 @@ export async function seedKatalogEditor(browser: Browser, env: Env) {
 /** Records a Brand account by hand, as the Account Manager does on the Brand settings page. */
 export const recordAccount = (k: Katalog, channel: "instagram" | "tiktok", handle: string) =>
   call(k.manager, "POST", `/brands/${k.brandId}/accounts`, { data: { channel, handle, mode: "manual" } });
+
+/** The Approved Claim "Kulit terasa lembap 24 jam" for the whole Brand; answers its id. */
+export const approvedClaim = async (k: Katalog) =>
+  (
+    await call<{ id: number }>(k.manager, "POST", `/brands/${k.brandId}/claims`, {
+      data: { text: "Kulit terasa lembap 24 jam", sources: ["Dokumen uji BPOM 2026"], scope: { kind: "brand", productIds: [], skuIds: [] }, validFrom: "2026-01-01T00:00:00Z", validUntil: "2030-01-01T00:00:00Z" },
+    })
+  ).id;
 
 /** The Campaign "Peluncuran Serum Rose" as workflow-campaign.spec.ts edits it; answers its id. */
 export async function serumRose(k: Katalog) {
@@ -225,9 +237,9 @@ export async function produce(editor: Person, qc: Person, brandId: number, versi
 }
 
 /** `editor` finishes a Video Version of `versionId` outside the platform and `qc` passes it in Final Video QC, so it gets a draft package per account. */
-export async function finishedVideo(editor: Person, qc: Person, brandId: number, versionId: number) {
+export async function finishedVideo(editor: Person, qc: Person, brandId: number, versionId: number, claimIds: number[] = []) {
   const { id } = await call<{ id: number }>(editor, "POST", `/brands/${brandId}/storyboard-versions/${versionId}/external-finishes`, {
-    multipart: { assets: "[]", claimIds: "[]", file: clip("finishing.mp4") },
+    multipart: { assets: "[]", claimIds: JSON.stringify(claimIds), file: clip("finishing.mp4") },
   });
   const aspects = Object.fromEntries(["continuity", "audio", "subtitles", "cta", "ai_disclosure", "claims", "export_spec"].map((a) => [a, "PASS"]));
   await call(qc, "POST", `/brands/${brandId}/video-versions/${id}/review`, { data: { aspects, notes: "Sesuai deklarasi" } });

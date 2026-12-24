@@ -13,18 +13,19 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # Two parallel jobs instead of one serial gate: go test (~15 min) and Playwright (~19 min) used to add up to ~35 min.
+  # CI should take about 2.5 minutes, so every job should; the account runs 20 jobs at once,
+  # shared with its other repositories: past that, jobs queue.
   go:
-    name: go (${{ matrix.shard }}/5)
+    name: go (${{ matrix.shard }}/8)
     runs-on: ubuntu-24.04
-    timeout-minutes: 35 # go test alone took about 15 min at #210
+    timeout-minutes: 25 # a new runner image on a slow Ubuntu mirror needs up to 19 for FFmpeg; the tests have their own budgets
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5] # internal/api was ~9 of ~10 min serial; scripts/check.sh splits its tests by GO_SHARD
+        shard: [1, 2, 3, 4, 5, 6, 7, 8] # internal/api is nearly all of go test; scripts/check.sh splits its tests by GO_SHARD
     services:
       postgres:
-        image: postgres:18
+        image: postgres:18 # data in memory (--tmpfs): the tests truncate, commit and migrate all the time, and disk syncs buy them nothing
         env:
           POSTGRES_USER: platform
           POSTGRES_PASSWORD: platform
@@ -32,6 +33,7 @@ jobs:
         ports:
           - 5432:5432
         options: >-
+          --tmpfs /var/lib/postgresql
           --health-cmd "pg_isready -U platform -d platform_test"
           --health-interval 2s --health-timeout 3s --health-retries 30
       # S3 Storage contract tests (internal/storage, cmd/worker); the same image as compose.yaml, pinned by digest.
@@ -58,7 +60,7 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 2 # a pull request checks out its merge commit; HEAD^1 is the base it merges into
-      # A pull request that changes only Markdown runs the fast checks (docs are English, skills lock) and nothing else.
+      # A pull request that changes only Markdown runs the fast checks (docs are English, skills lock), in the web job, and nothing else.
       - name: Changed code?
         id: changes
         env:
@@ -68,52 +70,45 @@ jobs:
           if [ "$EVENT" = pull_request ] && ! git diff --name-only HEAD^1 HEAD | grep -qv '\.md$'; then code=false; fi
           echo "code=$code" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        if: steps.changes.outputs.code == 'true'
         with:
           go-version-file: go.mod
-      # The Ubuntu mirror has served FFmpeg at 55 kB/s (19 min), so its packages are cached.
-      # Keyed on the runner image: a newer image refuses the cached .debs, and a fixed key never refreshed, so every
+          cache: false # the next step has its own
+      # setup-go's cache is keyed on go.sum alone, so the first job to save it wins: go vet's cache made every shard compile
+      # its dependencies with -race again (~40 s).
+      - name: Cache Go modules and the race build
+        if: steps.changes.outputs.code == 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+          key: go-race-${{ runner.os }}-${{ hashFiles('go.mod', 'go.sum') }}
+      # The Ubuntu mirror has served FFmpeg at 55 kB/s (19 min), so FFmpeg is cached.
+      # Keyed on the runner image: a newer image may have other libraries, and a fixed key never refreshed, so every
       # job fell back to the mirror (5 min at 204 kB/s on #236).
       - name: Runner image
         if: steps.changes.outputs.code == 'true'
         id: image
         run: echo "version=$ImageOS-$ImageVersion" >> "$GITHUB_OUTPUT"
-      - name: Cache FFmpeg packages
+      - name: Cache FFmpeg (scripts/ci-ffmpeg.sh installs them)
         if: steps.changes.outputs.code == 'true'
-        id: ffmpeg-debs
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: ~/ffmpeg-debs
-          key: ffmpeg-debs-${{ steps.image.outputs.version }}
-      - name: Install FFmpeg (reference import checks video with FFprobe)
-        if: steps.changes.outputs.code == 'true'
-        env:
-          CACHE_HIT: ${{ steps.ffmpeg-debs.outputs.cache-hit }}
-        run: |
-          if [ "$CACHE_HIT" != true ]; then
-            sudo apt-get update
-            sudo apt-get install -y --no-install-recommends --download-only ffmpeg
-            mkdir -p ~/ffmpeg-debs && cp /var/cache/apt/archives/*.deb ~/ffmpeg-debs/
-          fi
-          # dpkg, not apt-get: apt-get takes the same version from the mirror even when the .deb is here (62 MB, 6 min on #281).
-          # A newer runner image can refuse the cached versions; then install from the mirror.
-          sudo dpkg -i ~/ffmpeg-debs/*.deb ||
-            { sudo apt-get update && sudo apt-get install -y --fix-broken --no-install-recommends ffmpeg; }
-          ffprobe -version | head -1
+          path: ~/ffmpeg
+          key: ffmpeg-programs-${{ steps.image.outputs.version }}
       # A service container takes no init command, so the private test bucket is made with the mc inside it.
       - name: Create the MinIO test bucket
         if: steps.changes.outputs.code == 'true'
         env:
           MINIO_CONTAINER: ${{ job.services.minio.id }}
         run: docker exec "$MINIO_CONTAINER" sh -c 'mc alias set ci http://127.0.0.1:9000 "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD" && mc mb ci/platform-test'
-      - name: Fast checks (docs-only change)
-        if: steps.changes.outputs.code != 'true'
-        run: scripts/check.sh fast
-      - name: Go gate (fast checks, sqlc, gitleaks, go test)
+      - name: Go gate (go test, one shard)
         if: steps.changes.outputs.code == 'true'
         run: scripts/check.sh go
         env:
-          GO_SHARD: ${{ matrix.shard }}/5
-          GOTESTFLAGS: -race -timeout 30m # internal/api under -race passed the 10 min default at #56 and 20 min at #178
+          GO_SHARD: ${{ matrix.shard }}/8
+          GOTESTFLAGS: -race -timeout 4m # the shard's budget: past it, make the slow tests faster or add a shard
 
   web:
     runs-on: ubuntu-24.04
@@ -123,7 +118,7 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 2 # a pull request checks out its merge commit; HEAD^1 is the base it merges into
-      # A pull request that changes only Markdown runs the fast checks (docs are English, skills lock) and nothing else.
+      # A pull request that changes only Markdown runs the fast checks (docs are English, skills lock), in the web job, and nothing else.
       - name: Changed code?
         id: changes
         env:
@@ -141,23 +136,26 @@ jobs:
           node-version: 26
           cache: npm
           cache-dependency-path: web/package-lock.json
-      - name: Web gate (generated client, TypeScript, ESLint, Vitest, build)
+      - name: Fast checks (docs-only change)
+        if: steps.changes.outputs.code != 'true'
+        run: scripts/check.sh fast
+      - name: Web gate (fast checks, sqlc, gitleaks, generated client, TypeScript, ESLint, Vitest, build)
         if: steps.changes.outputs.code == 'true'
         run: scripts/check.sh web
 
-  # One job per Playwright group (web/playwright.config.ts), each against its own empty database: the whole chain took
-  # about 19 min at #210, the longest group should stay under 10.
+  # A few Playwright groups (web/playwright.config.ts) per job, each group against its own empty database. Two long groups
+  # fill the runner's four cores; put a long one with a short one, and a group that seeds with another that does.
   e2e:
-    name: e2e (${{ matrix.group }})
+    name: e2e (${{ matrix.groups }})
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 25 # a new runner image on a slow Ubuntu mirror needs up to 19 for FFmpeg; the tests have their own budgets
     strategy:
       fail-fast: false # every group reports, so one red run shows every failing group
       matrix:
-        group: [admin, theme, pilot, library, campaign, production, video, publication, views, journey]
+        groups: [theme+scene, admin+pilot, publication+layout, campaign+auto, overview+production, journey+library, approval+character, shell+team, video+regeneration, takes+cost, views+unsaved]
     services:
       postgres:
-        image: postgres:18
+        image: postgres:18 # data in memory (--tmpfs): the tests truncate, commit and migrate all the time, and disk syncs buy them nothing
         env:
           POSTGRES_USER: platform
           POSTGRES_PASSWORD: platform
@@ -165,6 +163,7 @@ jobs:
         ports:
           - 5432:5432
         options: >-
+          --tmpfs /var/lib/postgresql
           --health-cmd "pg_isready -U platform -d platform_test"
           --health-interval 2s --health-timeout 3s --health-retries 30
     env:
@@ -175,7 +174,7 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 2 # a pull request checks out its merge commit; HEAD^1 is the base it merges into
-      # A pull request that changes only Markdown runs the fast checks (docs are English, skills lock) and nothing else.
+      # A pull request that changes only Markdown runs the fast checks (docs are English, skills lock), in the web job, and nothing else.
       - name: Changed code?
         id: changes
         env:
@@ -185,43 +184,42 @@ jobs:
           if [ "$EVENT" = pull_request ] && ! git diff --name-only HEAD^1 HEAD | grep -qv '\.md$'; then code=false; fi
           echo "code=$code" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        if: steps.changes.outputs.code == 'true'
         with:
           go-version-file: go.mod
+          cache: false # the next step has its own
+      - name: Cache Go modules and the e2e build
+        if: steps.changes.outputs.code == 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+          key: go-e2e-${{ runner.os }}-${{ hashFiles('go.mod', 'go.sum') }}
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         if: steps.changes.outputs.code == 'true'
         with:
           node-version: 26
-          cache: npm
-          cache-dependency-path: web/package-lock.json
-      # The Ubuntu mirror has served FFmpeg at 55 kB/s (19 min), so its packages are cached.
-      # Keyed on the runner image: a newer image refuses the cached .debs, and a fixed key never refreshed, so every
+      # npm ci takes 11 s in every job; the lockfile decides node_modules, and the web job still installs from it.
+      - name: Cache node_modules
+        if: steps.changes.outputs.code == 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: web/node_modules
+          key: node-modules-${{ runner.os }}-node26-${{ hashFiles('web/package-lock.json') }}
+      # The Ubuntu mirror has served FFmpeg at 55 kB/s (19 min), so FFmpeg is cached.
+      # Keyed on the runner image: a newer image may have other libraries, and a fixed key never refreshed, so every
       # job fell back to the mirror (5 min at 204 kB/s on #236).
       - name: Runner image
         if: steps.changes.outputs.code == 'true'
         id: image
         run: echo "version=$ImageOS-$ImageVersion" >> "$GITHUB_OUTPUT"
-      - name: Cache FFmpeg packages
+      - name: Cache FFmpeg (scripts/ci-ffmpeg.sh installs them)
         if: steps.changes.outputs.code == 'true'
-        id: ffmpeg-debs
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: ~/ffmpeg-debs
-          key: ffmpeg-debs-${{ steps.image.outputs.version }}
-      - name: Install FFmpeg (reference import checks video with FFprobe)
-        if: steps.changes.outputs.code == 'true'
-        env:
-          CACHE_HIT: ${{ steps.ffmpeg-debs.outputs.cache-hit }}
-        run: |
-          if [ "$CACHE_HIT" != true ]; then
-            sudo apt-get update
-            sudo apt-get install -y --no-install-recommends --download-only ffmpeg
-            mkdir -p ~/ffmpeg-debs && cp /var/cache/apt/archives/*.deb ~/ffmpeg-debs/
-          fi
-          # dpkg, not apt-get: apt-get takes the same version from the mirror even when the .deb is here (62 MB, 6 min on #281).
-          # A newer runner image can refuse the cached versions; then install from the mirror.
-          sudo dpkg -i ~/ffmpeg-debs/*.deb ||
-            { sudo apt-get update && sudo apt-get install -y --fix-broken --no-install-recommends ffmpeg; }
-          ffprobe -version | head -1
+          path: ~/ffmpeg
+          key: ffmpeg-programs-${{ steps.image.outputs.version }}
       # A warm job takes Chromium from this cache instead of the Playwright CDN; the browser revision follows the version.
       - name: Playwright version
         if: steps.changes.outputs.code == 'true'
@@ -235,17 +233,17 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ms-playwright
-          key: playwright-chromium-ubuntu-24.04-${{ steps.playwright.outputs.version }}
-      - name: Playwright and axe, one group
+          key: playwright-chromium-shell-ubuntu-24.04-${{ steps.playwright.outputs.version }}
+      - name: Playwright and axe, the job's groups
         if: steps.changes.outputs.code == 'true'
         run: scripts/check.sh e2e
         env:
-          E2E_GROUP: ${{ matrix.group }}
+          E2E_GROUPS: ${{ matrix.groups }}
       - name: Playwright report
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: playwright-report-${{ matrix.group }}
+          name: playwright-report-${{ matrix.groups }}
           path: |
             web/playwright-report/
             web/test-results/
@@ -255,9 +253,10 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: playwright-traces-${{ matrix.group }}
+          name: playwright-traces-${{ matrix.groups }}
           path: |
             web/test-results/**/trace.zip
+            web/test-results/**/*.png
             web/test-results/**/error-context.md
           if-no-files-found: ignore
           retention-days: 7
