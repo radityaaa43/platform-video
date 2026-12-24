@@ -5,7 +5,7 @@ import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { characterEnv as serverEnv } from "../playwright.config";
+import { sceneEnv as serverEnv } from "../playwright.config";
 
 // Runs after products-skus.spec.ts (files run alphabetically, one worker): Brand Katalog exists with its Account
 // Manager and Client Viewer.

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The one quality gate, run by CI and by developers. `scripts/check.sh fast` skips Docker and
 # PostgreSQL; the pre-commit hook uses it. CI runs `web`, `go` in shards (GO_SHARD=k/n runs every n-th internal/api test
-# from the k-th) and `e2e` in jobs of one or two Playwright groups (E2E_GROUPS=a+b, see web/e2e/README.md), all in
+# from the k-th) and `e2e` in jobs of a few Playwright groups (E2E_GROUPS=a+b, see web/e2e/README.md), all in
 # parallel; no argument runs everything. A shard or group job skips the checks CI's web job has already run once.
 set -euo pipefail
 cd "$(dirname "$0")/.."

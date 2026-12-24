@@ -5,7 +5,7 @@
 # Prints "#<pr> ci=<conclusions> state=<state>". Usage: scripts/merge-when-green.sh <pr> [first-wait-seconds]
 set -euo pipefail
 pr=${1:?usage: scripts/merge-when-green.sh <pr> [first-wait-seconds]}
-sleep "${2:-180}" # checks appear a little after a push
+sleep "${2:-60}" # checks appear a little after a push
 
 checks() { gh pr view "$pr" --json statusCheckRollup -q "$1" 2>/dev/null || true; }
 while :; do
@@ -14,7 +14,7 @@ while :; do
 		[ -n "$(checks '.statusCheckRollup[0].conclusion')" ]; do
 		# A closed pull request never gets checks: stop instead of waiting forever (#239 on 2026-12-21).
 		[ "$(gh pr view "$pr" --json state -q .state)" = OPEN ] || { result=NOT_OPEN; break 2; }
-		sleep 60
+		sleep 20
 	done
 	result=$(checks '[.statusCheckRollup[].conclusion]|unique|join(",")')
 	[ "$result" = SUCCESS ] || break
@@ -24,6 +24,6 @@ while :; do
 		break
 	fi
 	gh pr update-branch "$pr" >/dev/null || { result=CONFLICT; break; }
-	sleep 180
+	sleep 60
 done
 echo "#$pr ci=$result state=$(gh pr view "$pr" --json state -q .state)"

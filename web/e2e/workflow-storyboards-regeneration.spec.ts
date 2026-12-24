@@ -2,7 +2,7 @@ import { expect, test, type Browser, type Page } from "@playwright/test";
 import { expectNoAxeViolations } from "./axe";
 import { join } from "node:path";
 
-import { takesEnv as serverEnv } from "../playwright.config";
+import { regenerationEnv as serverEnv } from "../playwright.config";
 
 // Runs after workflow-storyboards-lock.spec.ts (files run alphabetically, one worker): Variant 1 of the Ad
 // "Serum Rose lembap 14 hari" is locked and its 22 Render Jobs are done, so every voice-over Shot has used 1 of its 2

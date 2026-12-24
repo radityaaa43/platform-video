@@ -56,6 +56,8 @@ export const approvalEnv = groupEnv("approval", 1600);
 export const layoutEnv = groupEnv("layout", 1700);
 export const unsavedEnv = groupEnv("unsaved", 1800);
 export const autoEnv = groupEnv("auto", 1900);
+export const sceneEnv = groupEnv("scene", 2000);
+export const regenerationEnv = groupEnv("regeneration", 2100);
 
 type Env = typeof serverEnv;
 
@@ -85,8 +87,9 @@ const groups: { name: string; env: Env; seed?: string; specs: string[]; independ
     name: "character",
     env: characterEnv,
     seed: "character",
-    specs: ["scene-library", "voice-character-library", "voice-character-lip-sync", "voice-character-studies"],
+    specs: ["voice-character-library", "voice-character-lip-sync", "voice-character-studies"],
   },
+  { name: "scene", env: sceneEnv, seed: "character", specs: ["scene-library"] },
   { name: "campaign", env: campaignEnv, seed: "campaign", specs: ["workflow-campaign", "workflow-storyboard", "workflow-video-versions-accounts"] },
   {
     name: "overview",
@@ -98,7 +101,8 @@ const groups: { name: string; env: Env; seed?: string; specs: string[]; independ
     ],
   },
   { name: "production", env: productionEnv, seed: "production", specs: ["workflow-storyboards-lock"] },
-  { name: "takes", env: takesEnv, seed: "video", specs: ["workflow-storyboards-regeneration", "workflow-take-qc"] },
+  { name: "regeneration", env: regenerationEnv, seed: "video", specs: ["workflow-storyboards-regeneration"] },
+  { name: "takes", env: takesEnv, seed: "video", specs: ["workflow-take-qc"] },
   { name: "cost", env: costEnv, seed: "video", specs: ["workflow-storyboards-production-cost"] },
   { name: "video", env: videoEnv, seed: "video", specs: ["workflow-video-version", "workflow-video-versions-final-qc"] },
   { name: "approval", env: approvalEnv, seed: "approval", specs: ["workflow-video-versions-packages", "workflow-z-approval-portal"] },
@@ -160,7 +164,7 @@ export default defineConfig({
   // CI's budget per e2e job, so that CI ends within about 2.5 minutes. A job that runs past it fails (e2e/budget-reporter.ts says
   // so); split its groups as e2e/README.md describes, never raise this.
   globalTimeout: process.env.CI ? 3 * 60_000 : 0,
-  workers: process.env.CI ? 2 : 1, // a CI job runs two groups at once; inside a group the specs are a chain on one database
+  workers: process.env.CI ? 3 : 1, // a CI job runs its groups at once; inside a group the specs are a chain on one database
   reporter: process.env.CI ? [["list"], ["html", { open: "never" }], ["./e2e/budget-reporter.ts"]] : "list",
   use: { trace: "retain-on-failure", locale: "id-ID" },
   // A project's servers start only when the project, or one that depends on it, is selected.

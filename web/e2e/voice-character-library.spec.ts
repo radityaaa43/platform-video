@@ -288,7 +288,7 @@ test("an Account Manager builds a Voice and a Character, passes the five checks 
     await dialog.getByRole("radio", { name: "Voice (suara)" }).click();
     await dialog.getByLabel("Nama Voice").click();
     await expect(m.getByRole("option", { name: "Nadia Indonesia" })).toHaveCount(0); // the Brand's own Voice needs no grant
-    await m.getByRole("option", { name: "Suara Agency" }).click(); // made by rights.spec.ts
+    await m.getByRole("option", { name: "Suara Agency" }).click(); // made by character.setup.ts
     await expect(m.getByRole("listbox")).toBeHidden();
     await dialog.getByLabel("Lingkup izin").fill("Iklan skincare");
     await dialog.getByLabel("Berlaku mulai").fill("2020-01-01T00:00");
