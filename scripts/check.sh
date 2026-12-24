@@ -75,7 +75,8 @@ if webJob || e2eJob; then
 	step "web dependencies"
 	build=
 	if e2eJob; then go build ./cmd/... ./internal/testdb/e2edb & build=$!; fi # Playwright starts them with go run
-	(cd web && npm ci --no-audit --no-fund)
+	# An e2e job in CI may have node_modules from the cache, keyed on the lockfile.
+	[ -n "${CI:-}" ] && e2eJob && [ -d web/node_modules ] || (cd web && npm ci --no-audit --no-fund)
 fi
 if webJob; then
 	step "generated API client matches api/openapi.yaml"
