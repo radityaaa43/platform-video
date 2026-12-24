@@ -102,20 +102,12 @@ if goJob; then
 		go test $flags ./...
 	else
 		api=github.com/radityaaa43/platform-video/internal/api
-		names=$(go test $flags -list . "$api" | grep '^Test')
+		# In source order, not by name: the slow tests share files, so taking every n-th spreads them over the shards.
+		# One process per shard: FFmpeg already uses every core, and three at once ran the tests into their own timeouts.
+		tests=$(go test $flags -list . "$api" | grep '^Test' | awk -v k="$k" -v n="$n" '(NR - 1) % n == k - 1' | paste -sd'|')
+		[ -n "$tests" ] || { echo "shard $shard selected no internal/api test"; exit 1; }
 		[ -z "$ffmpeg" ] || wait "$ffmpeg"
-		# The tests run one after another, so a shard runs three processes at once, each with its own databases. Each takes every
-		# n-th test in source order, not by name: the slow tests share files, so that spreads them.
-		pids=()
-		for p in 1 2 3; do
-			tests=$(echo "$names" | awk -v i="$(((k - 1) * 3 + p - 1))" -v n="$((n * 3))" '(NR - 1) % n == i' | paste -sd'|')
-			[ -n "$tests" ] || { echo "shard $shard, process $p selected no internal/api test"; exit 1; }
-			TEST_DB_SUFFIX="${TEST_DB_SUFFIX:-}_p$p" go test $flags -run "^($tests)\$" "$api" &
-			pids+=($!)
-		done
-		failed=
-		for pid in "${pids[@]}"; do wait "$pid" || failed=1; done
-		[ -z "$failed" ] || exit 1
+		go test $flags -run "^($tests)\$" "$api"
 		if [ "$k" = 1 ]; then go test $flags $(go list ./... | grep -vx "$api"); fi
 	fi
 fi
