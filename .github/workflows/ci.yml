@@ -15,6 +15,9 @@ concurrency:
 jobs:
   # CI should take about 2.5 minutes, so every job should; the account runs 20 jobs at once,
   # shared with its other repositories: past that, jobs queue.
+  # A push to main runs one Go shard, one Playwright group and the web job: scripts/merge-when-green.sh merges only a pull
+  # request that holds the current main, so the merge is the tree its checks passed on. The run is a smoke test, and it
+  # saves the caches, which pull requests can read only from main.
   go:
     name: go (${{ matrix.shard }}/8)
     runs-on: ubuntu-24.04
@@ -22,7 +25,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8] # internal/api is nearly all of go test; scripts/check.sh splits its tests by GO_SHARD
+        shard: ${{ fromJSON(github.event_name == 'push' && '[1]' || '[1, 2, 3, 4, 5, 6, 7, 8]') }} # internal/api is nearly all of go test; scripts/check.sh splits its tests by GO_SHARD
     services:
       postgres:
         image: postgres:18 # data in memory (--tmpfs): the tests truncate, commit and migrate all the time, and disk syncs buy them nothing
@@ -60,14 +63,14 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 2 # a pull request checks out its merge commit; HEAD^1 is the base it merges into
-      # A pull request that changes only Markdown runs the fast checks (docs are English, skills lock), in the web job, and nothing else.
+      # A pull request that changes only Markdown or web/ needs no Go test: none reads web/.
       - name: Changed code?
         id: changes
         env:
           EVENT: ${{ github.event_name }}
         run: |
           code=true
-          if [ "$EVENT" = pull_request ] && ! git diff --name-only HEAD^1 HEAD | grep -qv '\.md$'; then code=false; fi
+          if [ "$EVENT" = pull_request ] && ! git diff --no-renames --name-only HEAD^1 HEAD | grep -qvE '\.md$|^web/'; then code=false; fi
           echo "code=$code" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         if: steps.changes.outputs.code == 'true'
@@ -152,7 +155,7 @@ jobs:
     strategy:
       fail-fast: false # every group reports, so one red run shows every failing group
       matrix:
-        groups: [theme+scene, admin+pilot, publication+layout, campaign+auto, overview+production, journey+library, approval+character, shell+team, video+regeneration, takes+cost, views+unsaved]
+        groups: ${{ fromJSON(github.event_name == 'push' && '["pilot"]' || '["theme+regeneration+production+cost", "admin+pilot", "journey+video", "publication+team+layout", "library+campaign", "overview+character", "takes+auto+scene", "views+approval", "shell+unsaved"]') }}
     services:
       postgres:
         image: postgres:18 # data in memory (--tmpfs): the tests truncate, commit and migrate all the time, and disk syncs buy them nothing
