@@ -164,7 +164,8 @@ export default defineConfig({
   // CI's budget per e2e job, so that CI ends within about 2.5 minutes. A job that runs past it fails (e2e/budget-reporter.ts says
   // so); split its groups as e2e/README.md describes, never raise this.
   globalTimeout: process.env.CI ? 3 * 60_000 : 0,
-  workers: process.env.CI ? 3 : 1, // a CI job runs its groups at once; inside a group the specs are a chain on one database
+  // A CI job runs two groups at once, theme three of its tests; inside another group the specs are a chain on one database.
+  workers: !process.env.CI ? 1 : process.env.E2E_GROUPS === "theme" ? 3 : 2,
   reporter: process.env.CI ? [["list"], ["html", { open: "never" }], ["./e2e/budget-reporter.ts"]] : "list",
   use: { trace: "retain-on-failure", locale: "id-ID" },
   // A project's servers start only when the project, or one that depends on it, is selected.

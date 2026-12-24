@@ -88,30 +88,12 @@ jobs:
         if: steps.changes.outputs.code == 'true'
         id: image
         run: echo "version=$ImageOS-$ImageVersion" >> "$GITHUB_OUTPUT"
-      - name: Cache FFmpeg packages
+      - name: Cache FFmpeg packages (scripts/ci-ffmpeg.sh installs them)
         if: steps.changes.outputs.code == 'true'
-        id: ffmpeg-debs
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/ffmpeg-debs
           key: ffmpeg-debs-${{ steps.image.outputs.version }}
-      - name: Install FFmpeg (reference import checks video with FFprobe)
-        if: steps.changes.outputs.code == 'true'
-        env:
-          CACHE_HIT: ${{ steps.ffmpeg-debs.outputs.cache-hit }}
-        run: |
-          if [ "$CACHE_HIT" != true ]; then
-            sudo apt-get update
-            sudo apt-get install -y --no-install-recommends --download-only ffmpeg
-            mkdir -p ~/ffmpeg-debs && cp /var/cache/apt/archives/*.deb ~/ffmpeg-debs/
-          fi
-          # dpkg, not apt-get: apt-get takes the same version from the mirror even when the .deb is here (62 MB, 6 min on #281).
-          # A newer runner image can refuse the cached versions; then install from the mirror.
-          # Nobody reads man pages here, and a lost runner loses the install anyway: skip the index and the fsyncs.
-          sudo rm -f /var/lib/man-db/auto-update
-          sudo dpkg --force-unsafe-io -i ~/ffmpeg-debs/*.deb ||
-            { sudo apt-get update && sudo apt-get install -y --fix-broken --no-install-recommends ffmpeg; }
-          ffprobe -version | head -1
       # A service container takes no init command, so the private test bucket is made with the mc inside it.
       - name: Create the MinIO test bucket
         if: steps.changes.outputs.code == 'true'
@@ -167,7 +149,7 @@ jobs:
     strategy:
       fail-fast: false # every group reports, so one red run shows every failing group
       matrix:
-        groups: [admin+pilot, theme, journey+scene+layout, takes+team, overview+regeneration, publication+auto, campaign+unsaved, views+production, video+cost, approval+shell, library+character]
+        groups: [admin+pilot, theme, journey+layout, takes+unsaved, overview+regeneration, publication+production, campaign+scene+auto, views+cost, video+library, approval+character, team+shell]
     services:
       postgres:
         image: postgres:18
@@ -222,30 +204,12 @@ jobs:
         if: steps.changes.outputs.code == 'true'
         id: image
         run: echo "version=$ImageOS-$ImageVersion" >> "$GITHUB_OUTPUT"
-      - name: Cache FFmpeg packages
+      - name: Cache FFmpeg packages (scripts/ci-ffmpeg.sh installs them)
         if: steps.changes.outputs.code == 'true'
-        id: ffmpeg-debs
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/ffmpeg-debs
           key: ffmpeg-debs-${{ steps.image.outputs.version }}
-      - name: Install FFmpeg (reference import checks video with FFprobe)
-        if: steps.changes.outputs.code == 'true'
-        env:
-          CACHE_HIT: ${{ steps.ffmpeg-debs.outputs.cache-hit }}
-        run: |
-          if [ "$CACHE_HIT" != true ]; then
-            sudo apt-get update
-            sudo apt-get install -y --no-install-recommends --download-only ffmpeg
-            mkdir -p ~/ffmpeg-debs && cp /var/cache/apt/archives/*.deb ~/ffmpeg-debs/
-          fi
-          # dpkg, not apt-get: apt-get takes the same version from the mirror even when the .deb is here (62 MB, 6 min on #281).
-          # A newer runner image can refuse the cached versions; then install from the mirror.
-          # Nobody reads man pages here, and a lost runner loses the install anyway: skip the index and the fsyncs.
-          sudo rm -f /var/lib/man-db/auto-update
-          sudo dpkg --force-unsafe-io -i ~/ffmpeg-debs/*.deb ||
-            { sudo apt-get update && sudo apt-get install -y --fix-broken --no-install-recommends ffmpeg; }
-          ffprobe -version | head -1
       # A warm job takes Chromium from this cache instead of the Playwright CDN; the browser revision follows the version.
       - name: Playwright version
         if: steps.changes.outputs.code == 'true'

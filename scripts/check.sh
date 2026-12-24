@@ -66,9 +66,14 @@ if [ -z "$part" ]; then
 		git /repo --no-banner --redact
 fi
 
+# The tests need FFmpeg; CI installs it while npm and the compiler work, and the steps that need it wait for it.
+ffmpeg=
+if [ -n "${CI:-}" ] && [ "$mode" != web ]; then scripts/ci-ffmpeg.sh & ffmpeg=$!; fi
+
 if webJob || e2eJob; then
 	step "web dependencies"
-	if e2eJob; then go build ./cmd/... ./internal/testdb/e2edb & fi # compiled while npm works; Playwright starts them with go run
+	build=
+	if e2eJob; then go build ./cmd/... ./internal/testdb/e2edb & build=$!; fi # Playwright starts them with go run
 	(cd web && npm ci --no-audit --no-fund)
 fi
 if webJob; then
@@ -83,7 +88,7 @@ fi
 if webJob || e2eJob; then
 	step "web: Vite build"
 	(cd web && npm run --silent build)
-	wait # the Go build above
+	[ -z "$build" ] || wait "$build"
 fi
 
 export TEST_DATABASE_URL="${TEST_DATABASE_URL:-postgres://platform:platform@127.0.0.1:5432/platform_test?sslmode=disable}"
@@ -95,14 +100,17 @@ if goJob; then
 		go test $flags ./...
 	else
 		api=github.com/radityaaa43/platform-video/internal/api
-		tests=$(go test $flags -list . "$api" | grep '^Test' | sort | awk -v k="$k" -v n="$n" '(NR - 1) % n == k - 1' | paste -sd'|')
+		# In source order, not by name: the slow tests share files, so taking every n-th spreads them over the shards.
+		tests=$(go test $flags -list . "$api" | grep '^Test' | awk -v k="$k" -v n="$n" '(NR - 1) % n == k - 1' | paste -sd'|')
 		[ -n "$tests" ] || { echo "shard $shard selected no internal/api test"; exit 1; }
+		[ -z "$ffmpeg" ] || wait "$ffmpeg"
 		go test $flags -run "^($tests)\$" "$api"
 		if [ "$k" = 1 ]; then go test $flags $(go list ./... | grep -vx "$api"); fi
 	fi
 fi
 
 if e2eJob; then
+	[ -z "$ffmpeg" ] || wait "$ffmpeg"
 	step "Playwright and axe (web/e2e against the Go API serving web/dist), groups ${E2E_GROUPS:-all}"
 	(
 		cd web
