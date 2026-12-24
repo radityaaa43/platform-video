@@ -164,6 +164,8 @@ export default defineConfig({
   // CI's budget per e2e job, above the 2.5 minutes a whole job should take, to leave room for a slow runner. A job that runs past it fails (e2e/budget-reporter.ts says
   // so); split its groups as e2e/README.md describes, never raise this.
   globalTimeout: process.env.CI ? 3 * 60_000 : 0,
+  // The longest tests walk through a whole page and take up to 30 s on a slow runner; each expect still has its own 5 s.
+  timeout: 60_000,
   // A CI job runs up to three groups (or tests of theme) at once; inside another group the specs are a chain on one database.
   // Every test of a project without a seed runs before any seeded group starts, so in ci.yml pair the seedless groups with each other.
   workers: process.env.CI ? 3 : 1,
