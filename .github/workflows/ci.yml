@@ -70,7 +70,7 @@ jobs:
           EVENT: ${{ github.event_name }}
         run: |
           code=true
-          if [ "$EVENT" = pull_request ] && ! git diff --name-only HEAD^1 HEAD | grep -qvE '\.md$|^web/'; then code=false; fi
+          if [ "$EVENT" = pull_request ] && ! git diff --no-renames --name-only HEAD^1 HEAD | grep -qvE '\.md$|^web/'; then code=false; fi
           echo "code=$code" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         if: steps.changes.outputs.code == 'true'
