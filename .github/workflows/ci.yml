@@ -13,15 +13,16 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # CI should take about 2.5 minutes, so every job should; no more than 20 jobs run at once on this plan.
+  # CI should take about 2.5 minutes, so every job should; the account runs 20 jobs at once,
+  # shared with its other repositories: past that, jobs queue.
   go:
-    name: go (${{ matrix.shard }}/8)
+    name: go (${{ matrix.shard }}/5)
     runs-on: ubuntu-24.04
     timeout-minutes: 25 # a new runner image on a slow Ubuntu mirror needs up to 19 for FFmpeg; the tests have their own budgets
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8] # internal/api is nearly all of go test; scripts/check.sh splits its tests by GO_SHARD
+        shard: [1, 2, 3, 4, 5] # internal/api is nearly all of go test; scripts/check.sh splits its tests by GO_SHARD
     services:
       postgres:
         image: postgres:18
@@ -105,7 +106,7 @@ jobs:
         if: steps.changes.outputs.code == 'true'
         run: scripts/check.sh go
         env:
-          GO_SHARD: ${{ matrix.shard }}/8
+          GO_SHARD: ${{ matrix.shard }}/5
           GOTESTFLAGS: -race -timeout 4m # the shard's budget: past it, make the slow tests faster or add a shard
 
   web:
@@ -150,7 +151,7 @@ jobs:
     strategy:
       fail-fast: false # every group reports, so one red run shows every failing group
       matrix:
-        groups: [theme+scene, shell+layout, publication+regeneration, campaign+auto, approval+pilot, journey+unsaved, overview+cost, admin+production, team+views, takes+video, library+character]
+        groups: [theme+scene, admin+pilot, publication+layout, campaign+auto, overview+production, journey+library, approval+character, shell+team, video+regeneration, takes+cost, views+unsaved]
     services:
       postgres:
         image: postgres:18
