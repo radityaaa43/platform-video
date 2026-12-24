@@ -166,9 +166,9 @@ export default defineConfig({
   globalTimeout: process.env.CI ? 3 * 60_000 : 0,
   // The longest tests walk through a whole page and take up to 30 s on a slow runner; each expect still has its own 5 s.
   timeout: 60_000,
-  // A CI job runs up to three groups (or tests of theme) at once; inside another group the specs are a chain on one database.
+  // A CI job runs two groups at once, and the theme job three tests; inside another group the specs are a chain on one database.
   // Every test of a project without a seed runs before any seeded group starts, so in ci.yml pair the seedless groups with each other.
-  workers: process.env.CI ? 3 : 1,
+  workers: !process.env.CI ? 1 : process.env.E2E_GROUPS?.startsWith("theme") ? 3 : 2,
   reporter: process.env.CI ? [["list"], ["html", { open: "never" }], ["./e2e/budget-reporter.ts"]] : "list",
   // The trace leaves out its screencast, which costs every passing test CPU time; a failed test gets a screenshot instead.
   use: { trace: { mode: "retain-on-failure", screenshots: false }, screenshot: "only-on-failure", locale: "id-ID" },

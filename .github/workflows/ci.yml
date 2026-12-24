@@ -152,7 +152,7 @@ jobs:
     strategy:
       fail-fast: false # every group reports, so one red run shows every failing group
       matrix:
-        groups: [theme+scene, admin+pilot, journey+auto+team, campaign+layout+shell, publication+production+library, overview+approval+character, video+takes+cost, views+unsaved+regeneration]
+        groups: [theme+scene, admin+pilot, publication+layout, campaign+auto, overview+production, journey+library, approval+character, shell+team, video+regeneration, takes+cost, views+unsaved]
     services:
       postgres:
         image: postgres:18 # data in memory (--tmpfs): the tests truncate, commit and migrate all the time, and disk syncs buy them nothing
