@@ -5,7 +5,7 @@ import { join } from "node:path";
 
 import { expect, test, type Page } from "@playwright/test";
 
-import { serverEnv } from "../playwright.config";
+import { shellEnv as serverEnv } from "../playwright.config";
 import { expectNoAxeViolations } from "./axe";
 
 // Purge of a whole Brand (#171). It runs after the Video Version Purge spec (files run alphabetically, one worker). It makes its own Client

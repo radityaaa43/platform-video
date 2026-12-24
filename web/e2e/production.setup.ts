@@ -1,6 +1,6 @@
 import { test as setup } from "@playwright/test";
 
-import { productionEnv } from "../playwright.config";
+import { seedEnv } from "../playwright.config";
 import { recordAccount, seedKatalog, serumRose } from "./seed";
 
 // What the library group's specs leave for production: Brand Katalog with its Account Manager, Client Viewer and Editor,
@@ -8,7 +8,8 @@ import { recordAccount, seedKatalog, serumRose } from "./seed";
 // workflow-campaign.spec.ts edits it. The QC Reviewer is invited by this group's specs.
 setup("Brand Katalog has its people, catalog, accounts and Campaign", async ({ browser }) => {
   setup.setTimeout(120_000);
-  const k = await seedKatalog(browser, productionEnv, [
+  const env = seedEnv(setup.info().project.name);
+  const k = await seedKatalog(browser, env, [
     ["manager@katalog.test", "account_manager"],
     ["viewer@katalog.test", "client_viewer"],
     ["editor@katalog.test", "editor"],

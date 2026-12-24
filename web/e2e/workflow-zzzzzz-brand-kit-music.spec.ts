@@ -5,7 +5,7 @@ import { join } from "node:path";
 
 import { expect, test, type Page } from "@playwright/test";
 
-import { campaignEnv as serverEnv } from "../playwright.config";
+import { overviewEnv as serverEnv } from "../playwright.config";
 import { expectNoAxeViolations } from "./axe";
 
 // Brand Kit music (#201). It runs last in the campaign group (files run alphabetically, one worker), where no Video Version is

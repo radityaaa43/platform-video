@@ -2,7 +2,7 @@ import { join } from "node:path";
 
 import { expect, test, type Page } from "@playwright/test";
 
-import { serverEnv } from "../playwright.config";
+import { shellEnv as serverEnv } from "../playwright.config";
 import { expectNoAxeViolations } from "./axe";
 import { adminEmail, call, signIn } from "./seed";
 

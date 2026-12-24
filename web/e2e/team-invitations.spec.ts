@@ -1,7 +1,7 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { expectNoAxeViolations } from "./axe";
 
-import { serverEnv } from "../playwright.config";
+import { teamEnv as serverEnv } from "../playwright.config";
 
 // Runs after pilot-shape.spec.ts (files run alphabetically, one worker): the Agency Admin exists by now.
 const adminEmail = "admin@agency.test";

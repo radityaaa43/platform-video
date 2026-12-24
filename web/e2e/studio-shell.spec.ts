@@ -2,7 +2,7 @@ import { join } from "node:path";
 
 import { expect, test, type Browser, type Page } from "@playwright/test";
 
-import { serverEnv } from "../playwright.config";
+import { shellEnv as serverEnv } from "../playwright.config";
 import { expectNoAxeViolations } from "./axe";
 
 // Runs after settings-brand-mandate.spec.ts (files run alphabetically, one worker): the Agency Admin exists.

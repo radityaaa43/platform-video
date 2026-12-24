@@ -1,6 +1,6 @@
 import { test as setup } from "@playwright/test";
 
-import { journeyEnv } from "../playwright.config";
+import { seedEnv } from "../playwright.config";
 import { call, recordAccount, seedKatalog } from "./seed";
 
 // What the specs before workflow-zzz-acceptance.spec.ts leave for it: Brand Katalog with its Account Manager, Editor,
@@ -8,8 +8,9 @@ import { call, recordAccount, seedKatalog } from "./seed";
 // @brand.instagram connected through the (fake) Instagram login.
 setup("Brand Katalog has its people, an authorized approver, an Approved Claim and three accounts", async ({ browser }) => {
   setup.setTimeout(120_000);
+  const env = seedEnv(setup.info().project.name);
   const approverEmail = "approver@katalog.test";
-  const k = await seedKatalog(browser, journeyEnv, [
+  const k = await seedKatalog(browser, env, [
     ["manager@katalog.test", "account_manager"],
     ["editor@katalog.test", "editor"],
     ["qc@katalog.test", "qc_reviewer"],

@@ -40,6 +40,9 @@ export async function signIn(browser: Browser, env: Env, email: string): Promise
 
 type File = { name: string; mimeType: string; buffer: Buffer };
 
+/** Brings every Publication Intent scheduled within ten minutes forward to now, so a spec sees the Publisher act without waiting out the clock. */
+export const makeDue = (env: Env) => execFileSync("go", ["run", "./internal/testdb/e2edb", "make-due"], { cwd: "..", env: { ...process.env, ...env } });
+
 /** Calls the JSON API as `p`; `multipart` sends its text fields before its file, as the API asks. */
 export async function call<T = unknown>(p: Person, method: string, path: string, body?: { data?: unknown; multipart?: Record<string, string | number | File> }): Promise<T> {
   const res = await p.page.request.fetch(`/api/v1${path}`, {
@@ -123,13 +126,10 @@ async function roseLipstick(p: Person, brandId: number) {
 
 /**
  * For a group whose Agency Admin already exists: Client "Mitra Katalog" with Brand Katalog, its Editor
- * editor@katalog.test and Rose Lipstick / Rose 02 with rose-02.png. Makes nothing when Mitra Katalog exists, so a retried
- * worker can run it again.
+ * editor@katalog.test and Rose Lipstick / Rose 02 with rose-02.png.
  */
 export async function seedKatalogEditor(browser: Browser, env: Env) {
   const admin = await signIn(browser, env, adminEmail);
-  const { clients } = await call<{ clients: { name: string }[] }>(admin, "GET", "/clients");
-  if (clients.some((c) => c.name === "Mitra Katalog")) return;
   const client = await call<{ id: number }>(admin, "POST", "/clients", { data: { name: "Mitra Katalog" } });
   const { id: brandId } = await call<{ id: number }>(admin, "POST", `/clients/${client.id}/brands`, { data: { name: "Brand Katalog" } });
   await invite(browser, admin, brandId, "editor@katalog.test", "editor");
@@ -225,9 +225,9 @@ export async function produce(editor: Person, qc: Person, brandId: number, versi
 }
 
 /** `editor` finishes a Video Version of `versionId` outside the platform and `qc` passes it in Final Video QC, so it gets a draft package per account. */
-export async function finishedVideo(editor: Person, qc: Person, brandId: number, versionId: number) {
+export async function finishedVideo(editor: Person, qc: Person, brandId: number, versionId: number, claimIds: number[] = []) {
   const { id } = await call<{ id: number }>(editor, "POST", `/brands/${brandId}/storyboard-versions/${versionId}/external-finishes`, {
-    multipart: { assets: "[]", claimIds: "[]", file: clip("finishing.mp4") },
+    multipart: { assets: "[]", claimIds: JSON.stringify(claimIds), file: clip("finishing.mp4") },
   });
   const aspects = Object.fromEntries(["continuity", "audio", "subtitles", "cta", "ai_disclosure", "claims", "export_spec"].map((a) => [a, "PASS"]));
   await call(qc, "POST", `/brands/${brandId}/video-versions/${id}/review`, { data: { aspects, notes: "Sesuai deklarasi" } });

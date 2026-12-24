@@ -4,10 +4,11 @@ import { expect, test, type Browser, type Page } from "@playwright/test";
 
 import { publicationEnv as serverEnv } from "../playwright.config";
 import { expectNoAxeViolations } from "./axe";
+import { makeDue } from "./seed";
 
 // Runs after workflow-z-instagram-publishing.spec.ts (files run alphabetically, one worker): the Video Version that spec finished
-// has a draft package on the manual TikTok account @lumbung.oat. This spec approves it, the Account Manager schedules it for the next
-// whole minute, the publish worker (cmd/publisher, running beside the API) makes it upload-ready, and the Publisher downloads the
+// has a draft package on the manual TikTok account @lumbung.oat. This spec approves it, the Account Manager schedules it, and
+// once it is due the publish worker (cmd/publisher, running beside the API) makes it upload-ready, and the Publisher downloads the
 // package and records the manual proof. The send-time rules (revalidation, holds, no TikTok call) are proved at the API seam in
 // internal/api/tiktok_test.go.
 const managerEmail = "manager@katalog.test";
@@ -105,12 +106,12 @@ test("the Account Manager schedules it, and once due it waits as a package for m
   await expect(p).toHaveURL(/\/publication\?jadwalkan=\d+$/); // the form is open on that package
   const dialog = p.getByRole("dialog", { name: "Jadwalkan publikasi" });
   await expect(dialog.getByRole("combobox", { name: "Paket posting" })).toContainText("@lumbung.oat");
-  // The form takes whole minutes: the first one at least 15 s away, so the row reads Terjadwal before the worker acts on it.
-  const due = new Date(Math.ceil((Date.now() + 15_000) / 60_000) * 60_000);
+  const due = new Date(Date.now() + 5 * 60_000);
   await dialog.getByLabel("Tanggal dan jam").fill(wallClock(due, "Asia/Jakarta"));
   await dialog.getByRole("button", { name: "Jadwalkan" }).click();
   await expect(dialog).toHaveCount(0);
   await expect(tiktokRow(p).getByText("Terjadwal")).toBeVisible();
+  makeDue(serverEnv);
 
   await expect(async () => {
     await p.reload();

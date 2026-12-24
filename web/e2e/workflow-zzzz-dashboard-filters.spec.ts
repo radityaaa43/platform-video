@@ -2,7 +2,7 @@ import { join } from "node:path";
 
 import { expect, test, type Browser, type Page } from "@playwright/test";
 
-import { campaignEnv as serverEnv } from "../playwright.config";
+import { overviewEnv as serverEnv } from "../playwright.config";
 import { expectNoAxeViolations } from "./axe";
 
 // Runs last in the campaign group (files run alphabetically, one worker): Brand Katalog has Campaigns with Variants, and the

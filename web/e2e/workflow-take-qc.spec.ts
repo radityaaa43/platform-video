@@ -2,7 +2,7 @@ import { expect, test, type Browser, type Locator, type Page } from "@playwright
 import { expectNoAxeViolations } from "./axe";
 import { join } from "node:path";
 
-import { productionEnv as serverEnv } from "../playwright.config";
+import { takesEnv as serverEnv } from "../playwright.config";
 
 // Runs after workflow-storyboards-lock.spec.ts (files run alphabetically, one worker): Brand Katalog has its Account
 // Manager, its Editor, its QC Reviewer and Variants 1 and 2 locked, whose fake Provider has finished. The three Shots they

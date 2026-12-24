@@ -2,7 +2,7 @@ import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { expectNoAxeViolations } from "./axe";
 
-import { campaignEnv as serverEnv } from "../playwright.config";
+import { overviewEnv as serverEnv } from "../playwright.config";
 import * as seed from "./seed";
 
 // Runs last of the workflow specs (files run alphabetically, one worker): Brand Katalog has its SKU, its locked Character

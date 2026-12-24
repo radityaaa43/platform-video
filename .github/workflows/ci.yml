@@ -13,15 +13,15 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # Two parallel jobs instead of one serial gate: go test (~15 min) and Playwright (~19 min) used to add up to ~35 min.
+  # CI's budget is about 2.5 minutes: every job stays under it, and no more than 20 jobs run at once on this plan.
   go:
-    name: go (${{ matrix.shard }}/5)
+    name: go (${{ matrix.shard }}/8)
     runs-on: ubuntu-24.04
-    timeout-minutes: 35 # go test alone took about 15 min at #210
+    timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5] # internal/api was ~9 of ~10 min serial; scripts/check.sh splits its tests by GO_SHARD
+        shard: [1, 2, 3, 4, 5, 6, 7, 8] # internal/api is nearly all of go test; scripts/check.sh splits its tests by GO_SHARD
     services:
       postgres:
         image: postgres:18
@@ -70,6 +70,17 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
+          cache: false # the next step has its own
+      # setup-go's cache is keyed on go.sum alone, so the first job to save it wins: go vet's cache made every shard compile
+      # its dependencies with -race again (~40 s).
+      - name: Cache Go modules and the race build
+        if: steps.changes.outputs.code == 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+          key: go-race-${{ runner.os }}-${{ hashFiles('go.mod', 'go.sum') }}
       # The Ubuntu mirror has served FFmpeg at 55 kB/s (19 min), so its packages are cached.
       # Keyed on the runner image: a newer image refuses the cached .debs, and a fixed key never refreshed, so every
       # job fell back to the mirror (5 min at 204 kB/s on #236).
@@ -96,7 +107,9 @@ jobs:
           fi
           # dpkg, not apt-get: apt-get takes the same version from the mirror even when the .deb is here (62 MB, 6 min on #281).
           # A newer runner image can refuse the cached versions; then install from the mirror.
-          sudo dpkg -i ~/ffmpeg-debs/*.deb ||
+          # Nobody reads man pages here, and a lost runner loses the install anyway: skip the index and the fsyncs.
+          sudo rm -f /var/lib/man-db/auto-update
+          sudo dpkg --force-unsafe-io -i ~/ffmpeg-debs/*.deb ||
             { sudo apt-get update && sudo apt-get install -y --fix-broken --no-install-recommends ffmpeg; }
           ffprobe -version | head -1
       # A service container takes no init command, so the private test bucket is made with the mc inside it.
@@ -108,12 +121,12 @@ jobs:
       - name: Fast checks (docs-only change)
         if: steps.changes.outputs.code != 'true'
         run: scripts/check.sh fast
-      - name: Go gate (fast checks, sqlc, gitleaks, go test)
+      - name: Go gate (go test, one shard)
         if: steps.changes.outputs.code == 'true'
         run: scripts/check.sh go
         env:
-          GO_SHARD: ${{ matrix.shard }}/5
-          GOTESTFLAGS: -race -timeout 30m # internal/api under -race passed the 10 min default at #56 and 20 min at #178
+          GO_SHARD: ${{ matrix.shard }}/8
+          GOTESTFLAGS: -race -timeout 4m # the shard's budget: past it, make the slow tests faster or add a shard
 
   web:
     runs-on: ubuntu-24.04
@@ -141,20 +154,20 @@ jobs:
           node-version: 26
           cache: npm
           cache-dependency-path: web/package-lock.json
-      - name: Web gate (generated client, TypeScript, ESLint, Vitest, build)
+      - name: Web gate (fast checks, sqlc, gitleaks, generated client, TypeScript, ESLint, Vitest, build)
         if: steps.changes.outputs.code == 'true'
         run: scripts/check.sh web
 
-  # One job per Playwright group (web/playwright.config.ts), each against its own empty database: the whole chain took
-  # about 19 min at #210, the longest group should stay under 10.
+  # One or two Playwright groups (web/playwright.config.ts) per job, each group against its own empty database. Two groups
+  # fill the runner's four cores; pair a long one with a short one, and a group that seeds with another that does.
   e2e:
-    name: e2e (${{ matrix.group }})
+    name: e2e (${{ matrix.groups }})
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 10
     strategy:
       fail-fast: false # every group reports, so one red run shows every failing group
       matrix:
-        group: [admin, theme, pilot, library, campaign, production, video, publication, views, journey]
+        groups: [admin+pilot, theme, publication+layout, journey+auto, views+shell, video+team, takes+cost, character+unsaved, approval+production, campaign+library, overview]
     services:
       postgres:
         image: postgres:18
@@ -187,6 +200,15 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
+          cache: false # the next step has its own
+      - name: Cache Go modules and the e2e build
+        if: steps.changes.outputs.code == 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+          key: go-e2e-${{ runner.os }}-${{ hashFiles('go.mod', 'go.sum') }}
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         if: steps.changes.outputs.code == 'true'
         with:
@@ -219,7 +241,9 @@ jobs:
           fi
           # dpkg, not apt-get: apt-get takes the same version from the mirror even when the .deb is here (62 MB, 6 min on #281).
           # A newer runner image can refuse the cached versions; then install from the mirror.
-          sudo dpkg -i ~/ffmpeg-debs/*.deb ||
+          # Nobody reads man pages here, and a lost runner loses the install anyway: skip the index and the fsyncs.
+          sudo rm -f /var/lib/man-db/auto-update
+          sudo dpkg --force-unsafe-io -i ~/ffmpeg-debs/*.deb ||
             { sudo apt-get update && sudo apt-get install -y --fix-broken --no-install-recommends ffmpeg; }
           ffprobe -version | head -1
       # A warm job takes Chromium from this cache instead of the Playwright CDN; the browser revision follows the version.
@@ -236,16 +260,16 @@ jobs:
         with:
           path: ~/.cache/ms-playwright
           key: playwright-chromium-ubuntu-24.04-${{ steps.playwright.outputs.version }}
-      - name: Playwright and axe, one group
+      - name: Playwright and axe, the job's groups
         if: steps.changes.outputs.code == 'true'
         run: scripts/check.sh e2e
         env:
-          E2E_GROUP: ${{ matrix.group }}
+          E2E_GROUPS: ${{ matrix.groups }}
       - name: Playwright report
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: playwright-report-${{ matrix.group }}
+          name: playwright-report-${{ matrix.groups }}
           path: |
             web/playwright-report/
             web/test-results/
@@ -255,7 +279,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: playwright-traces-${{ matrix.group }}
+          name: playwright-traces-${{ matrix.groups }}
           path: |
             web/test-results/**/trace.zip
             web/test-results/**/error-context.md

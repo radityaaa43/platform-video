@@ -5,7 +5,7 @@ import { join } from "node:path";
 
 import { expect, test, type Page } from "@playwright/test";
 
-import { serverEnv } from "../playwright.config";
+import { shellEnv as serverEnv } from "../playwright.config";
 import { expectNoAxeViolations } from "./axe";
 
 // The "Siap dihapus permanen" (due for a Purge) list (#172). It runs after the Brand Purge spec (files run alphabetically, one worker). It makes its own Client, whose

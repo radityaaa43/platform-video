@@ -1,7 +1,7 @@
 import { expect, test, type Browser, type Locator, type Page } from "@playwright/test";
 import { join } from "node:path";
 
-import { viewsEnv as serverEnv } from "../playwright.config";
+import { unsavedEnv as serverEnv } from "../playwright.config";
 import { expectNoAxeViolations } from "./axe";
 import { password } from "./seed";
 

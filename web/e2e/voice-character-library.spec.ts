@@ -5,7 +5,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { libraryEnv as serverEnv } from "../playwright.config";
+import { characterEnv as serverEnv } from "../playwright.config";
 
 // Runs last (files run alphabetically, one worker): Brand Katalog exists with its Account Manager and Client Viewer.
 const password = "correct horse battery";

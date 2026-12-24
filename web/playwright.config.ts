@@ -1,4 +1,4 @@
-import { readdirSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { defineConfig, devices, type PlaywrightTestConfig } from "@playwright/test";
@@ -46,6 +46,16 @@ export const videoEnv = groupEnv("video", 600);
 export const publicationEnv = groupEnv("publication", 700);
 export const viewsEnv = groupEnv("views", 800);
 export const campaignEnv = groupEnv("campaign", 900);
+export const shellEnv = groupEnv("shell", 1000);
+export const teamEnv = groupEnv("team", 1100);
+export const characterEnv = groupEnv("character", 1200);
+export const overviewEnv = groupEnv("overview", 1300);
+export const takesEnv = groupEnv("takes", 1400);
+export const costEnv = groupEnv("cost", 1500);
+export const approvalEnv = groupEnv("approval", 1600);
+export const layoutEnv = groupEnv("layout", 1700);
+export const unsavedEnv = groupEnv("unsaved", 1800);
+export const autoEnv = groupEnv("auto", 1900);
 
 type Env = typeof serverEnv;
 
@@ -53,68 +63,63 @@ type Env = typeof serverEnv;
  * The groups: each runs alone from an empty database against its own api, worker and publisher
  * (`npx playwright test --project=<group>`), and CI runs them in parallel. Inside a group the specs still run in
  * file-name order, one worker, each building on the rows the earlier ones made. A group with `seed` first runs
- * e2e/<group>.setup.ts, which makes over the API what its specs expect to exist. See e2e/README.md.
+ * e2e/<seed>.setup.ts, which makes over the API what its specs expect to exist; groups that start alike share one. See e2e/README.md.
  */
-const groups: { name: string; env: Env; seed?: true; specs: string[] }[] = [
+const groups: { name: string; env: Env; seed?: string; specs: string[]; independent?: true }[] = [
   {
     name: "admin",
     env: serverEnv,
-    specs: [
-      "axe", "first-agency-admin", "lost-connection", "pilot-shape", "search", "server-error", "settings-brand-mandate", "shell-pending", "sign-in-return",
-      "studio-navigation", "studio-shell", "team-invitations", "team-members", "team-z-admin-lists", "user-audit-trail",
-      "workflow-zzzzzzz-purge-brand", "workflow-zzzzzzzz-purge-ready", "z-page-titles",
-    ],
+    specs: ["axe", "first-agency-admin", "lost-connection", "pilot-shape", "search", "server-error", "settings-brand-mandate", "shell-pending", "sign-in-return"],
   },
-  { name: "theme", env: themeEnv, seed: true, specs: ["studio-theme"] },
+  {
+    name: "shell",
+    env: shellEnv,
+    seed: "bootstrap",
+    specs: ["studio-navigation", "studio-shell", "workflow-zzzzzzz-purge-brand", "workflow-zzzzzzzz-purge-ready", "z-page-titles"],
+  },
+  { name: "team", env: teamEnv, seed: "bootstrap", specs: ["team-invitations", "team-members", "team-z-admin-lists", "user-audit-trail"] },
+  { name: "theme", env: themeEnv, seed: "theme", specs: ["studio-theme"], independent: true },
   { name: "pilot", env: acceptanceEnv, specs: ["pilot-acceptance"] },
+  { name: "library", env: libraryEnv, seed: "bootstrap", specs: ["products-skus", "rights", "sku-references"] },
   {
-    name: "library",
-    env: libraryEnv,
-    seed: true,
-    specs: ["products-skus", "rights", "scene-library", "sku-references", "voice-character-library", "voice-character-lip-sync", "voice-character-studies"],
+    name: "character",
+    env: characterEnv,
+    seed: "character",
+    specs: ["scene-library", "voice-character-library", "voice-character-lip-sync", "voice-character-studies"],
   },
+  { name: "campaign", env: campaignEnv, seed: "campaign", specs: ["workflow-campaign", "workflow-storyboard", "workflow-video-versions-accounts"] },
   {
-    name: "campaign",
-    env: campaignEnv,
-    seed: true,
+    name: "overview",
+    env: overviewEnv,
+    seed: "production",
     specs: [
-      "workflow-campaign", "workflow-storyboard", "workflow-storyboards-ai", "workflow-video-versions-accounts", "workflow-z-brand-overview",
-      "workflow-z-instagram-connection", "workflow-zzzz-dashboard-filters", "workflow-zzzzzz-brand-kit-music",
+      "workflow-storyboards-ai", "workflow-z-brand-overview", "workflow-z-instagram-connection", "workflow-zzzz-dashboard-filters",
+      "workflow-zzzzzz-brand-kit-music",
     ],
   },
-  {
-    name: "production",
-    env: productionEnv,
-    seed: true,
-    specs: ["workflow-storyboards-lock", "workflow-storyboards-regeneration", "workflow-take-qc"],
-  },
-  {
-    name: "video",
-    env: videoEnv,
-    seed: true,
-    specs: [
-      "workflow-storyboards-production-cost", "workflow-video-version", "workflow-video-versions-final-qc", "workflow-video-versions-packages",
-      "workflow-z-approval-portal",
-    ],
-  },
+  { name: "production", env: productionEnv, seed: "production", specs: ["workflow-storyboards-lock"] },
+  { name: "takes", env: takesEnv, seed: "video", specs: ["workflow-storyboards-regeneration", "workflow-take-qc"] },
+  { name: "cost", env: costEnv, seed: "video", specs: ["workflow-storyboards-production-cost"] },
+  { name: "video", env: videoEnv, seed: "video", specs: ["workflow-video-version", "workflow-video-versions-final-qc"] },
+  { name: "approval", env: approvalEnv, seed: "approval", specs: ["workflow-video-versions-packages", "workflow-z-approval-portal"] },
   {
     name: "publication",
     env: publicationEnv,
-    seed: true,
+    seed: "publication",
     specs: [
       "workflow-z-instagram-publishing", "workflow-z-tiktok-manual-upload", "workflow-z-tiktok-metrics", "workflow-zz-auto-publication",
-      "workflow-zz-campaign-board", "workflow-zz-performance-report", "workflow-zz-publication-layout", "workflow-zzzzz-m4-acceptance",
-      "workflow-zzzzzz-purge",
+      "workflow-zz-performance-report", "workflow-zzzzz-m4-acceptance", "workflow-zzzzzz-purge",
     ],
   },
-  {
-    name: "views",
-    env: viewsEnv,
-    seed: true,
-    specs: ["workflow-video-versions-tabs", "workflow-viewer-roles", "workflow-zz-unsaved-work"],
-  },
-  { name: "journey", env: journeyEnv, seed: true, specs: ["workflow-zzz-acceptance"] },
+  { name: "layout", env: layoutEnv, seed: "layout", specs: ["workflow-zz-campaign-board", "workflow-zz-publication-layout"] },
+  { name: "views", env: viewsEnv, seed: "views", specs: ["workflow-video-versions-tabs", "workflow-viewer-roles"] },
+  { name: "unsaved", env: unsavedEnv, seed: "views", specs: ["workflow-zz-unsaved-work"] },
+  { name: "journey", env: journeyEnv, seed: "journey", specs: ["workflow-zzz-acceptance"] },
+  { name: "auto", env: autoEnv, seed: "journey", specs: ["workflow-zzz-acceptance-auto"] },
 ];
+
+/** The environment a setup file seeds: that of the group whose `<group>-seed` project runs it. */
+export const seedEnv = (project: string) => groups.find((g) => `${g.name}-seed` === project)!.env;
 
 // A spec in no group would silently never run, and one in two groups would run twice.
 const assigned = groups.flatMap((g) => g.specs.map((s) => `${s}.spec.ts`));
@@ -123,6 +128,10 @@ for (const file of new Set([...files, ...assigned])) {
   const n = files.includes(file) ? assigned.filter((a) => a === file).length : 0;
   if (n !== 1) throw new Error(`e2e/${file} must be a spec in exactly one group of playwright.config.ts (e2e/README.md).`);
 }
+
+// So would a group that no e2e job of CI names.
+const jobs = readFileSync(join(import.meta.dirname, "../.github/workflows/ci.yml"), "utf8").match(/^ +groups: \[(.*)\]/m)![1]!.split(/[,+\s]+/);
+for (const { name } of groups) if (!jobs.includes(name)) throw new Error(`Playwright group "${name}" is in no e2e job of .github/workflows/ci.yml.`);
 
 /** One group's api, worker and publisher. The worker and publisher start once the api has created and migrated the database. */
 function servers(env: Env): NonNullable<PlaywrightTestConfig["webServer"]> {
@@ -148,17 +157,18 @@ const only = (names: string[], kind = "spec") => new RegExp(`[\\\\/](${names.joi
 export default defineConfig({
   testDir: "e2e",
   forbidOnly: !!process.env.CI,
-  // CI's budget per group: a job spends about a minute before Playwright starts, so 4 minutes here keep it near 5. A group that
-  // runs past it fails (e2e/budget-reporter.ts says so); split it as e2e/README.md describes, never raise this.
-  globalTimeout: process.env.CI ? 4 * 60_000 : 0,
-  workers: 1, // inside a group the specs are a chain on one database
+  // CI's budget per e2e job, so that CI ends within about 2.5 minutes. A job that runs past it fails (e2e/budget-reporter.ts says
+  // so); split its groups as e2e/README.md describes, never raise this.
+  globalTimeout: process.env.CI ? 3 * 60_000 : 0,
+  workers: process.env.CI ? 2 : 1, // a CI job runs two groups at once; inside a group the specs are a chain on one database
   reporter: process.env.CI ? [["list"], ["html", { open: "never" }], ["./e2e/budget-reporter.ts"]] : "list",
   use: { trace: "retain-on-failure", locale: "id-ID" },
   // A project's servers start only when the project, or one that depends on it, is selected.
-  projects: groups.flatMap(({ name, env, seed, specs }) => {
+  projects: groups.flatMap(({ name, env, seed, specs, independent }) => {
     const use = { ...devices["Desktop Chrome"], baseURL: env.PUBLIC_URL };
-    const group = { name, testMatch: only(specs), use, dependencies: seed ? [`${name}-seed`] : [] };
+    const order = independent ? { fullyParallel: true } : { workers: 1 };
+    const group = { name, testMatch: only(specs), use, dependencies: seed ? [`${name}-seed`] : [], ...order };
     if (!seed) return [{ ...group, webServer: servers(env) }];
-    return [{ name: `${name}-seed`, testMatch: only([name], "setup"), use, webServer: servers(env) }, group];
+    return [{ name: `${name}-seed`, testMatch: only([seed], "setup"), use, webServer: servers(env) }, group];
   }),
 });

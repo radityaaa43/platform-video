@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { expectNoAxeViolations } from "./axe";
 
-import { serverEnv } from "../playwright.config";
+import { teamEnv as serverEnv } from "../playwright.config";
 
 // Runs after team-members.spec.ts (files run alphabetically, one worker): the Agency Admin and viewer@mitra.test exist.
 const adminEmail = "admin@agency.test";

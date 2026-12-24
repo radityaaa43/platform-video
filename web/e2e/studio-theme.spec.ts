@@ -2,15 +2,12 @@ import { join } from "node:path";
 
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { expectNoAxeViolations } from "./axe";
-import { seedKatalogEditor } from "./seed";
 
-import { themeEnv as serverEnv } from "../playwright.config";
-
-// The theme group: theme.setup.ts makes the admin and the Client Kopi Lereng Nusantara that pilot-shape.spec.ts leaves in the admin group.
+// The theme group, whose tests run in any order, two at a time in CI: theme.setup.ts makes the admin, the Client Kopi Lereng Nusantara that
+// pilot-shape.spec.ts leaves in the admin group, and the Editor's Brand Katalog.
 const email = "admin@agency.test";
 const password = "correct horse battery";
-const emptyClient = "Klien Tanpa Brand";
-const editorEmail = "editor@katalog.test"; // seeded below with Brand Katalog, Rose Lipstick / Rose 02 and rose-02.png
+const editorEmail = "editor@katalog.test"; // seeded with Brand Katalog, Rose Lipstick / Rose 02 and rose-02.png
 
 const themes = ["light", "dark"] as const;
 const screens = [
@@ -44,11 +41,6 @@ async function personPage(browser: Browser, theme: (typeof themes)[number], scre
   await expect(page).toHaveURL(/\/brands$/);
   return { context, page };
 }
-
-// The Katalog specs run in another group, with their own database; the Editor's pages need their Brand and SKU here too.
-test.beforeAll(async ({ browser }) => {
-  await seedKatalogEditor(browser, serverEnv);
-});
 
 for (const theme of themes) {
   for (const screen of screens) {
@@ -119,15 +111,11 @@ for (const theme of themes) {
         });
 
         await test.step("a Client without Brands, then one with Brands", async () => {
-          if ((await page.getByRole("link", { name: new RegExp(`^${emptyClient}`) }).count()) === 0) {
-            await page.getByRole("button", { name: "Tambah Client" }).click();
-            const dialog = page.getByRole("dialog");
-            await dialog.getByLabel("Nama Client").fill(emptyClient);
-            await dialog.getByRole("button", { name: "Simpan Client" }).click();
-            await expect(page.getByText("Client tersimpan.", { exact: true })).toBeVisible();
-          } else {
-            await page.getByRole("link", { name: new RegExp(`^${emptyClient}`) }).click();
-          }
+          await page.getByRole("button", { name: "Tambah Client" }).click();
+          const dialog = page.getByRole("dialog");
+          await dialog.getByLabel("Nama Client").fill(`Klien Tanpa Brand ${theme} ${screen.name}`); // the walks run at once, so each makes its own
+          await dialog.getByRole("button", { name: "Simpan Client" }).click();
+          await expect(page.getByText("Client tersimpan.", { exact: true })).toBeVisible();
           await expect(page.getByText("Belum ada Brand")).toBeVisible();
           await check(page, shot("client-empty"));
 
