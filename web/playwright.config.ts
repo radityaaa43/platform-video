@@ -134,7 +134,7 @@ for (const file of new Set([...files, ...assigned])) {
 }
 
 // So would a group that no e2e job of CI names.
-const jobs = readFileSync(join(import.meta.dirname, "../.github/workflows/ci.yml"), "utf8").match(/^ +groups: \[(.*)\]/m)![1]!.split(/[,+\s]+/);
+const jobs = readFileSync(join(import.meta.dirname, "../.github/workflows/ci.yml"), "utf8").match(/^ +groups: .*\|\| '\["(.*)"\]'/m)![1]!.split(/[", +]+/);
 for (const { name } of groups) if (!jobs.includes(name)) throw new Error(`Playwright group "${name}" is in no e2e job of .github/workflows/ci.yml.`);
 
 /** One group's api, worker and publisher. The worker and publisher start once the api has created and migrated the database. */
@@ -161,12 +161,15 @@ const only = (names: string[], kind = "spec") => new RegExp(`[\\\\/](${names.joi
 export default defineConfig({
   testDir: "e2e",
   forbidOnly: !!process.env.CI,
+  // A page tested in both themes and both widths runs in CI in light at 1440 px and dark at 390 px: that is each theme and each
+  // width once, and the other two pairs took a fifth of all test time. The title names the theme, then the width.
+  grepInvert: process.env.CI ? /\blight\b.*\b(390|mobile)|\bdark\b.*\b(1440|desktop)/ : undefined,
   // CI's budget per e2e job, above the 2.5 minutes a whole job should take, to leave room for a slow runner. A job that runs past it fails (e2e/budget-reporter.ts says
   // so); split its groups as e2e/README.md describes, never raise this.
   globalTimeout: process.env.CI ? 3 * 60_000 : 0,
   // The longest tests walk through a whole page and take up to 30 s on a slow runner; each expect still has its own 5 s.
   timeout: 60_000,
-  // A CI job runs two groups at once, and the theme job three tests; inside another group the specs are a chain on one database.
+  // A CI job runs two tests at once, and the theme job three; inside another group the specs are a chain on one database.
   // Every test of a project without a seed runs before any seeded group starts, so in ci.yml pair the seedless groups with each other.
   workers: !process.env.CI ? 1 : process.env.E2E_GROUPS?.startsWith("theme") ? 3 : 2,
   reporter: process.env.CI ? [["list"], ["html", { open: "never" }], ["./e2e/budget-reporter.ts"]] : "list",
