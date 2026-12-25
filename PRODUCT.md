@@ -10,7 +10,7 @@ web
 
 - **Primary: the Agency production team, on desktop, in long working sessions.** Editors build Storyboard Versions from Shots and select Takes; QC Reviewers record PASS/FAIL per critical aspect; Account Managers run Client onboarding, briefs, Campaigns and deadlines; the Agency Admin manages access, Clients, Brands, Providers and policies, and is the only role that sees cost totals; Publishers schedule and confirm distribution. This group decides the design (confirmed 2026-12-14).
 - **Secondary: Client-side reviewers, often on a phone.** Brand Approvers approve or request revision of a Publication Package; Client Viewers read shared material, Deliverable status and reports for assigned Brands.
-- **Occasional:** Panel Raters in a blind Naturalness Evaluation, who must not learn the source of a video.
+- **Planned, not built:** Panel Raters in a blind Naturalness Evaluation, who must not learn the source of a video. Studio has no such role or screen yet (checked in code 2026-12-25).
 
 ## Product Purpose
 
@@ -30,8 +30,9 @@ A production line for AI video with the controls an agency needs, not a generato
 
 ## Capabilities and Constraints
 
-- Built today (2026-12-23): the whole workflow above, from invitation and onboarding to publication and Performance Reports, plus Purge, audit and search. It runs locally only.
+- Built today (checked in code 2026-12-25): the whole workflow above, from invitation and onboarding to publication and Performance Reports, plus Purge, audit, search and the Library Agency, where an Agency Admin or Agency-level Account Manager manages Agency-owned Characters and Voices (ADR-0008). It runs locally only.
 - Not yet proven: production with live AI models. Providers are fakes by default; live ones are opt-in (ADR-0015).
+- Instagram publishing and Insights run only against fakes, in development and test; no live adapter exists, and the publish worker refuses to start in any other environment.
 - TikTok publication is a manual upload with recorded proof until its Direct Post audit passes.
 - UI copy is Indonesian, addressing the user as "Anda"; trade terms and roles (Client, Brand, SKU, Take, Shot, Agency Admin…) stay in English, and the system terms in GLOSSARY.md "UI labels" use their plain Indonesian label (Brand Mandate is "Aturan persetujuan Brand").
 - Cost totals are shown to the Agency Admin only and never block work (ADR-0013).
