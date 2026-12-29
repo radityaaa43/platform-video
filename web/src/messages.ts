@@ -315,7 +315,7 @@ const holdReasons: Record<string, string> = {
   qc_failed: "Final Video QC tidak lagi lulus",
   account_unavailable: "Akun Instagram tidak tersedia",
   media_purged: "Media sudah dihapus permanen",
-  music_license_expired: "Lisensi musik sudah berakhir",
+  music_license_expired: "Lisensi musik tidak berlaku",
 };
 export const holdReason = (code: string) => holdReasons[code] ?? "Alasan lain";
 

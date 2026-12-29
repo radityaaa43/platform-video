@@ -89,7 +89,7 @@ describe("refusal", () => {
 
 describe("hold reasons", () => {
   it("says a lapsed music licence in Indonesian", () => {
-    expect(holdReason("music_license_expired")).toBe("Lisensi musik sudah berakhir");
+    expect(holdReason("music_license_expired")).toBe("Lisensi musik tidak berlaku");
     expect(refusal("music_license_expired", "localTime").error).toContain("Lisensi musik");
   });
 });
