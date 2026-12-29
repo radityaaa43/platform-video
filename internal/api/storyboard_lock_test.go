@@ -74,7 +74,7 @@ func (g gateFailureJSON) messages() string {
 // meet a 30 s target. The hook and CTA text carries tag, so two Variants with different tags differ.
 func readyShots(t *testing.T, who *browser, brandID, skuID int64, v versionJSON, tag string) {
 	t.Helper()
-	asset := v.Options.SKUs[0].Assets[0].ID
+	asset := imageAsset(v)
 	for _, s := range v.Shots {
 		body := shotBody(skuID, asset)
 		body["durationSeconds"] = 6
@@ -87,6 +87,16 @@ func readyShots(t *testing.T, who *browser, brandID, skuID int64, v versionJSON,
 			t.Fatalf("edit %s: status %d, %s", s.Role, st, who.body)
 		}
 	}
+}
+
+// imageAsset is the SKU's newest reference image among the choices, which also list videos.
+func imageAsset(v versionJSON) int64 {
+	for _, a := range v.Options.SKUs[0].Assets {
+		if a.Kind == "image" {
+			return a.ID
+		}
+	}
+	return 0
 }
 
 func (f *storyboardFixture) ready(who *browser, v versionJSON, tag string) {
@@ -441,5 +451,92 @@ func TestTheAdListSaysHowFarEachVariantIs(t *testing.T) {
 	// A role that may not see video learns only that the version is locked.
 	if got := states(f.viewer); !slices.Equal(got, []string{"locked", "locked", "draft"}) {
 		t.Errorf("Client Viewer sees %v", got)
+	}
+}
+
+func TestNewShotStartsOnTheSKUsNewestReferenceImage(t *testing.T) {
+	f := newStoryboardFixture(t)
+	if _, st := f.other.importRef(f.brandID, f.skuID, "gerakan.mp4", goodVideo(t)); st != http.StatusCreated {
+		t.Fatalf("video reference: status %d, %s", st, f.other.body)
+	}
+	for _, s := range f.versions(f.other, f.ad(f.other, "Pesan", 1))[0].Shots {
+		if s.SKUAsset == nil || s.SKUAsset.Kind != "image" || s.SKUAsset.Version != 1 {
+			t.Errorf("shot %s starts on %+v, want the image", s.Role, s.SKUAsset)
+		}
+	}
+
+	// A SKU with only videos: the Shot starts without a file.
+	g := newCampaignFixture(t)
+	if _, st := g.other.importRef(g.brandID, g.skuID, "gerakan.mp4", goodVideo(t)); st != http.StatusCreated {
+		t.Fatalf("video reference: status %d, %s", st, g.other.body)
+	}
+	c, st := g.manager.createCampaign(g.brandID, g.body("Kampanye"))
+	if st != http.StatusCreated {
+		t.Fatalf("campaign: status %d", st)
+	}
+	only := &storyboardFixture{campaignFixture: g, campaignID: c.ID}
+	for _, s := range only.versions(g.other, only.ad(g.other, "Pesan", 1))[0].Shots {
+		if s.SKUAsset != nil {
+			t.Errorf("shot %s starts on %+v, want none", s.Role, s.SKUAsset)
+		}
+	}
+}
+
+func TestLockRefusesAssetsThatDoNotFitTheProductionRoute(t *testing.T) {
+	f := newStoryboardFixture(t)
+	_, st := f.other.importRef(f.brandID, f.skuID, "gerakan.mp4", goodVideo(t))
+	if st != http.StatusCreated {
+		t.Fatalf("video reference: status %d, %s", st, f.other.body)
+	}
+	v := f.versions(f.other, f.ad(f.other, "Pesan", 1))[0]
+	image, clip := v.Shots[0].SKUAsset.ID, v.Options.SKUs[0].Assets[0] // choices are newest first
+	edit := func(i int, asset int64, route string, sources ...int64) {
+		t.Helper()
+		s := v.Shots[i]
+		body := shotBody(f.skuID, asset)
+		body["durationSeconds"], body["audioMode"], body["productionRoute"] = 6, "voice_over", route
+		body["action"], body["dialogue"] = "Aksi "+s.Role, "Dialog "+s.Role
+		body["sourceAssetIds"] = append([]int64{}, sources...)
+		if _, st := f.other.editShot(f.brandID, v.ID, s.ID, body); st != http.StatusOK {
+			t.Fatalf("edit %s: status %d, %s", s.Role, st, f.other.body)
+		}
+	}
+	edit(0, clip.ID, "full_ai")
+	edit(1, image, "motion_transfer", image)
+	edit(2, image, "motion_transfer", clip.ID)
+	edit(3, clip.ID, "real_footage") // nothing is generated from it
+	edit(4, image, "full_ai")
+
+	_, st = f.other.lockStoryboard(f.brandID, v.ID)
+	g := f.other.refusal()
+	if st != http.StatusConflict || !slices.Equal(g.checks(), []string{"sku_image", "motion_reference"}) {
+		t.Fatalf("lock: status %d, checks %v, %s", st, g.checks(), f.other.body)
+	}
+	for _, word := range []string{"Shot 1, Hook: aset SKU bukan gambar", "Shot 2, Product reveal: belum ada video referensi gerakan"} {
+		if !strings.Contains(g.messages(), word) {
+			t.Errorf("no gap says %q:\n%s", word, g.messages())
+		}
+	}
+
+	edit(0, image, "full_ai")
+	edit(1, image, "motion_transfer", clip.ID)
+
+	// A file that is being purged is no longer an asset, neither as the SKU asset nor as the motion reference.
+	f.e.exec(`UPDATE reference_files SET purge_state = 'purge_pending'`)
+	_, st = f.other.lockStoryboard(f.brandID, v.ID)
+	g = f.other.refusal()
+	want := []string{"shot_assets", "shot_assets", "motion_reference", "shot_assets", "motion_reference", "shot_assets", "shot_assets"}
+	if st != http.StatusConflict || !slices.Equal(g.checks(), want) {
+		t.Fatalf("lock with purged files: status %d, checks %v, %s", st, g.checks(), f.other.body)
+	}
+	for _, s := range f.versions(f.other, f.ad(f.other, "Pesan lain", 1))[0].Shots {
+		if s.SKUAsset != nil {
+			t.Errorf("shot %s starts on a purged file: %+v", s.Role, s.SKUAsset)
+		}
+	}
+	f.e.exec(`UPDATE reference_files SET purge_state = 'available'`)
+
+	if _, st := f.other.lockStoryboard(f.brandID, v.ID); st != http.StatusOK {
+		t.Fatalf("lock: status %d, %s", st, f.other.body)
 	}
 }

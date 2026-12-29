@@ -190,7 +190,7 @@ func TestMotionTransferSendsTheKeyframeAndTheMotionClipAsPresignedURLs(t *testin
 	v := f.shotsForProduction(f.ad(f.other, "Pesan", 1), nil)[0]
 	for _, s := range v.Shots {
 		if s.Role == "demonstration" {
-			body := shotBody(f.skuID, v.Options.SKUs[0].Assets[0].ID)
+			body := shotBody(f.skuID, imageAsset(v))
 			body["durationSeconds"], body["audioMode"], body["productionRoute"], body["sourceAssetIds"] = 6, "voice_over", "motion_transfer", []int64{clipID}
 			if _, st := f.other.editShot(f.brandID, v.ID, s.ID, body); st != http.StatusOK {
 				t.Fatalf("edit: status %d, %s", st, f.other.body)

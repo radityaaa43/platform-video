@@ -177,7 +177,7 @@ type takeJSON struct {
 func (f *productionFixture) shotsForProduction(ad adDetailJSON, routes map[string]string) []versionJSON {
 	f.e.t.Helper()
 	vs := f.versions(f.other, ad)
-	asset := vs[0].Options.SKUs[0].Assets[0].ID
+	asset := imageAsset(vs[0])
 	for i, v := range vs {
 		for _, s := range v.Shots {
 			body := shotBody(f.skuID, asset)

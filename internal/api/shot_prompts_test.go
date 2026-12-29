@@ -139,6 +139,14 @@ func TestShotRenderJobsAreFilledFromThePromptTemplatesAndLogTheRender(t *testing
 	asset := v.Options.SKUs[0].Assets[0].ID
 	scene := v.Options.Scenes[0].Versions[0].VersionID
 
+	if _, st := f.other.importRef(f.brandID, f.skuID, "gerakan.mp4", goodVideo(t)); st != http.StatusCreated {
+		t.Fatalf("video reference: status %d, %s", st, f.other.body)
+	}
+	var clip int64
+	if err := f.e.pool.QueryRow(context.Background(), `SELECT id FROM reference_files WHERE kind = 'video'`).Scan(&clip); err != nil {
+		t.Fatal(err)
+	}
+
 	// The product reveal has a Scene and an open product; the demonstration moves as its licensed source asset does.
 	reveal, demo, detail := v.Shots[1], v.Shots[2], v.Shots[3]
 	body := shotBody(f.skuID, asset)
@@ -150,7 +158,7 @@ func TestShotRenderJobsAreFilledFromThePromptTemplatesAndLogTheRender(t *testing
 	}
 	body = shotBody(f.skuID, asset)
 	body["durationSeconds"], body["audioMode"], body["dialogue"], body["framing"] = 6, "voice_over", "Dialog demonstration", "close_up"
-	body["action"], body["productionRoute"], body["sourceAssetIds"] = "presses the pump twice", "motion_transfer", []int64{asset}
+	body["action"], body["productionRoute"], body["sourceAssetIds"] = "presses the pump twice", "motion_transfer", []int64{clip}
 	if _, st := f.other.editShot(f.brandID, v.ID, demo.ID, body); st != http.StatusOK {
 		t.Fatalf("edit demonstration: status %d, %s", st, f.other.body)
 	}

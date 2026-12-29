@@ -201,13 +201,15 @@ export const lockChecks = [
   { check: "timeline", label: "Total durasi sama dengan target" },
   { check: "shot_purpose", label: "Setiap Shot punya aksi atau dialog" },
   { check: "shot_assets", label: "Setiap Shot punya aset SKU" },
+  { check: "sku_image", label: "Aset SKU Shot yang digenerate berupa gambar" },
+  { check: "motion_reference", label: "Shot Motion Transfer punya video referensi gerakan" },
   { check: "voice", label: "Voice Version punya ElevenLabs voice ID" },
   { check: "claim", label: "Klaim disetujui yang dikutip masih berlaku" },
   { check: "hook", label: "Hook berbeda dari Variant lain" },
   { check: "cta", label: "CTA berbeda dari Variant lain" },
 ] as const;
 
-/** The seven lock conditions with the server's unmet findings under each. A condition without a finding is done. */
+/** The nine lock conditions with the server's unmet findings under each. A condition without a finding is done. */
 export function lockConditions(gaps: GateGap[]) {
   return lockChecks.map((c) => {
     const found = gaps.filter((g) => g.check === c.check);

@@ -21,7 +21,7 @@ import (
 // GateGap is one Step 06 condition a draft does not meet yet, with a line for the Editor. ShotID is zero for a
 // condition about the whole timeline.
 type GateGap struct {
-	Check   string // timeline, shot_purpose, shot_assets, voice, claim, hook or cta
+	Check   string // timeline, shot_purpose, shot_assets, sku_image, motion_reference, voice, claim, hook or cta
 	Message string // Indonesian, shown as is
 	ShotID  int64
 }
@@ -99,7 +99,7 @@ var claimReasons = map[string]string{
 
 // gaps lists every Step 06 condition the draft does not meet, in the order an Editor reads the storyboard. A Shot's
 // duration, audio mode and Production Route cannot be missing (the database requires them), so the gate checks what
-// can be: that the Shot says something, that it names a SKU reference file, and that its speech has a vendor voice.
+// can be: that the Shot says something, that its reference files fit its Production Route, and that its speech has a vendor voice.
 func (s *Service) gaps(ctx context.Context, q *db.Queries, actor access.Actor, v VersionView, variantID int64) ([]GateGap, error) {
 	gaps := []GateGap{} // empty, never nil: a nil list means "not computed" to VersionView.LockGaps
 	if v.TotalSeconds != v.TargetSeconds {
@@ -112,6 +112,20 @@ func (s *Service) gaps(ctx context.Context, q *db.Queries, actor access.Actor, v
 	}
 	// Only a Voice Version saved before voice IDs were asked for is refused; no Voice Version at all is not this check's.
 	noVoiceID := err == nil && !voiceID.Valid
+	var fileIDs []int64
+	for _, sh := range v.Shots {
+		if sh.SKUAsset != nil {
+			fileIDs = append(fileIDs, sh.SKUAsset.ID)
+		}
+		for _, a := range sh.SourceAssets {
+			fileIDs = append(fileIDs, a.ID)
+		}
+	}
+	available, err := q.ListAvailableReferenceIDs(ctx, db.ListAvailableReferenceIDsParams{BrandID: v.Brand.ID, Ids: fileIDs})
+	if err != nil {
+		return nil, err
+	}
+	isMotion := func(a Asset) bool { return a.Kind == "video" && slices.Contains(available, a.ID) }
 	for _, sh := range v.Shots {
 		name := fmt.Sprintf("Shot %d, %s", sh.Position, roleNames[sh.Role])
 		if sh.Action == "" && sh.Dialogue == "" {
@@ -119,6 +133,13 @@ func (s *Service) gaps(ctx context.Context, q *db.Queries, actor access.Actor, v
 		}
 		if sh.SKUAsset == nil {
 			gaps = append(gaps, GateGap{Check: "shot_assets", ShotID: sh.ID, Message: name + ": aset SKU belum dipilih."})
+		} else if !slices.Contains(available, sh.SKUAsset.ID) {
+			gaps = append(gaps, GateGap{Check: "shot_assets", ShotID: sh.ID, Message: name + ": aset SKU sudah dihapus. Pilih file referensi lain."})
+		} else if sh.ProductionRoute != RouteRealFootage && sh.SKUAsset.Kind != "image" { // stills are generated from it
+			gaps = append(gaps, GateGap{Check: "sku_image", ShotID: sh.ID, Message: name + ": aset SKU bukan gambar. Pilih file referensi berupa gambar."})
+		}
+		if sh.ProductionRoute == RouteMotionTransfer && !slices.ContainsFunc(sh.SourceAssets, isMotion) {
+			gaps = append(gaps, GateGap{Check: "motion_reference", ShotID: sh.ID, Message: name + ": belum ada video referensi gerakan untuk Motion Transfer. Pilih video di Aset sumber."})
 		}
 		if noVoiceID && production.PlanFor(sh.ProductionRoute, sh.AudioMode).Voice {
 			gaps = append(gaps, GateGap{Check: "voice", ShotID: sh.ID, Message: name + ": Voice Version Character ini belum punya ElevenLabs voice ID. Impor Voice Version baru dengan voice ID-nya."})
