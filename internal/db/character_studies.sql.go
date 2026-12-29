@@ -205,7 +205,7 @@ func (q *Queries) InsertCharacterStudy(ctx context.Context, arg InsertCharacterS
 const listCharacterStudies = `-- name: ListCharacterStudies :many
 SELECT st.id, COALESCE(j.input->>'study_source', '')::text AS source, COALESCE(st.sha256, '')::text AS sha256,
        COALESCE(st.content_type, '')::text AS content_type,
-       COALESCE(st.description, '')::text AS description, j.status, COALESCE(j.failure_code, '')::text AS failure_code,
+       COALESCE(st.description, '')::text AS description, j.status, COALESCE(j.failure_code, '')::text AS failure_code, j.step, j.provider,
        COALESCE(j.input->>'template_id', '')::text AS template_id, COALESCE((j.input->>'template_version')::int, 0)::int AS template_version,
        COALESCE(j.input->>'model', '')::text AS model, COALESCE(j.input->>'settings', '')::text AS settings,
        COALESCE(j.input->>'prompt', '')::text AS prompt, j.estimated_cost_micros, j.actual_cost_micros,
@@ -241,6 +241,8 @@ type ListCharacterStudiesRow struct {
 	Description          string
 	Status               string
 	FailureCode          string
+	Step                 string
+	Provider             string
 	TemplateID           string
 	TemplateVersion      int32
 	Model                string
@@ -280,6 +282,8 @@ func (q *Queries) ListCharacterStudies(ctx context.Context, arg ListCharacterStu
 			&i.Description,
 			&i.Status,
 			&i.FailureCode,
+			&i.Step,
+			&i.Provider,
 			&i.TemplateID,
 			&i.TemplateVersion,
 			&i.Model,

@@ -97,7 +97,7 @@ func (e *ElevenLabs) DesignVoice(ctx context.Context, d VoiceDesign) (VoicePrevi
 	est := e.EstimateVoiceDesignMicros(d)
 	if e.MaxCallMicros > 0 && est > e.MaxCallMicros {
 		return VoicePreview{}, fmt.Errorf("%w: estimate US$%.4f is above PROVIDER_MAX_CALL_USD US$%.4f: nothing was sent to ElevenLabs",
-			ErrRejected, float64(est)/1e6, float64(e.MaxCallMicros)/1e6)
+			ErrCostCeiling, float64(est)/1e6, float64(e.MaxCallMicros)/1e6)
 	}
 	data, header, err := e.post(ctx, "/v1/text-to-voice/design?output_format=mp3_44100_128",
 		map[string]any{"voice_description": d.Description, "model_id": ElevenLabsDesignModel, "text": d.Text})

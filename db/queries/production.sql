@@ -69,7 +69,7 @@ LIMIT 1;
 -- Every Render Job of the Shots a Storyboard Version lists, with the Take it produced. A Shot shared with another
 -- Variant shows the jobs that Variant's lock created.
 SELECT j.id, j.shot_id, j.variant_id, j.step, j.status, j.provider, j.estimated_cost_micros, j.actual_cost_micros,
-       COALESCE(t.id, 0)::bigint AS take_id
+       COALESCE(t.id, 0)::bigint AS take_id, COALESCE(j.failure_code, '')::text AS failure_code
 FROM render_jobs j LEFT JOIN takes t ON t.render_job_id = j.id
 WHERE j.brand_id = @brand_id
   AND j.shot_id IN (SELECT shot_id FROM storyboard_shots WHERE storyboard_version_id = @version_id AND brand_id = @brand_id)

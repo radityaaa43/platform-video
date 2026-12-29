@@ -92,7 +92,7 @@ type Study struct {
 	ID              int64
 	Source          string // one of studySources, or traits for a Step 02 trait extraction
 	Status          string // pending, succeeded or failed
-	FailureReason   string // Indonesian, shown as is; empty unless failed
+	FailureCode     string // provider.PublicFailureCode; empty unless failed or uncertain
 	TemplateID      string // empty for a Study from the description, whose prompt is the description itself
 	TemplateVersion int
 	Model           string
@@ -167,15 +167,6 @@ func sourceOf(source, templateID string) string {
 	return strings.TrimPrefix(templateID, "step01.")
 }
 
-// studyFailures say in Indonesian why a Study has no image, so the Editor knows whether to change the input or retry later.
-var studyFailures = map[string]string{
-	"rejected":             "Provider menolak permintaan ini. Ubah deskripsi fisik atau potret, lalu buat ulang.",
-	"assignment_revoked":   "Dibatalkan karena akses yang memintanya sudah tidak berlaku.",
-	"needs_reconciliation": "Hasil dari Provider belum pasti. Operator mencocokkannya dulu agar tidak dibayar dua kali; jangan buat ulang sekarang.",
-	"audio_failed":         "Suara kalimat uji gagal dibuat, jadi klip lip-sync tidak dibuat. Coba buat ulang nanti.",
-	"":                     "Provider gagal membuatnya. Coba buat ulang nanti.",
-}
-
 // ListStudies returns the Studies of a Character Version. They are internal production notes: Client roles get 403.
 func (s *Service) ListStudies(ctx context.Context, actor access.Actor, owner Owner, characterID int64, version int32) (Studies, error) {
 	q := db.New(s.Pool)
@@ -220,19 +211,13 @@ func (s *Service) studies(ctx context.Context, q *db.Queries, owner Owner, chara
 			st.ActualMicros = &actual
 		}
 		if r.VoiceStatus == "needs_reconciliation" {
-			r.Status = r.VoiceStatus // a lip-sync clip waits for its uncertain audio: say why, as for any uncertain result
+			r.Status, r.Step = r.VoiceStatus, "voice" // a lip-sync clip waits for its uncertain audio, which only an operator settles
 		}
 		switch r.Status {
 		case "succeeded":
 			st.Status = "succeeded"
-		case "needs_reconciliation":
-			st.Status, st.FailureReason = "failed", studyFailures["needs_reconciliation"]
-		case "failed", "cancelled":
-			reason, ok := studyFailures[r.FailureCode]
-			if !ok {
-				reason = studyFailures[""]
-			}
-			st.Status, st.FailureReason = "failed", reason
+		case "needs_reconciliation", "failed", "cancelled":
+			st.Status, st.FailureCode = "failed", provider.PublicFailureCode(r.Status, r.FailureCode, r.Step, r.Provider)
 		}
 		out.Studies = append(out.Studies, st)
 	}

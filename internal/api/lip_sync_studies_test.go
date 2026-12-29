@@ -170,7 +170,7 @@ func TestALipSyncStudyWithoutAudioFailsAtNoCost(t *testing.T) {
 		t.Fatalf("generate: status %d, %s", st, editor.body)
 	}
 	s := editor.awaitStudies(path, 1)[0]
-	if s.Status != "failed" || s.FailureReason != "Suara kalimat uji gagal dibuat, jadi klip lip-sync tidak dibuat. Coba buat ulang nanti." ||
+	if s.Status != "failed" || s.FailureCode != "audio_failed" ||
 		s.ActualMicros == nil || *s.ActualMicros != 0 || s.SHA256 != "" {
 		t.Fatalf("study %+v", s)
 	}
@@ -196,7 +196,7 @@ func TestALipSyncStudyWaitsForUncertainAudio(t *testing.T) {
 		t.Fatalf("generate: status %d, %s", st, editor.body)
 	}
 	s := editor.awaitStudies(path, 1)[0]
-	if s.Status != "failed" || s.FailureReason != "Hasil dari Provider belum pasti. Operator mencocokkannya dulu agar tidak dibayar dua kali; jangan buat ulang sekarang." {
+	if s.Status != "failed" || s.FailureCode != "needs_operator" {
 		t.Fatalf("study %+v", s)
 	}
 	if n := e.count(`SELECT count(*) FROM render_jobs WHERE character_version_id = $1 AND step = 'talking_video' AND status = 'queued'`, c.Versions[0].ID); n != 1 {

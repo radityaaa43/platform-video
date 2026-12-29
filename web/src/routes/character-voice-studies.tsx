@@ -6,6 +6,7 @@ import { DataList, DataListRow } from "@/design-system/components/data-list";
 import { Section } from "@/design-system/components/section";
 import { StatusBadge } from "@/design-system/components/status-badge";
 import { Button } from "@/design-system/ui/button";
+import { jobFailures } from "@/messages";
 import { StudyDetails } from "@/routes/character-studies";
 import { estimateText, maxStudies, previewLanguages, samplePreviews, voiceDesignEstimate } from "@/routes/character-study-form";
 import { FormDialog } from "@/routes/library-dialog";
@@ -128,7 +129,7 @@ export function VoiceStudyPanel({
               meta={
                 <>
                   {s.description ? <span className="block max-w-[70ch] text-foreground">{s.description}</span> : null}
-                  {s.status === "failed" ? <span className="block text-foreground">{s.failureReason}</span> : null}
+                  {s.status === "failed" ? <span className="block text-foreground">{jobFailures[s.failureCode ?? "failed"]}</span> : null}
                   <span className="block">
                     {s.templateId}@{s.templateVersion} · {s.model} · <CostLabel totals={{ estimatedMicros: s.estimatedMicros, actualMicros: s.actualMicros ?? 0 }} />
                   </span>
@@ -150,7 +151,7 @@ export function VoiceStudyPanel({
                 }
                 meta={
                   <>
-                    {s.status === "failed" ? <span className="block text-foreground">{s.failureReason}</span> : null}
+                    {s.status === "failed" ? <span className="block text-foreground">{jobFailures[s.failureCode ?? "failed"]}</span> : null}
                     <span className="block">
                       {s.model} · <CostLabel totals={{ estimatedMicros: s.estimatedMicros, actualMicros: s.actualMicros ?? 0 }} />
                     </span>

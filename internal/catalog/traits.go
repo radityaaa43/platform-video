@@ -175,7 +175,7 @@ func (s *Service) finishTraits(ctx context.Context, jobID int64, traits provider
 				return err
 			}
 		case errors.Is(cause, provider.ErrRejected):
-			if n, err = q.FailRenderJob(ctx, db.FailRenderJobParams{ID: jobID, FailureCode: pgtype.Text{String: "rejected", Valid: true},
+			if n, err = q.FailRenderJob(ctx, db.FailRenderJobParams{ID: jobID, FailureCode: pgtype.Text{String: provider.FailureCode(cause), Valid: true},
 				FailureMessage: pgtype.Text{String: cause.Error(), Valid: true}, ActualCostMicros: cost, CostSource: source}); err != nil || n == 0 {
 				return err
 			}

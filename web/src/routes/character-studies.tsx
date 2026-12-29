@@ -12,6 +12,7 @@ import { StatusBadge } from "@/design-system/components/status-badge";
 import { VideoPlayer } from "@/design-system/components/video-player";
 import { Alert, AlertDescription } from "@/design-system/ui/alert";
 import { Button } from "@/design-system/ui/button";
+import { jobFailures } from "@/messages";
 import { estimateText, maxStudies, studyDetails, studySources } from "@/routes/character-study-form";
 import { type FieldSpec, FormDialog, type FormResult } from "@/routes/library-dialog";
 
@@ -222,7 +223,7 @@ function StudyTile({ s, n, agency, base, editable, hidden }: { s: Study; n: numb
             {src?.label ?? s.source}
             {s.templateId ? ` · ${s.templateId}@${s.templateVersion}` : ""}
           </span>
-          {s.status === "failed" ? <span className="block text-foreground">{s.failureReason}</span> : null}
+          {s.status === "failed" ? <span className="block text-foreground">{jobFailures[s.failureCode ?? "failed"]}</span> : null}
           <span className="block">
             <CostLabel totals={{ estimatedMicros: s.estimatedMicros, actualMicros: s.actualMicros ?? 0 }} />
           </span>

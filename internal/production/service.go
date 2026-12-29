@@ -476,7 +476,7 @@ func (s *Service) submitFailed(ctx context.Context, job db.RenderJob, start time
 		_, err = q.TransitionRenderJob(ctx, db.TransitionRenderJobParams{ID: job.ID, ToStatus: "needs_reconciliation",
 			FromStatuses: []string{"submitting"}})
 	} else {
-		_, err = q.FailRenderJob(ctx, db.FailRenderJobParams{ID: job.ID, FailureCode: text("rejected"),
+		_, err = q.FailRenderJob(ctx, db.FailRenderJobParams{ID: job.ID, FailureCode: text(provider.FailureCode(cause)),
 			FailureMessage: text(cause.Error())})
 	}
 	err = errors.Join(err, s.attempt(ctx, job.ID, "submit", outcome, cause.Error(), start))

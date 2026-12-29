@@ -430,7 +430,7 @@ func (r *Runner) voiceStudy(ctx context.Context, job db.RenderJob) error {
 	}
 	switch {
 	case errors.Is(err, provider.ErrRejected):
-		return r.reject(ctx, job, start, err)
+		return r.rejectAt(ctx, job, start, err, desc.CostMicros) // Claude charges for a refusal it answers
 	case err != nil:
 		_, err = r.submitFailed(ctx, job, start, fmt.Errorf("%w: %v", provider.ErrAmbiguous, err))
 		return err
@@ -522,7 +522,7 @@ func (r *Runner) rejectAt(ctx context.Context, job db.RenderJob, start time.Time
 	cost := pgtype.Int8{Int64: costMicros, Valid: true}
 	err := pgx.BeginFunc(ctx, r.Pool, func(tx pgx.Tx) error {
 		qt := r.q().WithTx(tx)
-		if _, err := qt.FailRenderJob(ctx, db.FailRenderJobParams{ID: job.ID, FailureCode: text("rejected"), FailureMessage: text(cause.Error()),
+		if _, err := qt.FailRenderJob(ctx, db.FailRenderJobParams{ID: job.ID, FailureCode: text(provider.FailureCode(cause)), FailureMessage: text(cause.Error()),
 			ActualCostMicros: cost, CostSource: text("provider")}); err != nil {
 			return err
 		}
