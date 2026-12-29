@@ -158,9 +158,9 @@ func (s *server) listCharacters(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// createCharacter takes the multipart text fields "name" and "persona", which come before the part "file".
+// createCharacter takes the multipart text fields "name" and "persona", which come before the optional part "file".
 func (s *server) createCharacter(w http.ResponseWriter, r *http.Request) {
-	s.receiveUpload(w, r, func(fields map[string]string, filename string, file io.Reader) (any, error) {
+	s.receiveForm(w, r, true, func(fields map[string]string, filename string, file io.Reader) (any, error) {
 		c, err := s.cat.CreateCharacter(r.Context(), actor(r), ownerOf(r), fields["name"], fields["persona"], filename, file)
 		return toCharacterJSON(c), err
 	})

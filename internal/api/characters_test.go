@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -236,6 +237,32 @@ func TestEditorCreatesACharacterWithPersonaPortraitAndAngles(t *testing.T) {
 		if !strings.HasPrefix(f, fmt.Sprintf("brands/%d/characters/", brandID)) {
 			t.Errorf("unexpected stored object %s", f)
 		}
+	}
+}
+
+func TestACharacterWithoutAMasterPortraitCannotBeLockedUntilItHasOne(t *testing.T) {
+	e := newEnv(t)
+	brandID, _, _, editor, _ := e.catalogWithEditor()
+
+	c, st := editor.createCharacter(brandID, "Nadia", "Presenter ramah.", "", nil)
+	if st != http.StatusCreated || len(c.Versions) != 1 || c.Versions[0].Master != nil {
+		t.Fatalf("create with name and persona only: status %d, %+v", st, c)
+	}
+	needsPortrait := func() bool {
+		_, missing, st := editor.lockCharacter(brandID, c.ID)
+		if st != http.StatusConflict {
+			t.Fatalf("lock: status %d", st)
+		}
+		return slices.Contains(missing, gateGapJSON{Check: "master_portrait", Message: "Potret master belum ada."})
+	}
+	if !needsPortrait() {
+		t.Fatal("lock without a master portrait does not list it as missing")
+	}
+	if _, st := editor.addCharacterImage(brandID, c.ID, "master", "nadia.png", pngFile(t, 512, 512, 1)); st != http.StatusCreated {
+		t.Fatalf("add the master portrait: status %d", st)
+	}
+	if needsPortrait() {
+		t.Fatal("the uploaded master portrait is still listed as missing")
 	}
 }
 

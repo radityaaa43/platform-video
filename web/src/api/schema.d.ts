@@ -1946,8 +1946,8 @@ export interface paths {
         get: operations["listCharacters"];
         put?: never;
         /**
-         * Create a Character with its persona description and its master portrait (PNG or JPEG, at most 50 MiB). It
-         *     starts with one draft Character Version holding the portrait. Editor and Account Manager (assigned on the
+         * Create a Character with its persona description and, optionally, its master portrait (PNG or JPEG, at most
+         *     50 MiB). It starts with one draft Character Version, which cannot be locked without a master portrait. Editor and Account Manager (assigned on the
          *     Brand) only. Send the text fields "name" and "persona" before the file part. A name already used in the
          *     Brand, ignoring case, answers 409. Needs X-CSRF-Token.
          */
@@ -2071,7 +2071,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Lock a Character Version. It succeeds only when its subject and pronouns are set and all five gate checks are
+         * Lock a Character Version. It succeeds only when its subject, pronouns and master portrait are set and all five gate checks are
          *     recorded (the Scene test in two distinct Scenes); otherwise it answers 409 gate_failed listing each missing
          *     item in Indonesian. A locked
          *     version never changes again; locking it twice answers 409 version_locked. Editor and Account Manager only.
@@ -4072,10 +4072,10 @@ export interface components {
         GateCheckKey: "skin_texture" | "reference_angles" | "scene_test" | "voice_version" | "lip_sync";
         GateGap: {
             /**
-             * @description The Character Version's subject and pronouns, then the gate checks (GateCheckKey).
+             * @description The Character Version's subject, pronouns and master portrait, then the gate checks (GateCheckKey).
              * @enum {string}
              */
-            check: "subject" | "pronouns" | "skin_texture" | "reference_angles" | "scene_test" | "voice_version" | "lip_sync";
+            check: "subject" | "pronouns" | "master_portrait" | "skin_texture" | "reference_angles" | "scene_test" | "voice_version" | "lip_sync";
             /** @description What is still missing, in Indonesian. */
             message: string;
         };
@@ -8580,7 +8580,7 @@ export interface operations {
                     /** @description The description of the presenter; the only place a persona lives. */
                     persona?: string;
                     /** Format: binary */
-                    file: string;
+                    file?: string;
                 };
             };
         };
@@ -9234,7 +9234,7 @@ export interface operations {
                     name: string;
                     persona?: string;
                     /** Format: binary */
-                    file: string;
+                    file?: string;
                 };
             };
         };

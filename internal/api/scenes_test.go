@@ -53,11 +53,13 @@ func (b *browser) uploadForm(path string, fields map[string]string, filename str
 	for k, v := range fields {
 		_ = mw.WriteField(k, v)
 	}
-	h := textproto.MIMEHeader{}
-	h.Set("Content-Disposition", mime.FormatMediaType("form-data", map[string]string{"name": "file", "filename": filename}))
-	h.Set("Content-Type", "application/octet-stream")
-	part, _ := mw.CreatePart(h)
-	part.Write(content)
+	if filename != "" || content != nil { // neither: a form without a file part
+		h := textproto.MIMEHeader{}
+		h.Set("Content-Disposition", mime.FormatMediaType("form-data", map[string]string{"name": "file", "filename": filename}))
+		h.Set("Content-Type", "application/octet-stream")
+		part, _ := mw.CreatePart(h)
+		part.Write(content)
+	}
 	mw.Close()
 	return b.send("POST", path, mw.FormDataContentType(), &body, nil, out)
 }

@@ -32,10 +32,10 @@ export function pickFile(form: FormData, messages: Record<string, string>): File
   return file;
 }
 
-/** The multipart body the API reads: its text fields first, then the file. */
-export function uploadBody(text: Record<string, string>, file: File): FormData {
+/** The multipart body the API reads: its text fields first, then the file, where one is optional and none was picked. */
+export function uploadBody(text: Record<string, string>, file?: File): FormData {
   const body = new FormData();
   for (const [name, value] of Object.entries(text)) body.set(name, value);
-  body.set("file", file);
+  if (file) body.set("file", file);
   return body;
 }

@@ -112,11 +112,20 @@ export function StudyPanel({ studies, agency, base, editable, ready, hidden, sce
     >
       <p className="max-w-[70ch] text-muted-foreground">
         {editable && !anything
-          ? "Isi deskripsi fisik, atau subjek dan kata ganti, agar gambar uji bisa dibuat."
+          ? ready.fromMaster
+            ? "Isi deskripsi fisik, atau subjek dan kata ganti, agar gambar uji bisa dibuat."
+            : "Isi deskripsi fisik, atau unggah potret master, agar gambar uji bisa dibuat."
           : agency
             ? "Potret master dari deskripsi fisik atau dengan Option 3 dan Option 4, lalu dari potret master: tiga sudut referensi dan uji lintas Scene di kafe atau pantai, serta klip uji lip-sync. Bandingkan hasilnya, lalu pilih yang dipakai sebagai potret master, sudut referensi, bukti uji latar atau bukti lip-sync."
             : "Potret master dari deskripsi fisik atau dengan Option 3 dan Option 4, lalu dari potret master: tiga sudut referensi, uji lintas Scene dan penempatan di Scene Brand, serta klip uji lip-sync. Bandingkan hasilnya, lalu pilih yang dipakai sebagai potret master, sudut referensi, bukti uji Scene atau bukti lip-sync."}
       </p>
+      {editable && !ready.fromMaster ? (
+        <p className="max-w-[70ch] text-muted-foreground">
+          {agency
+            ? "Option 3 dan Option 4, sudut referensi, dan uji lintas Scene memerlukan potret master."
+            : "Option 3 dan Option 4, sudut referensi, uji lintas Scene, dan penempatan di Scene memerlukan potret master."}
+        </p>
+      ) : null}
       {agency ? (
         <p className="max-w-[70ch] text-muted-foreground">Biaya gambar uji, video uji, dan desain suara Character ini dicatat sebagai Overhead Agency, bukan biaya Brand.</p>
       ) : null}

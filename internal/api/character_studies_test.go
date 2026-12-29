@@ -418,3 +418,48 @@ func TestEditorGeneratesAngleAndSceneStudiesAndChoosesThem(t *testing.T) {
 		}
 	}
 }
+
+func TestACharacterCreatedFromADescriptionLocksOnceAStudyIsItsMasterPortrait(t *testing.T) {
+	e, _ := newStudyEnv(t)
+	brandID, _, admin, editor, _ := e.catalogWithEditor()
+	f := &gateFixture{e: e, brandID: brandID, admin: admin, editor: editor, frame: pngFile(t, 400, 400, 9), clip: goodVideo(t)}
+	f.character, _ = editor.createCharacter(brandID, "Nadia", "Presenter ramah.", "", nil)
+	a, _ := editor.createScene(brandID, "Dapur", "kitchen.png", pngFile(t, 300, 300, 2))
+	b, _ := editor.createScene(brandID, "Kafe", "cafe.png", pngFile(t, 300, 300, 3))
+	f.voice, _ = editor.createVoice(brandID, "Nadia ID")
+	vv, _ := editor.lockVoiceVersion(brandID, f.voice.ID, "id-ID", "nadia.wav", wavFile(1))
+	f.voiceVersionID = vv.ID
+	path := versionPath(brandID, f.character.ID, 1)
+	if _, st := editor.setIdentity(brandID, f.character.ID, "woman", "she_her", "A woman in a studio."); st != http.StatusOK {
+		t.Fatalf("identity: status %d", st)
+	}
+	for _, check := range []string{"skin_texture", "reference_angles", "voice_version", "lip_sync"} {
+		if _, st := f.record(editor, check); st != http.StatusCreated {
+			t.Fatalf("%s: status %d", check, st)
+		}
+	}
+	for _, scene := range []int64{a.ID, b.ID} {
+		if _, st := f.scene(editor, scene); st != http.StatusCreated {
+			t.Fatalf("scene test: status %d", st)
+		}
+	}
+
+	// Everything but the portrait is recorded: the lock is refused, and so is a Study that would send the portrait.
+	if _, missing, st := editor.lockCharacter(brandID, f.character.ID); st != http.StatusConflict || len(missing) != 1 || missing[0].Check != "master_portrait" {
+		t.Fatalf("lock without a master portrait: status %d, missing %v", st, missing)
+	}
+	if _, st := editor.generateStudies(path, "option4", 1); st != http.StatusBadRequest {
+		t.Fatalf("Option 4 without a master portrait: status %d, want 400", st)
+	}
+	if _, st := editor.generateStudies(path, "description", 1); st != http.StatusCreated {
+		t.Fatalf("generate from the description: status %d, %s", st, editor.body)
+	}
+	study := editor.awaitStudies(path, 1)[0]
+	var v characterVersionJSON
+	if st := editor.do("POST", fmt.Sprintf("%s/studies/%d/choose", path, study.ID), nil, &v); st != http.StatusOK || v.Master == nil || v.Master.SHA256 != study.SHA256 {
+		t.Fatalf("choose: status %d, %+v", st, v)
+	}
+	if v, missing, st := editor.lockCharacter(brandID, f.character.ID); st != http.StatusOK || !v.Locked {
+		t.Fatalf("lock: status %d, missing %v", st, missing)
+	}
+}

@@ -70,3 +70,16 @@ describe("the owner of a Character", () => {
     await expect(characterLoader(args({ characterId: "8" }))).rejects.toMatchObject({ status: 404 });
   });
 });
+
+describe("adding a Character without a master portrait", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it("sends the name and persona only", async () => {
+    const post = vi.spyOn(api, "POST").mockResolvedValue({ data: {}, response: new Response() } as never);
+    const empty = new File([], "");
+    expect(await charactersAction(args({ brandId: "3" }, { name: "Maya", persona: "Ramah.", file: empty }))).toEqual({ ok: true });
+    const [, init] = post.mock.calls[0] as unknown as [string, { bodySerializer: () => FormData }];
+    expect([...init.bodySerializer().keys()]).toEqual(["name", "persona"]);
+  });
+});
+
