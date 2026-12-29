@@ -62,7 +62,7 @@ func (o *OpenAI) Name() string { return "openai" }
 // product. A 3:4 still has more output tokens.
 func (o *OpenAI) EstimateKeyframeMicros(k Keyframe) int64 {
 	images := int64(max(len(k.References), 3))
-	if k.TextToImage {
+	if k.TextToImage && len(k.References) == 0 {
 		images = 0
 	}
 	out := int64(openAIOutTokensPerStill)
