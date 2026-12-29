@@ -155,7 +155,7 @@ test("an Account Manager generates master-portrait Studies, compares them and ch
     const studies = m.getByRole("region", { name: "Gambar uji Character", exact: true });
     const checks = m.getByRole("region", { name: "Pemeriksaan sebelum dikunci" });
     await expect(checks.getByRole("link", { name: /^study-\d+\.png$/ })).toHaveCount(1); // the angle reference only
-    await studies.getByRole("button", { name: "Pilih sebagai bukti tekstur kulit: Gambar uji 1" }).click();
+    await studies.getByRole("button", { name: "Pilih bukti tekstur kulit: Gambar uji 1" }).click();
     await expect(studies.getByRole("listitem").filter({ hasText: "Gambar uji 1" }).getByText("Bukti tekstur kulit", { exact: true })).toBeVisible();
     await expect(checks.getByRole("link", { name: /^study-\d+\.png$/ })).toHaveCount(2);
     await expectNoAxeViolations(m);

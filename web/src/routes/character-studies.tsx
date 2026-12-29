@@ -40,7 +40,7 @@ const chosenAs: Record<string, { badge: string; action: string }> = {
   lip_sync: { badge: "Bukti lip-sync", action: "Pilih sebagai bukti lip-sync" },
 };
 
-const skinAction = "Pilih sebagai bukti tekstur kulit";
+const skinAction = "Pilih bukti tekstur kulit";
 
 /** The Agency has no Scenes: the setting of a cross-scene Study (kafe, pantai) is its Character's Scene test. */
 const crossAsSetting = { badge: "Bukti uji latar", action: "Pilih sebagai bukti uji latar" };
