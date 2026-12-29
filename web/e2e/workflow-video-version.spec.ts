@@ -238,15 +238,15 @@ test("a video that waits for speech names the Shot and links to its retry", asyn
       canRetry: true,
       canFinish: true,
       awaitingSpeech: [
-        { shotId, position: 2, failed: true },
-        { shotId: body.shots[2].id, position: 3, failed: false },
+        { shotId, position: 2, failed: true, unresolved: false },
+        { shotId: body.shots[2].id, position: 3, failed: false, unresolved: false },
       ],
     };
     await route.fulfill({ response: res, json: body });
   });
   await openStoryboard(e);
   await openTab(e, "Video");
-  await expect(section(e).getByText("Pembuatan suara Shot 2 gagal, jadi video belum dirakit.")).toBeVisible();
+  await expect(section(e).getByText("Pembuatan suara Shot 2 gagal, jadi perakitan video ditahan.")).toBeVisible();
   await expect(section(e).getByText("Video menunggu suara Shot 3.")).toBeVisible();
   await expectNoAxeViolations(e);
   await expectNoHorizontalOverflow(e);

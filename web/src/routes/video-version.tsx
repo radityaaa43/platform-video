@@ -94,7 +94,7 @@ function AwaitingSpeech({ awaiting }: { awaiting: Video["awaitingSpeech"] }) {
   return awaiting.map((w) =>
     w.failed ? (
       <Alert key={w.shotId} variant="destructive">
-        <AlertDescription>{`Pembuatan suara Shot ${w.position} gagal, jadi video belum dirakit. Buat ulang Shot itu untuk membuat suaranya lagi.`}</AlertDescription>
+        <AlertDescription>{`Pembuatan suara Shot ${w.position} gagal, jadi perakitan video ditahan. Buat ulang Shot itu untuk membuat suaranya lagi.`}</AlertDescription>
         <AlertAction>
           <Link to={{ search, hash: `#shot-${w.shotId}` }} className={cn(buttonVariants({ variant: "outline", size: "sm" }), "max-md:h-11")}>
             {`Ke Shot ${w.position}`}
@@ -102,8 +102,8 @@ function AwaitingSpeech({ awaiting }: { awaiting: Video["awaitingSpeech"] }) {
         </AlertAction>
       </Alert>
     ) : (
-      <Alert key={w.shotId}>
-        <AlertDescription>{`Video menunggu suara Shot ${w.position}. Perakitan berjalan otomatis setelah suaranya jadi.`}</AlertDescription>
+      <Alert key={w.shotId} role="status">
+        <AlertDescription>{`Video menunggu suara Shot ${w.position}. ${w.unresolved ? "Status suaranya di Provider belum pasti dan perlu diperiksa operator." : "Perakitan berjalan otomatis setelah suaranya jadi."}`}</AlertDescription>
       </Alert>
     ),
   );

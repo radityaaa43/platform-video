@@ -12,12 +12,13 @@ ORDER BY v.id;
 -- name: ListVersionAssemblyShots :many
 -- What assembly needs of each Shot of a Storyboard Version, in order: its Selected Take (0 when it has none yet) and its
 -- locked audio Take (0 when it has none). speech_owed: the Shot has a voice job but no audio Take yet; speech_failed: and
--- its latest voice job ended without one, so only a retry brings it.
+-- its latest voice job ended without one, so only a retry brings it; speech_unresolved: an operator has to reconcile it.
 SELECT ss.position, s.id AS shot_id, s.role, s.dialogue, s.audio_mode, s.duration_seconds,
        COALESCE(st.take_id, 0)::bigint AS take_id, COALESCE(t.uri, '')::text AS uri, COALESCE(t.checksum, '')::text AS checksum,
        COALESCE(au.id, 0)::bigint AS audio_take_id, COALESCE(au.uri, '')::text AS audio_uri, COALESCE(au.checksum, '')::text AS audio_checksum,
        (au.id IS NULL AND vo.status IS NOT NULL)::boolean AS speech_owed,
-       (au.id IS NULL AND COALESCE(vo.status, '') IN ('failed', 'cancelled'))::boolean AS speech_failed
+       (au.id IS NULL AND COALESCE(vo.status, '') IN ('failed', 'cancelled'))::boolean AS speech_failed,
+       (au.id IS NULL AND COALESCE(vo.status, '') = 'needs_reconciliation')::boolean AS speech_unresolved
 FROM storyboard_shots ss
 JOIN shots s ON s.id = ss.shot_id AND s.brand_id = ss.brand_id
 LEFT JOIN selected_takes st ON st.storyboard_version_id = ss.storyboard_version_id AND st.shot_id = s.id

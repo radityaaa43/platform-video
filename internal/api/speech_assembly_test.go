@@ -22,6 +22,8 @@ type awaitingSpeech struct {
 			ShotID   int64 `json:"shotId"`
 			Position int   `json:"position"`
 			Failed   bool  `json:"failed"`
+
+			Unresolved bool `json:"unresolved"`
 		} `json:"awaitingSpeech"`
 	} `json:"video"`
 }
@@ -168,8 +170,8 @@ func TestSpeechAndTheLastSelectedTakeLandingTogetherMakeOneVideoVersion(t *testi
 	f.selectShots(v, last)
 	lastTake := f.takesOf(v)[last][0]
 	f.pass(lastTake)
-	if w := f.awaiting(v.ID).Video.AwaitingSpeech; len(w) != 1 || w[0].Failed {
-		t.Fatalf("speech in flight: awaits %+v", w)
+	if w := f.awaiting(v.ID).Video.AwaitingSpeech; len(w) != 1 || w[0].Failed || !w[0].Unresolved || f.video(f.other, v.ID).Video.Pending {
+		t.Fatalf("speech awaiting reconciliation: awaits %+v", w)
 	}
 	var job int64
 	if err := f.e.pool.QueryRow(t.Context(), `SELECT id FROM render_jobs WHERE shot_id = $1 AND step = 'voice'`, spoken).Scan(&job); err != nil {

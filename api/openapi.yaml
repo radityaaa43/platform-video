@@ -5870,11 +5870,12 @@ components:
           description: Shots whose voice job has not produced its audio Take. Nothing is assembled while one is listed.
           items:
             type: object
-            required: [shotId, position, failed]
+            required: [shotId, position, failed, unresolved]
             properties:
               shotId: { type: integer, format: int64 }
               position: { type: integer }
               failed: { type: boolean, description: "Its latest voice job failed or was cancelled, so the speech comes only after a retry (Regenerate Shot)." }
+              unresolved: { type: boolean, description: "Its latest voice job awaits reconciliation by an operator; nothing happens by itself." }
         assembling: { type: boolean, description: "Every Shot has a Selected Take and all owed speech, but no Video Version was made from them yet, and nothing has failed." }
         pending: { type: boolean, description: "True while assembling, while owed speech may still arrive, or while an Automated QC decision is queued or running on a Take of the version or on one of its Video Versions. Poll while it is true; it is false once nothing is due." }
         canRetry: { type: boolean, description: "The caller may ask for a failed assembly again (Editor, Account Manager)." }

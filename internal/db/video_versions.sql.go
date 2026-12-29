@@ -313,7 +313,8 @@ SELECT ss.position, s.id AS shot_id, s.role, s.dialogue, s.audio_mode, s.duratio
        COALESCE(st.take_id, 0)::bigint AS take_id, COALESCE(t.uri, '')::text AS uri, COALESCE(t.checksum, '')::text AS checksum,
        COALESCE(au.id, 0)::bigint AS audio_take_id, COALESCE(au.uri, '')::text AS audio_uri, COALESCE(au.checksum, '')::text AS audio_checksum,
        (au.id IS NULL AND vo.status IS NOT NULL)::boolean AS speech_owed,
-       (au.id IS NULL AND COALESCE(vo.status, '') IN ('failed', 'cancelled'))::boolean AS speech_failed
+       (au.id IS NULL AND COALESCE(vo.status, '') IN ('failed', 'cancelled'))::boolean AS speech_failed,
+       (au.id IS NULL AND COALESCE(vo.status, '') = 'needs_reconciliation')::boolean AS speech_unresolved
 FROM storyboard_shots ss
 JOIN shots s ON s.id = ss.shot_id AND s.brand_id = ss.brand_id
 LEFT JOIN selected_takes st ON st.storyboard_version_id = ss.storyboard_version_id AND st.shot_id = s.id
@@ -336,25 +337,26 @@ type ListVersionAssemblyShotsParams struct {
 }
 
 type ListVersionAssemblyShotsRow struct {
-	Position        int32
-	ShotID          int64
-	Role            string
-	Dialogue        string
-	AudioMode       string
-	DurationSeconds int32
-	TakeID          int64
-	Uri             string
-	Checksum        string
-	AudioTakeID     int64
-	AudioUri        string
-	AudioChecksum   string
-	SpeechOwed      bool
-	SpeechFailed    bool
+	Position         int32
+	ShotID           int64
+	Role             string
+	Dialogue         string
+	AudioMode        string
+	DurationSeconds  int32
+	TakeID           int64
+	Uri              string
+	Checksum         string
+	AudioTakeID      int64
+	AudioUri         string
+	AudioChecksum    string
+	SpeechOwed       bool
+	SpeechFailed     bool
+	SpeechUnresolved bool
 }
 
 // What assembly needs of each Shot of a Storyboard Version, in order: its Selected Take (0 when it has none yet) and its
 // locked audio Take (0 when it has none). speech_owed: the Shot has a voice job but no audio Take yet; speech_failed: and
-// its latest voice job ended without one, so only a retry brings it.
+// its latest voice job ended without one, so only a retry brings it; speech_unresolved: an operator has to reconcile it.
 func (q *Queries) ListVersionAssemblyShots(ctx context.Context, arg ListVersionAssemblyShotsParams) ([]ListVersionAssemblyShotsRow, error) {
 	rows, err := q.db.Query(ctx, listVersionAssemblyShots, arg.VersionID, arg.BrandID)
 	if err != nil {
@@ -379,6 +381,7 @@ func (q *Queries) ListVersionAssemblyShots(ctx context.Context, arg ListVersionA
 			&i.AudioChecksum,
 			&i.SpeechOwed,
 			&i.SpeechFailed,
+			&i.SpeechUnresolved,
 		); err != nil {
 			return nil, err
 		}

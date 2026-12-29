@@ -171,10 +171,10 @@ export function variantStage(i: Input): { stages: Stage[] | null; open: StageKey
         : !newest && video?.awaitingSpeech?.length
           ? { title: "Video menunggu suara", detail: "Lihat Shot yang ditunggu di tab Video.", action: { label: "Lihat Video", target: "video" } }
           : !newest || video?.assembling
-          ? { title: "Video sedang dirakit", detail: "Perakitan berjalan otomatis setelah setiap Shot punya Selected Take." }
-          : newest.qc?.result === "FAIL"
-            ? finalFailStep(newest.qc)
-            : { title: "Menunggu Final Video QC", detail: "Video Version perlu lulus Final Video QC sebelum dikemas.", action: { label: "Lihat Video", target: "video" } };
+            ? { title: "Video sedang dirakit", detail: "Perakitan berjalan otomatis setelah setiap Shot punya Selected Take." }
+            : newest.qc?.result === "FAIL"
+              ? finalFailStep(newest.qc)
+              : { title: "Menunggu Final Video QC", detail: "Video Version perlu lulus Final Video QC sebelum dikemas.", action: { label: "Lihat Video", target: "video" } };
       break;
     }
     default: {

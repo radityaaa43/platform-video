@@ -5746,6 +5746,8 @@ export interface components {
                 position: number;
                 /** @description Its latest voice job failed or was cancelled, so the speech comes only after a retry (Regenerate Shot). */
                 failed: boolean;
+                /** @description Its latest voice job awaits reconciliation by an operator; nothing happens by itself. */
+                unresolved: boolean;
             }[];
             /** @description Every Shot has a Selected Take and all owed speech, but no Video Version was made from them yet, and nothing has failed. */
             assembling: boolean;

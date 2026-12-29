@@ -85,11 +85,14 @@ type View struct {
 	AwaitingSpeech []AwaitingSpeech
 }
 
-// AwaitingSpeech is a Shot the video waits for. Failed says its latest voice job ended without speech and needs a retry.
+// AwaitingSpeech is a Shot the video waits for. Failed says its latest voice job ended without speech and needs a retry;
+// Unresolved says only an operator reconciling it can tell, so nothing is due by itself.
 type AwaitingSpeech struct {
 	ShotID   int64 `json:"shotId"`
 	Position int   `json:"position"`
 	Failed   bool  `json:"failed"`
+
+	Unresolved bool `json:"unresolved"`
 }
 
 // authorize runs the read policy and returns the roles the actor holds on the Brand.
@@ -155,8 +158,8 @@ func (s *Service) List(ctx context.Context, actor access.Actor, brandID, version
 	}
 	for _, sh := range shots {
 		if sh.SpeechOwed {
-			out.AwaitingSpeech = append(out.AwaitingSpeech, AwaitingSpeech{ShotID: sh.ShotID, Position: int(sh.Position), Failed: sh.SpeechFailed})
-			out.Pending = out.Pending || !sh.SpeechFailed
+			out.AwaitingSpeech = append(out.AwaitingSpeech, AwaitingSpeech{ShotID: sh.ShotID, Position: int(sh.Position), Failed: sh.SpeechFailed, Unresolved: sh.SpeechUnresolved})
+			out.Pending = out.Pending || !sh.SpeechFailed && !sh.SpeechUnresolved
 		}
 	}
 	if key, ready := selectionKey(shots); ready {
