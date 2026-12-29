@@ -69,8 +69,8 @@ export function StudyPanel({ studies, agency, base, editable, ready, hidden, sce
   const estimate = studies.estimateMicros;
   const dialog = { estimate, hidden };
   const anything = masters.length + references.length + placements.length > 0;
-  // Voice Studies have their own panel (VoiceStudyPanel); this one compares master portraits.
-  const portraits = studies.studies.filter((s) => s.source !== "voice_description" && s.source !== "voice_design");
+  // Voice Studies have their own panel (VoiceStudyPanel), trait extractions sit with the identity; this one compares images.
+  const portraits = studies.studies.filter((s) => s.source !== "voice_description" && s.source !== "voice_design" && s.source !== "traits");
   return (
     <Section
       title="Gambar uji Character"

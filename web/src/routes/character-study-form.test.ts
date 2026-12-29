@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { api } from "@/api/client";
 
-import { estimateText, generateStudies, generateVoiceStudies, samplePreviews, saveStudyVoice, studyDetails, voiceDesignEstimate } from "./character-study-form";
+import { estimateText, extractTraits, generateStudies, generateVoiceStudies, samplePreviews, saveStudyVoice, studyDetails, voiceDesignEstimate } from "./character-study-form";
 
 vi.mock("@/api/client", () => ({ api: { POST: vi.fn() } }));
 const post = vi.mocked(api.POST);
@@ -119,5 +119,41 @@ describe("Study estimates and details", () => {
       { label: "Model", value: "m" },
     ]);
     expect(studyDetails({ prompt: "", model: "", settings: "" })).toEqual([]);
+  });
+});
+
+describe("extractTraits", () => {
+  beforeEach(() => {
+    post.mockReset();
+    post.mockResolvedValue({ response: new Response(null, { status: 201 }) } as never);
+  });
+
+  function upload(licenseNote: string, file?: File) {
+    const f = new FormData();
+    f.set("licenseNote", licenseNote);
+    if (file) f.set("file", file);
+    return f;
+  }
+  const photo = new File(["x"], "ref.png", { type: "image/png" });
+
+  it("refuses a missing or blank licence note, on its field, without an upload", async () => {
+    for (const note of ["", "   "]) {
+      expect(await extractTraits(path, upload(note, photo))).toEqual({ error: "Isi catatan lisensi atau persetujuan, paling banyak 1000 karakter.", field: "licenseNote" });
+    }
+    expect(post).not.toHaveBeenCalled();
+  });
+
+  it("refuses a missing photo, on the file field", async () => {
+    expect(await extractTraits(path, upload("Stok #1"))).toEqual({ error: "Pilih gambar terlebih dahulu.", field: "file" });
+    expect(post).not.toHaveBeenCalled();
+  });
+
+  it("uploads the note, then the photo", async () => {
+    expect(await extractTraits(path, upload("  Stok #1  ", photo))).toEqual({ ok: true });
+    const [url, init] = post.mock.calls[0]! as unknown as [string, { bodySerializer: () => FormData }];
+    expect(url).toBe("/brands/{brandId}/characters/{characterId}/versions/{version}/studies/traits");
+    const body = [...init.bodySerializer()];
+    expect(body.map(([name]) => name)).toEqual(["licenseNote", "file"]);
+    expect(body[0]![1]).toBe("Stok #1");
   });
 });

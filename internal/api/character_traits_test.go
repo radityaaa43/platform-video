@@ -67,7 +67,7 @@ func TestEditorExtractsTraitsFromALicensedReferencePhotoIntoTheDraft(t *testing.
 		"high-realism, 8K, shallow depth of field. Warm olive skin with visible pores, almond brown eyes, shoulder-length wavy black hair."
 	sent := make(chan traitsRequest, 4)
 	e := newTraitsEnv(t, traitsServer(t, http.StatusOK, description, sent))
-	brandID, _, _, editor, viewer := e.catalogWithEditor()
+	brandID, _, admin, editor, viewer := e.catalogWithEditor()
 	c, st := editor.createCharacter(brandID, "Nadia", "", "nadia.png", pngFile(t, 512, 640, 1))
 	if st != http.StatusCreated {
 		t.Fatalf("create: status %d", st)
@@ -96,6 +96,20 @@ func TestEditorExtractsTraitsFromALicensedReferencePhotoIntoTheDraft(t *testing.
 		t.Fatalf("a refused upload was audited %d times", n)
 	}
 
+	// The estimate is shown before the upload.
+	before, st := editor.studies(versionPath(brandID, c.ID, 1))
+	if st != http.StatusOK || before.TraitsEstimateMicros == nil || *before.TraitsEstimateMicros <= 0 {
+		t.Fatalf("before: status %d, traits estimate %v", st, before.TraitsEstimateMicros)
+	}
+	// Someone of another Brand gets 404, and the photo is neither stored nor sent.
+	outsider := e.joined(admin, e.otherBrand(admin, "Brand Lain"), "editor@lain.test", "editor")
+	if st := outsider.uploadForm(path, map[string]string{"licenseNote": licenseNote}, "ref.png", photo, nil); st != http.StatusNotFound {
+		t.Errorf("another Brand: status %d, want 404", st)
+	}
+	if n := e.count(`SELECT count(*) FROM render_jobs WHERE character_version_id IS NOT NULL`); n != 0 || len(sent) != 0 {
+		t.Fatalf("another Brand made %d Render Jobs and %d Claude calls", n, len(sent))
+	}
+
 	var out characterStudiesJSON
 	if st := editor.uploadForm(path, map[string]string{"licenseNote": licenseNote}, "ref.png", photo, &out); st != http.StatusCreated {
 		t.Fatalf("extract: status %d, %s", st, editor.body)
@@ -116,7 +130,8 @@ func TestEditorExtractsTraitsFromALicensedReferencePhotoIntoTheDraft(t *testing.
 		}
 	}
 
-	if list, _ := editor.characters(brandID); *list.Characters[0].Versions[0].PhysicalDescription != description {
+	// The draft keeps its description: the Editor reviews the extraction and saves it.
+	if list, _ := editor.characters(brandID); *list.Characters[0].Versions[0].PhysicalDescription != "" {
 		t.Errorf("physical description %q", *list.Characters[0].Versions[0].PhysicalDescription)
 	}
 	// 2,000 input tokens at US$4 and 300 output tokens at US$20 per million.
@@ -126,7 +141,7 @@ func TestEditorExtractsTraitsFromALicensedReferencePhotoIntoTheDraft(t *testing.
 	s := out.Studies[0]
 	if s.Source != "traits" || s.Status != "succeeded" || s.TemplateID != "step02.traits" || s.TemplateVersion != 1 || s.Model != "Claude (vision)" ||
 		!strings.Contains(s.Prompt, "new fictional adult") || s.ActualMicros == nil || *s.ActualMicros != 14_000 || s.Description != description ||
-		s.CreatedBy != "editor@mitra.test" {
+		s.CreatedBy != "editor@mitra.test" || s.EstimatedMicros != *before.TraitsEstimateMicros {
 		t.Errorf("study %+v", s)
 	}
 	if n := e.count(`SELECT count(*) FROM render_jobs j JOIN cost_entries ce ON ce.render_job_id = j.id

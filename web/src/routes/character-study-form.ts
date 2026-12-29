@@ -5,6 +5,7 @@ import { money } from "@/lib/format";
 import { errorMessage } from "@/messages";
 import { versionRoute, type VersionPath } from "@/routes/character-path";
 import type { FormResult } from "@/routes/library-dialog";
+import { fileFailure, imageMessages, pickFile, uploadBody } from "@/routes/library-upload";
 
 /**
  * What a Study is generated from, as the Editor chooses it: a master portrait, a reference angle or the cross-scene test
@@ -61,6 +62,26 @@ export async function generateStudies(path: VersionPath, form: FormData): Promis
   });
   if (response.status === 401) throw redirect("/login");
   return error ? { error: errorMessage(error.error) } : { ok: true };
+}
+
+/**
+ * Step 02: uploads a licensed reference photo with its licence or consent note. The API reads the note before the file.
+ * The answer is a Study; the draft's physical description changes only when the Editor saves it.
+ */
+export async function extractTraits(path: VersionPath, form: FormData): Promise<FormResult> {
+  const licenseNote = String(form.get("licenseNote") ?? "").trim();
+  if (!licenseNote || [...licenseNote].length > 1000) return { error: "Isi catatan lisensi atau persetujuan, paling banyak 1000 karakter.", field: "licenseNote" };
+  const file = pickFile(form, imageMessages);
+  if (!(file instanceof File)) return file;
+  const { error, response } = await api.POST(`${versionRoute(path)}/studies/traits` as const, {
+    params: { path },
+    body: { licenseNote, file: "" },
+    bodySerializer: () => uploadBody({ licenseNote }, file),
+  });
+  if (response.status === 401) throw redirect("/login");
+  if (!error) return { ok: true };
+  // Only an input the person can change goes on the file field; a locked version or a missing extractor is the form's.
+  return error.error === "version_locked" || error.error === "extractor_unavailable" ? { error: errorMessage(error.error) } : fileFailure(error.error, imageMessages);
 }
 
 /** The languages a voice preview may speak: the Campaign languages Studio drafts in. */

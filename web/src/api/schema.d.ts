@@ -2170,8 +2170,8 @@ export interface paths {
          *     consent note, sent as a text field before the file part. The upload and its note are audited. Studio sends the
          *     photo with the Step 02 Prompt Template, which asks for a new fictional adult, not a likeness, to Claude vision;
          *     the extraction is a Character Study (source "traits") with a Cost Entry attributed to the Character's Brand, or to
-         *     Agency Overhead for an Agency-owned Character, and the description it writes fills the draft's physical
-         *     description. A refused or uncertain call is a failed Study, never retried. A missing or blank note, or a draft
+         *     Agency Overhead for an Agency-owned Character, and the description it writes stays on the Study: the draft's physical description changes only when the
+         *     Editor saves it through the identity route. A refused or uncertain call is a failed Study, never retried. A missing or blank note, or a draft
          *     without subject and pronouns, answers 400 invalid_input; a locked version 409 version_locked; no extractor
          *     configured 503 extractor_unavailable. Editor and Account Manager only. Needs X-CSRF-Token.
          */
@@ -2573,8 +2573,8 @@ export interface paths {
          *     consent note, sent as a text field before the file part. The upload and its note are audited. Studio sends the
          *     photo with the Step 02 Prompt Template, which asks for a new fictional adult, not a likeness, to Claude vision;
          *     the extraction is a Character Study (source "traits") with a Cost Entry attributed to the Character's Brand, or to
-         *     Agency Overhead for an Agency-owned Character, and the description it writes fills the draft's physical
-         *     description. A refused or uncertain call is a failed Study, never retried. A missing or blank note, or a draft
+         *     Agency Overhead for an Agency-owned Character, and the description it writes stays on the Study: the draft's physical description changes only when the
+         *     Editor saves it through the identity route. A refused or uncertain call is a failed Study, never retried. A missing or blank note, or a draft
          *     without subject and pronouns, answers 400 invalid_input; a locked version 409 version_locked; no extractor
          *     configured 503 extractor_unavailable. Agency Admin and Account Manager only. Needs X-CSRF-Token.
          */
@@ -4249,6 +4249,11 @@ export interface components {
              * @description The information-only estimate of one voice_design preview per 1,000 characters of preview text, in micro-USD.
              */
             voiceDesignEstimateMicrosPerKChar?: number;
+            /**
+             * Format: int64
+             * @description The information-only estimate of one Step 02 trait extraction, in micro-USD; absent without an extractor, or when the draft lacks subject and pronouns.
+             */
+            traitsEstimateMicros?: number;
             studies: components["schemas"]["CharacterStudy"][];
         };
         Character: {

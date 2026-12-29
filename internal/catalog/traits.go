@@ -41,7 +41,7 @@ const (
 // ExtractTraits runs Step 02 on a reference photo for a draft Character Version (ADR-0014). The photo needs a licence or
 // consent note; it is checked like every upload and audited with its note. The extraction is a Character Study whose
 // Render Job and Cost Entry are committed before the paid call, so no failure can hide the call, and the description it
-// writes fills the draft's physical description. It returns the version's Studies, newest first.
+// writes stays on the Study until the Editor saves it. It returns the version's Studies, newest first.
 func (s *Service) ExtractTraits(ctx context.Context, actor access.Actor, owner Owner, characterID int64, version int32, licenseNote, filename string, file io.Reader) (Studies, error) {
 	if err := s.precheck(ctx, actor, owner, characterID, version); err != nil {
 		return Studies{}, err // before a byte is read: an unauthorized upload is never stored
@@ -75,13 +75,14 @@ func (s *Service) ExtractTraits(ctx context.Context, actor access.Actor, owner O
 		return Studies{}, err
 	}
 
-	var jobID int64
+	var jobID, versionID int64
 	err = pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
 		q := db.New(tx)
 		if _, err := authorizeOwner(ctx, q, actor, owner, access.ManageCatalog); err != nil {
 			return err
 		}
-		versionID, err := lockVersion(ctx, q, owner, characterID, version)
+		var err error
+		versionID, err = lockVersion(ctx, q, owner, characterID, version)
 		if err != nil {
 			return err
 		}
@@ -130,21 +131,10 @@ func (s *Service) ExtractTraits(ctx context.Context, actor access.Actor, owner O
 	if callErr == nil && (description == "" || utf8.RuneCountInString(description) > maxPhysicalDescription) {
 		callErr = fmt.Errorf("%w: the answer holds no usable physical description", provider.ErrRejected)
 	}
-	recorded, err := s.finishTraits(ctx, jobID, traits, callErr)
-	if err != nil {
+	event := audit.Event{Actor: actor.UserID, Action: "character.traits_extracted", Brand: owner.auditBrand(), SubjectType: "character_version",
+		SubjectID: versionID, Metadata: map[string]string{"render_job_id": strconv.FormatInt(jobID, 10)}}
+	if err := s.finishTraits(ctx, jobID, traits, callErr, event); err != nil {
 		return Studies{}, err
-	}
-	if callErr == nil && recorded {
-		if _, err := s.changeDraft(ctx, actor, owner, characterID, version, func(q *db.Queries, versionID int64) (audit.Event, error) {
-			id, err := q.GetCharacterVersionIdentity(ctx, versionID)
-			if err != nil {
-				return audit.Event{}, err
-			}
-			err = q.SetCharacterVersionIdentity(ctx, db.SetCharacterVersionIdentityParams{ID: versionID, Subject: id.Subject, Pronouns: id.Pronouns, PhysicalDescription: description})
-			return audit.Event{Action: "character.traits_extracted", Metadata: map[string]string{"render_job_id": strconv.FormatInt(jobID, 10)}}, err
-		}); err != nil {
-			return Studies{}, err
-		}
 	}
 	return s.studies(ctx, db.New(s.Pool), owner, characterID, version)
 }
@@ -163,14 +153,15 @@ func traitsPrompt(ctx context.Context, q *db.Queries, versionID int64) (prompt.P
 }
 
 // finishTraits records how the call ended. A refusal ends the job with what it cost; any other error may have reached
-// the Provider, so the job waits for reconciliation and is never sent again. It reports false, changing nothing, when
-// the job already left submitting.
-func (s *Service) finishTraits(ctx context.Context, jobID int64, traits provider.Traits, cause error) (bool, error) {
+// the Provider, so the job waits for reconciliation and is never sent again. It changes nothing when
+// the job already left submitting. A success keeps the description on the Study alone, audited with event: the draft
+// changes only when the Editor saves it.
+func (s *Service) finishTraits(ctx context.Context, jobID int64, traits provider.Traits, cause error, event audit.Event) error {
 	cost := pgtype.Int8{Int64: traits.CostMicros, Valid: true}
 	source := pgtype.Text{String: "provider", Valid: true}
-	var n int64
-	err := pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
+	return pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
 		q := db.New(tx)
+		var n int64
 		var err error
 		switch {
 		case cause == nil:
@@ -180,16 +171,18 @@ func (s *Service) finishTraits(ctx context.Context, jobID int64, traits provider
 			if err := q.SetCharacterStudyDescription(ctx, db.SetCharacterStudyDescriptionParams{RenderJobID: jobID, Description: pgtype.Text{String: traits.Description, Valid: true}}); err != nil {
 				return err
 			}
+			if err := audit.Record(ctx, q, event); err != nil {
+				return err
+			}
 		case errors.Is(cause, provider.ErrRejected):
 			if n, err = q.FailRenderJob(ctx, db.FailRenderJobParams{ID: jobID, FailureCode: pgtype.Text{String: "rejected", Valid: true},
 				FailureMessage: pgtype.Text{String: cause.Error(), Valid: true}, ActualCostMicros: cost, CostSource: source}); err != nil || n == 0 {
 				return err
 			}
 		default:
-			n, err = q.TransitionRenderJob(ctx, db.TransitionRenderJobParams{ID: jobID, ToStatus: "needs_reconciliation", FromStatuses: []string{"submitting"}})
+			_, err = q.TransitionRenderJob(ctx, db.TransitionRenderJobParams{ID: jobID, ToStatus: "needs_reconciliation", FromStatuses: []string{"submitting"}})
 			return err
 		}
 		return q.SetCostEntryActual(ctx, db.SetCostEntryActualParams{RenderJobID: jobID, ActualMicros: cost, CostSource: source})
 	})
-	return n > 0, err
 }
