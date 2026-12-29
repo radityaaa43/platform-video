@@ -181,15 +181,16 @@ func (s *Service) ListStudies(ctx context.Context, actor access.Actor, owner Own
 	if _, err := authorizeOwner(ctx, q, actor, owner, access.ReadProductionNotes); err != nil {
 		return Studies{}, err
 	}
-	if _, err := q.LockCharacterVersion(ctx, db.LockCharacterVersionParams{CharacterID: characterID, Version: version, BrandID: owner.column()}); errors.Is(err, pgx.ErrNoRows) {
+	v, err := q.LockCharacterVersion(ctx, db.LockCharacterVersionParams{CharacterID: characterID, Version: version, BrandID: owner.column()})
+	if errors.Is(err, pgx.ErrNoRows) {
 		return Studies{}, access.ErrNotVisible
 	} else if err != nil {
 		return Studies{}, err
 	}
-	return s.studies(ctx, q, owner, characterID, version)
+	return s.studies(ctx, q, owner, characterID, version, v.ID)
 }
 
-func (s *Service) studies(ctx context.Context, q *db.Queries, owner Owner, characterID int64, version int32) (Studies, error) {
+func (s *Service) studies(ctx context.Context, q *db.Queries, owner Owner, characterID int64, version int32, versionID int64) (Studies, error) {
 	rows, err := q.ListCharacterStudies(ctx, db.ListCharacterStudiesParams{CharacterID: characterID, Version: version, BrandID: owner.column()})
 	if err != nil {
 		return Studies{}, err
@@ -201,11 +202,7 @@ func (s *Service) studies(ctx context.Context, q *db.Queries, owner Owner, chara
 		out.VoiceDescriptionEstimateMicros, out.VoiceDesignEstimateMicrosPerKChar = s.Studies.VoiceStudyEstimates()
 	}
 	if s.Traits != nil {
-		v, err := q.LockCharacterVersion(ctx, db.LockCharacterVersionParams{CharacterID: characterID, Version: version, BrandID: owner.column()})
-		if err != nil {
-			return Studies{}, err
-		}
-		switch p, err := traitsPrompt(ctx, q, v.ID); {
+		switch p, err := traitsPrompt(ctx, q, versionID); {
 		case err == nil:
 			e := s.Traits.EstimateTraitsMicros(provider.TraitRequest{Prompt: p.Text})
 			out.TraitsEstimateMicros = &e
@@ -332,7 +329,7 @@ func (s *Service) GenerateStudies(ctx context.Context, actor access.Actor, owner
 			SubjectID: versionID, Metadata: meta}); err != nil {
 			return err
 		}
-		out, err = s.studies(ctx, q, owner, characterID, version)
+		out, err = s.studies(ctx, q, owner, characterID, version, versionID)
 		return err
 	})
 	return out, err

@@ -136,7 +136,7 @@ func (s *Service) ExtractTraits(ctx context.Context, actor access.Actor, owner O
 	if err := s.finishTraits(ctx, jobID, traits, callErr, event); err != nil {
 		return Studies{}, err
 	}
-	return s.studies(ctx, db.New(s.Pool), owner, characterID, version)
+	return s.studies(ctx, db.New(s.Pool), owner, characterID, version, versionID)
 }
 
 // traitsPrompt fills Step 02 from the draft's subject; a draft without subject or pronouns cannot run it.
