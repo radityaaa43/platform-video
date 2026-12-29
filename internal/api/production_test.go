@@ -474,13 +474,13 @@ func TestRealFootageShotsTakeALicensedClipAsATakeInsteadOfARenderJob(t *testing.
 		t.Fatalf("import before the lock: status %d, %s", st, f.other.body)
 	}
 	locked, _ := f.other.lockStoryboard(f.brandID, v.ID)
-	// The Real Footage Shot has no Render Job: 22 - 4 = 18.
-	if locked.Plan.RenderJobs != 18 || locked.Plan.Shots[2].RenderJobs != 0 {
+	// The voice-over Real Footage Shot makes its speech only: 22 - 4 + 1 = 19.
+	if locked.Plan.RenderJobs != 19 || locked.Plan.Shots[2].RenderJobs != 1 {
 		t.Errorf("plan: %+v", locked.Plan)
 	}
-	f.await(v.ID, 18)
-	if n := f.e.count(`SELECT count(*) FROM render_jobs WHERE shot_id = $1`, demo); n != 0 {
-		t.Errorf("the Real Footage Shot has %d Render Jobs", n)
+	f.await(v.ID, 19)
+	if n := f.e.count(`SELECT count(*) FROM render_jobs WHERE shot_id = $1 AND step <> 'voice'`, demo); n != 0 {
+		t.Errorf("the Real Footage Shot has %d stills or clips", n)
 	}
 
 	var first, second takeJSON
@@ -490,8 +490,8 @@ func TestRealFootageShotsTakeALicensedClipAsATakeInsteadOfARenderJob(t *testing.
 	if st := f.other.importFootage(f.brandID, demo, "Lisensi stok #43", "clip.mp4", clip, &second); st != http.StatusCreated || second.ID == first.ID {
 		t.Fatalf("a second import is a new Take: status %d, %s", st, f.other.body)
 	}
-	p := f.await(v.ID, 18)
-	if n := len(p.Production.Takes); n != 20 { // 18 generated and 2 imported
+	p := f.await(v.ID, 19)
+	if n := len(p.Production.Takes); n != 21 { // 19 generated and 2 imported
 		t.Errorf("%d Takes", n)
 	}
 	if a := f.e.auditActions(f.brandID, "take.imported"); len(a) != 2 {

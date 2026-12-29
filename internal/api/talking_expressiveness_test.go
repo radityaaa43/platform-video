@@ -27,7 +27,7 @@ func TestTalkingShotsAreExpressiveAndRegenerateMayAskForTheCalmerSetting(t *test
 	v := f.shotsForProduction(f.ad(f.other, "Pesan", 1), map[string]string{"demonstration": "real_footage"})[0]
 	hook := v.Shots[0].ID
 	f.lock(v)
-	f.await(v.ID, 18)
+	f.await(v.ID, 19)
 
 	sent := func(n int, want string) {
 		t.Helper()
@@ -52,7 +52,7 @@ func TestTalkingShotsAreExpressiveAndRegenerateMayAskForTheCalmerSetting(t *test
 	if st := f.other.do("POST", fmt.Sprintf("%s/shots/%d/regenerations", storyboardPath(f.brandID, v.ID), hook), map[string]any{"expressiveness": "low"}, &r); st != http.StatusOK || r.Outcome != "started" || r.Step != "talking" {
 		t.Fatalf("regenerate calmer: status %d, %s", st, f.other.body)
 	}
-	f.await(v.ID, 19)
+	f.await(v.ID, 20)
 	sent(3, "low")
 
 	// At the limit the Shot waits for an extension, which carries the calmer setting into the attempt it resumes.
@@ -63,6 +63,6 @@ func TestTalkingShotsAreExpressiveAndRegenerateMayAskForTheCalmerSetting(t *test
 		map[string]any{"step": "talking", "attempts": 1, "expressiveness": "low"}, &r); st != http.StatusOK {
 		t.Fatalf("extend calmer: status %d, %s", st, f.other.body)
 	}
-	f.await(v.ID, 20)
+	f.await(v.ID, 21)
 	sent(4, "low")
 }

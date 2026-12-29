@@ -88,7 +88,7 @@ export function ProductionSection({ production, shots, versionId, canManage, cos
           const jobs = production.renderJobs.filter((j) => j.shotId === shot.id);
           const real = shot.productionRoute === "real_footage";
           if (!real && jobs.length === 0) return null;
-          const takes = production.takes.filter((t) => t.shotId === shot.id).length;
+          const takes = production.takes.filter((t) => t.shotId === shot.id && t.kind !== "audio").length; // the speech is not the clip
           const nth = (j: RenderJob) => jobs.filter((x) => x.step === j.step).indexOf(j) + 1;
           const limit = production.shots.find((s) => s.shotId === shot.id);
           const failed = jobs.filter((j) => j.status === "failed").length;
@@ -125,33 +125,32 @@ export function ProductionSection({ production, shots, versionId, canManage, cos
                   {real ? (
                     <Row
                       name={routeLabels.real_footage}
-                      detail="Tanpa proses pembuatan. Klip berlisensi yang diimpor menjadi Take."
+                      detail={`${jobs.length === 0 ? "Tanpa proses pembuatan." : "Hanya suara yang dibuat."} Klip berlisensi yang diimpor menjadi Take.`}
                       status={<StatusBadge tone={takes > 0 ? "pass" : "waiting"}>{takes > 0 ? `${takes} Take` : "Menunggu klip"}</StatusBadge>}
                     />
-                  ) : (
-                    jobs.map((j) => {
-                      const take = production.takes.find((t) => t.renderJobId === j.id && t.kind !== "audio");
-                      const status = take && take.qc !== "PASS" ? qcStatus[take.qc ? "failed" : "waiting"]
-                        : j.failureCode === "needs_operator" ? { label: "Menunggu operator", tone: "waiting" as const } : statusLabels[j.status];
-                      const est = money(j.estimatedMicros);
-                      const act = j.actualMicros != null ? money(j.actualMicros) : null;
-                      return (
-                        <Row
-                          key={j.id}
-                          name={jobs.filter((x) => x.step === j.step).length > 1 ? `${stepLabels[j.step]} ${nth(j)}` : stepLabels[j.step]}
-                          detail={
-                            <>
-                              <span>Provider {j.provider}</span>
-                              <span aria-hidden="true">{`${est} / ${act ?? "—"}`}</span>
-                              <span className="sr-only">{act ? `Perkiraan ${est}, aktual ${act}` : `Perkiraan ${est}, aktual belum ada`}</span>
-                            </>
-                          }
-                          status={<StatusBadge tone={status.tone}>{status.label}</StatusBadge>}
-                          reasons={j.failureCode ? [jobFailures[j.failureCode]] : take && failReasons(take)}
-                        />
-                      );
-                    })
-                  )}
+                  ) : null}
+                  {jobs.map((j) => {
+                    const take = production.takes.find((t) => t.renderJobId === j.id && t.kind !== "audio");
+                    const status = take && take.qc !== "PASS" ? qcStatus[take.qc ? "failed" : "waiting"]
+                      : j.failureCode === "needs_operator" ? { label: "Menunggu operator", tone: "waiting" as const } : statusLabels[j.status];
+                    const est = money(j.estimatedMicros);
+                    const act = j.actualMicros != null ? money(j.actualMicros) : null;
+                    return (
+                      <Row
+                        key={j.id}
+                        name={jobs.filter((x) => x.step === j.step).length > 1 ? `${stepLabels[j.step]} ${nth(j)}` : stepLabels[j.step]}
+                        detail={
+                          <>
+                            <span>Provider {j.provider}</span>
+                            <span aria-hidden="true">{`${est} / ${act ?? "—"}`}</span>
+                            <span className="sr-only">{act ? `Perkiraan ${est}, aktual ${act}` : `Perkiraan ${est}, aktual belum ada`}</span>
+                          </>
+                        }
+                        status={<StatusBadge tone={status.tone}>{status.label}</StatusBadge>}
+                        reasons={j.failureCode ? [jobFailures[j.failureCode]] : take && failReasons(take)}
+                      />
+                    );
+                  })}
                 </DataList>
               </CollapsibleContent>
             </Collapsible>

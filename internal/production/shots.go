@@ -117,10 +117,11 @@ type ShotPlan struct {
 }
 
 // PlanFor decides the Render Jobs of a Shot by its Production Route (Workflow V2 Steps 08 to 10). Real Footage needs
-// none: an Editor imports a licensed clip as a Take. A Talking Shot's clips are made from its locked audio (ADR 0009).
+// no stills or video, as an Editor imports a licensed clip as a Take; only its voice-over is made. A Talking Shot's clips
+// are made from its locked audio (ADR 0009).
 func PlanFor(route, audioMode string) ShotPlan {
 	if route == "real_footage" {
-		return ShotPlan{}
+		return ShotPlan{Voice: audioMode == "voice_over"} // a talking clip keeps its own sound
 	}
 	p := ShotPlan{Keyframes: KeyframeCandidates, Voice: audioMode == "talking" || audioMode == "voice_over"} // audio first (SOP Step 10)
 	switch {
@@ -355,7 +356,7 @@ func (r *Runner) StartVersion(ctx context.Context, tx pgx.Tx, brandID, versionID
 			}
 		}
 		if plan.Keyframes == 0 {
-			continue // Real Footage: no still, so no prompt to fill
+			continue // Real Footage: no still, so no prompt to fill (its speech is already queued above)
 		}
 		in, err := keyframeInput(ctx, q, brandID, shotRow(sh))
 		if err != nil {

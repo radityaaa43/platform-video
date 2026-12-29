@@ -4927,7 +4927,7 @@ export interface components {
         };
         /**
          * @description What locking this version asks production to do: the keyframe candidates of each Shot and its action job by Production
-         *     Route (none for Real Footage, which takes an imported clip). A Shot another locked version already produces is not charged again. The estimates are absent for roles that may not lock.
+         *     Route (Real Footage takes an imported clip and plans only the voice job of its voice-over). A Shot another locked version already produces is not charged again. The estimates are absent for roles that may not lock.
          */
         StoryboardPlan: {
             /** @description The new Render Jobs. */
