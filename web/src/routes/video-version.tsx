@@ -1,6 +1,6 @@
 import { DownloadIcon } from "lucide-react";
 import { useState } from "react";
-import { redirect, useFetcher, useRouteLoaderData, type ActionFunctionArgs } from "react-router";
+import { Link, redirect, useFetcher, useLocation, useRouteLoaderData, type ActionFunctionArgs } from "react-router";
 
 import { api } from "@/api/client";
 
@@ -88,6 +88,27 @@ export function subtitleDownloads(base: string, v: Video["versions"][number]) {
   ];
 }
 
+/** The Shots whose speech the video waits for; a failed voice job links to its Shot, where "Buat ulang" retries it. */
+function AwaitingSpeech({ awaiting }: { awaiting: Video["awaitingSpeech"] }) {
+  const { search } = useLocation();
+  return awaiting.map((w) =>
+    w.failed ? (
+      <Alert key={w.shotId} variant="destructive">
+        <AlertDescription>{`Pembuatan suara Shot ${w.position} gagal, jadi perakitan video ditahan. Buat ulang Shot itu untuk membuat suaranya lagi.`}</AlertDescription>
+        <AlertAction>
+          <Link to={{ search, hash: `#shot-${w.shotId}` }} className={cn(buttonVariants({ variant: "outline", size: "sm" }), "max-md:h-11")}>
+            {`Ke Shot ${w.position}`}
+          </Link>
+        </AlertAction>
+      </Alert>
+    ) : (
+      <Alert key={w.shotId} role="status">
+        <AlertDescription>{`Video menunggu suara Shot ${w.position}. ${w.unresolved ? "Status suaranya di Provider belum pasti dan perlu diperiksa operator." : "Perakitan berjalan otomatis setelah suaranya jadi."}`}</AlertDescription>
+      </Alert>
+    ),
+  );
+}
+
 /**
  * The Video Versions auto-assembled from a locked version's Selected Takes: a player, what the video is made of, and its
  * download. Every change of a Selected Take makes a new version; the earlier ones stay and can be picked and played.
@@ -126,6 +147,7 @@ export function VideoVersionSection({ brandId, versionId, video, production, sho
           placeholder={gone ? "Media sudah dihapus permanen." : video.assembling ? "Merakit video..." : video.failure ? "Video belum tersedia." : "Belum ada Video Version."}
         />
         <div className="flex min-w-0 flex-col gap-4">
+          <AwaitingSpeech awaiting={video.awaitingSpeech} />
           {video.failure ? <AssemblyFailure versionId={versionId} brandId={brandId} failure={video.failure} canRetry={video.canRetry} takeName={failedName} /> : null}
           {current ? (
             <>
@@ -200,7 +222,7 @@ export function VideoVersionSection({ brandId, versionId, video, production, sho
             </>
           ) : video.failure ? null : (
             <p className="text-meta text-muted-foreground">
-              Video Version dirakit otomatis begitu setiap Shot punya Selected Take. Setiap pergantian Selected Take membuat versi baru, dan versi lama tetap ada.
+              Video Version dirakit otomatis begitu setiap Shot punya Selected Take dan suaranya selesai. Setiap pergantian Selected Take membuat versi baru, dan versi lama tetap ada.
             </p>
           )}
           {current ? null : <FinalQCPanel brandId={brandId} versionId={versionId} current={current} canFinish={video.canFinish} />}

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/radityaaa43/platform-video/internal/access"
+	"github.com/radityaaa43/platform-video/internal/assembly"
 )
 
 // videoJSON adds a locked Storyboard Version's Video Versions to its response. A role that may not see video gets none.
@@ -25,7 +26,8 @@ func (s *server) videoJSON(r *http.Request, out map[string]any) error {
 	for i, v := range view.Versions {
 		versions[i] = videoVersionJSON(brandID(r), v)
 	}
-	video := map[string]any{"versions": versions, "assembling": view.Assembling, "pending": view.Pending, "canRetry": view.CanRetry, "canFinish": view.CanFinish}
+	video := map[string]any{"versions": versions, "assembling": view.Assembling, "pending": view.Pending, "canRetry": view.CanRetry, "canFinish": view.CanFinish,
+		"awaitingSpeech": append([]assembly.AwaitingSpeech{}, view.AwaitingSpeech...)}
 	if f := view.Failure; f != nil {
 		failure := map[string]any{"code": f.Code}
 		if f.TakeID != 0 {

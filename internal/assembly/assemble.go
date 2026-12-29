@@ -176,17 +176,21 @@ type segment struct {
 	startMs, ms  int64
 }
 
-// selectionKey names the Selected Takes of a Storyboard Version in order. ready is false while a Shot has none.
+// selectionKey names the Selected Takes and audio Takes of a Storyboard Version in order. ready is false while a Shot has
+// no Selected Take or is still owed its speech.
 func selectionKey(rows []db.ListVersionAssemblyShotsRow) (key string, ready bool) {
 	if len(rows) == 0 {
 		return "", false
 	}
 	parts := make([]string, len(rows))
 	for i, r := range rows {
-		if r.TakeID == 0 {
+		if r.TakeID == 0 || r.SpeechOwed {
 			return "", false
 		}
 		parts[i] = fmt.Sprintf("%d:%d", r.ShotID, r.TakeID)
+		if r.AudioTakeID != 0 {
+			parts[i] += fmt.Sprintf(":%d", r.AudioTakeID)
+		}
 	}
 	return strings.Join(parts, ","), true
 }

@@ -5735,13 +5735,23 @@ export interface components {
         };
         /**
          * @description The Video Versions of a locked version, newest first. Present only for roles that may see video (Agency staff).
-         *     Assembly starts by itself when the last Selected Take is set and again whenever one changes; the page polls while pending is true.
+         *     Assembly starts by itself when the last Selected Take or owed speech arrives and again whenever a Selected Take changes; the page polls while pending is true.
          */
         StoryboardVideo: {
             versions: components["schemas"]["VideoVersion"][];
-            /** @description Every Shot has a Selected Take but no Video Version was made from them yet, and nothing has failed. */
+            /** @description Shots whose voice job has not produced its audio Take. Nothing is assembled while one is listed. */
+            awaitingSpeech: {
+                /** Format: int64 */
+                shotId: number;
+                position: number;
+                /** @description Its latest voice job failed or was cancelled, so the speech comes only after a retry (Regenerate Shot). */
+                failed: boolean;
+                /** @description Its latest voice job awaits reconciliation by an operator; nothing happens by itself. */
+                unresolved: boolean;
+            }[];
+            /** @description Every Shot has a Selected Take and all owed speech, but no Video Version was made from them yet, and nothing has failed. */
             assembling: boolean;
-            /** @description True while assembling, or while an Automated QC decision is queued or running on a Take of the version or on one of its Video Versions. Poll while it is true; it is false once nothing is due. */
+            /** @description True while assembling, while owed speech may still arrive, or while an Automated QC decision is queued or running on a Take of the version or on one of its Video Versions. Poll while it is true; it is false once nothing is due. */
             pending: boolean;
             /** @description The caller may ask for a failed assembly again (Editor, Account Manager). */
             canRetry: boolean;

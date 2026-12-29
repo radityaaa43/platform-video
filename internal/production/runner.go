@@ -51,7 +51,7 @@ type Runner struct {
 // recorded on each job; they are never called to generate anything. The jobs wait in PostgreSQL until a worker runs.
 func NewInserter(svc *Service, kf KeyframeProvider, act ActionProvider, voice VoiceProvider, talking TalkingShotProvider) (*Runner, error) {
 	r := &Runner{Service: svc, Keyframes: kf, Actions: act, Voice: voice, Talking: talking}
-	svc.AutoQC = r
+	svc.AutoQC, svc.Assembly = r, r
 	c, err := river.NewClient(riverpgxv5.New(svc.Pool), &river.Config{})
 	r.Client = c
 	return r, err
@@ -61,7 +61,7 @@ func NewInserter(svc *Service, kf KeyframeProvider, act ActionProvider, voice Vo
 // it: call Start.
 func NewRunner(svc *Service, kf KeyframeProvider, act ActionProvider, voice VoiceProvider, talking TalkingShotProvider, poll time.Duration) (*Runner, error) {
 	r := &Runner{Service: svc, Keyframes: kf, Actions: act, Voice: voice, Talking: talking, Poll: poll}
-	svc.AutoQC = r
+	svc.AutoQC, svc.Assembly = r, r
 	workers := river.NewWorkers()
 	river.AddWorker(workers, &renderWorker{r: r})
 	river.AddWorker(workers, &autoQCWorker{r: r})
