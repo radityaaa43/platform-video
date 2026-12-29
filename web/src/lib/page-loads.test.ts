@@ -1,4 +1,4 @@
-import { createMemoryRouter, type RouteObject } from "react-router";
+import { createMemoryRouter, redirect, type RouteObject } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ConnectionError } from "@/api/client";
@@ -168,5 +168,49 @@ describe("a page that is already open", () => {
     await router.navigate("/brands/1");
     await router.navigate("/brands/2");
     expect(router.state.errors).toBeTruthy();
+  });
+});
+
+describe("a page still loading when a form is sent to another page", () => {
+  it.each([
+    ["loads", () => "the tab"],
+    ["asks for a sign-in", () => redirect("/login?next=/login")],
+  ])("stays on the other page when the first one %s later", async (_, answer) => {
+    let finish = () => {};
+    const loading = new Promise<void>((resolve) => (finish = resolve));
+    const late = vi.fn(() => loading.then<unknown>(answer));
+    const router = await open([
+      { path: "tab", loader: late },
+      { path: "save", action: () => redirect("/login?next=/tab") },
+      { path: "login" },
+    ]);
+    void router.navigate("/tab");
+    await vi.waitFor(() => expect(late).toHaveBeenCalled());
+    await router.fetch("save", "app", "/save", { formMethod: "post", formData: new FormData() });
+    const address = () => router.state.location.pathname + router.state.location.search;
+    expect(address()).toBe("/login?next=/tab");
+
+    finish();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(address()).toBe("/login?next=/tab");
+  });
+
+  it("still opens when the person asked for it after sending the form", async () => {
+    let refuse = () => {};
+    let finish = () => {};
+    const refused = new Promise<void>((resolve) => (refuse = resolve));
+    const loading = new Promise<void>((resolve) => (finish = resolve));
+    const router = await open([
+      { path: "tab", loader: () => loading.then(() => "the tab") },
+      { path: "save", action: () => refused.then(() => redirect("/login")) },
+      { path: "login" },
+    ]);
+    void router.fetch("save", "app", "/save", { formMethod: "post", formData: new FormData() });
+    const opening = router.navigate("/tab");
+    refuse();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    finish();
+    await opening;
+    expect(router.state.location.pathname).toBe("/tab");
   });
 });
