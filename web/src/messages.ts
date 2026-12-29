@@ -431,9 +431,9 @@ export const qcAspectLabel = {
 export const jobFailures: Record<components["schemas"]["JobFailureCode"], string> = {
   content_refused: "Provider menolak isinya. Ubah deskripsi atau gambar acuannya, lalu buat ulang.",
   rate_limited: "Provider sedang membatasi jumlah permintaan. Coba buat ulang nanti.",
-  configuration: "Key, akun, atau kuota Provider bermasalah. Minta Agency Admin memeriksanya, lalu buat ulang.",
+  configuration: "Kunci API, akun, atau kuota Provider bermasalah. Minta Agency Admin memeriksanya, lalu buat ulang.",
   cost_ceiling: "Perkiraan biayanya di atas batas per panggilan, jadi tidak dikirim. Minta Agency Admin memeriksa batas itu, lalu buat ulang.",
-  rejected: "Provider menolak permintaan ini. Periksa isinya; bila tetap ditolak, minta Agency Admin memeriksanya.",
+  rejected: "Permintaan ini ditolak. Periksa isinya; bila tetap ditolak, minta Agency Admin memeriksanya.",
   audio_failed: "Suara kalimat uji gagal dibuat, jadi klip lip-sync tidak dibuat. Coba buat ulang nanti.",
   assignment_revoked: "Dibatalkan karena akses yang memintanya sudah tidak berlaku.",
   failed: "Provider gagal membuatnya. Coba buat ulang nanti.",

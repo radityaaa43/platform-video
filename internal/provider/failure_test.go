@@ -42,6 +42,7 @@ func TestPublicFailureCode(t *testing.T) {
 		{"failed", "cost_ceiling", "keyframe", "openai", "cost_ceiling"},
 		{"failed", "rejected", "keyframe", "openai", "rejected"},
 		{"failed", "moderation_rejected", "talking_video", "heygen", "content_refused"},
+		{"failed", "MOVIO_PAYMENT_INSUFFICIENT_CREDIT", "talking_video", "heygen", "configuration"},
 		{"failed", "Vendor said: secret", "talking_video", "heygen", "failed"},
 		{"failed", "", "keyframe", "openai", "failed"},
 		{"cancelled", "assignment_revoked", "keyframe", "openai", "assignment_revoked"},

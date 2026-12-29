@@ -55,6 +55,9 @@ func PublicFailureCode(status, stored, step, providerName string) string {
 	if refusedContent(stored) {
 		return "content_refused"
 	}
+	if s := strings.ToLower(stored); strings.Contains(s, "quota") || strings.Contains(s, "insufficient_credit") {
+		return "configuration"
+	}
 	return "failed"
 }
 

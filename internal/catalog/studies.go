@@ -219,6 +219,12 @@ func (s *Service) studies(ctx context.Context, q *db.Queries, owner Owner, chara
 		case "needs_reconciliation", "failed", "cancelled":
 			st.Status, st.FailureCode = "failed", provider.PublicFailureCode(r.Status, r.FailureCode, r.Step, r.Provider)
 		}
+		if st.FailureCode == "audio_failed" { // a key, rate limit or ceiling refusal of the voice job says more than that
+			switch r.VoiceFailureCode {
+			case "rate_limited", "configuration", "cost_ceiling":
+				st.FailureCode = r.VoiceFailureCode
+			}
+		}
 		out.Studies = append(out.Studies, st)
 	}
 	return out, nil

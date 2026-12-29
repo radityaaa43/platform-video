@@ -241,7 +241,7 @@ func TestEditorGeneratesMasterPortraitStudiesAndChoosesOne(t *testing.T) {
 }
 
 // A Study the Provider refuses ends at no cost and says why in Indonesian, so the Editor knows to change the input.
-func TestARefusedStudyShowsItsReasonInIndonesian(t *testing.T) {
+func TestARefusedStudySaysWhy(t *testing.T) {
 	e, kf := newStudyEnv(t)
 	brandID, _, _, editor, _ := e.catalogWithEditor()
 	c, _ := editor.createCharacter(brandID, "Nadia", "", "nadia.png", pngFile(t, 512, 640, 1))
