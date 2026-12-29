@@ -62,7 +62,7 @@ func limitSteps(step string) []string {
 }
 
 // NextStep is the step a regeneration of a Shot runs: its action clip once a still has passed Take QC to animate, else a
-// still. "" means the Shot makes nothing here (Real Footage).
+// still. "" means a regeneration makes no still or clip here (Real Footage; retryVoice handles its speech).
 func NextStep(plan ShotPlan, stillPassed, audioReady bool) string {
 	switch {
 	case plan.Keyframes == 0:
@@ -225,8 +225,8 @@ func (r *Runner) retryVoice(ctx context.Context, tx pgx.Tx, o jobOwner, sh shotR
 	}
 	if c.InFlight > 0 {
 		// A retry in flight refuses every request, so a second press buys nothing else. While the first voice job runs,
-		// only a Talking Shot with a passed still has nothing left to make.
-		if c.Attempts > 1 {
+		// only Real Footage and a Talking Shot with a passed still have nothing left to make.
+		if c.Attempts > 1 || plan.Keyframes == 0 {
 			return Attempt{}, false, ErrAttemptInFlight
 		}
 		_, err := q.GetShotFirstPassedKeyframe(ctx, pgInt(sh.ID))

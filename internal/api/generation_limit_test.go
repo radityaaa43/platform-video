@@ -215,7 +215,7 @@ func TestSelectiveRegenerationAddsATakeToOneShotAndNeverBlocksOnCost(t *testing.
 	v := f.shotsForProduction(f.ad(f.other, "Pesan", 1), map[string]string{"demonstration": "real_footage"})[0]
 	hook, reveal, demo := v.Shots[0].ID, v.Shots[1].ID, v.Shots[2].ID
 	f.lock(v)
-	f.await(v.ID, 18)
+	f.await(v.ID, 19)
 	all := map[int64][]int64{}
 	for _, sh := range v.Shots {
 		all[sh.ID] = f.takeIDs(sh.ID)
@@ -226,7 +226,7 @@ func TestSelectiveRegenerationAddsATakeToOneShotAndNeverBlocksOnCost(t *testing.
 	if st := f.other.regenerate(f.brandID, v.ID, reveal, &r); st != http.StatusOK || r.Outcome != "started" || est == nil || r.EstimatedMicros != *est {
 		t.Fatalf("regenerate: status %d, %s (shown estimate %v)", st, f.other.body, est)
 	}
-	f.await(v.ID, 19)
+	f.await(v.ID, 20)
 	if got := f.takeIDs(reveal); len(got) != len(all[reveal])+1 || !slices.Equal(got[:len(all[reveal])], all[reveal]) {
 		t.Errorf("the Shot's Takes: %v, before %v", got, all[reveal])
 	}
@@ -244,7 +244,7 @@ func TestSelectiveRegenerationAddsATakeToOneShotAndNeverBlocksOnCost(t *testing.
 	if st := f.other.extendLimit(f.brandID, hook, "talking", 1, nil); st != http.StatusOK {
 		t.Fatalf("extend the hook: status %d, %s", st, f.other.body)
 	}
-	f.await(v.ID, 20)
+	f.await(v.ID, 21)
 	if got := f.takeIDs(hook); len(got) != len(hookTakes)+1 {
 		t.Errorf("the hook's Takes: %v, before %v", got, hookTakes)
 	}

@@ -347,7 +347,7 @@ func TestAnImportedClipAndAnExternalFinishAreJudgedAutomaticallyToo(t *testing.T
 	f.fill(1, map[string]string{"demonstration": "real_footage"})
 	demo := f.vs[0].Shots[2].ID
 	f.lockAll()
-	f.await(f.vs[0].ID, 18)
+	f.await(f.vs[0].ID, 19)
 	var take takeJSON
 	if st := f.other.importFootage(f.brandID, demo, "Lisensi stok #42", "clip.mp4", goodVideo(t), &take); st != http.StatusCreated {
 		t.Fatalf("import: status %d, %s", st, f.other.body)
