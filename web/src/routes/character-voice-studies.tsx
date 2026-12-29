@@ -6,7 +6,8 @@ import { DataList, DataListRow } from "@/design-system/components/data-list";
 import { Section } from "@/design-system/components/section";
 import { StatusBadge } from "@/design-system/components/status-badge";
 import { Button } from "@/design-system/ui/button";
-import { maxStudies, previewLanguages, samplePreviews } from "@/routes/character-study-form";
+import { StudyDetails } from "@/routes/character-studies";
+import { estimateText, maxStudies, previewLanguages, samplePreviews, voiceDesignEstimate } from "@/routes/character-study-form";
 import { FormDialog } from "@/routes/library-dialog";
 
 type Study = components["schemas"]["CharacterStudies"]["studies"][number];
@@ -33,6 +34,8 @@ function statusBadge(s: Study, saved: string) {
  */
 export function VoiceStudyPanel({
   studies,
+  descriptionEstimate,
+  designEstimatePerKChar,
   base,
   editable,
   hasMaster,
@@ -40,6 +43,8 @@ export function VoiceStudyPanel({
   hidden,
 }: {
   studies: Study[];
+  descriptionEstimate?: number;
+  designEstimatePerKChar?: number;
   base: string;
   editable: boolean;
   hasMaster: boolean;
@@ -59,7 +64,7 @@ export function VoiceStudyPanel({
             {hasMaster ? (
               <FormDialog
                 title="Tulis deskripsi suara"
-                description="Studio menulis prompt ElevenLabs Voice Design dari potret master dengan Prompt Template Langkah 04. Setiap deskripsi menjadi satu proses pembuatan dan biayanya dicatat."
+                description={`Studio menulis prompt ElevenLabs Voice Design dari potret master dengan Prompt Template Langkah 04. Setiap deskripsi menjadi satu proses pembuatan.${descriptionEstimate !== undefined ? ` ${estimateText(descriptionEstimate, "deskripsi")} Biaya hanya informasi.` : " Biayanya dicatat."}`}
                 submitLabel="Tulis deskripsi"
                 savedMessage="Deskripsi suara sedang ditulis."
                 hidden={{ ...hidden, intent: "voice-studies", source: "voice_description" }}
@@ -75,7 +80,7 @@ export function VoiceStudyPanel({
             {ready.length > 0 ? (
               <FormDialog
                 title="Desain preview suara"
-                description="ElevenLabs Voice Design membuat preview dari deskripsi suara, yang mengucapkan teks preview dalam bahasa Campaign. Biaya hanya informasi."
+                description="ElevenLabs Voice Design membuat preview dari deskripsi suara, yang mengucapkan teks preview dalam bahasa Campaign. Biaya dihitung dari panjang teks preview, hanya sebagai informasi dan tidak membatasi pembuatan."
                 submitLabel="Desain preview"
                 savedMessage="Preview suara sedang dibuat."
                 hidden={{ ...hidden, intent: "voice-studies", source: "voice_design" }}
@@ -88,7 +93,8 @@ export function VoiceStudyPanel({
                     defaultValue: String(ready[0]!.id),
                   },
                   { type: "select", name: "language", label: "Bahasa preview", options: [...previewLanguages], defaultValue: "id" },
-                  { type: "textarea", name: "previewText", label: "Teks preview", defaultValue: samplePreviews.id, hint: "100 sampai 1000 karakter, dalam bahasa preview." },
+                  { type: "textarea", name: "previewText", label: "Teks preview", defaultValue: samplePreviews.id, hint: (text) =>
+                      `100 sampai 1000 karakter, dalam bahasa preview.${designEstimatePerKChar !== undefined ? ` ${estimateText(voiceDesignEstimate(designEstimatePerKChar, text), "preview")}` : ""}` },
                   countField("preview"),
                 ]}
                 trigger={
@@ -126,6 +132,7 @@ export function VoiceStudyPanel({
                   <span className="block">
                     {s.templateId}@{s.templateVersion} · {s.model} · <CostLabel totals={{ estimatedMicros: s.estimatedMicros, actualMicros: s.actualMicros ?? 0 }} />
                   </span>
+                  <StudyDetails study={s} label={`Deskripsi ${number(descriptions, s)}`} />
                 </>
               }
             />
@@ -147,6 +154,7 @@ export function VoiceStudyPanel({
                     <span className="block">
                       {s.model} · <CostLabel totals={{ estimatedMicros: s.estimatedMicros, actualMicros: s.actualMicros ?? 0 }} />
                     </span>
+                    <StudyDetails study={s} label={label} />
                     {s.status === "succeeded" ? (
                       <audio controls preload="none" aria-label={`Dengarkan ${label}`} src={`${base}/studies/${s.id}/image`} className="mt-2 w-full max-w-md" />
                     ) : null}

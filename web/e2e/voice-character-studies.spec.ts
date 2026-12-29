@@ -93,6 +93,11 @@ test("an Account Manager generates master-portrait Studies, compares them and ch
     }
     await expect(studies.getByText("Sedang dibuat")).toHaveCount(0);
     await expect(studies.getByRole("listitem").filter({ hasText: "Deskripsi fisik (text-to-image)" })).toHaveCount(2);
+    // The prompt, model and settings are folded until asked for.
+    const tile = studies.getByRole("listitem").filter({ hasText: "Gambar uji 1" });
+    await expect(tile.getByText("Prompt", { exact: true })).toHaveCount(0);
+    await tile.getByRole("button", { name: "Detail Gambar uji 1" }).click();
+    await expect(tile.getByText("Prompt", { exact: true })).toBeVisible();
     await expectNoHorizontalOverflow(m);
     await expectNoAxeViolations(m);
   });
@@ -157,6 +162,7 @@ test("an Account Manager designs a voice from the master portrait and saves a pr
 
     await voice.getByRole("button", { name: "Tulis deskripsi suara" }).click();
     const dialog = m.getByRole("dialog");
+    await expect(dialog).toContainText(/Perkiraan biaya .+ per deskripsi, .+ untuk 4 deskripsi\./);
     await dialog.getByRole("button", { name: "Tulis deskripsi" }).click();
     await expect(dialog).toBeHidden();
     await expect(voice.getByRole("listitem").filter({ hasText: "Deskripsi 1" })).toContainText("step04.voice@1", { timeout: 60_000 });
@@ -167,6 +173,7 @@ test("an Account Manager designs a voice from the master portrait and saves a pr
     await voice.getByRole("button", { name: "Desain preview suara" }).click();
     const dialog = m.getByRole("dialog");
     await expect(dialog.getByLabel("Teks preview")).toHaveValue(/^Halo, aku senang/);
+    await expect(dialog).toContainText(/Perkiraan biaya .+ per preview, .+ untuk 4 preview\./);
     await expectNoAxeViolations(m);
     await dialog.getByRole("button", { name: "Desain preview" }).click();
     await expect(dialog).toBeHidden();

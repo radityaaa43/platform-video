@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { api } from "@/api/client";
 
-import { generateStudies, generateVoiceStudies, samplePreviews, saveStudyVoice } from "./character-study-form";
+import { estimateText, generateStudies, generateVoiceStudies, samplePreviews, saveStudyVoice, studyDetails, voiceDesignEstimate } from "./character-study-form";
 
 vi.mock("@/api/client", () => ({ api: { POST: vi.fn() } }));
 const post = vi.mocked(api.POST);
@@ -99,5 +99,25 @@ describe("saveStudyVoice", () => {
     f.set("studyId", "3");
     f.set("name", "  ");
     expect(await saveStudyVoice(path, f)).toEqual({ error: "Isi nama Voice.", field: "name" });
+  });
+});
+
+describe("Study estimates and details", () => {
+  it("states what one and four attempts cost", () => {
+    expect(estimateText(40_000, "preview")).toBe("Perkiraan biaya US$0,04 per preview, US$0,16 untuk 4 preview.");
+  });
+
+  it("prices a voice design by its trimmed preview text, rounding up like the Estimator", () => {
+    expect(voiceDesignEstimate(80_000, ` ${"a".repeat(100)} `)).toBe(8_000);
+    expect(voiceDesignEstimate(80_001, "a".repeat(101))).toBe(8_081);
+    expect(voiceDesignEstimate(80_000, "😀".repeat(100))).toBe(8_000);
+  });
+
+  it("lists only what the record holds, so a Study without them shows nothing", () => {
+    expect(studyDetails({ prompt: "Halo", model: "m", settings: "" })).toEqual([
+      { label: "Prompt", value: "Halo" },
+      { label: "Model", value: "m" },
+    ]);
+    expect(studyDetails({ prompt: "", model: "", settings: "" })).toEqual([]);
   });
 });

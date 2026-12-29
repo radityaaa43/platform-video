@@ -25,10 +25,10 @@ export function DataListRow({ title, meta, leading, trailing, to, id }: RowProps
   const body = (
     <>
       {leading}
-      <span className={cn("flex min-w-0 flex-1 flex-col", !to && "max-md:basis-full")}>
+      <div className={cn("flex min-w-0 flex-1 flex-col", !to && "max-md:basis-full")}>
         <span className={cn("font-semibold", to ? "truncate" : "break-words")}>{title}</span>
-        {meta ? <span className="text-meta text-muted-foreground">{meta}</span> : null}
-      </span>
+        {meta ? <div className="text-meta text-muted-foreground">{meta}</div> : null}
+      </div>
       {trailing ? <span className={cn("flex items-center gap-2 text-meta text-muted-foreground", to ? "shrink-0" : "flex-wrap")}>{trailing}</span> : null}
     </>
   );

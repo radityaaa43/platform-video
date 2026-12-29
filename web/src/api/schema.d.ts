@@ -4239,6 +4239,16 @@ export interface components {
              * @description The information-only estimate of one more lip-sync Study, its speech and its clip, in micro-USD.
              */
             lipSyncEstimateMicros?: number;
+            /**
+             * Format: int64
+             * @description The information-only estimate of one more voice_description Study, in micro-USD.
+             */
+            voiceDescriptionEstimateMicros?: number;
+            /**
+             * Format: int64
+             * @description The information-only estimate of one voice_design preview per 1,000 characters of preview text, in micro-USD.
+             */
+            voiceDesignEstimateMicrosPerKChar?: number;
             studies: components["schemas"]["CharacterStudy"][];
         };
         Character: {
