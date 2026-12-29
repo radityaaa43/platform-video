@@ -35,9 +35,11 @@ type characterStudyJSON struct {
 }
 
 type characterStudiesJSON struct {
-	EstimateMicros        *int64               `json:"estimateMicros"`
-	LipSyncEstimateMicros *int64               `json:"lipSyncEstimateMicros"`
-	Studies               []characterStudyJSON `json:"studies"`
+	EstimateMicros                    *int64               `json:"estimateMicros"`
+	LipSyncEstimateMicros             *int64               `json:"lipSyncEstimateMicros"`
+	VoiceDescriptionEstimateMicros    *int64               `json:"voiceDescriptionEstimateMicros"`
+	VoiceDesignEstimateMicrosPerKChar *int64               `json:"voiceDesignEstimateMicrosPerKChar"`
+	Studies                           []characterStudyJSON `json:"studies"`
 }
 
 // newStudyEnv is an env whose API queues Character Studies on an insert-only Runner and whose worker makes them on the

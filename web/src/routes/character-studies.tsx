@@ -4,14 +4,15 @@ import { useFetcher, useRevalidator } from "react-router";
 
 import type { components } from "@/api/schema";
 import { CostLabel } from "@/design-system/components/cost-label";
+import { DetailList } from "@/design-system/components/detail-list";
+import { FoldedGroup } from "@/design-system/components/folded-group";
 import { MediaGrid, MediaTile } from "@/design-system/components/media-tile";
 import { Section } from "@/design-system/components/section";
 import { StatusBadge } from "@/design-system/components/status-badge";
 import { VideoPlayer } from "@/design-system/components/video-player";
 import { Alert, AlertDescription } from "@/design-system/ui/alert";
 import { Button } from "@/design-system/ui/button";
-import { money } from "@/lib/format";
-import { maxStudies, studySources } from "@/routes/character-study-form";
+import { estimateText, maxStudies, studyDetails, studySources } from "@/routes/character-study-form";
 import { type FieldSpec, FormDialog, type FormResult } from "@/routes/library-dialog";
 
 type Studies = components["schemas"]["CharacterStudies"];
@@ -137,7 +138,7 @@ function GenerateDialog({ title, intro, noun = "gambar uji", trigger, sources, e
       description={
         (intro ? `${intro} ` : "") +
         (estimate !== undefined
-          ? `Perkiraan biaya ${money(estimate)} per ${noun}, ${money(estimate * maxStudies)} untuk ${maxStudies} ${noun}. Biaya hanya informasi dan tidak membatasi pembuatan.`
+          ? `${estimateText(estimate, noun)} Biaya hanya informasi dan tidak membatasi pembuatan.`
           : `Setiap ${noun} menjadi satu proses pembuatan dan biayanya dicatat.`)
       }
       submitLabel={`Buat ${noun}`}
@@ -163,6 +164,16 @@ function GenerateDialog({ title, intro, noun = "gambar uji", trigger, sources, e
       }
     />
   );
+}
+
+/** A Study's prompt, model and settings, folded; nothing when its record holds none. */
+export function StudyDetails({ study, label }: { study: Study; label: string }) {
+  const items = studyDetails(study);
+  return items.length > 0 ? (
+    <FoldedGroup title={`Detail ${label}`}>
+      <DetailList stacked items={items} />
+    </FoldedGroup>
+  ) : null;
 }
 
 function StudyTile({ s, n, agency, base, editable, hidden }: { s: Study; n: number; agency: boolean; base: string; editable: boolean; hidden: Record<string, string> }) {
@@ -193,6 +204,7 @@ function StudyTile({ s, n, agency, base, editable, hidden }: { s: Study; n: numb
           <span className="block">
             <CostLabel totals={{ estimatedMicros: s.estimatedMicros, actualMicros: s.actualMicros ?? 0 }} />
           </span>
+          <StudyDetails study={s} label={label} />
         </>
       }
       badges={

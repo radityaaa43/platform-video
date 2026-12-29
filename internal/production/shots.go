@@ -417,6 +417,20 @@ func (r *Runner) LipSyncEstimateMicros() int64 {
 	return voice + talking
 }
 
+// VoiceStudyEstimates are the information-only estimates of the voice Studies: one description, and a design per 1,000
+// characters of preview text, which is all a design is priced by. Each is nil when no Provider can make it.
+func (r *Runner) VoiceStudyEstimates() (description, designPerKChar *int64) {
+	if r.Prompter != nil {
+		e := r.Prompter.EstimateVoicePromptMicros()
+		description = &e
+	}
+	if d, err := r.designer(); err == nil {
+		e := d.EstimateVoiceDesignMicros(provider.VoiceDesign{Text: strings.Repeat("a", 1000)})
+		designPerKChar = &e
+	}
+	return description, designPerKChar
+}
+
 // lipSyncEstimates are the estimates of a lip-sync Study's voice job and talking job for its test line.
 func (r *Runner) lipSyncEstimates(line string) (voice, talking int64) {
 	ms := int64(len([]rune(line))) * 1000 / SpeechCharsPerSecond

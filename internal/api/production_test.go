@@ -36,6 +36,8 @@ func (l *lazyStarter) StudyEstimateMicros() int64 { return l.r.StudyEstimateMicr
 
 func (l *lazyStarter) LipSyncEstimateMicros() int64 { return l.r.LipSyncEstimateMicros() }
 
+func (l *lazyStarter) VoiceStudyEstimates() (*int64, *int64) { return l.r.VoiceStudyEstimates() }
+
 func (l *lazyStarter) QueueStudy(ctx context.Context, tx pgx.Tx, s catalog.StudyRequest) (int64, error) {
 	return l.r.QueueStudy(ctx, tx, s)
 }

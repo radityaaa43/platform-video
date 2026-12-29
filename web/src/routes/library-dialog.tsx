@@ -17,7 +17,8 @@ export type FieldSpec = {
   type: "text" | "textarea" | "file" | "select" | "datetime-local";
   name: string;
   label: string;
-  hint?: string;
+  /** A textarea's hint may follow what is typed, such as the price of the text. */
+  hint?: string | ((value: string) => string);
   /** File fields: the MIME types the picker offers. */
   accept?: string;
   /** Select fields. */
@@ -65,6 +66,7 @@ function LibraryForm({ submitLabel, hidden, fields, onDone }: Pick<Props, "submi
   const fetcher = useFetcher<FormResult>();
   const uid = useId();
   const submitting = fetcher.state !== "idle";
+  const [typed, setTyped] = useState<Record<string, string>>({});
   const failure = fetcher.data && "error" in fetcher.data ? fetcher.data : undefined;
   const done = fetcher.state === "idle" && fetcher.data && "ok" in fetcher.data;
   useEffect(() => {
@@ -83,14 +85,16 @@ function LibraryForm({ submitLabel, hidden, fields, onDone }: Pick<Props, "submi
       <FieldGroup>
         {fields.map((f, i) => {
           const id = `${uid}-${f.name}`;
+          const live = typeof f.hint === "function";
+          const hint = typeof f.hint === "function" ? f.hint(typed[f.name] ?? f.defaultValue ?? "") : f.hint;
           const error = failure && failure.field === f.name ? failure.error : undefined;
-          const describedBy = [f.hint ? `${id}-hint` : null, error ? `${id}-error` : null].filter(Boolean).join(" ") || undefined;
+          const describedBy = [hint ? `${id}-hint` : null, error ? `${id}-error` : null].filter(Boolean).join(" ") || undefined;
           const invalid = error ? ({ "aria-invalid": true } as const) : {};
           return (
             <Field key={f.name} data-invalid={error ? true : undefined}>
               <FieldLabel htmlFor={id}>{f.label}</FieldLabel>
               {f.type === "textarea" ? (
-                <Textarea id={id} name={f.name} defaultValue={f.defaultValue} aria-describedby={describedBy} {...invalid} />
+                <Textarea id={id} name={f.name} defaultValue={f.defaultValue} onChange={live ? (e) => setTyped((t) => ({ ...t, [f.name]: e.target.value })) : undefined} aria-describedby={describedBy} {...invalid} />
               ) : f.type === "select" ? (
                 <Select name={f.name} items={f.options} defaultValue={f.defaultValue ?? f.options?.[0]?.value}>
                   <SelectTrigger id={id} className="w-full max-md:h-11" aria-describedby={describedBy} {...invalid}>
@@ -120,7 +124,7 @@ function LibraryForm({ submitLabel, hidden, fields, onDone }: Pick<Props, "submi
                   {...invalid}
                 />
               )}
-              {f.hint ? <FieldDescription id={`${id}-hint`}>{f.hint}</FieldDescription> : null}
+              {hint ? <FieldDescription id={`${id}-hint`}>{hint}</FieldDescription> : null}
               {error ? <FieldError id={`${id}-error`}>{error}</FieldError> : null}
             </Field>
           );

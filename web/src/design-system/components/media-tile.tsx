@@ -60,7 +60,7 @@ export function MediaTile({
       )}
       <div className="flex min-w-0 flex-col gap-1">
         <span className="text-section">{label}</span>
-        {meta ? <span className="text-meta text-muted-foreground">{meta}</span> : null}
+        {meta ? <div className="text-meta text-muted-foreground">{meta}</div> : null}
       </div>
       {badges ? <div className="flex flex-wrap gap-1.5">{badges}</div> : null}
       {actions ? <div className="mt-auto flex flex-wrap gap-2">{actions}</div> : null}
