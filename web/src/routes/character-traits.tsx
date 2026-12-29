@@ -5,6 +5,8 @@ import { DataList, DataListRow } from "@/design-system/components/data-list";
 import { StatusBadge } from "@/design-system/components/status-badge";
 import { Button } from "@/design-system/ui/button";
 import { money } from "@/lib/format";
+import { jobFailures } from "@/messages";
+import { StudyFailureBadge } from "@/routes/character-studies";
 import { FormDialog } from "@/routes/library-dialog";
 
 type Study = components["schemas"]["CharacterStudies"]["studies"][number];
@@ -49,7 +51,7 @@ export function TraitExtractions({ studies, current, editable, hidden }: { studi
             title={label}
             meta={
               <span className="whitespace-pre-line">
-                {s.status === "failed" ? s.failureReason : s.description}
+                {s.status === "failed" ? jobFailures[s.failureCode ?? "failed"] : s.description}
                 <span className="block">
                   {s.actualMicros !== undefined ? `Biaya ${money(s.actualMicros)}` : `Perkiraan biaya ${money(s.estimatedMicros)}`}
                 </span>
@@ -59,7 +61,7 @@ export function TraitExtractions({ studies, current, editable, hidden }: { studi
               s.status === "pending" ? (
                 <StatusBadge tone="waiting">Sedang diekstrak</StatusBadge>
               ) : s.status === "failed" ? (
-                <StatusBadge tone="fail">Gagal</StatusBadge>
+                <StudyFailureBadge code={s.failureCode} />
               ) : used ? (
                 <StatusBadge tone="pass">Dipakai</StatusBadge>
               ) : editable ? (

@@ -7,7 +7,7 @@ import { Section } from "@/design-system/components/section";
 import { StatusBadge } from "@/design-system/components/status-badge";
 import { Button } from "@/design-system/ui/button";
 import { jobFailures } from "@/messages";
-import { StudyDetails } from "@/routes/character-studies";
+import { StudyDetails, StudyFailureBadge } from "@/routes/character-studies";
 import { estimateText, maxStudies, previewLanguages, samplePreviews, voiceDesignEstimate } from "@/routes/character-study-form";
 import { FormDialog } from "@/routes/library-dialog";
 
@@ -25,7 +25,7 @@ const countField = (noun: string) => ({
 function statusBadge(s: Study, saved: string) {
   if (s.chosen) return <StatusBadge tone="pass">{saved}</StatusBadge>;
   if (s.status === "pending") return <StatusBadge tone="waiting">Sedang dibuat</StatusBadge>;
-  if (s.status === "failed") return <StatusBadge tone="fail">Gagal</StatusBadge>;
+  if (s.status === "failed") return <StudyFailureBadge code={s.failureCode} />;
   return null;
 }
 

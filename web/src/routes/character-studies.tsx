@@ -178,6 +178,13 @@ function GenerateDialog({ title, intro, noun = "gambar uji", trigger, sources, e
   );
 }
 
+/** A Study without a result: an uncertain one may still have been made and paid for, so it does not read as failed. */
+export function StudyFailureBadge({ code }: { code: Study["failureCode"] }) {
+  if (code === "needs_operator") return <StatusBadge tone="waiting">Menunggu operator</StatusBadge>;
+  if (code === "checking") return <StatusBadge tone="waiting">Memeriksa status Provider</StatusBadge>;
+  return <StatusBadge tone="fail">Gagal</StatusBadge>;
+}
+
 /** A Study's prompt, model and settings, folded; nothing when its record holds none. */
 export function StudyDetails({ study, label }: { study: Study; label: string }) {
   const items = studyDetails(study);
@@ -204,7 +211,7 @@ function StudyTile({ s, n, agency, base, editable, hidden }: { s: Study; n: numb
     ) : s.status === "pending" ? (
       <StatusBadge tone="waiting">Sedang dibuat</StatusBadge>
     ) : s.status === "failed" ? (
-      <StatusBadge tone="fail">Gagal</StatusBadge>
+      <StudyFailureBadge code={s.failureCode} />
     ) : null;
   const busy = fetcher.state !== "idle";
   const skinBusy = busy && fetcher.formData?.get("as") === "skin_texture";
