@@ -24,7 +24,8 @@ CREATE FUNCTION character_study_keys(study_id bigint) RETURNS text[] LANGUAGE sq
     SELECT array_remove(ARRAY[
         s.object_key,
         jsonb_path_query_first(j.input, '$.references[*] ? (@.kind == "reference_photo").key') #>> '{}',
-        'brands/' || s.brand_id || '/characters/study-audio-' || (j.input->>'voice_job_id') || '.wav'
+        CASE WHEN NOT EXISTS (SELECT 1 FROM render_jobs v WHERE v.id = (j.input->>'voice_job_id')::bigint AND v.status IN ('failed', 'cancelled'))
+            THEN 'brands/' || s.brand_id || '/characters/study-audio-' || (j.input->>'voice_job_id') || '.wav' END
     ], NULL)
     FROM character_studies s
     JOIN render_jobs j ON j.id = s.render_job_id

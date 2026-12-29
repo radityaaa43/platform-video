@@ -18,7 +18,7 @@ import (
 // Ticket #309: a Brand Purge also deletes Character Studies, trait reference photos and music tracks. What is left in
 // Storage is read from the files themselves, so a file no row records is seen too.
 
-// files is every object stored under prefix.
+// filesUnder is every object stored under prefix.
 func (e *env) filesUnder(prefix string) []string {
 	e.t.Helper()
 	var out []string
