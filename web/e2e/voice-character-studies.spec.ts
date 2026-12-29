@@ -151,6 +151,16 @@ test("an Account Manager generates master-portrait Studies, compares them and ch
     await expectNoAxeViolations(m);
   });
 
+  await test.step("a Study is chosen as the skin-texture evidence, which a master portrait alone does not record", async () => {
+    const studies = m.getByRole("region", { name: "Gambar uji Character", exact: true });
+    const checks = m.getByRole("region", { name: "Pemeriksaan sebelum dikunci" });
+    await expect(checks.getByRole("link", { name: /^study-\d+\.png$/ })).toHaveCount(1); // the angle reference only
+    await studies.getByRole("button", { name: "Pilih bukti tekstur kulit: Gambar uji 1" }).click();
+    await expect(studies.getByRole("listitem").filter({ hasText: "Gambar uji 1" }).getByText("Bukti tekstur kulit", { exact: true })).toBeVisible();
+    await expect(checks.getByRole("link", { name: /^study-\d+\.png$/ })).toHaveCount(2);
+    await expectNoAxeViolations(m);
+  });
+
   await test.step("on a phone the Studies stack and stay usable", async () => {
     await m.setViewportSize({ width: 390, height: 844 });
     await expect(m.getByRole("region", { name: "Gambar uji Character", exact: true }).getByRole("button", { name: "Pilih sebagai potret master: Gambar uji 1" })).toBeVisible();

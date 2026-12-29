@@ -40,6 +40,8 @@ const chosenAs: Record<string, { badge: string; action: string }> = {
   lip_sync: { badge: "Bukti lip-sync", action: "Pilih sebagai bukti lip-sync" },
 };
 
+const skinAction = "Pilih bukti tekstur kulit";
+
 /** The Agency has no Scenes: the setting of a cross-scene Study (kafe, pantai) is its Character's Scene test. */
 const crossAsSetting = { badge: "Bukti uji latar", action: "Pilih sebagai bukti uji latar" };
 
@@ -116,8 +118,8 @@ export function StudyPanel({ studies, agency, base, editable, ready, hidden, sce
             ? "Isi deskripsi fisik, atau subjek dan kata ganti, agar gambar uji bisa dibuat."
             : "Isi deskripsi fisik, atau unggah potret master, agar gambar uji bisa dibuat."
           : agency
-            ? "Potret master dari deskripsi fisik atau dengan Option 3 dan Option 4, lalu dari potret master: tiga sudut referensi dan uji lintas Scene di kafe atau pantai, serta klip uji lip-sync. Bandingkan hasilnya, lalu pilih yang dipakai sebagai potret master, sudut referensi, bukti uji latar atau bukti lip-sync."
-            : "Potret master dari deskripsi fisik atau dengan Option 3 dan Option 4, lalu dari potret master: tiga sudut referensi, uji lintas Scene dan penempatan di Scene Brand, serta klip uji lip-sync. Bandingkan hasilnya, lalu pilih yang dipakai sebagai potret master, sudut referensi, bukti uji Scene atau bukti lip-sync."}
+            ? "Potret master dari deskripsi fisik atau dengan Option 3 dan Option 4, lalu dari potret master: tiga sudut referensi dan uji lintas Scene di kafe atau pantai, serta klip uji lip-sync. Bandingkan hasilnya, lalu pilih yang dipakai sebagai potret master, sudut referensi, bukti uji latar, bukti lip-sync atau bukti tekstur kulit."
+            : "Potret master dari deskripsi fisik atau dengan Option 3 dan Option 4, lalu dari potret master: tiga sudut referensi, uji lintas Scene dan penempatan di Scene Brand, serta klip uji lip-sync. Bandingkan hasilnya, lalu pilih yang dipakai sebagai potret master, sudut referensi, bukti uji Scene, bukti lip-sync atau bukti tekstur kulit."}
       </p>
       {editable && !ready.fromMaster ? (
         <p className="max-w-[70ch] text-muted-foreground">
@@ -194,6 +196,17 @@ function StudyTile({ s, n, agency, base, editable, hidden }: { s: Study; n: numb
   const clip = src?.group === "lip_sync"; // an MP4 that plays in place; every other Study here is a still
   const label = `${clip ? "Video" : "Gambar"} uji ${n}`;
   const media = `${base}/studies/${s.id}/image`;
+  const forSkin = !s.skinEvidence && (src?.group === "master" || src?.group === "angle");
+  const state =
+    s.chosen && as ? (
+      <StatusBadge tone="pass">{as.badge}</StatusBadge>
+    ) : s.status === "pending" ? (
+      <StatusBadge tone="waiting">Sedang dibuat</StatusBadge>
+    ) : s.status === "failed" ? (
+      <StatusBadge tone="fail">Gagal</StatusBadge>
+    ) : null;
+  const busy = fetcher.state !== "idle";
+  const skinBusy = busy && fetcher.formData?.get("as") === "skin_texture";
   return (
     <MediaTile
       label={label}
@@ -217,26 +230,32 @@ function StudyTile({ s, n, agency, base, editable, hidden }: { s: Study; n: numb
         </>
       }
       badges={
-        s.chosen && as ? (
-          <StatusBadge tone="pass">{as.badge}</StatusBadge>
-        ) : s.status === "pending" ? (
-          <StatusBadge tone="waiting">Sedang dibuat</StatusBadge>
-        ) : s.status === "failed" ? (
-          <StatusBadge tone="fail">Gagal</StatusBadge>
+        state || s.skinEvidence ? (
+          <>
+            {state}
+            {s.skinEvidence ? <StatusBadge tone="pass">Bukti tekstur kulit</StatusBadge> : null}
+          </>
         ) : null
       }
       actions={
-        editable && s.status === "succeeded" && !s.chosen && as ? (
+        editable && s.status === "succeeded" && as && (!s.chosen || forSkin) ? (
           <>
-            <fetcher.Form method="post">
+            <fetcher.Form method="post" className="flex flex-wrap gap-2">
               {Object.entries(hidden).map(([k, v]) => (
                 <input key={k} type="hidden" name={k} value={v} />
               ))}
               <input type="hidden" name="intent" value="choose-study" />
               <input type="hidden" name="studyId" value={s.id} />
-              <Button type="submit" size="sm" variant="outline" loading={fetcher.state !== "idle"} aria-label={`${as.action}: ${label}`} className="max-md:h-11">
-                {as.action}
-              </Button>
+              {s.chosen ? null : (
+                <Button type="submit" size="sm" variant="outline" loading={busy && !skinBusy} disabled={skinBusy} aria-label={`${as.action}: ${label}`} className="max-md:h-11">
+                  {as.action}
+                </Button>
+              )}
+              {forSkin ? (
+                <Button type="submit" name="as" value="skin_texture" size="sm" variant="outline" loading={skinBusy} disabled={busy && !skinBusy} aria-label={`${skinAction}: ${label}`} className="h-auto min-h-7 max-w-full shrink whitespace-normal max-md:min-h-11">
+                  {skinAction}
+                </Button>
+              ) : null}
             </fetcher.Form>
             {failure ? (
               <Alert variant="destructive" role="alert">

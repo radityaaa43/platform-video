@@ -103,7 +103,8 @@ type Study struct {
 	SHA256          string // of its file; empty without one
 	ContentType     string // of its file: an image, a voice preview's audio, or a lip-sync clip
 	Description     string // what a trait extraction or voice-description Study wrote; empty otherwise
-	Chosen          bool   // the draft holds its image (master portrait, angle or gate evidence), or its voice preview is a saved Voice Version
+	Chosen          bool   // the draft holds its image (master portrait, angle or gate evidence but skin texture), or its voice preview is a saved Voice Version
+	SkinEvidence    bool   // the skin-texture check cites its image
 	CreatedBy       string
 	CreatedAt       time.Time
 }
@@ -213,7 +214,7 @@ func (s *Service) studies(ctx context.Context, q *db.Queries, owner Owner, chara
 	for _, r := range rows {
 		st := Study{ID: r.ID, Source: sourceOf(r.Source, r.TemplateID), Status: "pending", TemplateID: r.TemplateID, TemplateVersion: int(r.TemplateVersion), Model: r.Model,
 			Settings: r.Settings, Prompt: r.Prompt, EstimatedMicros: r.EstimatedCostMicros + r.VoiceEstimatedMicros, SHA256: r.Sha256, ContentType: r.ContentType, Description: r.Description,
-			Chosen: r.Chosen, CreatedBy: r.CreatedBy, CreatedAt: r.CreatedAt.Time}
+			Chosen: r.Chosen, SkinEvidence: r.SkinEvidence, CreatedBy: r.CreatedBy, CreatedAt: r.CreatedAt.Time}
 		if r.ActualCostMicros.Valid {
 			actual := r.ActualCostMicros.Int64 + r.VoiceActualMicros
 			st.ActualMicros = &actual
@@ -441,7 +442,9 @@ func (s *Service) SaveStudyVoice(ctx context.Context, actor access.Actor, owner 
 // as the master portrait, an angle Study as an angle reference and the reference-angle evidence, a placement Study as the
 // Scene test in its Scene, a lip-sync Study's clip as the lip-sync evidence. A cross-scene Study is the Scene test of an
 // Agency-owned Character in the cafe or on the beach; a Brand's is only compared (ErrInvalidInput).
-func (s *Service) ChooseStudy(ctx context.Context, actor access.Actor, owner Owner, characterID int64, version int32, studyID int64) (CharacterVersion, error) {
+// as is empty for that, or "skin_texture" to record a master-portrait or angle Study as the evidence of that check
+// instead; it is never recorded by choosing the Study for anything else.
+func (s *Service) ChooseStudy(ctx context.Context, actor access.Actor, owner Owner, characterID int64, version int32, studyID int64, as string) (CharacterVersion, error) {
 	return s.changeDraft(ctx, actor, owner, characterID, version, func(q *db.Queries, versionID int64) (audit.Event, error) {
 		st, err := q.GetCharacterStudy(ctx, db.GetCharacterStudyParams{ID: studyID, CharacterID: characterID, Version: version, BrandID: owner.column()})
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -457,6 +460,12 @@ func (s *Service) ChooseStudy(ctx context.Context, actor access.Actor, owner Own
 		if owner.Agency && src.agencySetting != "" {
 			becomes = "setting"
 		}
+		switch {
+		case as == "skin_texture" && (becomes == "master" || becomes == "angle"):
+			becomes = as
+		case as != "":
+			return audit.Event{}, ErrInvalidInput
+		}
 		filename := fmt.Sprintf("study-%d.%s", st.ID, strings.TrimPrefix(strings.TrimPrefix(st.ContentType.String, "image/"), "video/"))
 		event := audit.Event{Action: "character.study_chosen", Metadata: map[string]string{"study_id": strconv.FormatInt(st.ID, 10), "as": becomes}}
 		switch becomes {
@@ -468,8 +477,8 @@ func (s *Service) ChooseStudy(ctx context.Context, actor access.Actor, owner Own
 			}
 			_, err = q.UpsertCharacterCheck(ctx, db.UpsertCharacterCheckParams{BrandID: owner.column(), CharacterVersionID: versionID, CheckKey: "reference_angles",
 				ObjectKey: st.ObjectKey, OriginalFilename: pgText(filename), ContentType: st.ContentType, SizeBytes: st.SizeBytes, Sha256: st.Sha256, RecordedBy: actor.UserID})
-		case "lip_sync":
-			_, err = q.UpsertCharacterCheck(ctx, db.UpsertCharacterCheckParams{BrandID: owner.column(), CharacterVersionID: versionID, CheckKey: "lip_sync",
+		case "lip_sync", "skin_texture":
+			_, err = q.UpsertCharacterCheck(ctx, db.UpsertCharacterCheckParams{BrandID: owner.column(), CharacterVersionID: versionID, CheckKey: becomes,
 				ObjectKey: st.ObjectKey, OriginalFilename: pgText(filename), ContentType: st.ContentType, SizeBytes: st.SizeBytes, Sha256: st.Sha256, RecordedBy: actor.UserID})
 		case "scene":
 			_, err = q.UpsertCharacterSceneCheck(ctx, db.UpsertCharacterSceneCheckParams{BrandID: owner.column(), CharacterVersionID: versionID, SceneID: pgInt8(st.SceneID),

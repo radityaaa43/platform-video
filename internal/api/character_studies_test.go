@@ -16,6 +16,7 @@ import (
 )
 
 type characterStudyJSON struct {
+	SkinEvidence    bool   `json:"skinEvidence"`
 	ID              int64  `json:"id"`
 	Source          string `json:"source"`
 	Status          string `json:"status"`
@@ -461,5 +462,94 @@ func TestACharacterCreatedFromADescriptionLocksOnceAStudyIsItsMasterPortrait(t *
 	}
 	if v, missing, st := editor.lockCharacter(brandID, f.character.ID); st != http.StatusOK || !v.Locked {
 		t.Fatalf("lock: status %d, missing %v", st, missing)
+	}
+}
+
+// A master-portrait or angle Study serves as the skin-texture evidence only when the Editor says so.
+func TestEditorChoosesAStudyAsSkinTextureEvidence(t *testing.T) {
+	e, kf := newStudyEnv(t)
+	brandID, _, _, editor, _ := e.catalogWithEditor()
+	c, st := editor.createCharacter(brandID, "Nadia", "", "nadia.png", pngFile(t, 512, 640, 1))
+	if st != http.StatusCreated {
+		t.Fatalf("create: status %d", st)
+	}
+	path := versionPath(brandID, c.ID, 1)
+	editor.setIdentity(brandID, c.ID, "woman", "she_her", "A portrait of a woman.")
+	for _, source := range []string{"description", "side_profile", "cafe"} {
+		if _, st := editor.generateStudies(path, source, 1); st != http.StatusCreated {
+			t.Fatalf("generate %s: status %d, %s", source, st, editor.body)
+		}
+	}
+	bySource := map[string]characterStudyJSON{}
+	for _, s := range editor.awaitStudies(path, 3) {
+		bySource[s.Source] = s
+	}
+	choose := func(source, query string, v *characterVersionJSON) int {
+		return editor.do("POST", fmt.Sprintf("%s/studies/%d/choose%s", path, bySource[source].ID, query), nil, v)
+	}
+	skin := func(v characterVersionJSON) (n int) {
+		for _, k := range v.Checks {
+			if k.Check == "skin_texture" {
+				n++
+			}
+		}
+		return n
+	}
+
+	// Choosing a master portrait records no skin-texture check.
+	var v characterVersionJSON
+	if st := choose("description", "", &v); st != http.StatusOK || skin(v) != 0 {
+		t.Fatalf("choose master: status %d, %+v", st, v)
+	}
+	for _, source := range []string{"description", "side_profile"} {
+		var got characterVersionJSON
+		if st := choose(source, "?as=skin_texture", &got); st != http.StatusOK || skin(got) != 1 || got.Master == nil || got.Master.SHA256 != bySource["description"].SHA256 || len(got.Angles) != 0 {
+			t.Fatalf("%s as skin evidence: status %d, %+v", source, st, got)
+		}
+	}
+	// The recorded evidence is served as the Study's image.
+	var cited characterVersionJSON
+	choose("side_profile", "?as=skin_texture", &cited)
+	for _, k := range cited.Checks {
+		if k.Check == "skin_texture" {
+			if st := editor.characterBytes(fmt.Sprintf("%s/checks/%d/evidence", path, k.ID), ""); st != http.StatusOK || sha(editor.raw) != bySource["side_profile"].SHA256 {
+				t.Errorf("evidence: status %d", st)
+			}
+		}
+	}
+	// Another Character's Study is not reachable, and a Study without an image is not evidence.
+	other, _ := editor.createCharacter(brandID, "Rina", "", "rina.png", pngFile(t, 512, 640, 2))
+	otherPath := versionPath(brandID, other.ID, 1)
+	if st := editor.do("POST", fmt.Sprintf("%s/studies/%d/choose?as=skin_texture", otherPath, bySource["description"].ID), nil, nil); st != http.StatusNotFound {
+		t.Errorf("another Character's Study: status %d, want 404", st)
+	}
+	editor.setIdentity(brandID, other.ID, "woman", "she_her", "A portrait of a woman.")
+	kf.SetMode(provider.FakeReject)
+	editor.generateStudies(otherPath, "description", 1)
+	failed := editor.awaitStudies(otherPath, 1)[0]
+	if st := editor.do("POST", fmt.Sprintf("%s/studies/%d/choose?as=skin_texture", otherPath, failed.ID), nil, nil); st != http.StatusConflict {
+		t.Errorf("a failed Study: status %d, want 409", st)
+	}
+	after, _ := editor.studies(path)
+	for _, s := range after.Studies {
+		if s.SkinEvidence != (s.Source == "side_profile") || s.Chosen != (s.Source == "description") {
+			t.Errorf("%s: skinEvidence %v, chosen %v", s.Source, s.SkinEvidence, s.Chosen)
+		}
+	}
+	if n := e.count(`SELECT count(*) FROM audit_events WHERE action = 'character.study_chosen' AND metadata->>'as' = 'skin_texture' AND subject_id = $1`, c.Versions[0].ID); n != 3 {
+		t.Errorf("%d audit entries for skin evidence, want 3", n)
+	}
+	// Only a master-portrait or angle Study, and only for this check.
+	if st := choose("cafe", "?as=skin_texture", nil); st != http.StatusBadRequest {
+		t.Errorf("cross-scene Study as skin evidence: status %d, want 400", st)
+	}
+	if st := choose("description", "?as=lip_sync", nil); st != http.StatusBadRequest {
+		t.Errorf("unknown check: status %d, want 400", st)
+	}
+	if _, err := e.pool.Exec(t.Context(), `UPDATE character_versions SET locked_by = created_by, locked_at = now() WHERE character_id = $1`, c.ID); err != nil {
+		t.Fatal(err)
+	}
+	if st := choose("description", "?as=skin_texture", nil); st != http.StatusConflict {
+		t.Errorf("locked version: status %d, want 409", st)
 	}
 }

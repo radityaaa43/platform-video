@@ -86,7 +86,7 @@ export async function characterAction({ params, request }: ActionFunctionArgs): 
 
   if (intent === "choose-study") {
     const { error, response } = await api.POST(`${route}/studies/{studyId}/choose` as const, {
-      params: { path: { ...path, studyId: Number(form.get("studyId")) } },
+      params: { path: { ...path, studyId: Number(form.get("studyId")) }, query: form.get("as") === "skin_texture" ? { as: "skin_texture" } : undefined },
     });
     if (response.status === 401) throw redirect("/login");
     return error ? { error: errorMessage(error.error) } : { ok: true };

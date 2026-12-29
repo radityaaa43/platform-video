@@ -331,7 +331,7 @@ const auditDetails: Record<string, (m: Metadata, subjectId?: number | null) => s
   "character.image_added": (m) => `Gambar${quoted(m.filename)} ditambahkan.`,
   "character.studies_requested": (m) =>
     `${m.count ?? "Beberapa"} ${m.source?.startsWith("voice_") ? "uji suara" : "gambar uji potret master"} diminta dari ${studySources[m.source ?? ""] ?? "Character"}.`,
-  "character.study_chosen": () => "Gambar uji dipilih sebagai potret master.",
+  "character.study_chosen": (m) => `Gambar uji dipilih sebagai ${m.as === "skin_texture" ? "bukti tekstur kulit" : "potret master"}.`,
   "character.study_voice_saved": () => "Preview suara disimpan sebagai Voice Version dan dicatat untuk pemeriksaan Voice Version.",
   "character.version_locked": (m) => `Versi ${m.version} dikunci.`,
   "character.version_updated": () => "Subjek, kata ganti, dan deskripsi fisik diperbarui.",

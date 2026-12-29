@@ -83,3 +83,17 @@ describe("adding a Character without a master portrait", () => {
   });
 });
 
+describe("choosing a Study", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it("asks for the skin-texture check only when that button was pressed", async () => {
+    const post = vi.spyOn(api, "POST").mockImplementation(async () => ({ data: {}, response: new Response() }) as never);
+    for (const [fields, query] of [
+      [{}, undefined],
+      [{ as: "skin_texture" }, { as: "skin_texture" }],
+    ] as const) {
+      await characterAction(args({ brandId: "3", characterId: "7" }, { version: "1", intent: "choose-study", studyId: "3", ...fields }));
+      expect(post).toHaveBeenLastCalledWith(`${brand}${version}/studies/{studyId}/choose`, { params: { path: { brandId: 3, characterId: 7, version: 1, studyId: 3 }, query } });
+    }
+  });
+});

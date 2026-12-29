@@ -300,6 +300,7 @@ type characterStudyJSON struct {
 	ContentType     string    `json:"contentType,omitempty"`
 	Description     string    `json:"description,omitempty"`
 	Chosen          bool      `json:"chosen"`
+	SkinEvidence    bool      `json:"skinEvidence"`
 	CreatedBy       string    `json:"createdBy"`
 	CreatedAt       time.Time `json:"createdAt"`
 }
@@ -309,7 +310,7 @@ func toStudiesJSON(s catalog.Studies) map[string]any {
 	for _, st := range s.Studies {
 		out = append(out, characterStudyJSON{ID: st.ID, Source: st.Source, Status: st.Status, FailureReason: st.FailureReason, TemplateID: st.TemplateID,
 			TemplateVersion: st.TemplateVersion, Model: st.Model, Settings: st.Settings, Prompt: st.Prompt, EstimatedMicros: st.EstimatedMicros,
-			ActualMicros: st.ActualMicros, SHA256: st.SHA256, ContentType: st.ContentType, Description: st.Description, Chosen: st.Chosen,
+			ActualMicros: st.ActualMicros, SHA256: st.SHA256, ContentType: st.ContentType, Description: st.Description, Chosen: st.Chosen, SkinEvidence: st.SkinEvidence,
 			CreatedBy: st.CreatedBy, CreatedAt: st.CreatedAt})
 	}
 	body := map[string]any{"studies": out}
@@ -384,7 +385,7 @@ func (s *server) extractCharacterTraits(w http.ResponseWriter, r *http.Request) 
 
 func (s *server) chooseCharacterStudy(w http.ResponseWriter, r *http.Request) {
 	s.withVersion(w, r, func(version int32) {
-		v, err := s.cat.ChooseStudy(r.Context(), actor(r), ownerOf(r), pathID(r, "characterID"), version, pathID(r, "studyID"))
+		v, err := s.cat.ChooseStudy(r.Context(), actor(r), ownerOf(r), pathID(r, "characterID"), version, pathID(r, "studyID"), r.URL.Query().Get("as"))
 		if err != nil {
 			s.fail(w, r, err)
 			return
