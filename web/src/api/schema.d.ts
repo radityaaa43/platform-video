@@ -2224,7 +2224,9 @@ export interface paths {
         /**
          * Put a Study's image into the draft Character Version: a master-portrait Study as its master portrait, an angle
          *     Study as an angle reference and the reference-angle evidence, a placement Study as the Scene test in its Scene, a
-         *     lip_sync Study's clip as the lip-sync evidence. A
+         *     lip_sync Study's clip as the lip-sync evidence. With
+         *     as=skin_texture a master-portrait or angle Study is only recorded as the skin-texture check's evidence (any other
+         *     Study 400 invalid_input). A
          *     cross-scene Study is only compared and answers 400 invalid_input. A Study without an image (pending,
          *     refused or failed) answers 409 study_not_ready; a locked version 409 version_locked. Editor and Account Manager only. Needs
          *     X-CSRF-Token.
@@ -2625,7 +2627,9 @@ export interface paths {
         /**
          * Put a Study's image into the draft Character Version: a master-portrait Study as its master portrait, an angle
          *     Study as an angle reference and the reference-angle evidence, a cross-scene Study as the Scene test in its
-         *     setting ("kafe", cafe, or "pantai", beach), a lip_sync Study's clip as the lip-sync evidence. A Study without an
+         *     setting ("kafe", cafe, or "pantai", beach), a lip_sync Study's clip as the lip-sync evidence. With as=skin_texture
+         *     a master-portrait or angle Study is only recorded as the skin-texture check's evidence (any other Study 400
+         *     invalid_input). A Study without an
          *     image (pending, refused or failed) answers 409 study_not_ready; a locked version 409 version_locked. Agency Admin and Account Manager only. Needs
          *     X-CSRF-Token.
          */
@@ -4221,8 +4225,10 @@ export interface components {
             contentType?: string;
             /** @description What a trait extraction or voice_description Study wrote; absent otherwise. */
             description?: string;
-            /** @description The draft holds its image now: as its master portrait or an angle, or as gate evidence (a lip_sync clip as the lip-sync evidence); or its voice preview is a saved Voice Version. */
+            /** @description The draft holds its image now: as its master portrait or an angle, or as gate evidence other than skin texture, which skinEvidence tells (a lip_sync clip as the lip-sync evidence); or its voice preview is a saved Voice Version. */
             chosen: boolean;
+            /** @description The skin-texture check cites its image. */
+            skinEvidence: boolean;
             /** @description Email of the person who generated it. */
             createdBy: string;
             /** Format: date-time */
@@ -8954,7 +8960,10 @@ export interface operations {
     };
     chooseCharacterStudy: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description skin_texture records the Study as that check's evidence instead. */
+                as?: "skin_texture";
+            };
             header?: never;
             path: {
                 brandId: number;
@@ -9597,7 +9606,10 @@ export interface operations {
     };
     chooseAgencyCharacterStudy: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description skin_texture records the Study as that check's evidence instead. */
+                as?: "skin_texture";
+            };
             header?: never;
             path: {
                 characterId: number;

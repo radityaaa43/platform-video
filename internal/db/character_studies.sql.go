@@ -212,9 +212,10 @@ SELECT st.id, COALESCE(j.input->>'study_source', '')::text AS source, COALESCE(s
        COALESCE(vj.estimated_cost_micros, 0)::bigint AS voice_estimated_micros, COALESCE(vj.actual_cost_micros, 0)::bigint AS voice_actual_micros,
        COALESCE(vj.status, '')::text AS voice_status,
        (COALESCE(st.sha256 IN (SELECT ci.sha256 FROM character_images ci WHERE ci.character_version_id = v.id
-                               UNION ALL SELECT cc.sha256 FROM character_checks cc WHERE cc.character_version_id = v.id), false)
+                               UNION ALL SELECT cc.sha256 FROM character_checks cc WHERE cc.character_version_id = v.id AND cc.check_key <> 'skin_texture'), false)
         OR EXISTS (SELECT 1 FROM voice_versions vv WHERE vv.object_key = st.object_key AND vv.provider_voice_id IS NOT NULL
                    AND vv.brand_id IS NOT DISTINCT FROM st.brand_id))::boolean AS chosen,
+       COALESCE(st.sha256 IN (SELECT cc.sha256 FROM character_checks cc WHERE cc.character_version_id = v.id AND cc.check_key = 'skin_texture'), false)::boolean AS skin_evidence,
        u.email AS created_by, st.created_at
 FROM character_studies st
 JOIN character_versions v ON v.id = st.character_version_id
@@ -251,13 +252,15 @@ type ListCharacterStudiesRow struct {
 	VoiceActualMicros    int64
 	VoiceStatus          string
 	Chosen               bool
+	SkinEvidence         bool
 	CreatedBy            string
 	CreatedAt            pgtype.Timestamptz
 }
 
 // The Studies of a Character Version, newest first, with what their Render Job recorded: the Prompt Template, model,
 // settings and prompt, its status and cost. chosen is whether the draft holds its image now: as its master portrait or
-// an angle, or as gate evidence; or whether its voice preview is a saved Voice Version. description is what a trait
+// an angle, or as gate evidence; or whether its voice preview is a saved Voice Version. skin_evidence is told apart,
+// so a Study cited for skin texture can still be chosen as what its source makes of it. description is what a trait
 // extraction or voice-description Study wrote. A lip-sync Study's cost adds its voice job's, and voice_status is that job's
 // status (0 and empty for any other Study).
 func (q *Queries) ListCharacterStudies(ctx context.Context, arg ListCharacterStudiesParams) ([]ListCharacterStudiesRow, error) {
@@ -288,6 +291,7 @@ func (q *Queries) ListCharacterStudies(ctx context.Context, arg ListCharacterStu
 			&i.VoiceActualMicros,
 			&i.VoiceStatus,
 			&i.Chosen,
+			&i.SkinEvidence,
 			&i.CreatedBy,
 			&i.CreatedAt,
 		); err != nil {
