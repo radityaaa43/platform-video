@@ -12,8 +12,8 @@ INSERT INTO ad_skus (ad_id, brand_id, sku_id)
 SELECT @ad_id::bigint, c.brand_id, c.sku_id FROM campaign_skus c WHERE c.campaign_id = @campaign_id AND c.brand_id = @brand_id;
 
 -- name: GetAdDefaultSKU :one
--- The Ad's first SKU by name and its newest reference file: what a new Shot starts with.
-SELECT k.id AS sku_id, COALESCE((SELECT r.id FROM reference_files r WHERE r.sku_id = k.id ORDER BY r.version DESC LIMIT 1), 0)::bigint AS asset_id
+-- The Ad's first SKU by name and its newest reference image (0 when it has only videos): what a new Shot starts with.
+SELECT k.id AS sku_id, COALESCE((SELECT r.id FROM reference_files r WHERE r.sku_id = k.id AND r.kind = 'image' AND r.purge_state = 'available' ORDER BY r.version DESC LIMIT 1), 0)::bigint AS asset_id
 FROM ad_skus a JOIN skus k ON k.id = a.sku_id
 WHERE a.ad_id = @ad_id AND a.brand_id = @brand_id
 ORDER BY lower(k.name), k.id LIMIT 1;
@@ -147,6 +147,10 @@ JOIN reference_files r ON r.id = a.reference_file_id
 WHERE a.brand_id = @brand_id
   AND a.shot_id IN (SELECT shot_id FROM storyboard_shots WHERE storyboard_version_id = @version_id AND brand_id = @brand_id)
 ORDER BY a.shot_id, r.version;
+
+-- name: ListAvailableReferenceIDs :many
+-- The files among ids that still exist: a file being purged or purged is no longer a Shot's asset.
+SELECT id FROM reference_files WHERE brand_id = @brand_id AND purge_state = 'available' AND id = ANY(@ids::bigint[]);
 
 -- name: ListShotAssetChoices :many
 SELECT id, sku_id, version, kind, original_filename FROM reference_files

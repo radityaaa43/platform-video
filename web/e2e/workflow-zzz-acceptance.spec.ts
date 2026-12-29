@@ -33,17 +33,17 @@ test("flow 1: the lock gate names what is missing in Indonesian, then the Editor
   await openStoryboard(e, flow.campaign, flow.message);
 
   // The AI draft already meets the 30 second target, so nothing is missing until a Shot is changed.
-  await expect(lockGaps(e)).toContainText("7 dari 7 selesai");
+  await expect(lockGaps(e)).toContainText("9 dari 9 selesai");
   await editShotByKeyboard(e, "Shot 3, Demonstration", { seconds: 18 });
   await expect(lockGaps(e).getByText("Total durasi 40 detik belum sama dengan target 30 detik.")).toBeVisible();
-  await expect(lockGaps(e)).toContainText("6 dari 7 selesai");
+  await expect(lockGaps(e)).toContainText("8 dari 9 selesai");
   await expect(lockButton(e)).toHaveAccessibleDescription(/Selesaikan 1 syarat penguncian di atas/);
   await expectNoAxeViolations(e);
 
   // Variant 2 may not reuse Variant 1's Hook. The shared Demonstration Shot, shortened once, fixes both Variants' total.
   await editShotByKeyboard(e, "Shot 3, Demonstration", { seconds: 8 });
   await expect(e.getByText("Total 30 dari target 30 detik")).toBeVisible();
-  await expect(lockGaps(e)).toContainText("7 dari 7 selesai");
+  await expect(lockGaps(e)).toContainText("9 dari 9 selesai");
   await openVariant(e, 2);
   await editShotByKeyboard(e, "Shot 1, Hook", { seconds: 5, dialogue: `Hook 1: ${flow.message}` });
   await expect(lockGaps(e).getByText("Hook sama dengan Hook Variant 1. Tulis Hook yang berbeda.")).toBeVisible();
@@ -52,7 +52,7 @@ test("flow 1: the lock gate names what is missing in Indonesian, then the Editor
   await expectNoAxeViolations(e);
   await shot(e, "f1-lock-gate-1440");
   await editShotByKeyboard(e, "Shot 1, Hook", { seconds: 5, dialogue: `Hook 2: ${flow.message}` });
-  await expect(lockGaps(e)).toContainText("7 dari 7 selesai");
+  await expect(lockGaps(e)).toContainText("9 dari 9 selesai");
 
   await lock(e);
   await openVariant(e, 1);

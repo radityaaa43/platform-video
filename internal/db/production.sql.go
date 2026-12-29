@@ -168,7 +168,7 @@ func (q *Queries) GetAdVoiceVersionVoiceID(ctx context.Context, arg GetAdVoiceVe
 
 const getMotionReference = `-- name: GetMotionReference :one
 SELECT object_key, duration_ms::bigint AS duration_ms FROM reference_files
-WHERE id = ANY($1::bigint[]) AND brand_id = $2 AND kind = 'video'
+WHERE id = ANY($1::bigint[]) AND brand_id = $2 AND kind = 'video' AND purge_state = 'available'
 ORDER BY id
 LIMIT 1
 `
@@ -184,7 +184,7 @@ type GetMotionReferenceRow struct {
 }
 
 // The motion clip a Motion Transfer takes its movement from: the first video among the source assets its Render Job input
-// names, within the Brand. No row when none is a video.
+// names, within the Brand, skipping purged files. No row when none is a video.
 func (q *Queries) GetMotionReference(ctx context.Context, arg GetMotionReferenceParams) (GetMotionReferenceRow, error) {
 	row := q.db.QueryRow(ctx, getMotionReference, arg.Ids, arg.BrandID)
 	var i GetMotionReferenceRow

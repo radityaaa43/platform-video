@@ -221,7 +221,7 @@ func (q *Queries) GetAd(ctx context.Context, arg GetAdParams) (GetAdRow, error) 
 }
 
 const getAdDefaultSKU = `-- name: GetAdDefaultSKU :one
-SELECT k.id AS sku_id, COALESCE((SELECT r.id FROM reference_files r WHERE r.sku_id = k.id ORDER BY r.version DESC LIMIT 1), 0)::bigint AS asset_id
+SELECT k.id AS sku_id, COALESCE((SELECT r.id FROM reference_files r WHERE r.sku_id = k.id AND r.kind = 'image' AND r.purge_state = 'available' ORDER BY r.version DESC LIMIT 1), 0)::bigint AS asset_id
 FROM ad_skus a JOIN skus k ON k.id = a.sku_id
 WHERE a.ad_id = $1 AND a.brand_id = $2
 ORDER BY lower(k.name), k.id LIMIT 1
@@ -237,7 +237,7 @@ type GetAdDefaultSKURow struct {
 	AssetID int64
 }
 
-// The Ad's first SKU by name and its newest reference file: what a new Shot starts with.
+// The Ad's first SKU by name and its newest reference image (0 when it has only videos): what a new Shot starts with.
 func (q *Queries) GetAdDefaultSKU(ctx context.Context, arg GetAdDefaultSKUParams) (GetAdDefaultSKURow, error) {
 	row := q.db.QueryRow(ctx, getAdDefaultSKU, arg.AdID, arg.BrandID)
 	var i GetAdDefaultSKURow
@@ -856,6 +856,36 @@ func (q *Queries) ListAdVariants(ctx context.Context, arg ListAdVariantsParams) 
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listAvailableReferenceIDs = `-- name: ListAvailableReferenceIDs :many
+SELECT id FROM reference_files WHERE brand_id = $1 AND purge_state = 'available' AND id = ANY($2::bigint[])
+`
+
+type ListAvailableReferenceIDsParams struct {
+	BrandID int64
+	Ids     []int64
+}
+
+// The files among ids that still exist: a file being purged or purged is no longer a Shot's asset.
+func (q *Queries) ListAvailableReferenceIDs(ctx context.Context, arg ListAvailableReferenceIDsParams) ([]int64, error) {
+	rows, err := q.db.Query(ctx, listAvailableReferenceIDs, arg.BrandID, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

@@ -17,7 +17,7 @@ test("flow 2: on a waived Brand with Auto Publication nobody reviews, approves o
   // time a person touches production: Automated QC passes the Takes, selects them and passes the Video Version.
   const e = await newPerson(browser, editorEmail);
   await draftWithAI(e, flow.campaign, flow.message, 1);
-  await expect(lockGaps(e)).toContainText("7 dari 7 selesai");
+  await expect(lockGaps(e)).toContainText("9 dari 9 selesai");
   await lock(e);
   await inspect(e, "f2-locked");
   // The page keeps polling through production, assembly and Automated QC, so the Editor never reloads to see the Video Version.

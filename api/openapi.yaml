@@ -5856,7 +5856,7 @@ components:
       type: object
       required: [check, message]
       properties:
-        check: { type: string, enum: [timeline, shot_purpose, shot_assets, voice, claim, hook, cta] }
+        check: { type: string, enum: [timeline, shot_purpose, shot_assets, sku_image, motion_reference, voice, claim, hook, cta] }
         message: { type: string, description: "What is unmet, in Indonesian." }
         shotId: { type: integer, format: int64, description: The Shot the condition is about; absent for the timeline. }
     StoryboardGateFailure:

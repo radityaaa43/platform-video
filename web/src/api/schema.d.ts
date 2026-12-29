@@ -5738,7 +5738,7 @@ export interface components {
         };
         StoryboardGateGap: {
             /** @enum {string} */
-            check: "timeline" | "shot_purpose" | "shot_assets" | "voice" | "claim" | "hook" | "cta";
+            check: "timeline" | "shot_purpose" | "shot_assets" | "sku_image" | "motion_reference" | "voice" | "claim" | "hook" | "cta";
             /** @description What is unmet, in Indonesian. */
             message: string;
             /**
