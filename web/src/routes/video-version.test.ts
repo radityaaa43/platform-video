@@ -24,6 +24,7 @@ describe("subtitleDownloads", () => {
   it("offers no SRT for a video without one, and nothing for an External Finish or a Purged video", () => {
     expect(subtitleDownloads("/base", { ...video, srtUrl: undefined }).map((d) => d.label)).toEqual(["WebVTT"]);
     expect(subtitleDownloads("/base", { ...video, srtUrl: undefined, manifest: undefined })).toEqual([]);
+    expect(subtitleDownloads("/base", { ...video, srtUrl: undefined, manifest: { subtitles: { cues: 0 } } as typeof video.manifest })).toEqual([]);
     expect(subtitleDownloads("/base", { ...video, purgeState: "purged" })).toEqual([]);
   });
 });
