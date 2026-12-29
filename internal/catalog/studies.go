@@ -477,11 +477,8 @@ func (s *Service) ChooseStudy(ctx context.Context, actor access.Actor, owner Own
 			}
 			_, err = q.UpsertCharacterCheck(ctx, db.UpsertCharacterCheckParams{BrandID: owner.column(), CharacterVersionID: versionID, CheckKey: "reference_angles",
 				ObjectKey: st.ObjectKey, OriginalFilename: pgText(filename), ContentType: st.ContentType, SizeBytes: st.SizeBytes, Sha256: st.Sha256, RecordedBy: actor.UserID})
-		case "skin_texture":
-			_, err = q.UpsertCharacterCheck(ctx, db.UpsertCharacterCheckParams{BrandID: owner.column(), CharacterVersionID: versionID, CheckKey: "skin_texture",
-				ObjectKey: st.ObjectKey, OriginalFilename: pgText(filename), ContentType: st.ContentType, SizeBytes: st.SizeBytes, Sha256: st.Sha256, RecordedBy: actor.UserID})
-		case "lip_sync":
-			_, err = q.UpsertCharacterCheck(ctx, db.UpsertCharacterCheckParams{BrandID: owner.column(), CharacterVersionID: versionID, CheckKey: "lip_sync",
+		case "lip_sync", "skin_texture":
+			_, err = q.UpsertCharacterCheck(ctx, db.UpsertCharacterCheckParams{BrandID: owner.column(), CharacterVersionID: versionID, CheckKey: becomes,
 				ObjectKey: st.ObjectKey, OriginalFilename: pgText(filename), ContentType: st.ContentType, SizeBytes: st.SizeBytes, Sha256: st.Sha256, RecordedBy: actor.UserID})
 		case "scene":
 			_, err = q.UpsertCharacterSceneCheck(ctx, db.UpsertCharacterSceneCheckParams{BrandID: owner.column(), CharacterVersionID: versionID, SceneID: pgInt8(st.SceneID),

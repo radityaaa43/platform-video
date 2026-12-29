@@ -197,6 +197,14 @@ function StudyTile({ s, n, agency, base, editable, hidden }: { s: Study; n: numb
   const label = `${clip ? "Video" : "Gambar"} uji ${n}`;
   const media = `${base}/studies/${s.id}/image`;
   const forSkin = !s.skinEvidence && (src?.group === "master" || src?.group === "angle");
+  const state =
+    s.chosen && as ? (
+      <StatusBadge tone="pass">{as.badge}</StatusBadge>
+    ) : s.status === "pending" ? (
+      <StatusBadge tone="waiting">Sedang dibuat</StatusBadge>
+    ) : s.status === "failed" ? (
+      <StatusBadge tone="fail">Gagal</StatusBadge>
+    ) : null;
   const busy = fetcher.state !== "idle";
   const skinBusy = busy && fetcher.formData?.get("as") === "skin_texture";
   return (
@@ -222,16 +230,12 @@ function StudyTile({ s, n, agency, base, editable, hidden }: { s: Study; n: numb
         </>
       }
       badges={
-        <>
-          {s.chosen && as ? (
-            <StatusBadge tone="pass">{as.badge}</StatusBadge>
-          ) : s.status === "pending" ? (
-            <StatusBadge tone="waiting">Sedang dibuat</StatusBadge>
-          ) : s.status === "failed" ? (
-            <StatusBadge tone="fail">Gagal</StatusBadge>
-          ) : null}
-          {s.skinEvidence ? <StatusBadge tone="pass">Bukti tekstur kulit</StatusBadge> : null}
-        </>
+        state || s.skinEvidence ? (
+          <>
+            {state}
+            {s.skinEvidence ? <StatusBadge tone="pass">Bukti tekstur kulit</StatusBadge> : null}
+          </>
+        ) : null
       }
       actions={
         editable && s.status === "succeeded" && as && (!s.chosen || forSkin) ? (
