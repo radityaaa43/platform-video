@@ -3,8 +3,10 @@ package provider
 import (
 	"bytes"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -144,5 +146,57 @@ func TestKeyframeOutcomesATimeoutAfterSendingIsAmbiguous(t *testing.T) {
 	}
 	if _, _, err := o.Find(t.Context(), "shot-1-keyframe-1"); !errors.Is(err, ErrNoLookup) {
 		t.Errorf("Find: %v, want ErrNoLookup", err)
+	}
+}
+
+func TestAnAngleStillIsEditedAtThePortraitSize(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1/images/edits" || r.FormValue("size") != "1536x2048" {
+			t.Errorf("%s size %q", r.URL.Path, r.FormValue("size"))
+		}
+		w.Write([]byte(`{"data":[{"b64_json":"c3RpbGw="}]}`))
+	}))
+	defer srv.Close()
+	store, keys := referenceStore(t)
+	o := &OpenAI{APIKey: "k", BaseURL: srv.URL, HTTP: srv.Client(), Storage: store}
+	if _, err := o.MakeKeyframe(t.Context(), Keyframe{Prompt: "p", Size: PortraitStillSize, References: keys[:1]}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A master portrait from a description has no reference image: it goes to the generation endpoint with the same model
+// pin and quality, at its 3:4 size, and its estimate counts no image input and the larger output.
+func TestAStillWithoutReferencesIsGeneratedAtThePortraitSize(t *testing.T) {
+	still := []byte("\x89PNG\r\n\x1a\nstill")
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost || r.URL.Path != "/v1/images/generations" || r.Header.Get("Authorization") != "Bearer k" ||
+			r.Header.Get("Content-Type") != "application/json" {
+			t.Errorf("%s %s %v", r.Method, r.URL.Path, r.Header)
+		}
+		var got map[string]any
+		if err := json.NewDecoder(r.Body).Decode(&got); err != nil {
+			t.Fatal(err)
+		}
+		want := map[string]any{"model": "gpt-image-2.6-sunburst", "size": "1536x2048", "quality": "medium", "prompt": "p"}
+		if !maps.Equal(got, want) {
+			t.Errorf("body %v, want %v", got, want)
+		}
+		w.Write([]byte(`{"data":[{"b64_json":"` + base64.StdEncoding.EncodeToString(still) + `"}],` +
+			`"usage":{"input_tokens":200,"input_tokens_details":{"text_tokens":200},"output_tokens":2800}}`))
+	}))
+	defer srv.Close()
+	o := &OpenAI{APIKey: "k", BaseURL: srv.URL, HTTP: srv.Client()}
+	k := Keyframe{Prompt: "p", Size: PortraitStillSize, TextToImage: true}
+
+	// 1 prompt byte at US$5 and 2,800 image output tokens at US$30 per million.
+	if est := o.EstimateKeyframeMicros(k); est != 5+84_000 {
+		t.Errorf("estimate %d micros, want 84005", est)
+	}
+	got, err := o.MakeKeyframe(t.Context(), k)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(got.PNG, still) || got.CostMicros != 1_000+84_000 {
+		t.Errorf("still %q, cost %d micros, want 85000", got.PNG, got.CostMicros)
 	}
 }

@@ -59,6 +59,10 @@ type Keyframe struct {
 	// References are the reference images in Prompt Template order, as the render log lists them: Storage keys in the
 	// worker, file paths in provider-check.
 	References []string
+	// Size is the pixel size the job's Prompt Template records; empty is a Shot's 9:16 still.
+	Size string
+	// TextToImage marks a still made from its prompt alone (a Step 02 master portrait); every other one needs references.
+	TextToImage bool
 }
 
 // Still is a keyframe image a vendor answered with in the same call, and the cost of the usage it reported.

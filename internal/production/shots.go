@@ -168,6 +168,7 @@ type KeyframeInput struct {
 	SceneVersionID     int64  `json:"scene_version_id,omitempty"`
 	SKUAssetID         int64  `json:"sku_asset_id,omitempty"`
 	StudySource        string `json:"study_source,omitempty"` // a Character Study's source, such as side_profile
+	Size               string `json:"size,omitempty"`         // a Study still's, from its template settings; none is 9:16
 	RenderLog
 }
 
@@ -412,9 +413,10 @@ func (r *Runner) createJob(ctx context.Context, tx pgx.Tx, o jobOwner, shotID in
 	return err
 }
 
-// StudyEstimateMicros is the information-only estimate of one Character Study: one still on the keyframe rate card.
+// StudyEstimateMicros is the information-only estimate of one Character Study before its inputs are known: one 3:4
+// portrait still, the larger of the two sizes, on the keyframe rate card.
 func (r *Runner) StudyEstimateMicros() int64 {
-	return r.Keyframes.EstimateKeyframeMicros(provider.Keyframe{})
+	return r.Keyframes.EstimateKeyframeMicros(provider.Keyframe{Size: provider.PortraitStillSize})
 }
 
 // LipSyncEstimateMicros is the information-only estimate of one lip-sync Character Study: the Indonesian test line (the
@@ -454,6 +456,7 @@ func (r *Runner) QueueStudy(ctx context.Context, tx pgx.Tx, s catalog.StudyReque
 		return r.queueLipSync(ctx, tx, s)
 	}
 	in := StudyInput{KeyframeInput: KeyframeInput{Candidate: s.Candidate, Prompt: s.Prompt.Text, CharacterVersionID: s.CharacterVersionID, StudySource: s.Source,
+		Size:      prompt.StillSize(s.Prompt.Settings),
 		RenderLog: RenderLog{TemplateID: s.Prompt.TemplateID, TemplateVersion: s.Prompt.Version, Model: s.Prompt.Model, Settings: s.Prompt.Settings}},
 		PreviewText: s.PreviewText, Language: s.Language}
 	if ref := s.Reference; ref != nil {
@@ -467,7 +470,7 @@ func (r *Runner) QueueStudy(ctx context.Context, tx pgx.Tx, s catalog.StudyReque
 	if err != nil {
 		return 0, err
 	}
-	step, prov, est := StepMasterPortrait, r.Keyframes.Name(), r.StudyEstimateMicros()
+	step, prov, est := StepMasterPortrait, r.Keyframes.Name(), r.Keyframes.EstimateKeyframeMicros(in.request())
 	switch s.Source {
 	case StepVoiceDescription:
 		if r.Prompter == nil {

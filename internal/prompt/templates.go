@@ -4,6 +4,7 @@ package prompt
 
 import (
 	"errors"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -142,6 +143,17 @@ func Character(subject, pronouns string) ([]Prompt, error) {
 		out = append(out, p)
 	}
 	return out, nil
+}
+
+var settingsSize = regexp.MustCompile(`\((\d+)×(\d+)\)`)
+
+// StillSize is the pixel size a template's settings state, as the image API takes it ("1536x2048"), so the record and
+// the request cannot differ; empty when they state none.
+func StillSize(settings string) string {
+	if m := settingsSize.FindStringSubmatch(settings); m != nil {
+		return m[1] + "x" + m[2]
+	}
+	return ""
 }
 
 // Portrait is the Step 02 text-to-image request of a master portrait: the physical description, which Step 02 writes as

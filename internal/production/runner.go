@@ -467,12 +467,19 @@ func keyframeRequest(j db.RenderJob) (provider.Keyframe, error) {
 	if err := json.Unmarshal(j.Input, &in); err != nil {
 		return provider.Keyframe{}, fmt.Errorf("%w: %v", errPrepare, err)
 	}
+	k := in.request()
+	k.IdempotencyKey = j.OperationID
+	return k, nil
+}
+
+// request is the still the input asks for; only a master portrait made from a description may go without references.
+func (in KeyframeInput) request() provider.Keyframe {
 	refs := make([]string, len(in.References))
 	for i, ref := range in.References {
 		refs[i] = ref.Key
 	}
 	return provider.Keyframe{Prompt: in.Prompt, CharacterVersionID: in.CharacterVersionID, SceneVersionID: in.SceneVersionID,
-		SKUAssetID: in.SKUAssetID, Candidate: in.Candidate, IdempotencyKey: j.OperationID, References: refs}, nil
+		SKUAssetID: in.SKUAssetID, Candidate: in.Candidate, References: refs, Size: in.Size, TextToImage: in.StudySource == "description"}
 }
 
 // makeStill is synthesize for a still from a vendor that answers with the image itself (StillMaker): one call, stored
