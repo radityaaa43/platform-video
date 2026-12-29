@@ -237,8 +237,15 @@ by default; $0.05/$0.10/$0.20 per second at 480p/720p/1080p.
   `character-cost`; HeyGen and fal return none, so their cost stays an estimate (duration × rate,
   fal at frames ÷ 16).
 - **Retries**: only HeyGen has an idempotency key. OpenAI, ElevenLabs and fal ambiguous failures
-  need reconciliation, never a blind retry. On fal, cancelling an `IN_QUEUE` request is a
-  safe abort.
+  need reconciliation, never a blind retry.
+- **An uncertain fal submit is not cancelled.** Cancelling needs the `request_id`, and an uncertain
+  submit is exactly the one whose answer, with that ID, never arrived. The job stays
+  `needs_reconciliation`; an operator looks for the request in the fal dashboard and settles it with
+  `provider-check resolve --op ID` and `--external-id X` or `--failed [--cost-usd N]`. It is never
+  sent again.
+- **fal inputs need a public Storage.** fal fetches the presigned URLs from its own servers, so
+  `S3_ENDPOINT` must be reachable from the internet. A MinIO on `127.0.0.1` passes the local tests
+  but fal cannot read from it, and Storage in a directory presigns nothing.
 - **Voice**: Indonesian TTS is reachable on `eleven_v4`/`eleven_v3` with `language_code: id`, WAV
   output (44.1 kHz needs Pro). Voice Design returns 3 previews; the chosen `generated_voice_id`
   becomes a pinned `voice_id` through `POST /v1/text-to-voice`.
