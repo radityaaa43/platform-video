@@ -444,7 +444,7 @@ func TestACharacterCreatedFromADescriptionLocksOnceAStudyIsItsMasterPortrait(t *
 		}
 	}
 
-	// Everything but the portrait is recorded, and a Study that is sent the portrait is refused.
+	// Everything but the portrait is recorded: the lock is refused, and so is a Study that would send the portrait.
 	if _, missing, st := editor.lockCharacter(brandID, f.character.ID); st != http.StatusConflict || len(missing) != 1 || missing[0].Check != "master_portrait" {
 		t.Fatalf("lock without a master portrait: status %d, missing %v", st, missing)
 	}

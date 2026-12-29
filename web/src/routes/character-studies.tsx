@@ -121,7 +121,9 @@ export function StudyPanel({ studies, agency, base, editable, ready, hidden, sce
       </p>
       {editable && !ready.fromMaster ? (
         <p className="max-w-[70ch] text-muted-foreground">
-          Option 3 dan Option 4, sudut referensi, uji lintas Scene, dan penempatan di Scene memerlukan potret master.
+          {agency
+            ? "Option 3 dan Option 4, sudut referensi, dan uji lintas Scene memerlukan potret master."
+            : "Option 3 dan Option 4, sudut referensi, uji lintas Scene, dan penempatan di Scene memerlukan potret master."}
         </p>
       ) : null}
       {agency ? (

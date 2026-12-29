@@ -160,6 +160,7 @@ export function CharacterPage() {
   const image = (id: number) => `${base}/images/${id}/preview`;
   const images = [...(v.master ? [v.master] : []), ...v.angles];
   const hidden = { version: String(v.version) };
+  const hasMaster = v.master?.purgeState === "available"; // a Purged one has no file to send
   return (
     <div className="flex w-full flex-col gap-8">
       <PageHeader
@@ -204,7 +205,7 @@ export function CharacterPage() {
             title="Belum ada potret master"
             description={
               editable
-                ? "Unggah potret, atau isi deskripsi fisik lalu buat gambar uji potret master di bagian Gambar uji Character dan pilih salah satunya. Versi ini baru bisa dikunci setelah punya potret master."
+                ? "Versi ini baru bisa dikunci setelah punya potret master: unggah potret, atau isi deskripsi fisik lalu pilih salah satu gambar uji potret master di bagian Gambar uji Character."
                 : "Potret master akan tampil di sini setelah diunggah atau dibuat."
             }
             action={editable ? <MasterDialog title="Unggah potret master" description="Potret ini menjadi potret master draf." hidden={hidden} /> : undefined}
@@ -237,8 +238,8 @@ export function CharacterPage() {
         editable={editable}
         ready={{
           description: Boolean(v.physicalDescription?.trim()),
-          fromPortrait: Boolean(v.master && v.subject && v.pronouns),
-          fromMaster: Boolean(v.master),
+          fromPortrait: Boolean(hasMaster && v.subject && v.pronouns),
+          fromMaster: hasMaster,
           voices: voices.flatMap((vo) => vo.versions.filter((ver) => ver.providerVoiceId).map((ver) => ({ value: String(ver.id), label: `${vo.name}, versi ${ver.version} (${ver.language})` }))),
           stills: [
             ...v.checks
@@ -254,7 +255,7 @@ export function CharacterPage() {
 
       {studies ? (
         <div id="desain-suara" className="scroll-mt-20">
-          <VoiceStudyPanel studies={studies.studies} descriptionEstimate={studies.voiceDescriptionEstimateMicros} designEstimatePerKChar={studies.voiceDesignEstimateMicrosPerKChar} base={base} editable={editable} hasMaster={Boolean(v.master)} characterName={character.name} hidden={hidden} />
+          <VoiceStudyPanel studies={studies.studies} descriptionEstimate={studies.voiceDescriptionEstimateMicros} designEstimatePerKChar={studies.voiceDesignEstimateMicrosPerKChar} base={base} editable={editable} hasMaster={hasMaster} characterName={character.name} hidden={hidden} />
         </div>
       ) : null}
 

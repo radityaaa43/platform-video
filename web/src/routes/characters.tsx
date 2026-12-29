@@ -42,7 +42,7 @@ export async function charactersAction({ params, request }: ActionFunctionArgs):
   if ([...persona].length > maxPersona) return { error: invalidPersona, field: "persona" };
   // The portrait is optional: an empty file field sends none.
   const picked = form.get("file");
-  const file = picked instanceof File && picked.size > 0 ? pickFile(form, imageMessages) : undefined;
+  const file = picked instanceof File && (picked.name || picked.size > 0) ? pickFile(form, imageMessages) : undefined;
   if (file && !(file instanceof File)) return file;
 
   // The API reads "name" and "persona" before "file", so the text goes in first.
