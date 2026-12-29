@@ -133,7 +133,7 @@ WHERE a.id = @ad_id AND a.brand_id = @brand_id;
 
 -- name: GetShotAudioTake :one
 -- The locked audio of a Shot: the Take of its succeeded voice job. A Take never changes, so it stays the same audio.
-SELECT t.id, t.uri, t.duration_ms
+SELECT t.id, t.uri, t.duration_ms, t.checksum
 FROM takes t JOIN render_jobs j ON j.id = t.render_job_id
 WHERE t.shot_id = @shot_id AND t.brand_id = @brand_id AND t.kind = 'audio' AND j.step = 'voice' AND j.status = 'succeeded'
 ORDER BY t.id
