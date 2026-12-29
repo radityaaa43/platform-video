@@ -25,6 +25,9 @@ type characterImageJSON struct {
 	CreatedBy   string    `json:"createdBy,omitempty"`
 	CreatedAt   time.Time `json:"createdAt"`
 	PurgeState  string    `json:"purgeState"`
+
+	ShowsRealPerson *bool  `json:"showsRealPerson,omitempty"`
+	LicenseNote     string `json:"licenseNote,omitempty"`
 }
 
 type characterCheckJSON struct {
@@ -89,7 +92,8 @@ type characterJSON struct {
 
 func toCharacterImageJSON(i catalog.CharacterImage) characterImageJSON {
 	return characterImageJSON{ID: i.ID, Kind: i.Kind, Filename: i.Filename, ContentType: i.ContentType, Size: i.Size, SHA256: i.SHA256,
-		Width: i.Width, Height: i.Height, CreatedBy: i.CreatedBy, CreatedAt: i.CreatedAt, PurgeState: i.PurgeState}
+		Width: i.Width, Height: i.Height, CreatedBy: i.CreatedBy, CreatedAt: i.CreatedAt, PurgeState: i.PurgeState,
+		ShowsRealPerson: i.ShowsRealPerson, LicenseNote: i.LicenseNote}
 }
 
 func toGapsJSON(gaps []catalog.GateGap) []gateGapJSON {
@@ -158,10 +162,16 @@ func (s *server) listCharacters(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// createCharacter takes the multipart text fields "name" and "persona", which come before the optional part "file".
+// portraitConsent reads the answer about a master portrait from the multipart text fields.
+func portraitConsent(fields map[string]string) catalog.PortraitConsent {
+	return catalog.PortraitConsent{RealPerson: fields["realPerson"], LicenseNote: fields["licenseNote"]}
+}
+
+// createCharacter takes the multipart text fields "name", "persona" and, with a portrait, "realPerson" and
+// "licenseNote", which come before the optional part "file".
 func (s *server) createCharacter(w http.ResponseWriter, r *http.Request) {
 	s.receiveForm(w, r, true, func(fields map[string]string, filename string, file io.Reader) (any, error) {
-		c, err := s.cat.CreateCharacter(r.Context(), actor(r), ownerOf(r), fields["name"], fields["persona"], filename, file)
+		c, err := s.cat.CreateCharacter(r.Context(), actor(r), ownerOf(r), fields["name"], fields["persona"], portraitConsent(fields), filename, file)
 		return toCharacterJSON(c), err
 	})
 }
@@ -188,7 +198,7 @@ func (s *server) withVersion(w http.ResponseWriter, r *http.Request, handle func
 func (s *server) addCharacterImage(w http.ResponseWriter, r *http.Request) {
 	s.withVersion(w, r, func(version int32) {
 		s.receiveUpload(w, r, func(fields map[string]string, filename string, file io.Reader) (any, error) {
-			v, err := s.cat.AddCharacterImage(r.Context(), actor(r), ownerOf(r), pathID(r, "characterID"), version, fields["kind"], filename, file)
+			v, err := s.cat.AddCharacterImage(r.Context(), actor(r), ownerOf(r), pathID(r, "characterID"), version, fields["kind"], portraitConsent(fields), filename, file)
 			return toCharacterVersionJSON(v), err
 		})
 	})

@@ -32,7 +32,7 @@ ORDER BY v.character_id, v.version DESC;
 
 -- name: ListOwnerCharacterImages :many
 SELECT i.id, i.character_version_id, i.kind, i.original_filename, i.content_type, i.size_bytes, i.sha256, i.width, i.height,
-       u.email AS created_by, i.created_at, i.purge_state
+       u.email AS created_by, i.created_at, i.purge_state, i.shows_real_person, i.license_note
 FROM character_images i
 JOIN users u ON u.id = i.created_by
 WHERE i.brand_id = sqlc.narg('brand_id')::bigint OR (sqlc.narg('brand_id')::bigint IS NULL AND i.brand_id IS NULL)
@@ -59,12 +59,12 @@ FOR UPDATE;
 
 -- name: InsertCharacterImage :one
 -- The master portrait is replaced while the version is a draft; angle references accumulate.
-INSERT INTO character_images (brand_id, character_version_id, kind, object_key, original_filename, content_type, size_bytes, sha256, width, height, created_by)
-VALUES (sqlc.narg('brand_id')::bigint, @character_version_id, @kind, @object_key, @original_filename, @content_type, @size_bytes, @sha256, @width, @height, @created_by)
+INSERT INTO character_images (brand_id, character_version_id, kind, object_key, original_filename, content_type, size_bytes, sha256, width, height, created_by, shows_real_person, license_note)
+VALUES (sqlc.narg('brand_id')::bigint, @character_version_id, @kind, @object_key, @original_filename, @content_type, @size_bytes, @sha256, @width, @height, @created_by, sqlc.narg('shows_real_person')::boolean, sqlc.narg('license_note')::text)
 ON CONFLICT (character_version_id) WHERE kind = 'master' DO UPDATE SET
     object_key = EXCLUDED.object_key, original_filename = EXCLUDED.original_filename, content_type = EXCLUDED.content_type,
     size_bytes = EXCLUDED.size_bytes, sha256 = EXCLUDED.sha256, width = EXCLUDED.width, height = EXCLUDED.height,
-    created_by = EXCLUDED.created_by, created_at = now()
+    created_by = EXCLUDED.created_by, shows_real_person = EXCLUDED.shows_real_person, license_note = EXCLUDED.license_note, created_at = now()
 RETURNING id;
 
 -- name: UpsertCharacterCheck :one

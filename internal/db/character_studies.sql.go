@@ -28,7 +28,8 @@ SELECT st.id, st.object_key, st.content_type, st.size_bytes, st.sha256, st.width
        COALESCE(sv.scene_id, 0)::bigint AS scene_id,
        COALESCE(j.input->>'language', '')::text AS language, COALESCE(j.input->>'prompt', '')::text AS prompt,
        EXISTS (SELECT 1 FROM voice_versions vv WHERE vv.object_key = st.object_key AND vv.provider_voice_id IS NOT NULL
-               AND vv.brand_id IS NOT DISTINCT FROM st.brand_id)::boolean AS voice_saved, st.purge_state
+               AND vv.brand_id IS NOT DISTINCT FROM st.brand_id)::boolean AS voice_saved, st.purge_state,
+       st.shows_real_person, st.license_note
 FROM character_studies st
 JOIN character_versions v ON v.id = st.character_version_id
 JOIN render_jobs j ON j.id = st.render_job_id
@@ -61,6 +62,8 @@ type GetCharacterStudyRow struct {
 	Prompt           string
 	VoiceSaved       bool
 	PurgeState       string
+	ShowsRealPerson  pgtype.Bool
+	LicenseNote      pgtype.Text
 }
 
 // One Study of the owner's Character Version, with its file or written description; they are NULL until the job
@@ -91,6 +94,8 @@ func (q *Queries) GetCharacterStudy(ctx context.Context, arg GetCharacterStudyPa
 		&i.Prompt,
 		&i.VoiceSaved,
 		&i.PurgeState,
+		&i.ShowsRealPerson,
+		&i.LicenseNote,
 	)
 	return i, err
 }
@@ -183,23 +188,29 @@ func (q *Queries) GetStudyScene(ctx context.Context, arg GetStudySceneParams) (G
 }
 
 const insertCharacterStudy = `-- name: InsertCharacterStudy :exec
-INSERT INTO character_studies (brand_id, character_version_id, render_job_id, created_by)
-VALUES ($1::bigint, $2, $3, $4)
+INSERT INTO character_studies (brand_id, character_version_id, render_job_id, created_by, shows_real_person, license_note)
+SELECT $1::bigint, v.id, j.id, $2::bigint, i.shows_real_person, i.license_note
+FROM character_versions v
+JOIN render_jobs j ON j.id = $3::bigint
+LEFT JOIN character_images i ON i.character_version_id = v.id AND i.kind = 'master'
+    AND j.input->'references' @> jsonb_build_array(jsonb_build_object('sha256', i.sha256))
+WHERE v.id = $4::bigint
 `
 
 type InsertCharacterStudyParams struct {
 	BrandID            pgtype.Int8
-	CharacterVersionID int64
-	RenderJobID        int64
 	CreatedBy          int64
+	RenderJobID        int64
+	CharacterVersionID int64
 }
 
+// With the consent answer and note of the draft's master portrait, when the Render Job is sent that portrait.
 func (q *Queries) InsertCharacterStudy(ctx context.Context, arg InsertCharacterStudyParams) error {
 	_, err := q.db.Exec(ctx, insertCharacterStudy,
 		arg.BrandID,
-		arg.CharacterVersionID,
-		arg.RenderJobID,
 		arg.CreatedBy,
+		arg.RenderJobID,
+		arg.CharacterVersionID,
 	)
 	return err
 }

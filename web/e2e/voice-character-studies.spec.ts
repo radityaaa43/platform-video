@@ -54,6 +54,7 @@ test("an Account Manager generates master-portrait Studies, compares them and ch
     const create = m.getByRole("dialog");
     await create.getByLabel("Nama Character").fill("Rina");
     await create.getByLabel("Potret master").setInputFiles(portrait());
+    await create.getByRole("radio", { name: "Tidak" }).check();
     await create.getByRole("button", { name: "Simpan Character" }).click();
     await expect(create).toBeHidden();
     await m.getByRole("listitem").filter({ hasText: "Rina" }).getByRole("link", { name: "Buka Rina" }).click();
@@ -192,6 +193,7 @@ test("an Account Manager designs a voice from the master portrait and saves a pr
     const create = m.getByRole("dialog");
     await create.getByLabel("Nama Character").fill("Dewi");
     await create.getByLabel("Potret master").setInputFiles(portrait());
+    await create.getByRole("radio", { name: "Tidak" }).check();
     await create.getByRole("button", { name: "Simpan Character" }).click();
     await expect(create).toBeHidden();
     await m.getByRole("listitem").filter({ hasText: "Dewi" }).getByRole("link", { name: "Buka Dewi" }).click();

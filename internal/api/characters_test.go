@@ -21,6 +21,9 @@ type characterImageJSON struct {
 	Height      int32  `json:"height"`
 	CreatedBy   string `json:"createdBy"`
 	CreatedAt   string `json:"createdAt"`
+
+	ShowsRealPerson *bool  `json:"showsRealPerson"`
+	LicenseNote     string `json:"licenseNote"`
 }
 
 type characterCheckJSON struct {
@@ -105,7 +108,8 @@ func versionPath(brandID, characterID int64, version int32) string {
 func (b *browser) createCharacterAt(path, name, persona, filename string, content []byte) (characterJSON, int) {
 	b.e.t.Helper()
 	var c characterJSON
-	st := b.uploadForm(path, map[string]string{"name": name, "persona": persona}, filename, content, &c)
+	// The portraits of these tests show no real person; master_consent_test.go covers the question itself.
+	st := b.uploadForm(path, map[string]string{"name": name, "persona": persona, "realPerson": "no"}, filename, content, &c)
 	return c, st
 }
 
@@ -124,7 +128,7 @@ func (b *browser) characters(brandID int64) (characterListJSON, int) {
 func (b *browser) addCharacterImage(brandID, characterID int64, kind, filename string, content []byte) (characterVersionJSON, int) {
 	b.e.t.Helper()
 	var v characterVersionJSON
-	st := b.uploadForm(versionPath(brandID, characterID, 1)+"/images", map[string]string{"kind": kind}, filename, content, &v)
+	st := b.uploadForm(versionPath(brandID, characterID, 1)+"/images", map[string]string{"kind": kind, "realPerson": "no"}, filename, content, &v)
 	return v, st
 }
 

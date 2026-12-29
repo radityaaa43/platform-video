@@ -152,7 +152,7 @@ func TestAgencyStaffTakeACharacterFromCreationToLock(t *testing.T) {
 
 	for what, st := range map[string]int{
 		"identity": admin.do("PUT", path, map[string]string{"subject": "man", "pronouns": "he_him", "physicalDescription": ""}, nil),
-		"image":    admin.uploadForm(path+"/images", map[string]string{"kind": "master"}, "late.png", frame, nil),
+		"image":    admin.uploadForm(path+"/images", map[string]string{"kind": "master", "realPerson": "no"}, "late.png", frame, nil),
 		"check":    admin.uploadForm(path+"/checks/scene_test", map[string]string{"setting": "kamar"}, "late.png", frame, nil),
 		"lock":     admin.do("POST", path+"/lock", nil, nil),
 	} {

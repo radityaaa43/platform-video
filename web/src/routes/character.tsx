@@ -27,7 +27,7 @@ import { ExtractTraitsDialog, TraitExtractions } from "@/routes/character-traits
 import { VoiceStudyPanel } from "@/routes/character-voice-studies";
 import { charactersLoader } from "@/routes/characters";
 import { FormDialog, type FieldSpec, type FormResult } from "@/routes/library-dialog";
-import { evidenceMessages, fileFailure, imageMessages, pickFile, uploadBody } from "@/routes/library-upload";
+import { consentFields, evidenceMessages, fileFailure, imageMessages, pickFile, readConsent, uploadBody } from "@/routes/library-upload";
 
 type GateKey = "skin_texture" | "reference_angles" | "scene_test" | "voice_version" | "lip_sync";
 
@@ -116,10 +116,12 @@ export async function characterAction({ params, request }: ActionFunctionArgs): 
   if (!(file instanceof File)) return file;
   if (intent === "image") {
     const kind = form.get("kind") === "master" ? "master" : "angle";
+    const consent = kind === "master" ? readConsent(form) : { text: {} };
+    if ("error" in consent) return consent;
     const { error, response } = await api.POST(`${route}/images` as const, {
       params: { path },
       body: { kind, file: "" },
-      bodySerializer: () => uploadBody({ kind }, file),
+      bodySerializer: () => uploadBody({ kind, ...consent.text }, file),
     });
     if (response.status === 401) throw redirect("/login");
     if (!error) return { ok: true };
@@ -229,6 +231,15 @@ export function CharacterPage() {
             </li>
           ))}
         </ul>
+        {v.master ? (
+          <DetailList
+            stacked
+            items={[
+              { label: "Potret master menampilkan orang asli", value: v.master.showsRealPerson === undefined ? "Belum dicatat" : v.master.showsRealPerson ? "Ya" : "Tidak" },
+              ...(v.master.licenseNote ? [{ label: "Catatan lisensi atau persetujuan", value: v.master.licenseNote }] : []),
+            ]}
+          />
+        ) : null}
       </Section>
 
       <StudyPanel
@@ -290,7 +301,7 @@ function MasterDialog({ title, description, hidden }: { title: string; descripti
       submitLabel="Simpan potret"
       savedMessage="Potret master tersimpan."
       hidden={{ ...hidden, intent: "image", kind: "master" }}
-      fields={[imageField("Potret master")]}
+      fields={[imageField("Potret master"), ...consentFields("Apakah foto ini menampilkan orang asli?")]}
       trigger={
         <Button variant="outline" size="sm" className="max-md:h-11">
           <ImagePlusIcon data-icon="inline-start" />

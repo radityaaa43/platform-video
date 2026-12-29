@@ -107,7 +107,7 @@ export async function seedKatalog(browser: Browser, env: Env, people: [email: st
   });
 
   const character = await call<{ id: number }>(manager, "POST", `/brands/${brandId}/characters`, {
-    multipart: { name: "Nadia", persona: "Perempuan 28 tahun, ramah, bicara santai.", file: picture("nadia.png", "testsrc=size=512x640") },
+    multipart: { name: "Nadia", persona: "Perempuan 28 tahun, ramah, bicara santai.", realPerson: "no", file: picture("nadia.png", "testsrc=size=512x640") },
   });
   const version = `/brands/${brandId}/characters/${character.id}/versions/1`;
   await call(manager, "PUT", version, { data: { subject: "woman", pronouns: "she_her", physicalDescription: "Late 20s, warm olive skin, shoulder-length dark brown hair." } });

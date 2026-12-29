@@ -1948,7 +1948,7 @@ export interface paths {
         /**
          * Create a Character with its persona description and, optionally, its master portrait (PNG or JPEG, at most
          *     50 MiB). It starts with one draft Character Version, which cannot be locked without a master portrait. Editor and Account Manager (assigned on the
-         *     Brand) only. Send the text fields "name" and "persona" before the file part. A name already used in the
+         *     Brand) only. Send the text fields "name" and "persona", and with a portrait "realPerson" and "licenseNote", before the file part. A name already used in the
          *     Brand, ignoring case, answers 409. Needs X-CSRF-Token.
          */
         post: operations["createCharacter"];
@@ -1973,7 +1973,7 @@ export interface paths {
         put?: never;
         /**
          * Add an angle reference to a draft Character Version, or replace its master portrait. PNG or JPEG, at most
-         *     50 MiB. Send the text field "kind" ("master" or "angle") before the file part. A locked version answers 409
+         *     50 MiB. Send the text field "kind" ("master" or "angle"), and for a master "realPerson" and "licenseNote", before the file part. A locked version answers 409
          *     version_locked. Editor and Account Manager only. Needs X-CSRF-Token.
          */
         post: operations["addCharacterImage"];
@@ -4109,6 +4109,10 @@ export interface components {
             /** Format: date-time */
             createdAt: string;
             purgeState: components["schemas"]["PurgeState"];
+            /** @description Master portrait only: whether it shows a real person. Absent when no answer was recorded. */
+            showsRealPerson?: boolean;
+            /** @description The licence or consent note of a real person's portrait. Absent for a Client role. */
+            licenseNote?: string;
         };
         CharacterCheck: {
             /** Format: int64 */
@@ -8611,6 +8615,16 @@ export interface operations {
                     name: string;
                     /** @description The description of the presenter; the only place a persona lives. */
                     persona?: string;
+                    /**
+                     * @description Whether the master portrait shows a real person. Required with a portrait, with no default.
+                     * @enum {string}
+                     */
+                    realPerson?: "yes" | "no";
+                    /**
+                     * @description Licence or consent note; required when realPerson is yes.
+                     * @example Model release #7, Character portrait use
+                     */
+                    licenseNote?: string;
                     /** Format: binary */
                     file?: string;
                 };
@@ -8649,6 +8663,16 @@ export interface operations {
                 "multipart/form-data": {
                     /** @enum {string} */
                     kind: "master" | "angle";
+                    /**
+                     * @description Whether the master portrait shows a real person. Required for kind master, with no default; ignored for angle.
+                     * @enum {string}
+                     */
+                    realPerson?: "yes" | "no";
+                    /**
+                     * @description Licence or consent note; required when realPerson is yes.
+                     * @example Model release #7, Character portrait use
+                     */
+                    licenseNote?: string;
                     /** Format: binary */
                     file: string;
                 };
@@ -9271,6 +9295,16 @@ export interface operations {
                 "multipart/form-data": {
                     name: string;
                     persona?: string;
+                    /**
+                     * @description Whether the master portrait shows a real person. Required with a portrait, with no default.
+                     * @enum {string}
+                     */
+                    realPerson?: "yes" | "no";
+                    /**
+                     * @description Licence or consent note; required when realPerson is yes.
+                     * @example Model release #7, Character portrait use
+                     */
+                    licenseNote?: string;
                     /** Format: binary */
                     file?: string;
                 };
@@ -9307,6 +9341,16 @@ export interface operations {
                 "multipart/form-data": {
                     /** @enum {string} */
                     kind: "master" | "angle";
+                    /**
+                     * @description Whether the master portrait shows a real person. Required for kind master, with no default; ignored for angle.
+                     * @enum {string}
+                     */
+                    realPerson?: "yes" | "no";
+                    /**
+                     * @description Licence or consent note; required when realPerson is yes.
+                     * @example Model release #7, Character portrait use
+                     */
+                    licenseNote?: string;
                     /** Format: binary */
                     file: string;
                 };

@@ -209,6 +209,10 @@ func TestEditorGeneratesMasterPortraitStudiesAndChoosesOne(t *testing.T) {
 	if st := editor.do("POST", fmt.Sprintf("%s/studies/%d/choose", path, chosen.ID), nil, &v); st != http.StatusOK || v.Master == nil || v.Master.SHA256 != chosen.SHA256 {
 		t.Fatalf("choose: status %d, %+v", st, v)
 	}
+	// The Study keeps the answer of the portrait it was made from.
+	if p := v.Master.ShowsRealPerson; p == nil || *p || v.Master.LicenseNote != "" {
+		t.Errorf("chosen Study as master: %+v", v.Master)
+	}
 	if st := editor.characterBytes(imagePath(brandID, c.ID, v.Master.ID), ""); st != http.StatusOK || sha(editor.raw) != chosen.SHA256 {
 		t.Fatalf("the chosen master portrait: status %d", st)
 	}

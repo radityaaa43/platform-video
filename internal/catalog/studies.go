@@ -11,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/radityaaa43/platform-video/internal/access"
 	"github.com/radityaaa43/platform-video/internal/audit"
@@ -469,7 +470,17 @@ func (s *Service) ChooseStudy(ctx context.Context, actor access.Actor, owner Own
 		event := audit.Event{Action: "character.study_chosen", Metadata: map[string]string{"study_id": strconv.FormatInt(st.ID, 10), "as": becomes}}
 		switch becomes {
 		case "master", "angle":
-			_, err = q.InsertCharacterImage(ctx, db.InsertCharacterImageParams{BrandID: owner.column(), CharacterVersionID: versionID, Kind: becomes, ObjectKey: st.ObjectKey.String,
+			// A master made from the description alone shows no real person. One made from a portrait shows whoever that
+			// portrait did, so it keeps the portrait's answer and note. Nothing is asked.
+			realPerson, note := st.ShowsRealPerson, st.LicenseNote
+			if src.template == "" {
+				realPerson = pgtype.Bool{Valid: true}
+			}
+			if becomes == "angle" {
+				realPerson, note = pgtype.Bool{}, pgtype.Text{}
+			}
+			_, err = q.InsertCharacterImage(ctx, db.InsertCharacterImageParams{ShowsRealPerson: realPerson, LicenseNote: note,
+				BrandID: owner.column(), CharacterVersionID: versionID, Kind: becomes, ObjectKey: st.ObjectKey.String,
 				OriginalFilename: filename, ContentType: st.ContentType.String, SizeBytes: st.SizeBytes.Int64, Sha256: st.Sha256.String, Width: st.Width.Int32, Height: st.Height.Int32, CreatedBy: actor.UserID})
 			if err != nil || becomes != "angle" {
 				return event, err
