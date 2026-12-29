@@ -222,7 +222,7 @@ export function VideoVersionSection({ brandId, versionId, video, production, sho
             </>
           ) : video.failure ? null : (
             <p className="text-meta text-muted-foreground">
-              Video Version dirakit otomatis begitu setiap Shot punya Selected Take. Setiap pergantian Selected Take membuat versi baru, dan versi lama tetap ada.
+              Video Version dirakit otomatis begitu setiap Shot punya Selected Take dan suaranya selesai. Setiap pergantian Selected Take membuat versi baru, dan versi lama tetap ada.
             </p>
           )}
           {current ? null : <FinalQCPanel brandId={brandId} versionId={versionId} current={current} canFinish={video.canFinish} />}
