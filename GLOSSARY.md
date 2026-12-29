@@ -237,7 +237,7 @@ A block on a **Publication Intent** not yet sent because one of its dependencies
 _Avoid_: unschedule, pause
 
 **Purge**:
-The authorized and recorded permanent deletion of a version's media files, according to the retention policy, without deleting the minimum record (ID, checksum, **Cost Entry**, **Approval**, audit). A version has status Available, Purge Pending or Purged.
+The authorized and recorded permanent deletion of a version's media files (a Brand Purge: every media file of the Brand, **Character Studies** and music included), according to the retention policy, without deleting the minimum record (ID, checksum, **Cost Entry**, **Approval**, audit). A version has status Available, Purge Pending or Purged.
 _Avoid_: delete, hapus, cleanup
 
 **Purge Deadline**:

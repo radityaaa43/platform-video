@@ -47,19 +47,22 @@ const (
 	VoiceVersion   Kind = "voice_version"
 	CharacterImage Kind = "character_image"
 	CharacterCheck Kind = "character_check" // the evidence file of a Gate check
+	CharacterStudy Kind = "character_study" // a Study's files, with its reference photo and speech (character_study_keys)
+	MusicTrack     Kind = "music_track"
 )
 
 // kinds is the order in which a Purge touches the tables, the same for every Purge so two of them never lock rows crosswise.
-var kinds = []Kind{VideoVersion, Take, ReferenceFile, SceneVersion, VoiceVersion, CharacterImage, CharacterCheck}
+var kinds = []Kind{VideoVersion, Take, ReferenceFile, SceneVersion, VoiceVersion, CharacterImage, CharacterCheck, CharacterStudy, MusicTrack}
 
 // tables are fixed names, never input: they are put into SQL by concatenation because a table name cannot be a parameter.
 var tables = map[Kind]string{VideoVersion: "video_versions", Take: "takes", ReferenceFile: "reference_files", SceneVersion: "scene_versions",
-	VoiceVersion: "voice_versions", CharacterImage: "character_images", CharacterCheck: "character_checks"}
+	VoiceVersion: "voice_versions", CharacterImage: "character_images", CharacterCheck: "character_checks",
+	CharacterStudy: "character_studies", MusicTrack: "brand_music_tracks"}
 
 // keyExprs are the object keys a row of each table owns, for the Brand Purge's Plan. Fixed SQL, never input.
 var keyExprs = map[Kind]string{VideoVersion: "array_remove(ARRAY[uri, subtitles_uri, poster_uri, srt_uri], '')", Take: "array_remove(ARRAY[uri, poster_uri], '')",
 	ReferenceFile: "ARRAY[object_key]", SceneVersion: "ARRAY[object_key]", VoiceVersion: "ARRAY[object_key]", CharacterImage: "ARRAY[object_key]",
-	CharacterCheck: "ARRAY[object_key]"}
+	CharacterCheck: "ARRAY[object_key]", CharacterStudy: "character_study_keys(id)", MusicTrack: "ARRAY[object_key]"}
 
 // Item is one media row of a Plan and the object keys it owns.
 type Item struct {
@@ -287,7 +290,9 @@ func unshared(ctx context.Context, tx pgx.Tx, brandID int64, keys []string) ([]s
 		OR EXISTS (SELECT 1 FROM scene_versions WHERE brand_id = $2 AND purge_state = 'available' AND object_key = k)
 		OR EXISTS (SELECT 1 FROM voice_versions WHERE brand_id = $2 AND purge_state = 'available' AND object_key = k)
 		OR EXISTS (SELECT 1 FROM character_images WHERE brand_id = $2 AND purge_state = 'available' AND object_key = k)
-		OR EXISTS (SELECT 1 FROM character_checks WHERE brand_id = $2 AND purge_state = 'available' AND object_key = k))`, keys, brandID)
+		OR EXISTS (SELECT 1 FROM character_checks WHERE brand_id = $2 AND purge_state = 'available' AND object_key = k)
+		OR EXISTS (SELECT 1 FROM character_studies WHERE brand_id = $2 AND purge_state = 'available' AND k = ANY(character_study_keys(id)))
+		OR EXISTS (SELECT 1 FROM brand_music_tracks WHERE brand_id = $2 AND purge_state = 'available' AND object_key = k))`, keys, brandID)
 	if err != nil {
 		return nil, err
 	}
@@ -357,7 +362,8 @@ func (s *Service) PreviewBrand(ctx context.Context, actor access.Actor, brandID 
 	return Preview{Name: b.Name, State: state, Objects: plan.Counts(), UnsentIntents: len(intents)}, nil
 }
 
-// PurgeBrand Purges every media file of the Brand after its exact name is typed: Video Versions, Takes and the Brand's own asset versions.
+// PurgeBrand Purges every media file of the Brand after its exact name is typed: Video Versions, Takes, the Brand's own asset versions,
+// Character Studies and music.
 // Agency-owned Characters and Voices belong to no Brand and are never planned. Running it again on a Brand left Purge Pending finishes the job.
 func (s *Service) PurgeBrand(ctx context.Context, actor access.Actor, brandID int64, typedName string) (Result, error) {
 	var plan Plan
@@ -396,6 +402,9 @@ func planBrand(ctx context.Context, d db.DBTX, brandID int64) (plan Plan, pendin
 		where := ""
 		if kind == CharacterCheck {
 			where = " AND object_key IS NOT NULL" // the voice_version check keeps no file
+		} else if kind == CharacterStudy {
+			// A Study without a file yet stays Available, so a later Purge finds what its job makes, as with a late Take.
+			where = " AND cardinality(character_study_keys(id)) > 0"
 		}
 		rows, err := d.Query(ctx, "SELECT id, "+keyExprs[kind]+", purge_state = 'purge_pending' FROM "+tables[kind]+" WHERE brand_id = $1 AND purge_state <> 'purged'"+where+" ORDER BY id", brandID)
 		if err != nil {

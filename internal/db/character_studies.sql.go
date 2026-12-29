@@ -28,7 +28,7 @@ SELECT st.id, st.object_key, st.content_type, st.size_bytes, st.sha256, st.width
        COALESCE(sv.scene_id, 0)::bigint AS scene_id,
        COALESCE(j.input->>'language', '')::text AS language, COALESCE(j.input->>'prompt', '')::text AS prompt,
        EXISTS (SELECT 1 FROM voice_versions vv WHERE vv.object_key = st.object_key AND vv.provider_voice_id IS NOT NULL
-               AND vv.brand_id IS NOT DISTINCT FROM st.brand_id)::boolean AS voice_saved
+               AND vv.brand_id IS NOT DISTINCT FROM st.brand_id)::boolean AS voice_saved, st.purge_state
 FROM character_studies st
 JOIN character_versions v ON v.id = st.character_version_id
 JOIN render_jobs j ON j.id = st.render_job_id
@@ -60,6 +60,7 @@ type GetCharacterStudyRow struct {
 	Language         string
 	Prompt           string
 	VoiceSaved       bool
+	PurgeState       string
 }
 
 // One Study of the owner's Character Version, with its file or written description; they are NULL until the job
@@ -89,6 +90,7 @@ func (q *Queries) GetCharacterStudy(ctx context.Context, arg GetCharacterStudyPa
 		&i.Language,
 		&i.Prompt,
 		&i.VoiceSaved,
+		&i.PurgeState,
 	)
 	return i, err
 }
@@ -216,7 +218,7 @@ SELECT st.id, COALESCE(j.input->>'study_source', '')::text AS source, COALESCE(s
         OR EXISTS (SELECT 1 FROM voice_versions vv WHERE vv.object_key = st.object_key AND vv.provider_voice_id IS NOT NULL
                    AND vv.brand_id IS NOT DISTINCT FROM st.brand_id))::boolean AS chosen,
        COALESCE(st.sha256 IN (SELECT cc.sha256 FROM character_checks cc WHERE cc.character_version_id = v.id AND cc.check_key = 'skin_texture'), false)::boolean AS skin_evidence,
-       u.email AS created_by, st.created_at
+       u.email AS created_by, st.created_at, st.purge_state
 FROM character_studies st
 JOIN character_versions v ON v.id = st.character_version_id
 JOIN render_jobs j ON j.id = st.render_job_id
@@ -258,6 +260,7 @@ type ListCharacterStudiesRow struct {
 	SkinEvidence         bool
 	CreatedBy            string
 	CreatedAt            pgtype.Timestamptz
+	PurgeState           string
 }
 
 // The Studies of a Character Version, newest first, with what their Render Job recorded: the Prompt Template, model,
@@ -300,6 +303,7 @@ func (q *Queries) ListCharacterStudies(ctx context.Context, arg ListCharacterStu
 			&i.SkinEvidence,
 			&i.CreatedBy,
 			&i.CreatedAt,
+			&i.PurgeState,
 		); err != nil {
 			return nil, err
 		}
@@ -309,6 +313,18 @@ func (q *Queries) ListCharacterStudies(ctx context.Context, arg ListCharacterStu
 		return nil, err
 	}
 	return items, nil
+}
+
+const reopenLipSyncStudy = `-- name: ReopenLipSyncStudy :exec
+UPDATE character_studies SET purge_state = 'available', purged_at = NULL, purged_by = NULL
+WHERE purge_state <> 'available'
+  AND render_job_id IN (SELECT id FROM render_jobs WHERE step = 'talking_video' AND (input->>'voice_job_id')::bigint = $1::bigint)
+`
+
+// The speech of a lip-sync Study's voice job was just stored: if a Purge came first, the next one must delete it.
+func (q *Queries) ReopenLipSyncStudy(ctx context.Context, voiceJobID int64) error {
+	_, err := q.db.Exec(ctx, reopenLipSyncStudy, voiceJobID)
+	return err
 }
 
 const setCharacterStudyDescription = `-- name: SetCharacterStudyDescription :exec
@@ -328,7 +344,7 @@ func (q *Queries) SetCharacterStudyDescription(ctx context.Context, arg SetChara
 
 const setCharacterStudyImage = `-- name: SetCharacterStudyImage :exec
 UPDATE character_studies
-SET object_key = $1, content_type = $2, size_bytes = $3, sha256 = $4, width = $5, height = $6,
+SET purge_state = 'available', purged_at = NULL, purged_by = NULL, object_key = $1, content_type = $2, size_bytes = $3, sha256 = $4, width = $5, height = $6,
     generated_voice_id = $7::text
 WHERE render_job_id = $8 AND object_key IS NULL
 `
@@ -345,7 +361,7 @@ type SetCharacterStudyImageParams struct {
 }
 
 // Set once, when the Study's Render Job succeeds: an image with its size in pixels, or a voice preview with its
-// generated voice ID.
+// generated voice ID. A file that arrives after a Purge makes the row Available again, so the next Purge deletes it.
 func (q *Queries) SetCharacterStudyImage(ctx context.Context, arg SetCharacterStudyImageParams) error {
 	_, err := q.db.Exec(ctx, setCharacterStudyImage,
 		arg.ObjectKey,

@@ -311,7 +311,8 @@ func (s *Service) completeStudy(ctx context.Context, job db.RenderJob, kind stri
 		if _, err := s.Storage.Put(ctx, key, bytes.NewReader(data)); err != nil {
 			return job, err
 		}
-		return s.finishStudy(ctx, job, costMicros, costSource, func(*db.Queries) error { return nil }) // the voice job has no Study of its own
+		// The voice job has no Study of its own.
+		return s.finishStudy(ctx, job, costMicros, costSource, func(qt *db.Queries) error { return qt.ReopenLipSyncStudy(ctx, job.ID) })
 	case "video":
 		sum := checksum(data)
 		key, err := s.saveStudyFile(ctx, job, "characters", sum, data)

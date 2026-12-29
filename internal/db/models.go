@@ -156,6 +156,9 @@ type BrandMusicTrack struct {
 	ValidUntil       pgtype.Timestamptz
 	CreatedBy        int64
 	CreatedAt        pgtype.Timestamptz
+	PurgeState       string
+	PurgedAt         pgtype.Timestamptz
+	PurgedBy         pgtype.Int8
 }
 
 type Campaign struct {
@@ -261,6 +264,9 @@ type CharacterStudy struct {
 	Height             pgtype.Int4
 	Description        pgtype.Text
 	GeneratedVoiceID   pgtype.Text
+	PurgeState         string
+	PurgedAt           pgtype.Timestamptz
+	PurgedBy           pgtype.Int8
 }
 
 type CharacterVersion struct {

@@ -19,6 +19,7 @@ type characterStudyJSON struct {
 	SkinEvidence    bool   `json:"skinEvidence"`
 	ID              int64  `json:"id"`
 	Source          string `json:"source"`
+	PurgeState      string `json:"purgeState"`
 	Status          string `json:"status"`
 	FailureCode     string `json:"failureCode"`
 	TemplateID      string `json:"templateId"`
@@ -54,9 +55,17 @@ func newStudyEnv(t *testing.T) (*env, *provider.FakeKeyframes) {
 // newStudyEnvWith is newStudyEnv whose worker speaks with voice.
 func newStudyEnvWith(t *testing.T, voice *provider.Fake) (*env, *provider.FakeKeyframes) {
 	t.Helper()
+	e, kf, start := newIdleStudyEnv(t, voice)
+	start()
+	return e, kf
+}
+
+// newIdleStudyEnv is newStudyEnvWith whose queued Studies wait until start is called.
+func newIdleStudyEnv(t *testing.T, voice *provider.Fake, opts ...func(*api.Config)) (*env, *provider.FakeKeyframes, func()) {
+	t.Helper()
 	lazy := &lazyStarter{}
 	var store storage.Storage
-	e := newEnv(t, func(c *api.Config) { c.Production, store = lazy, c.Storage })
+	e := newEnv(t, append([]func(*api.Config){func(c *api.Config) { c.Production, store = lazy, c.Storage }}, opts...)...)
 	kf := provider.NewFakeKeyframes()
 	svc := &production.Service{Pool: e.pool, Storage: store}
 	in, err := production.NewInserter(svc, kf, provider.NewFakeActions(), &provider.Fake{}, provider.NewFakeTalking())
@@ -69,15 +78,16 @@ func newStudyEnvWith(t *testing.T, voice *provider.Fake) (*env, *provider.FakeKe
 		t.Fatal(err)
 	}
 	in.Prompter, worker.Prompter = &provider.Fake{}, &provider.Fake{}
-	if err := worker.Start(context.Background()); err != nil {
-		t.Fatal(err)
+	return e, kf, func() {
+		if err := worker.Start(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() {
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+			_ = worker.Stop(ctx)
+		})
 	}
-	t.Cleanup(func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cancel()
-		_ = worker.Stop(ctx)
-	})
-	return e, kf
 }
 
 func (b *browser) studies(path string) (characterStudiesJSON, int) {

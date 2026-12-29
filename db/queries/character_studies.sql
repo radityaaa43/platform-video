@@ -50,7 +50,7 @@ SELECT st.id, COALESCE(j.input->>'study_source', '')::text AS source, COALESCE(s
         OR EXISTS (SELECT 1 FROM voice_versions vv WHERE vv.object_key = st.object_key AND vv.provider_voice_id IS NOT NULL
                    AND vv.brand_id IS NOT DISTINCT FROM st.brand_id))::boolean AS chosen,
        COALESCE(st.sha256 IN (SELECT cc.sha256 FROM character_checks cc WHERE cc.character_version_id = v.id AND cc.check_key = 'skin_texture'), false)::boolean AS skin_evidence,
-       u.email AS created_by, st.created_at
+       u.email AS created_by, st.created_at, st.purge_state
 FROM character_studies st
 JOIN character_versions v ON v.id = st.character_version_id
 JOIN render_jobs j ON j.id = st.render_job_id
@@ -69,7 +69,7 @@ SELECT st.id, st.object_key, st.content_type, st.size_bytes, st.sha256, st.width
        COALESCE(sv.scene_id, 0)::bigint AS scene_id,
        COALESCE(j.input->>'language', '')::text AS language, COALESCE(j.input->>'prompt', '')::text AS prompt,
        EXISTS (SELECT 1 FROM voice_versions vv WHERE vv.object_key = st.object_key AND vv.provider_voice_id IS NOT NULL
-               AND vv.brand_id IS NOT DISTINCT FROM st.brand_id)::boolean AS voice_saved
+               AND vv.brand_id IS NOT DISTINCT FROM st.brand_id)::boolean AS voice_saved, st.purge_state
 FROM character_studies st
 JOIN character_versions v ON v.id = st.character_version_id
 JOIN render_jobs j ON j.id = st.render_job_id
@@ -79,11 +79,17 @@ WHERE st.id = @id AND v.character_id = @character_id AND v.version = @version
 
 -- name: SetCharacterStudyImage :exec
 -- Set once, when the Study's Render Job succeeds: an image with its size in pixels, or a voice preview with its
--- generated voice ID.
+-- generated voice ID. A file that arrives after a Purge makes the row Available again, so the next Purge deletes it.
 UPDATE character_studies
-SET object_key = @object_key, content_type = @content_type, size_bytes = @size_bytes, sha256 = @sha256, width = @width, height = @height,
+SET purge_state = 'available', purged_at = NULL, purged_by = NULL, object_key = @object_key, content_type = @content_type, size_bytes = @size_bytes, sha256 = @sha256, width = @width, height = @height,
     generated_voice_id = sqlc.narg('generated_voice_id')::text
 WHERE render_job_id = @render_job_id AND object_key IS NULL;
+
+-- name: ReopenLipSyncStudy :exec
+-- The speech of a lip-sync Study's voice job was just stored: if a Purge came first, the next one must delete it.
+UPDATE character_studies SET purge_state = 'available', purged_at = NULL, purged_by = NULL
+WHERE purge_state <> 'available'
+  AND render_job_id IN (SELECT id FROM render_jobs WHERE step = 'talking_video' AND (input->>'voice_job_id')::bigint = @voice_job_id::bigint);
 
 -- name: SetCharacterStudyDescription :exec
 -- Set once, when a trait extraction's or voice-description Study's Render Job succeeds.

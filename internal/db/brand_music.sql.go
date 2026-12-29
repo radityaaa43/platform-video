@@ -14,7 +14,7 @@ import (
 const getAssemblyMusic = `-- name: GetAssemblyMusic :one
 SELECT id, object_key, original_filename, sha256, license_note, valid_from, valid_until
 FROM brand_music_tracks
-WHERE brand_id = $1 AND valid_from <= $2::timestamptz AND $2::timestamptz < valid_until
+WHERE brand_id = $1 AND purge_state = 'available' AND valid_from <= $2::timestamptz AND $2::timestamptz < valid_until
 ORDER BY id DESC
 LIMIT 1
 `
@@ -96,7 +96,7 @@ func (q *Queries) InsertMusicTrack(ctx context.Context, arg InsertMusicTrackPara
 }
 
 const listMusicTracks = `-- name: ListMusicTracks :many
-SELECT m.id, m.original_filename, m.content_type, m.size_bytes, m.sha256, m.license_note, m.valid_from, m.valid_until, u.email AS created_by, m.created_at
+SELECT m.id, m.original_filename, m.content_type, m.size_bytes, m.sha256, m.license_note, m.valid_from, m.valid_until, u.email AS created_by, m.created_at, m.purge_state
 FROM brand_music_tracks m
 JOIN users u ON u.id = m.created_by
 WHERE m.brand_id = $1
@@ -114,6 +114,7 @@ type ListMusicTracksRow struct {
 	ValidUntil       pgtype.Timestamptz
 	CreatedBy        string
 	CreatedAt        pgtype.Timestamptz
+	PurgeState       string
 }
 
 // Newest first, the order assembly picks in.
@@ -137,6 +138,7 @@ func (q *Queries) ListMusicTracks(ctx context.Context, brandID int64) ([]ListMus
 			&i.ValidUntil,
 			&i.CreatedBy,
 			&i.CreatedAt,
+			&i.PurgeState,
 		); err != nil {
 			return nil, err
 		}

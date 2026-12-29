@@ -23,7 +23,7 @@ const musicFields: FieldSpec[] = [
 /** The Brand Kit's licensed music, newest first: the newest track valid now is the one the next Video Version carries. */
 export function MusicSection({ tracks, canManage }: { tracks: MusicTrack[]; canManage: boolean }) {
   const now = new Date();
-  const inUse = tracks.find((t) => musicStatus(t, now) === "active")?.id;
+  const inUse = tracks.find((t) => t.purgeState === "available" && musicStatus(t, now) === "active")?.id;
   return (
     <Section
       title="Musik Brand Kit"
@@ -72,7 +72,15 @@ export function MusicSection({ tracks, canManage }: { tracks: MusicTrack[]; canM
                     </span>
                   </>
                 }
-                trailing={t.id === inUse ? <StatusBadge tone="pass">Dipakai</StatusBadge> : <StatusBadge tone={rightsStatusTone[status]}>{rightsStatusLabel[status]}</StatusBadge>}
+                trailing={
+                  t.purgeState !== "available" ? (
+                    <StatusBadge tone="neutral">Media sudah dihapus permanen</StatusBadge>
+                  ) : t.id === inUse ? (
+                    <StatusBadge tone="pass">Dipakai</StatusBadge>
+                  ) : (
+                    <StatusBadge tone={rightsStatusTone[status]}>{rightsStatusLabel[status]}</StatusBadge>
+                  )
+                }
               />
             );
           })}

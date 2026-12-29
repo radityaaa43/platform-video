@@ -204,6 +204,7 @@ function StudyTile({ s, n, agency, base, editable, hidden }: { s: Study; n: numb
   const clip = src?.group === "lip_sync"; // an MP4 that plays in place; every other Study here is a still
   const label = `${clip ? "Video" : "Gambar"} uji ${n}`;
   const media = `${base}/studies/${s.id}/image`;
+  const purged = s.purgeState !== "available";
   const forSkin = !s.skinEvidence && (src?.group === "master" || src?.group === "angle");
   const state =
     s.chosen && as ? (
@@ -218,9 +219,9 @@ function StudyTile({ s, n, agency, base, editable, hidden }: { s: Study; n: numb
   return (
     <MediaTile
       label={label}
-      poster={s.status === "succeeded" && !clip ? media : undefined}
+      poster={s.status === "succeeded" && !clip && !purged ? media : undefined}
       ratio={src?.group === "master" || src?.group === "angle" ? 3 / 4 : 9 / 16}
-      playable={clip && s.status === "succeeded"}
+      playable={clip && s.status === "succeeded" && !purged}
       onPlay={() => setPlaying(true)}
       player={playing ? <VideoPlayer src={media} label={label} autoPlay /> : undefined}
       selected={s.chosen}
@@ -238,15 +239,16 @@ function StudyTile({ s, n, agency, base, editable, hidden }: { s: Study; n: numb
         </>
       }
       badges={
-        state || s.skinEvidence ? (
+        state || s.skinEvidence || purged ? (
           <>
             {state}
             {s.skinEvidence ? <StatusBadge tone="pass">Bukti tekstur kulit</StatusBadge> : null}
+            {purged ? <StatusBadge tone="neutral">Dihapus permanen</StatusBadge> : null}
           </>
         ) : null
       }
       actions={
-        editable && s.status === "succeeded" && as && (!s.chosen || forSkin) ? (
+        editable && !purged && s.status === "succeeded" && as && (!s.chosen || forSkin) ? (
           <>
             <fetcher.Form method="post" className="flex flex-wrap gap-2">
               {Object.entries(hidden).map(([k, v]) => (

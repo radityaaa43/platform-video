@@ -22,6 +22,8 @@ const objectLabels: Record<components["schemas"]["PurgeCount"]["kind"], string> 
   voice_version: "versi Voice",
   character_image: "gambar Character",
   character_check: "berkas bukti Gate check",
+  character_study: "gambar uji Character",
+  music_track: "musik Brand Kit",
 };
 /** Why the API refused, in words for the Agency Admin; `noun` is "Video Version" or "Brand". */
 const refusals = (noun: string): Record<number, string> => ({

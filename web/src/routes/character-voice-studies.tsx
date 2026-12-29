@@ -156,13 +156,15 @@ export function VoiceStudyPanel({
                       {s.model} · <CostLabel totals={{ estimatedMicros: s.estimatedMicros, actualMicros: s.actualMicros ?? 0 }} />
                     </span>
                     <StudyDetails study={s} label={label} />
-                    {s.status === "succeeded" ? (
+                    {s.purgeState !== "available" ? (
+                      <span className="block">Media sudah dihapus permanen</span>
+                    ) : s.status === "succeeded" ? (
                       <audio controls preload="none" aria-label={`Dengarkan ${label}`} src={`${base}/studies/${s.id}/image`} className="mt-2 w-full max-w-md" />
                     ) : null}
                   </>
                 }
                 trailing={
-                  editable && s.status === "succeeded" && !s.chosen ? (
+                  editable && s.purgeState === "available" && s.status === "succeeded" && !s.chosen ? (
                     <FormDialog
                       title={`Simpan ${label} sebagai Voice Version`}
                       description="Studio membuat suara di ElevenLabs dari preview ini, lalu menyimpannya sebagai Voice baru dengan ElevenLabs voice ID-nya. Voice Version ini juga dicatat untuk pemeriksaan Voice Version."
