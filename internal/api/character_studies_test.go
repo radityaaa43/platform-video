@@ -209,7 +209,7 @@ func TestEditorGeneratesMasterPortraitStudiesAndChoosesOne(t *testing.T) {
 	if st := editor.do("POST", fmt.Sprintf("%s/studies/%d/choose", path, chosen.ID), nil, &v); st != http.StatusOK || v.Master == nil || v.Master.SHA256 != chosen.SHA256 {
 		t.Fatalf("choose: status %d, %+v", st, v)
 	}
-	// A Study is Studio's own picture, so it needs no answer from anyone: it shows no real person.
+	// The Study keeps the answer of the portrait it was made from.
 	if p := v.Master.ShowsRealPerson; p == nil || *p || v.Master.LicenseNote != "" {
 		t.Errorf("chosen Study as master: %+v", v.Master)
 	}

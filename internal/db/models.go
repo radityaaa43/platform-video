@@ -269,6 +269,8 @@ type CharacterStudy struct {
 	PurgeState         string
 	PurgedAt           pgtype.Timestamptz
 	PurgedBy           pgtype.Int8
+	ShowsRealPerson    pgtype.Bool
+	LicenseNote        pgtype.Text
 }
 
 type CharacterVersion struct {

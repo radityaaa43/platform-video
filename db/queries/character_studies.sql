@@ -27,8 +27,14 @@ WHERE k.id = @id AND k.character_version_id = @character_version_id AND k.check_
 SELECT count(*) FROM character_studies WHERE character_version_id = @character_version_id;
 
 -- name: InsertCharacterStudy :exec
-INSERT INTO character_studies (brand_id, character_version_id, render_job_id, created_by)
-VALUES (sqlc.narg('brand_id')::bigint, @character_version_id, @render_job_id, @created_by);
+-- With the consent answer and note of the draft's master portrait, when the Render Job is sent that portrait.
+INSERT INTO character_studies (brand_id, character_version_id, render_job_id, created_by, shows_real_person, license_note)
+SELECT sqlc.narg('brand_id')::bigint, v.id, j.id, @created_by::bigint, i.shows_real_person, i.license_note
+FROM character_versions v
+JOIN render_jobs j ON j.id = @render_job_id::bigint
+LEFT JOIN character_images i ON i.character_version_id = v.id AND i.kind = 'master'
+    AND j.input->'references' @> jsonb_build_array(jsonb_build_object('sha256', i.sha256))
+WHERE v.id = @character_version_id::bigint;
 
 -- name: ListCharacterStudies :many
 -- The Studies of a Character Version, newest first, with what their Render Job recorded: the Prompt Template, model,
@@ -69,7 +75,8 @@ SELECT st.id, st.object_key, st.content_type, st.size_bytes, st.sha256, st.width
        COALESCE(sv.scene_id, 0)::bigint AS scene_id,
        COALESCE(j.input->>'language', '')::text AS language, COALESCE(j.input->>'prompt', '')::text AS prompt,
        EXISTS (SELECT 1 FROM voice_versions vv WHERE vv.object_key = st.object_key AND vv.provider_voice_id IS NOT NULL
-               AND vv.brand_id IS NOT DISTINCT FROM st.brand_id)::boolean AS voice_saved, st.purge_state
+               AND vv.brand_id IS NOT DISTINCT FROM st.brand_id)::boolean AS voice_saved, st.purge_state,
+       st.shows_real_person, st.license_note
 FROM character_studies st
 JOIN character_versions v ON v.id = st.character_version_id
 JOIN render_jobs j ON j.id = st.render_job_id

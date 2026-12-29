@@ -1,6 +1,7 @@
 package api_test
 
 import (
+	"fmt"
 	"net/http"
 	"strings"
 	"testing"
@@ -83,5 +84,41 @@ func TestMasterPortraitRecordsConsentForARealPerson(t *testing.T) {
 	}
 	if st := editor.uploadForm(charactersPath(brandID), map[string]string{"name": "Rani"}, "", nil, nil); st != http.StatusCreated {
 		t.Errorf("Character without a portrait: status %d", st)
+	}
+}
+
+// A Study made from a real person's portrait still shows that person: the answer and the note follow it.
+func TestAStudyChosenAsMasterKeepsTheConsentOfThePortraitItWasMadeFrom(t *testing.T) {
+	const note = "Model release #7, Character portrait use"
+	e, _ := newStudyEnv(t)
+	brandID, _, _, editor, _ := e.catalogWithEditor()
+	var c characterJSON
+	if st := editor.uploadForm(charactersPath(brandID), map[string]string{"name": "Nadia", "realPerson": "yes", "licenseNote": note}, "nadia.png", pngFile(t, 512, 640, 1), &c); st != http.StatusCreated {
+		t.Fatalf("create: status %d", st)
+	}
+	path := versionPath(brandID, c.ID, 1)
+	if _, st := editor.setIdentity(brandID, c.ID, "woman", "she_her", "A woman in a studio."); st != http.StatusOK {
+		t.Fatalf("identity: status %d", st)
+	}
+	if _, st := editor.generateStudies(path, "option4", 2); st != http.StatusCreated {
+		t.Fatalf("option4: status %d", st)
+	}
+	editor.awaitStudies(path, 2)
+	if _, st := editor.generateStudies(path, "description", 1); st != http.StatusCreated {
+		t.Fatalf("description: status %d", st)
+	}
+	// The second choice replaces a master that is itself a Study: the answer still comes from the first portrait.
+	for _, s := range editor.awaitStudies(path, 3) {
+		var v characterVersionJSON
+		if st := editor.do("POST", fmt.Sprintf("%s/studies/%d/choose", path, s.ID), nil, &v); st != http.StatusOK || v.Master == nil || v.Master.ShowsRealPerson == nil {
+			t.Fatalf("choose %s: status %d, %+v", s.Source, st, v.Master)
+		}
+		real, want := *v.Master.ShowsRealPerson, note
+		if s.Source == "description" {
+			want = ""
+		}
+		if real != (want != "") || v.Master.LicenseNote != want {
+			t.Errorf("master from %s: real person %v, note %q", s.Source, real, v.Master.LicenseNote)
+		}
 	}
 }
