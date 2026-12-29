@@ -8,7 +8,6 @@ import { DetailList } from "@/design-system/components/detail-list";
 import { FoldedGroup } from "@/design-system/components/folded-group";
 import { MediaGrid, MediaTile } from "@/design-system/components/media-tile";
 import { Section } from "@/design-system/components/section";
-import { PurgedMedia } from "@/design-system/components/purged-media";
 import { StatusBadge } from "@/design-system/components/status-badge";
 import { VideoPlayer } from "@/design-system/components/video-player";
 import { Alert, AlertDescription } from "@/design-system/ui/alert";
@@ -224,7 +223,7 @@ function StudyTile({ s, n, agency, base, editable, hidden }: { s: Study; n: numb
       ratio={src?.group === "master" || src?.group === "angle" ? 3 / 4 : 9 / 16}
       playable={clip && s.status === "succeeded" && !purged}
       onPlay={() => setPlaying(true)}
-      player={purged ? <PurgedMedia /> : playing ? <VideoPlayer src={media} label={label} autoPlay /> : undefined}
+      player={playing ? <VideoPlayer src={media} label={label} autoPlay /> : undefined}
       selected={s.chosen}
       meta={
         <>
@@ -240,10 +239,11 @@ function StudyTile({ s, n, agency, base, editable, hidden }: { s: Study; n: numb
         </>
       }
       badges={
-        state || s.skinEvidence ? (
+        state || s.skinEvidence || purged ? (
           <>
             {state}
             {s.skinEvidence ? <StatusBadge tone="pass">Bukti tekstur kulit</StatusBadge> : null}
+            {purged ? <StatusBadge tone="neutral">Dihapus permanen</StatusBadge> : null}
           </>
         ) : null
       }
