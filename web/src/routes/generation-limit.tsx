@@ -12,7 +12,7 @@ import { Input } from "@/design-system/ui/input";
 import { RadioGroup, RadioGroupItem } from "@/design-system/ui/radio-group";
 import { toast } from "@/design-system/ui/sonner";
 import { preciseMoney } from "@/lib/format";
-import type { LimitResult } from "@/routes/generation-limit-form";
+import { regenerateCopy, type LimitResult } from "@/routes/generation-limit-form";
 
 type ShotProduction = components["schemas"]["ShotProduction"];
 
@@ -35,11 +35,12 @@ export function ShotLimit({ label, shot, versionId, canRegenerate, canExtend, in
   const busy = fetcher.state !== "idle";
   const error = fetcher.data && "error" in fetcher.data ? fetcher.data.error : undefined;
   const stopped = shot.awaitingExtension; // a regeneration that hits the limit shows through the revalidated page
+  const copy = regenerateCopy(shot);
   // Two grid cells of the Shot group (see ProductionSection): the controls beside the heading, the notices under it.
   return (
     <>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-meta text-muted-foreground tabular-nums md:col-start-2 md:row-start-1 md:justify-self-end">
-        <span>{`Percobaan ${shot.attempts} dari ${shot.limit}`}</span>
+        <span>{copy.count}</span>
         {stopped ? <StatusBadge tone="waiting">Menunggu perpanjangan batas</StatusBadge> : null}
         {stopped && canExtend ? <ExtendDialog label={label} shot={shot} /> : null}
         {!stopped && canRegenerate ? (
@@ -54,11 +55,11 @@ export function ShotLimit({ label, shot, versionId, canRegenerate, canExtend, in
                 className="max-md:h-11"
                 loading={busy}
                 disabled={inFlight}
-                aria-label={`Buat ulang ${label}`}
+                aria-label={`${copy.button} ${label}`}
                 onClick={() => void fetcher.submit({ intent: "regenerate", versionId: String(versionId), shotId: String(shot.shotId) }, { method: "post" })}
               >
                 {busy ? null : <RotateCwIcon data-icon="inline-start" />}
-                Buat ulang
+                {copy.button}
               </Button>
             )}
           </>

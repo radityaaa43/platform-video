@@ -10,6 +10,13 @@ export type LimitResult = { ok: true; stopped: boolean } | { error: string; fiel
 /** The SOP's talking setting: "high" (Ekspresif) or the calmer "low" (Stabil). */
 export type Expressiveness = components["schemas"]["Expressiveness"];
 
+/** The Regenerate button and the count beside it. Speech whose voice job failed comes first and has no Generation Limit. */
+export function regenerateCopy(shot: { step: string; attempts: number; limit: number }): { button: string; count: string } {
+  return shot.step === "voice"
+    ? { button: "Buat ulang suara", count: "Suara gagal dibuat" }
+    : { button: "Buat ulang", count: `Percobaan ${shot.attempts} dari ${shot.limit}` };
+}
+
 /** The talking setting a Regenerate or extension form chose; undefined when the Shot is not talking (the form has no choice). */
 export function expressivenessOf(form: FormData): Expressiveness | undefined {
   const v = form.get("expressiveness");

@@ -5356,7 +5356,7 @@ components:
       required: [outcome, step]
       properties:
         outcome: { type: string, enum: [started, awaiting_limit_extension] }
-        step: { type: string, enum: [keyframe, action, talking], description: The limit's step type. }
+        step: { type: string, enum: [keyframe, action, talking, voice], description: "The limit's step type, or voice for a retry of failed speech, which no limit counts." }
         renderJobId: { type: integer, format: int64, description: Present when started. }
         estimatedMicros: { type: integer, format: int64, description: Present when started; information only. }
     ShotProduction:
@@ -5367,7 +5367,7 @@ components:
         of that step type, failed ones included. regenerationMicros is the estimate of one more attempt, information only.
       properties:
         shotId: { type: integer, format: int64 }
-        step: { type: string, enum: [keyframe, action, talking] }
+        step: { type: string, enum: [keyframe, action, talking, voice], description: "voice when the Shot's voice job failed: its speech is bought again first, and limit is 0 because no Generation Limit counts it." }
         attempts: { type: integer }
         limit: { type: integer, description: The Brand Mandate's limit for the step plus every extension. }
         awaitingExtension: { type: boolean, description: The Shot stopped at its limit and waits for an Editor. }
