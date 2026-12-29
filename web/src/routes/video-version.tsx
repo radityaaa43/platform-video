@@ -84,7 +84,7 @@ export function subtitleDownloads(base: string, v: Video["versions"][number]) {
   const file = `video-version-${v.id}`;
   return [
     ...(v.srtUrl ? [{ label: "SRT", href: v.srtUrl, file: `${file}.srt` }] : []),
-    ...(v.manifest ? [{ label: "WebVTT", href: `${base}/subtitles`, file: `${file}.vtt` }] : []), // an External Finish has no sidecar
+    ...(v.manifest?.subtitles.cues ? [{ label: "WebVTT", href: `${base}/subtitles`, file: `${file}.vtt` }] : []), // none for an External Finish, or without dialogue (no cues)
   ];
 }
 

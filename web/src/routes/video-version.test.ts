@@ -14,7 +14,7 @@ describe("failureText", () => {
 });
 
 describe("subtitleDownloads", () => {
-  const video = { id: 7, purgeState: "available", manifest: {}, srtUrl: "/api/v1/brands/1/video-versions/7/subtitles.srt" } as Parameters<typeof subtitleDownloads>[1];
+  const video = { id: 7, purgeState: "available", manifest: { subtitles: { cues: 2 } }, srtUrl: "/api/v1/brands/1/video-versions/7/subtitles.srt" } as Parameters<typeof subtitleDownloads>[1];
   it("offers the SRT and WebVTT under the video's file name", () => {
     expect(subtitleDownloads("/base", video)).toEqual([
       { label: "SRT", href: video.srtUrl, file: "video-version-7.srt" },

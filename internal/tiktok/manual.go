@@ -59,14 +59,14 @@ func instructions(coverMs int, hasSRT bool) string {
 	}
 	subtitles := ""
 	if hasSRT {
-		subtitles = "\n6. Subtitel: bila TikTok meminta berkas teks, unggah video.srt."
+		subtitles = " Bila TikTok meminta berkas subtitel, unggah video.srt."
 	}
 	return fmt.Sprintf(`Paket posting TikTok untuk diunggah manual
 
-1. Unggah video.mp4 ke akun TikTok Brand.
+1. Unggah video.mp4 ke akun TikTok Brand.%s
 2. Tempel isi caption.txt sebagai keterangan tanpa mengubahnya.
 3. Sampul: pilih %s.
 4. Label: aktifkan "Konten buatan AI" (AI-generated content) sebelum memposting.
-5. Pengingat: setelah diposting, catat tautan dan waktu posting di halaman Publikasi. Postingan baru dianggap tayang setelah bukti dicatat.%s
-`, cover, subtitles)
+5. Pengingat: setelah diposting, catat tautan dan waktu posting di halaman Publikasi. Postingan baru dianggap tayang setelah bukti dicatat.
+`, subtitles, cover)
 }
