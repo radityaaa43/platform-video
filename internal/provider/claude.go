@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -90,6 +91,9 @@ func (c *Claude) Message(ctx context.Context, content any, schema map[string]any
 		return nil, 0, fmt.Errorf("%w: unreadable answer: %v", ErrAmbiguous, err)
 	}
 	cost := m.Usage.InputTokens*claudeInputMicrosPerToken + m.Usage.OutputTokens*claudeOutputMicrosPerToken
+	if m.StopReason == "refusal" {
+		return nil, cost, ErrContentRefused
+	}
 	if m.StopReason != "end_turn" {
 		return nil, cost, nil
 	}
@@ -117,10 +121,10 @@ func (c *Claude) PlanScript(ctx context.Context, r ScriptRequest) (Script, error
 	}
 	if est := c.EstimateScriptMicros(r); c.MaxCallMicros > 0 && est > c.MaxCallMicros {
 		return Script{}, fmt.Errorf("%w: estimate US$%.4f is above PROVIDER_MAX_CALL_USD US$%.4f: nothing was sent to Anthropic",
-			ErrRejected, float64(est)/1e6, float64(c.MaxCallMicros)/1e6)
+			ErrCostCeiling, float64(est)/1e6, float64(c.MaxCallMicros)/1e6)
 	}
 	answer, cost, err := c.Message(ctx, text, scriptSchema)
-	if err != nil {
+	if err != nil && !errors.Is(err, ErrContentRefused) {
 		return Script{}, err
 	}
 	out := Script{Model: ClaudeModel, CostMicros: cost, CostSource: "provider"}
@@ -209,7 +213,7 @@ func (c *Claude) EstimateVoicePromptMicros() int64 {
 func (c *Claude) WriteVoicePrompt(ctx context.Context, p VoicePrompt) (VoiceDescription, error) {
 	if est := c.EstimateVoicePromptMicros(); c.MaxCallMicros > 0 && est > c.MaxCallMicros {
 		return VoiceDescription{}, fmt.Errorf("%w: estimate US$%.4f is above PROVIDER_MAX_CALL_USD US$%.4f: nothing was sent to Anthropic",
-			ErrRejected, float64(est)/1e6, float64(c.MaxCallMicros)/1e6)
+			ErrCostCeiling, float64(est)/1e6, float64(c.MaxCallMicros)/1e6)
 	}
 	content := []map[string]any{
 		{"type": "image", "source": map[string]any{"type": "base64", "media_type": http.DetectContentType(p.Image), "data": base64.StdEncoding.EncodeToString(p.Image)}},
@@ -217,7 +221,7 @@ func (c *Claude) WriteVoicePrompt(ctx context.Context, p VoicePrompt) (VoiceDesc
 	}
 	answer, cost, err := c.Message(ctx, content, voicePromptSchema)
 	if err != nil {
-		return VoiceDescription{}, err
+		return VoiceDescription{CostMicros: cost}, err
 	}
 	var a struct {
 		VoicePrompt string `json:"voice_prompt"`

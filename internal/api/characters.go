@@ -288,7 +288,7 @@ type characterStudyJSON struct {
 	ID              int64     `json:"id"`
 	Source          string    `json:"source"`
 	Status          string    `json:"status"`
-	FailureReason   string    `json:"failureReason,omitempty"`
+	FailureCode     string    `json:"failureCode,omitempty"`
 	TemplateID      string    `json:"templateId"`
 	TemplateVersion int       `json:"templateVersion"`
 	Model           string    `json:"model"`
@@ -308,7 +308,7 @@ type characterStudyJSON struct {
 func toStudiesJSON(s catalog.Studies) map[string]any {
 	out := []characterStudyJSON{}
 	for _, st := range s.Studies {
-		out = append(out, characterStudyJSON{ID: st.ID, Source: st.Source, Status: st.Status, FailureReason: st.FailureReason, TemplateID: st.TemplateID,
+		out = append(out, characterStudyJSON{ID: st.ID, Source: st.Source, Status: st.Status, FailureCode: st.FailureCode, TemplateID: st.TemplateID,
 			TemplateVersion: st.TemplateVersion, Model: st.Model, Settings: st.Settings, Prompt: st.Prompt, EstimatedMicros: st.EstimatedMicros,
 			ActualMicros: st.ActualMicros, SHA256: st.SHA256, ContentType: st.ContentType, Description: st.Description, Chosen: st.Chosen, SkinEvidence: st.SkinEvidence,
 			CreatedBy: st.CreatedBy, CreatedAt: st.CreatedAt})

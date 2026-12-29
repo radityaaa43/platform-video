@@ -98,7 +98,7 @@ func (c ceilingTalking) Submit(ctx context.Context, v provider.TalkingVideo) (st
 type ceilingError string
 
 func (e ceilingError) Error() string { return string(e) }
-func (ceilingError) Unwrap() error   { return provider.ErrRejected }
+func (ceilingError) Unwrap() error   { return provider.ErrCostCeiling }
 
 func overCeiling(name string, estimate, maxMicros int64) error {
 	if estimate <= maxMicros {

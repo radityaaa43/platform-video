@@ -4593,7 +4593,7 @@ components:
         id: { type: integer, format: int64 }
         source: { type: string, enum: [description, option3, option4, traits, side_profile, genuine_smile, waist_up, cafe, beach, recreate, place, street, voice_description, voice_design, lip_sync], description: What the Study was generated from; traits is a Step 02 trait extraction from a reference photo. }
         status: { type: string, enum: [pending, succeeded, failed] }
-        failureReason: { type: string, description: "Why a failed Study has no image, in Indonesian." }
+        failureCode: { $ref: "#/components/schemas/JobFailureCode" }
         templateId: { type: string, description: 'The Prompt Template, such as "step01.option4"; empty from the description, which is the whole prompt.' }
         templateVersion: { type: integer }
         model: { type: string, description: The model pin it was sent to. }
@@ -5356,6 +5356,13 @@ components:
         estimatedMicros: { type: integer, format: int64 }
         actualMicros: { type: integer, format: int64 }
         takeId: { type: integer, format: int64 }
+        failureCode: { $ref: "#/components/schemas/JobFailureCode" }
+    JobFailureCode:
+      type: string
+      enum: [content_refused, rate_limited, configuration, cost_ceiling, rejected, audio_failed, assignment_revoked, failed, checking, needs_operator]
+      description: |
+        Why a job failed or is uncertain; absent otherwise. rejected is any other refusal. checking: Studio asks the
+        Provider whether it holds the work. needs_operator: only an operator can settle it (provider-check resolve).
     Expressiveness:
       type: string
       enum: [high, low]

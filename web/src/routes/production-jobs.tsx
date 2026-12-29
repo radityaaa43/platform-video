@@ -9,6 +9,7 @@ import { StatusBadge, type Tone } from "@/design-system/components/status-badge"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/design-system/ui/collapsible";
 import { Progress } from "@/design-system/ui/progress";
 import { ShotLimit } from "@/routes/generation-limit";
+import { jobFailures } from "@/messages";
 import { money } from "@/lib/format";
 import { failReasons } from "@/routes/qc-form";
 import { roleLabels, routeLabels, type Shot } from "@/routes/storyboard-form";
@@ -130,7 +131,8 @@ export function ProductionSection({ production, shots, versionId, canManage, cos
                   ) : (
                     jobs.map((j) => {
                       const take = production.takes.find((t) => t.renderJobId === j.id && t.kind !== "audio");
-                      const status = take && take.qc !== "PASS" ? qcStatus[take.qc ? "failed" : "waiting"] : statusLabels[j.status];
+                      const status = take && take.qc !== "PASS" ? qcStatus[take.qc ? "failed" : "waiting"]
+                        : j.failureCode === "needs_operator" ? { label: "Menunggu operator", tone: "waiting" as const } : statusLabels[j.status];
                       const est = money(j.estimatedMicros);
                       const act = j.actualMicros != null ? money(j.actualMicros) : null;
                       return (
@@ -145,7 +147,7 @@ export function ProductionSection({ production, shots, versionId, canManage, cos
                             </>
                           }
                           status={<StatusBadge tone={status.tone}>{status.label}</StatusBadge>}
-                          reasons={take && failReasons(take)}
+                          reasons={j.failureCode ? [jobFailures[j.failureCode]] : take && failReasons(take)}
                         />
                       );
                     })

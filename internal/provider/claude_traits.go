@@ -34,7 +34,7 @@ func (c *Claude) EstimateTraitsMicros(r TraitRequest) int64 {
 func (c *Claude) ExtractTraits(ctx context.Context, r TraitRequest) (Traits, error) {
 	if est := c.EstimateTraitsMicros(r); c.MaxCallMicros > 0 && est > c.MaxCallMicros {
 		return Traits{}, fmt.Errorf("%w: estimate US$%.4f is above PROVIDER_MAX_CALL_USD US$%.4f: nothing was sent to Anthropic",
-			ErrRejected, float64(est)/1e6, float64(c.MaxCallMicros)/1e6)
+			ErrCostCeiling, float64(est)/1e6, float64(c.MaxCallMicros)/1e6)
 	}
 	content := []map[string]any{
 		{"type": "image", "source": map[string]any{"type": "base64", "media_type": r.ContentType, "data": base64.StdEncoding.EncodeToString(r.Image)}},
@@ -42,7 +42,7 @@ func (c *Claude) ExtractTraits(ctx context.Context, r TraitRequest) (Traits, err
 	}
 	answer, cost, err := c.Message(ctx, content, traitsSchema)
 	if err != nil {
-		return Traits{}, err
+		return Traits{CostMicros: cost}, err
 	}
 	var a struct {
 		Description string `json:"description"`

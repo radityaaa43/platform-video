@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 )
 
 // ErrAmbiguous means the request may have reached the Provider (for example a
@@ -230,7 +231,17 @@ func classify(resp *http.Response, body []byte) error {
 	if resp.StatusCode >= 500 || resp.StatusCode == http.StatusConflict {
 		return fmt.Errorf("%w: HTTP %d: %s", ErrAmbiguous, resp.StatusCode, body)
 	}
-	return fmt.Errorf("%w: HTTP %d: %s", ErrRejected, resp.StatusCode, body)
+	kind, text := ErrRejected, string(body)
+	switch {
+	case resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusPaymentRequired || resp.StatusCode == http.StatusForbidden ||
+		strings.Contains(text, "insufficient_quota") || strings.Contains(text, "quota_exceeded") || strings.Contains(text, "credit balance"):
+		kind = ErrConfiguration
+	case resp.StatusCode == http.StatusTooManyRequests:
+		kind = ErrRateLimited
+	case refusedContent(text):
+		kind = ErrContentRefused
+	}
+	return fmt.Errorf("%w: HTTP %d: %s", kind, resp.StatusCode, body)
 }
 
 // microsFor returns ceil(units * rate / per) without floating point.

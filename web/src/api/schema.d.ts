@@ -4198,8 +4198,7 @@ export interface components {
             source: "description" | "option3" | "option4" | "traits" | "side_profile" | "genuine_smile" | "waist_up" | "cafe" | "beach" | "recreate" | "place" | "street" | "voice_description" | "voice_design" | "lip_sync";
             /** @enum {string} */
             status: "pending" | "succeeded" | "failed";
-            /** @description Why a failed Study has no image, in Indonesian. */
-            failureReason?: string;
+            failureCode?: components["schemas"]["JobFailureCode"];
             /** @description The Prompt Template, such as "step01.option4"; empty from the description, which is the whole prompt. */
             templateId: string;
             templateVersion: number;
@@ -5078,7 +5077,14 @@ export interface components {
             actualMicros?: number;
             /** Format: int64 */
             takeId?: number;
+            failureCode?: components["schemas"]["JobFailureCode"];
         };
+        /**
+         * @description Why a job failed or is uncertain; absent otherwise. rejected is any other refusal. checking: Studio asks the
+         *     Provider whether it holds the work. needs_operator: only an operator can settle it (provider-check resolve).
+         * @enum {string}
+         */
+        JobFailureCode: "content_refused" | "rate_limited" | "configuration" | "cost_ceiling" | "rejected" | "audio_failed" | "assignment_revoked" | "failed" | "checking" | "needs_operator";
         /**
          * @description The HeyGen Avatar IV expressiveness a talking attempt is sent with, beside the Step 10 motion prompt: high (the
          *     SOP's "Expressive", the default) or the calmer low (the SOP's "Stable"). Other attempts ignore it. 400

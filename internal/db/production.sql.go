@@ -647,7 +647,7 @@ func (q *Queries) ListVersionProductionShots(ctx context.Context, arg ListVersio
 
 const listVersionRenderJobs = `-- name: ListVersionRenderJobs :many
 SELECT j.id, j.shot_id, j.variant_id, j.step, j.status, j.provider, j.estimated_cost_micros, j.actual_cost_micros,
-       COALESCE(t.id, 0)::bigint AS take_id
+       COALESCE(t.id, 0)::bigint AS take_id, COALESCE(j.failure_code, '')::text AS failure_code
 FROM render_jobs j LEFT JOIN takes t ON t.render_job_id = j.id
 WHERE j.brand_id = $1
   AND j.shot_id IN (SELECT shot_id FROM storyboard_shots WHERE storyboard_version_id = $2 AND brand_id = $1)
@@ -669,6 +669,7 @@ type ListVersionRenderJobsRow struct {
 	EstimatedCostMicros int64
 	ActualCostMicros    pgtype.Int8
 	TakeID              int64
+	FailureCode         string
 }
 
 // Every Render Job of the Shots a Storyboard Version lists, with the Take it produced. A Shot shared with another
@@ -692,6 +693,7 @@ func (q *Queries) ListVersionRenderJobs(ctx context.Context, arg ListVersionRend
 			&i.EstimatedCostMicros,
 			&i.ActualCostMicros,
 			&i.TakeID,
+			&i.FailureCode,
 		); err != nil {
 			return nil, err
 		}

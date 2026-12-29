@@ -176,7 +176,7 @@ func TestRefusedTraitExtractionIsAFailedStudyAndKeepsTheDescription(t *testing.T
 	if st := editor.uploadForm(versionPath(brandID, c.ID, 1)+"/studies/traits", map[string]string{"licenseNote": licenseNote}, "ref.png", pngFile(t, 600, 800, 7), &out); st != http.StatusCreated {
 		t.Fatalf("extract: status %d, %s", st, editor.body)
 	}
-	if len(out.Studies) != 1 || out.Studies[0].Status != "failed" || out.Studies[0].FailureReason == "" || out.Studies[0].Description != "" {
+	if len(out.Studies) != 1 || out.Studies[0].Status != "failed" || out.Studies[0].FailureCode != "rejected" || out.Studies[0].Description != "" {
 		t.Errorf("studies %+v", out.Studies)
 	}
 	if list, _ := editor.characters(brandID); *list.Characters[0].Versions[0].PhysicalDescription != "Deskripsi lama" {

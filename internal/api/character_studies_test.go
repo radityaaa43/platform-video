@@ -20,7 +20,7 @@ type characterStudyJSON struct {
 	ID              int64  `json:"id"`
 	Source          string `json:"source"`
 	Status          string `json:"status"`
-	FailureReason   string `json:"failureReason"`
+	FailureCode     string `json:"failureCode"`
 	TemplateID      string `json:"templateId"`
 	TemplateVersion int    `json:"templateVersion"`
 	Model           string `json:"model"`
@@ -241,7 +241,7 @@ func TestEditorGeneratesMasterPortraitStudiesAndChoosesOne(t *testing.T) {
 }
 
 // A Study the Provider refuses ends at no cost and says why in Indonesian, so the Editor knows to change the input.
-func TestARefusedStudyShowsItsReasonInIndonesian(t *testing.T) {
+func TestARefusedStudySaysWhy(t *testing.T) {
 	e, kf := newStudyEnv(t)
 	brandID, _, _, editor, _ := e.catalogWithEditor()
 	c, _ := editor.createCharacter(brandID, "Nadia", "", "nadia.png", pngFile(t, 512, 640, 1))
@@ -252,7 +252,7 @@ func TestARefusedStudyShowsItsReasonInIndonesian(t *testing.T) {
 		t.Fatalf("generate: status %d", st)
 	}
 	s := editor.awaitStudies(path, 1)[0]
-	if s.Status != "failed" || s.FailureReason != "Provider menolak permintaan ini. Ubah deskripsi fisik atau potret, lalu buat ulang." ||
+	if s.Status != "failed" || s.FailureCode != "rejected" ||
 		s.ActualMicros == nil || *s.ActualMicros != 0 || s.SHA256 != "" {
 		t.Fatalf("refused study %+v", s)
 	}

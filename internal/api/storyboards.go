@@ -283,6 +283,9 @@ func productionJSON(brandID int64, p *storyboard.Production) map[string]any {
 		if j.ActualMicros != nil {
 			jobs[i]["actualMicros"] = *j.ActualMicros
 		}
+		if j.FailureCode != "" {
+			jobs[i]["failureCode"] = j.FailureCode
+		}
 		if j.TakeID != 0 {
 			jobs[i]["takeId"] = j.TakeID
 		}

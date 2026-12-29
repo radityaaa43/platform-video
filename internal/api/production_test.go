@@ -157,6 +157,7 @@ type renderJobJSON struct {
 	Provider        string `json:"provider"`
 	EstimatedMicros int64  `json:"estimatedMicros"`
 	ActualMicros    *int64 `json:"actualMicros"`
+	FailureCode     string `json:"failureCode"`
 	TakeID          *int64 `json:"takeId"`
 }
 
@@ -428,16 +429,22 @@ func TestAStillAboveThePerCallCeilingIsRefusedBeforeItIsSentAndItsJobSaysWhy(t *
 	f.lock(v)
 	p := f.await(v.ID, 15) // ten refused stills, and the five voice jobs; no still, so no action or talking job
 	for _, j := range p.Production.RenderJobs {
-		if j.Step == "keyframe" && (j.Status != "failed" || j.ActualMicros == nil || *j.ActualMicros != 0) {
+		if j.Step == "keyframe" && (j.Status != "failed" || j.FailureCode != "cost_ceiling" || j.ActualMicros == nil || *j.ActualMicros != 0) {
 			t.Errorf("job %+v", j)
 		}
 	}
 	if n := f.kf.Calls(); n != 0 {
 		t.Errorf("%d stills reached the Provider", n)
 	}
-	if n := f.e.count(`SELECT count(*) FROM render_jobs WHERE brand_id = $1 AND step = 'keyframe' AND failure_code = 'rejected'
+	if n := f.e.count(`SELECT count(*) FROM render_jobs WHERE brand_id = $1 AND step = 'keyframe' AND failure_code = 'cost_ceiling'
 		AND failure_message = 'estimate US$5000000.0000 is above PROVIDER_MAX_CALL_USD US$5.0000: nothing was sent to fake'`, f.brandID); n != 10 {
 		t.Errorf("%d keyframe jobs say why they were refused, want 10", n)
+	}
+	if strings.Contains(f.other.body, "PROVIDER_MAX_CALL_USD") {
+		t.Error("the stored failure message reached the browser")
+	}
+	if st := f.viewer.do("GET", storyboardPath(f.brandID, v.ID), nil, nil); st != http.StatusOK || strings.Contains(f.viewer.body, "failureCode") {
+		t.Errorf("a Client Viewer (status %d) sees why a job failed: %s", st, f.viewer.body)
 	}
 }
 

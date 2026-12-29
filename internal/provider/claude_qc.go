@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 )
@@ -50,7 +51,7 @@ func (c ClaudeQC) Review(ctx context.Context, r QCRequest) (QCVerdict, error) {
 	est := int64(len(text)+claudeTokensPerFrame*len(m.Frames))*claudeInputMicrosPerToken + claudeMaxTokens*claudeOutputMicrosPerToken
 	if c.MaxCallMicros > 0 && est > c.MaxCallMicros {
 		return QCVerdict{}, fmt.Errorf("%w: estimate US$%.4f is above PROVIDER_MAX_CALL_USD US$%.4f: nothing was sent to Anthropic",
-			ErrRejected, float64(est)/1e6, float64(c.MaxCallMicros)/1e6)
+			ErrCostCeiling, float64(est)/1e6, float64(c.MaxCallMicros)/1e6)
 	}
 	content := make([]map[string]any, 0, len(m.Frames)+1)
 	for _, f := range m.Frames {
@@ -64,7 +65,7 @@ func (c ClaudeQC) Review(ctx context.Context, r QCRequest) (QCVerdict, error) {
 		}
 	}
 	answer, cost, err := c.Message(ctx, content, qcSchema(r.Aspects))
-	if err != nil {
+	if err != nil && !errors.Is(err, ErrContentRefused) {
 		return QCVerdict{}, err
 	}
 	var a map[string]struct {

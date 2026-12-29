@@ -1,3 +1,4 @@
+import type { components } from "@/api/schema";
 import { calendarDate, wibDateTime } from "@/lib/format";
 
 // Indonesian copy for API error codes (api/openapi.yaml). Each message says what happened and what to do next.
@@ -425,3 +426,17 @@ export const qcAspectLabel = {
   ai_disclosure: "AI Disclosure",
   export_spec: "Spesifikasi ekspor",
 } as const;
+
+/** Why a Render Job or Character Study failed or is uncertain, and what to do next. */
+export const jobFailures: Record<components["schemas"]["JobFailureCode"], string> = {
+  content_refused: "Provider menolak isinya. Ubah deskripsi atau gambar acuannya, lalu buat ulang.",
+  rate_limited: "Provider sedang membatasi jumlah permintaan. Coba buat ulang nanti.",
+  configuration: "Kunci API, akun, atau kuota Provider bermasalah. Minta Agency Admin memeriksanya, lalu buat ulang.",
+  cost_ceiling: "Perkiraan biayanya di atas batas per panggilan, jadi tidak dikirim. Minta Agency Admin memeriksa batas itu, lalu buat ulang.",
+  rejected: "Permintaan ini ditolak. Periksa isinya; bila tetap ditolak, minta Agency Admin memeriksanya.",
+  audio_failed: "Suara kalimat uji gagal dibuat, jadi klip lip-sync tidak dibuat. Coba buat ulang nanti.",
+  assignment_revoked: "Dibatalkan karena akses yang memintanya sudah tidak berlaku.",
+  failed: "Provider gagal membuatnya. Coba buat ulang nanti.",
+  checking: "Hasil dari Provider belum pasti. Studio sedang memeriksanya; jangan buat ulang sekarang.",
+  needs_operator: "Hasil dari Provider belum pasti. Minta operator mencocokkannya agar tidak dibayar dua kali; jangan buat ulang sekarang.",
+};

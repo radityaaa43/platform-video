@@ -39,12 +39,12 @@ VALUES (sqlc.narg('brand_id')::bigint, @character_version_id, @render_job_id, @c
 -- status (0 and empty for any other Study).
 SELECT st.id, COALESCE(j.input->>'study_source', '')::text AS source, COALESCE(st.sha256, '')::text AS sha256,
        COALESCE(st.content_type, '')::text AS content_type,
-       COALESCE(st.description, '')::text AS description, j.status, COALESCE(j.failure_code, '')::text AS failure_code,
+       COALESCE(st.description, '')::text AS description, j.status, COALESCE(j.failure_code, '')::text AS failure_code, j.step, j.provider,
        COALESCE(j.input->>'template_id', '')::text AS template_id, COALESCE((j.input->>'template_version')::int, 0)::int AS template_version,
        COALESCE(j.input->>'model', '')::text AS model, COALESCE(j.input->>'settings', '')::text AS settings,
        COALESCE(j.input->>'prompt', '')::text AS prompt, j.estimated_cost_micros, j.actual_cost_micros,
        COALESCE(vj.estimated_cost_micros, 0)::bigint AS voice_estimated_micros, COALESCE(vj.actual_cost_micros, 0)::bigint AS voice_actual_micros,
-       COALESCE(vj.status, '')::text AS voice_status,
+       COALESCE(vj.status, '')::text AS voice_status, COALESCE(vj.failure_code, '')::text AS voice_failure_code,
        (COALESCE(st.sha256 IN (SELECT ci.sha256 FROM character_images ci WHERE ci.character_version_id = v.id
                                UNION ALL SELECT cc.sha256 FROM character_checks cc WHERE cc.character_version_id = v.id AND cc.check_key <> 'skin_texture'), false)
         OR EXISTS (SELECT 1 FROM voice_versions vv WHERE vv.object_key = st.object_key AND vv.provider_voice_id IS NOT NULL
