@@ -193,7 +193,7 @@ func (q *Queries) GetMotionReference(ctx context.Context, arg GetMotionReference
 }
 
 const getShotAudioTake = `-- name: GetShotAudioTake :one
-SELECT t.id, t.uri, t.duration_ms
+SELECT t.id, t.uri, t.duration_ms, t.checksum
 FROM takes t JOIN render_jobs j ON j.id = t.render_job_id
 WHERE t.shot_id = $1 AND t.brand_id = $2 AND t.kind = 'audio' AND j.step = 'voice' AND j.status = 'succeeded'
 ORDER BY t.id
@@ -209,13 +209,19 @@ type GetShotAudioTakeRow struct {
 	ID         int64
 	Uri        string
 	DurationMs int64
+	Checksum   string
 }
 
 // The locked audio of a Shot: the Take of its succeeded voice job. A Take never changes, so it stays the same audio.
 func (q *Queries) GetShotAudioTake(ctx context.Context, arg GetShotAudioTakeParams) (GetShotAudioTakeRow, error) {
 	row := q.db.QueryRow(ctx, getShotAudioTake, arg.ShotID, arg.BrandID)
 	var i GetShotAudioTakeRow
-	err := row.Scan(&i.ID, &i.Uri, &i.DurationMs)
+	err := row.Scan(
+		&i.ID,
+		&i.Uri,
+		&i.DurationMs,
+		&i.Checksum,
+	)
 	return i, err
 }
 

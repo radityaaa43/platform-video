@@ -629,6 +629,16 @@ func TestTalkingShotsMakeLockedAudioFirstThenTwoTalkingCandidatesAsSeparateTakes
 	if n := f.e.count(`SELECT count(DISTINCT checksum) FROM takes WHERE shot_id = $1 AND kind = 'video'`, hook); n != 2 {
 		t.Errorf("%d distinct talking Takes", n)
 	}
+	// The render log in the job input: the Step 10 template, the model pin and its settings, and the Takes sent.
+	if n := f.e.count(`SELECT count(*) FROM render_jobs j JOIN takes a ON a.id = $2
+		JOIN takes k ON k.id = (j.input->>'keyframe_take_id')::bigint
+		WHERE j.shot_id = $1 AND j.step = 'talking_video' AND j.input->>'template_id' = 'step10.talking' AND (j.input->>'template_version')::int = 1
+		  AND j.input->>'model' = 'HeyGen Avatar IV' AND j.input->>'settings' LIKE 'Audio terkunci%'
+		  AND j.input->'references' = jsonb_build_array(
+		        jsonb_build_object('kind', 'audio_take', 'id', a.id, 'sha256', a.checksum),
+		        jsonb_build_object('kind', 'keyframe_take', 'id', k.id, 'sha256', k.checksum))`, hook, audioID); n != 2 {
+		t.Errorf("%d talking jobs with a complete render log, want 2", n)
+	}
 }
 
 // Speech sends the ElevenLabs voice ID imported with the Voice Version, and the pinned model, and the voice Render Job
@@ -673,11 +683,13 @@ func TestATalkingJobWithoutTheLockedAudioOfItsShotIsRefused(t *testing.T) {
 	f.await(v.ID, 22)
 	calls := f.talking.Calls()
 
-	var otherAudio, still int64
-	if err := f.e.pool.QueryRow(t.Context(), `SELECT (SELECT id FROM takes WHERE shot_id = $2 AND kind = 'audio'), (SELECT id FROM takes WHERE shot_id = $1 AND kind = 'image' LIMIT 1)`, hook, cta).Scan(&otherAudio, &still); err != nil {
+	var ownAudio, otherAudio, still int64
+	if err := f.e.pool.QueryRow(t.Context(), `SELECT (SELECT id FROM takes WHERE shot_id = $1 AND kind = 'audio'), (SELECT id FROM takes WHERE shot_id = $2 AND kind = 'audio'),
+		(SELECT id FROM takes WHERE shot_id = $1 AND kind = 'image' LIMIT 1)`, hook, cta).Scan(&ownAudio, &otherAudio, &still); err != nil {
 		t.Fatal(err)
 	}
-	for op, audio := range map[string]int64{"no-audio": 0, "another-shots-audio": otherAudio} {
+	// run queues a talking job with the input of a job made before the render log existed, and waits for it to end as status.
+	run := func(op string, audio int64, status string) int64 {
 		var id int64
 		if err := f.e.pool.QueryRow(t.Context(), `INSERT INTO render_jobs (operation_id, step, provider, status, input, input_checksum, live, estimated_cost_micros, max_cost_micros,
 				brand_id, campaign_id, variant_id, shot_id, requested_by)
@@ -685,19 +697,46 @@ func TestATalkingJobWithoutTheLockedAudioOfItsShotIsRefused(t *testing.T) {
 				brand_id, campaign_id, variant_id, shot_id, requested_by FROM render_jobs WHERE shot_id = $1 AND step = 'voice' RETURNING id`, hook, op, audio, still).Scan(&id); err != nil {
 			t.Fatal(err)
 		}
+		if _, err := f.e.pool.Exec(t.Context(), `INSERT INTO cost_entries (render_job_id, brand_id, campaign_id, variant_id, shot_id, estimated_micros)
+			SELECT id, brand_id, campaign_id, variant_id, shot_id, 120000 FROM render_jobs WHERE id = $1`, id); err != nil {
+			t.Fatal(err)
+		}
 		if _, err := f.runner.Client.Insert(t.Context(), production.RenderArgs{RenderJobID: id}, nil); err != nil {
 			t.Fatal(err)
 		}
 		deadline := time.Now().Add(20 * time.Second)
-		for f.e.count(`SELECT count(*) FROM render_jobs WHERE id = $1 AND status = 'failed' AND actual_cost_micros = 0`, id) == 0 {
+		for f.e.count(`SELECT count(*) FROM render_jobs WHERE id = $1 AND status = $2`, id, status) == 0 {
 			if time.Now().After(deadline) {
-				t.Fatalf("%s: the talking job was not refused", op)
+				t.Fatalf("%s: the talking job did not end %s", op, status)
 			}
 			time.Sleep(20 * time.Millisecond)
 		}
+		return id
 	}
+	run("no-audio", 0, "failed")
+	run("another-shots-audio", otherAudio, "failed")
 	if f.talking.Calls() != calls {
 		t.Errorf("%d talking submits reached the Provider for jobs without the Shot's locked audio", f.talking.Calls()-calls)
+	}
+	// Such a job in flight during the upgrade, with its Shot's own audio, is still submitted, once.
+	id := run("before-render-log", ownAudio, "succeeded")
+	// Its River job running again, as after a worker restart, finds it done.
+	again, err := f.runner.Client.Insert(t.Context(), production.RenderArgs{RenderJobID: id}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(20 * time.Second)
+	for f.e.count(`SELECT count(*) FROM river_job WHERE id = $1 AND state = 'completed'`, again.Job.ID) == 0 {
+		if time.Now().After(deadline) {
+			t.Fatal("the repeated River job did not complete")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if n := f.talking.Calls() - calls; n != 1 {
+		t.Errorf("%d talking submits for a job queued before the render log", n)
+	}
+	if n := f.e.count(`SELECT count(*) FROM cost_entries WHERE render_job_id = $1 AND actual_micros > 0`, id); n != 1 {
+		t.Errorf("%d charges for a job queued before the render log, want 1", n)
 	}
 }
 

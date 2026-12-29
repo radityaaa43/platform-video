@@ -189,7 +189,7 @@ type ActionInput struct {
 	RenderLog
 }
 
-// RenderLog is what a keyframe or action job input records beside its rendered prompt, for the SOP's render log: the
+// RenderLog is what a keyframe, action or talking job input records beside its rendered prompt, for the SOP's render log: the
 // Prompt Template and its version, the model pin and its settings, and the files sent with their checksums.
 type RenderLog struct {
 	TemplateID      string      `json:"template_id"`
@@ -201,7 +201,7 @@ type RenderLog struct {
 
 // Reference is one file a job sends to its Provider, and the Storage key a live Provider reads it from.
 type Reference struct {
-	Kind   string `json:"kind"` // character_image, character_check, scene_version, sku_asset, source_asset or keyframe_take
+	Kind   string `json:"kind"` // character_image, character_check, scene_version, sku_asset, source_asset, keyframe_take or audio_take
 	ID     int64  `json:"id"`
 	SHA256 string `json:"sha256"`
 	Key    string `json:"key,omitempty"`
@@ -229,7 +229,8 @@ type LipSyncInput struct {
 }
 
 // TalkingShotInput is what a talking Render Job is idempotent over: the Shot's locked audio Take, the still the
-// candidate animates, and the Avatar IV expressiveness and Step 10 motion prompt it is sent with.
+// candidate animates, and the Avatar IV expressiveness and Step 10 motion prompt it is sent with. Jobs queued before it
+// carried a render log have none.
 type TalkingShotInput struct {
 	ShotID         int64  `json:"shot_id"`
 	Candidate      int    `json:"candidate"`
@@ -237,6 +238,7 @@ type TalkingShotInput struct {
 	KeyframeTakeID int64  `json:"keyframe_take_id"`
 	Expressiveness string `json:"expressiveness"`
 	MotionPrompt   string `json:"motion_prompt"`
+	RenderLog
 }
 
 // The talking expressiveness settings: the SOP's "Expressive" for every talking job, and its calmer "Stable" that
@@ -250,10 +252,16 @@ const (
 var ErrInvalidExpressiveness = errors.New("expressiveness must be high or low")
 
 // talkingInput is one talking candidate's input, sent with expressiveness and the Step 10 motion prompt.
-func talkingInput(shotID int64, candidate int, audioTakeID, stillID int64, expressiveness string) (TalkingShotInput, error) {
+func talkingInput(ctx context.Context, q *db.Queries, shotID int64, candidate int, audio db.GetShotAudioTakeRow, stillID int64, expressiveness string) (TalkingShotInput, error) {
+	still, err := q.GetTake(ctx, stillID)
+	if err != nil {
+		return TalkingShotInput{}, err
+	}
 	p, err := prompt.Render("step10.talking", prompt.Inputs{})
-	return TalkingShotInput{ShotID: shotID, Candidate: candidate, AudioTakeID: audioTakeID, KeyframeTakeID: stillID,
-		Expressiveness: expressiveness, MotionPrompt: p.Text}, err
+	return TalkingShotInput{ShotID: shotID, Candidate: candidate, AudioTakeID: audio.ID, KeyframeTakeID: stillID,
+		Expressiveness: expressiveness, MotionPrompt: p.Text,
+		RenderLog: RenderLog{TemplateID: p.TemplateID, TemplateVersion: p.Version, Model: p.Model, Settings: p.Settings, References: []Reference{
+			{Kind: "audio_take", ID: audio.ID, SHA256: audio.Checksum}, {Kind: "keyframe_take", ID: still.ID, SHA256: still.Checksum}}}}, err
 }
 
 // RenderArgs is the River job of one Render Job. The job is idempotent: running it again finds the Render Job where the
@@ -607,7 +615,7 @@ func (r *Runner) startTalking(ctx context.Context, tx pgx.Tx, owner jobOwner, sh
 	}
 	est := r.Talking.EstimateVideoMicros(provider.TalkingVideo{AudioDurationMs: audio.DurationMs})
 	for c := 1; c <= TalkingCandidates; c++ {
-		in, err := talkingInput(sh.ID, c, audio.ID, still, ExpressivenessHigh)
+		in, err := talkingInput(ctx, db.New(tx), sh.ID, c, audio, still, ExpressivenessHigh)
 		if err != nil {
 			return err
 		}

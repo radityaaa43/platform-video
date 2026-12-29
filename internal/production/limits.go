@@ -321,7 +321,7 @@ func (r *Runner) startAttempt(ctx context.Context, tx pgx.Tx, o jobOwner, sh sho
 			} else if err != nil {
 				return db.RenderJob{}, err
 			}
-			in, err := talkingInput(sh.ID, n, audio.ID, first, expressiveness)
+			in, err := talkingInput(ctx, q, sh.ID, n, audio, first, expressiveness)
 			if err != nil {
 				return db.RenderJob{}, err
 			}
