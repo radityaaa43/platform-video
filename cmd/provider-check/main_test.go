@@ -166,6 +166,14 @@ func TestQueuedJobAboveTheCeilingIsRefused(t *testing.T) {
 	}
 }
 
+func TestAutoQCRefusesAMixOfTakeAndFinalAspects(t *testing.T) {
+	sent := claudeServer(t, `{}`)
+	err := run(t.Context(), "auto-qc", []string{"--aspects", "identity,cta", "--live", "--max-cost", "1"})
+	if *sent != 0 || err == nil || !strings.Contains(err.Error(), "--aspects") {
+		t.Errorf("%d sent: %v", *sent, err)
+	}
+}
+
 // An answer that may have been paid is reported with where to check it, and sent once.
 func TestUncertainClaudeCallIsNotRetried(t *testing.T) {
 	sent := 0

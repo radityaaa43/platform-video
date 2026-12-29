@@ -36,8 +36,8 @@ func claudeAdapter() (*provider.Claude, error) {
 	return &provider.Claude{APIKey: os.Getenv("ANTHROPIC_API_KEY"), BaseURL: anthropicURL, HTTP: &http.Client{Timeout: 10 * time.Minute}}, nil
 }
 
-// sendOnce words the error of a paid call whose outcome is unknown.
-func sendOnce(err error) error {
+// explainAmbiguous words the error of a paid call whose outcome is unknown.
+func explainAmbiguous(err error) error {
 	if errors.Is(err, provider.ErrAmbiguous) {
 		return fmt.Errorf("%w: Anthropic may have charged this call; check its usage console before another run. Do not resend", err)
 	}
@@ -71,7 +71,7 @@ func plan(ctx context.Context, live bool, maxMicros int64, message string, varia
 	}
 	sc, err := p.PlanScript(ctx, req)
 	if err != nil {
-		return sendOnce(err)
+		return explainAmbiguous(err)
 	}
 	if live {
 		printCost(est, sc.CostMicros)
@@ -93,8 +93,8 @@ func plan(ctx context.Context, live bool, maxMicros int64, message string, varia
 	return nil
 }
 
-// autoQC judges JPEG frames on the critical aspects, without recording a verdict. An aspect outside Take QC makes the
-// subject a Video Version.
+// autoQC judges JPEG frames on the critical aspects, without recording a verdict. Like the worker, it asks a Take's
+// aspects or a Video Version's, never a mix.
 func autoQC(ctx context.Context, live bool, maxMicros int64, frames []string, aspects, transcript string) error {
 	c, err := claudeOnly("auto-qc", live)
 	if err != nil {
@@ -104,14 +104,16 @@ func autoQC(ctx context.Context, live bool, maxMicros int64, frames []string, as
 	if len(r.Aspects) == 0 {
 		r.Aspects = slices.DeleteFunc(slices.Clone(qc.Aspects), func(a string) bool { return a == "lip_sync" && transcript == "" })
 	}
-	for _, a := range r.Aspects {
-		switch {
-		case slices.Contains(qc.Aspects, a):
-		case slices.Contains(qc.FinalAspects, a):
-			r.Subject = provider.QCVideoVersion
-		default:
-			return fmt.Errorf("unknown aspect %q", a)
-		}
+	only := func(list []string) bool {
+		return !slices.ContainsFunc(r.Aspects, func(a string) bool { return !slices.Contains(list, a) })
+	}
+	switch {
+	case only(qc.Aspects):
+	case only(qc.FinalAspects):
+		r.Subject = provider.QCVideoVersion
+	default:
+		return fmt.Errorf("--aspects must all be Take aspects (%s) or all Video Version aspects (%s)",
+			strings.Join(qc.Aspects, ","), strings.Join(qc.FinalAspects, ","))
 	}
 	m := provider.QCMedia{Transcript: transcript}
 	for _, f := range frames {
@@ -138,7 +140,7 @@ func autoQC(ctx context.Context, live bool, maxMicros int64, frames []string, as
 		if v.CostMicros > 0 {
 			printCost(est, v.CostMicros)
 		}
-		return sendOnce(err)
+		return explainAmbiguous(err)
 	}
 	printCost(est, v.CostMicros)
 	for _, a := range r.Aspects {
@@ -175,7 +177,7 @@ func traits(ctx context.Context, live bool, maxMicros int64, image, subject stri
 	}
 	t, err := p.ExtractTraits(ctx, req)
 	if err != nil {
-		return sendOnce(err)
+		return explainAmbiguous(err)
 	}
 	printCost(est, t.CostMicros)
 	if t.Description == "" {
@@ -205,7 +207,7 @@ func voicePrompt(ctx context.Context, live bool, maxMicros int64, image string) 
 	}
 	d, err := p.WriteVoicePrompt(ctx, provider.VoicePrompt{Prompt: pr.Text, Image: portrait})
 	if err != nil {
-		return sendOnce(err)
+		return explainAmbiguous(err)
 	}
 	printCost(est, d.CostMicros)
 	if d.Text == "" {
