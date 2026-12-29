@@ -43,6 +43,17 @@ const (
 
 func (f *Fal) Name() string { return "fal" }
 
+// Model is the endpoint a route is sent to.
+func (f *Fal) Model(route string) string {
+	switch {
+	case route != "motion_transfer":
+		return falImageToVideo
+	case f.Replace:
+		return falAnimateReplace
+	}
+	return falAnimateMove
+}
+
 func (f *Fal) base() string {
 	if f.BaseURL == "" {
 		return "https://queue.fal.run"
@@ -82,13 +93,9 @@ func (f *Fal) SubmitAction(ctx context.Context, a ActionVideo) (string, error) {
 		}
 		urls[i] = u
 	}
-	endpoint, body := falImageToVideo, map[string]any{"prompt": a.Prompt, "image_url": urls[0], "resolution": "720p",
+	endpoint, body := f.Model(a.Route), map[string]any{"prompt": a.Prompt, "image_url": urls[0], "resolution": "720p",
 		"aspect_ratio": "9:16", "num_frames": frames(a.DurationSeconds)}
 	if a.Route == "motion_transfer" {
-		endpoint = falAnimateMove
-		if f.Replace {
-			endpoint = falAnimateReplace
-		}
 		// Animate takes no prompt and no length: the motion and its frames come from the clip.
 		body = map[string]any{"image_url": urls[0], "video_url": urls[1], "resolution": "720p"}
 	}

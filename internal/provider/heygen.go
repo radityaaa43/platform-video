@@ -29,6 +29,9 @@ type HeyGen struct {
 	Storage storage.Storage
 }
 
+// HeyGenEngine is the pinned talking video engine.
+const HeyGenEngine = "avatar_iv"
+
 func (h *HeyGen) Name() string { return "heygen" }
 
 func (h *HeyGen) base() string {
@@ -56,7 +59,7 @@ func (h *HeyGen) Submit(ctx context.Context, v TalkingVideo) (string, error) {
 		"type":           "image",
 		"image":          map[string]string{"type": "asset_id", "asset_id": image},
 		"audio_asset_id": audio,
-		"engine":         map[string]string{"type": "avatar_iv"},
+		"engine":         map[string]string{"type": HeyGenEngine},
 		"resolution":     "1080p",
 		"aspect_ratio":   "9:16",
 		"title":          v.IdempotencyKey,
