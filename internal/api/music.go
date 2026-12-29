@@ -19,11 +19,12 @@ type musicTrackJSON struct {
 	ValidUntil  time.Time `json:"validUntil"`
 	CreatedBy   string    `json:"createdBy,omitempty"`
 	CreatedAt   time.Time `json:"createdAt"`
+	PurgeState  string    `json:"purgeState"`
 }
 
 func toMusicTrackJSON(t catalog.MusicTrack) musicTrackJSON {
 	return musicTrackJSON{ID: t.ID, Filename: t.Filename, ContentType: t.ContentType, Size: t.Size, SHA256: t.SHA256, License: t.LicenseNote,
-		ValidFrom: t.ValidFrom, ValidUntil: t.ValidUntil, CreatedBy: t.CreatedBy, CreatedAt: t.CreatedAt}
+		ValidFrom: t.ValidFrom, ValidUntil: t.ValidUntil, CreatedBy: t.CreatedBy, CreatedAt: t.CreatedAt, PurgeState: t.PurgeState}
 }
 
 func (s *server) listMusic(w http.ResponseWriter, r *http.Request) {

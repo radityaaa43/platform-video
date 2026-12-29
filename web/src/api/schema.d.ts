@@ -4228,6 +4228,11 @@ export interface components {
             chosen: boolean;
             /** @description The skin-texture check cites its image. */
             skinEvidence: boolean;
+            /**
+             * @description Unless available, its files are not served and it cannot be chosen.
+             * @enum {string}
+             */
+            purgeState: "available" | "purge_pending" | "purged";
             /** @description Email of the person who generated it. */
             createdBy: string;
             /** Format: date-time */
@@ -4352,6 +4357,11 @@ export interface components {
             createdBy?: string;
             /** Format: date-time */
             createdAt: string;
+            /**
+             * @description Unless available, assembly does not mix it.
+             * @enum {string}
+             */
+            purgeState: "available" | "purge_pending" | "purged";
         };
         MusicLibrary: {
             /** @description The user may add music to this Brand Kit. */
@@ -5639,7 +5649,7 @@ export interface components {
         PurgeState: "available" | "purge_pending" | "purged";
         PurgeCount: {
             /** @enum {string} */
-            kind: "video_version" | "take" | "reference_file" | "scene_version" | "voice_version" | "character_image" | "character_check";
+            kind: "video_version" | "take" | "reference_file" | "scene_version" | "voice_version" | "character_image" | "character_check" | "character_study" | "music_track";
             count: number;
         };
         PurgeTakedownTask: {
@@ -8961,6 +8971,7 @@ export interface operations {
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
+            410: components["responses"]["Error"];
             416: components["responses"]["RangeNotSatisfiable"];
         };
     };
@@ -8994,6 +9005,7 @@ export interface operations {
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
+            410: components["responses"]["Error"];
         };
     };
     saveCharacterStudyVoice: {
@@ -9030,6 +9042,7 @@ export interface operations {
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
+            410: components["responses"]["Error"];
         };
     };
     listVoices: {
@@ -9607,6 +9620,7 @@ export interface operations {
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
+            410: components["responses"]["Error"];
             416: components["responses"]["RangeNotSatisfiable"];
         };
     };
@@ -9639,6 +9653,7 @@ export interface operations {
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
+            410: components["responses"]["Error"];
         };
     };
     saveAgencyCharacterStudyVoice: {
@@ -9674,6 +9689,7 @@ export interface operations {
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
+            410: components["responses"]["Error"];
         };
     };
     listAgencyVoices: {

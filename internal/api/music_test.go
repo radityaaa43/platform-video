@@ -16,6 +16,7 @@ import (
 )
 
 type musicTrackJSON struct {
+	PurgeState string    `json:"purgeState"`
 	ID         int64     `json:"id"`
 	Filename   string    `json:"filename"`
 	SHA256     string    `json:"sha256"`

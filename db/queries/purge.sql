@@ -50,7 +50,9 @@ WHERE (c.contract_end_date + c.retention_months * interval '1 month')::date < @t
     OR EXISTS (SELECT 1 FROM scene_versions WHERE brand_id = b.id AND purge_state <> 'purged')
     OR EXISTS (SELECT 1 FROM voice_versions WHERE brand_id = b.id AND purge_state <> 'purged')
     OR EXISTS (SELECT 1 FROM character_images WHERE brand_id = b.id AND purge_state <> 'purged')
-    OR EXISTS (SELECT 1 FROM character_checks WHERE brand_id = b.id AND purge_state <> 'purged' AND object_key IS NOT NULL))
+    OR EXISTS (SELECT 1 FROM character_checks WHERE brand_id = b.id AND purge_state <> 'purged' AND object_key IS NOT NULL)
+    OR EXISTS (SELECT 1 FROM character_studies s WHERE s.brand_id = b.id AND s.purge_state <> 'purged' AND cardinality(character_study_keys(s.id)) > 0)
+    OR EXISTS (SELECT 1 FROM brand_music_tracks WHERE brand_id = b.id AND purge_state <> 'purged'))
 ORDER BY due_date, b.id;
 
 -- name: NotifyAgencyAdminsOfPurgeDeadline :execrows

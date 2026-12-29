@@ -28,6 +28,7 @@ type MusicTrack struct {
 	ValidUntil  time.Time
 	CreatedBy   string
 	CreatedAt   time.Time
+	PurgeState  string
 }
 
 // MusicLibrary is a Brand Kit's music, newest first, and whether the actor may add to it.
@@ -54,7 +55,7 @@ func (s *Service) ListMusic(ctx context.Context, actor access.Actor, brandID int
 	out := MusicLibrary{CanManage: access.AuthorizeBrand(brand.HeldRoles, access.ManageBrandKit) == nil, Tracks: []MusicTrack{}}
 	for _, r := range rows {
 		out.Tracks = append(out.Tracks, MusicTrack{ID: r.ID, Filename: r.OriginalFilename, ContentType: r.ContentType, Size: r.SizeBytes, SHA256: r.Sha256,
-			LicenseNote: r.LicenseNote, ValidFrom: r.ValidFrom.Time, ValidUntil: r.ValidUntil.Time, CreatedBy: r.CreatedBy, CreatedAt: r.CreatedAt.Time})
+			LicenseNote: r.LicenseNote, ValidFrom: r.ValidFrom.Time, ValidUntil: r.ValidUntil.Time, CreatedBy: r.CreatedBy, CreatedAt: r.CreatedAt.Time, PurgeState: r.PurgeState})
 		if !staff {
 			out.Tracks[len(out.Tracks)-1].CreatedBy = ""
 		}
@@ -77,7 +78,7 @@ func (s *Service) AddMusic(ctx context.Context, actor access.Actor, brandID int6
 		return MusicTrack{}, err
 	}
 	out := MusicTrack{Filename: cleanFilename(filename), ContentType: up.contentType, Size: up.size, SHA256: up.sha256, LicenseNote: licenseNote,
-		ValidFrom: validFrom, ValidUntil: validUntil}
+		ValidFrom: validFrom, ValidUntil: validUntil, PurgeState: "available"}
 	err = pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
 		q := db.New(tx)
 		if _, err := authorize(ctx, q, actor, brandID, access.ManageBrandKit); err != nil {

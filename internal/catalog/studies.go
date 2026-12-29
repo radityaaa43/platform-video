@@ -17,6 +17,7 @@ import (
 	"github.com/radityaaa43/platform-video/internal/db"
 	"github.com/radityaaa43/platform-video/internal/prompt"
 	"github.com/radityaaa43/platform-video/internal/provider"
+	"github.com/radityaaa43/platform-video/internal/purge"
 )
 
 // MaxStudies is how many Character Studies one action may ask for (ADR-0014).
@@ -105,6 +106,7 @@ type Study struct {
 	Description     string // what a trait extraction or voice-description Study wrote; empty otherwise
 	Chosen          bool   // the draft holds its image (master portrait, angle or gate evidence but skin texture), or its voice preview is a saved Voice Version
 	SkinEvidence    bool   // the skin-texture check cites its image
+	PurgeState      string // "available", "purge_pending" or "purged": a Purged Study's file is neither served nor chosen
 	CreatedBy       string
 	CreatedAt       time.Time
 }
@@ -205,7 +207,7 @@ func (s *Service) studies(ctx context.Context, q *db.Queries, owner Owner, chara
 	for _, r := range rows {
 		st := Study{ID: r.ID, Source: sourceOf(r.Source, r.TemplateID), Status: "pending", TemplateID: r.TemplateID, TemplateVersion: int(r.TemplateVersion), Model: r.Model,
 			Settings: r.Settings, Prompt: r.Prompt, EstimatedMicros: r.EstimatedCostMicros + r.VoiceEstimatedMicros, SHA256: r.Sha256, ContentType: r.ContentType, Description: r.Description,
-			Chosen: r.Chosen, SkinEvidence: r.SkinEvidence, CreatedBy: r.CreatedBy, CreatedAt: r.CreatedAt.Time}
+			Chosen: r.Chosen, SkinEvidence: r.SkinEvidence, PurgeState: r.PurgeState, CreatedBy: r.CreatedBy, CreatedAt: r.CreatedAt.Time}
 		if r.ActualCostMicros.Valid {
 			actual := r.ActualCostMicros.Int64 + r.VoiceActualMicros
 			st.ActualMicros = &actual
@@ -394,6 +396,9 @@ func (s *Service) SaveStudyVoice(ctx context.Context, actor access.Actor, owner 
 	if !st.GeneratedVoiceID.Valid {
 		return CharacterVersion{}, ErrStudyNotReady
 	}
+	if st.PurgeState != "available" {
+		return CharacterVersion{}, purge.ErrPurged
+	}
 	if st.VoiceSaved {
 		return CharacterVersion{}, ErrStudySaved
 	}
@@ -442,6 +447,9 @@ func (s *Service) ChooseStudy(ctx context.Context, actor access.Actor, owner Own
 			return audit.Event{}, access.ErrNotVisible
 		} else if err != nil {
 			return audit.Event{}, err
+		}
+		if st.PurgeState != "available" {
+			return audit.Event{}, purge.ErrPurged
 		}
 		if !st.ObjectKey.Valid {
 			return audit.Event{}, ErrStudyNotReady
@@ -496,6 +504,9 @@ func (s *Service) OpenStudyImage(ctx context.Context, actor access.Actor, owner 
 		return "", nil, access.ErrNotVisible
 	} else if err != nil {
 		return "", nil, err
+	}
+	if st.PurgeState != "available" {
+		return "", nil, purge.ErrPurged
 	}
 	return st.ContentType.String, &objectReader{ctx: ctx, store: s.Storage, key: st.ObjectKey.String, size: st.SizeBytes.Int64}, nil
 }
