@@ -148,6 +148,13 @@ test("an Account Manager builds a Voice and a Character, passes the five checks 
     await dialog.getByLabel("Nama Character").fill("Nadia");
     await dialog.getByLabel("Persona").fill("Perempuan 28 tahun, ramah, bicara santai.");
     await dialog.getByLabel("Potret master").setInputFiles(notAPicture);
+    // The question has no preselected answer, and a real person needs a note.
+    await dialog.getByRole("button", { name: "Simpan Character" }).click();
+    await expect(dialog.getByRole("radiogroup", { name: "Apakah potret ini menampilkan orang asli?" })).toHaveAccessibleDescription(/Pilih Ya atau Tidak/);
+    await dialog.getByRole("radio", { name: "Ya" }).check();
+    await dialog.getByRole("button", { name: "Simpan Character" }).click();
+    await expect(dialog.getByLabel("Catatan lisensi atau persetujuan")).toHaveAccessibleDescription(/Isi catatan lisensi atau persetujuan/);
+    await dialog.getByLabel("Catatan lisensi atau persetujuan").fill("Model release #7, fictitious sample");
     await dialog.getByRole("button", { name: "Simpan Character" }).click();
     await expect(dialog.getByLabel("Potret master")).toHaveAccessibleDescription(/Jenis berkas tidak didukung/);
     await dialog.getByLabel("Potret master").setInputFiles(portrait);
@@ -223,8 +230,10 @@ test("an Account Manager builds a Voice and a Character, passes the five checks 
   });
 
   await test.step("the master portrait is replaced and an angle is added to the draft", async () => {
+    await expect(m.getByText("Model release #7, fictitious sample")).toBeVisible();
     await m.getByRole("button", { name: "Ganti potret master" }).click();
     await m.getByRole("dialog").getByLabel("Potret master").setInputFiles(portraitNew);
+    await m.getByRole("dialog").getByRole("radio", { name: "Tidak" }).check();
     await m.getByRole("dialog").getByRole("button", { name: "Simpan potret" }).click();
     await expect(m.getByRole("dialog")).toBeHidden();
     await m.getByRole("button", { name: "Tambah sudut" }).click();
@@ -233,6 +242,7 @@ test("an Account Manager builds a Voice and a Character, passes the five checks 
     await expect(m.getByRole("dialog")).toBeHidden();
     await expect(m.getByRole("img", { name: /Sudut referensi Nadia: side\.png/ })).toBeVisible();
     await expect(m.getByRole("img", { name: "Potret master Nadia" })).toHaveCount(1);
+    await expect(m.getByText("Model release #7, fictitious sample")).toBeHidden(); // the new photo has its own answer
   });
 
   await test.step("each check is recorded with its evidence and the person who recorded it", async () => {

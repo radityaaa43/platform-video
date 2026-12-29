@@ -2094,7 +2094,7 @@ paths:
       summary: |
         Create a Character with its persona description and, optionally, its master portrait (PNG or JPEG, at most
         50 MiB). It starts with one draft Character Version, which cannot be locked without a master portrait. Editor and Account Manager (assigned on the
-        Brand) only. Send the text fields "name" and "persona" before the file part. A name already used in the
+        Brand) only. Send the text fields "name" and "persona", and with a portrait "realPerson" and "licenseNote", before the file part. A name already used in the
         Brand, ignoring case, answers 409. Needs X-CSRF-Token.
       requestBody:
         required: true
@@ -2106,6 +2106,11 @@ paths:
               properties:
                 name: { type: string, maxLength: 100 }
                 persona: { type: string, maxLength: 2000, description: The description of the presenter; the only place a persona lives. }
+                realPerson:
+                  type: string
+                  enum: ["yes", "no"]
+                  description: Whether the master portrait shows a real person. Required with a portrait, with no default.
+                licenseNote: { type: string, maxLength: 1000, description: "Licence or consent note; required when realPerson is yes.", example: "Model release #7, Character portrait use" }
                 file: { type: string, format: binary }
       responses:
         "201":
@@ -2127,7 +2132,7 @@ paths:
       operationId: addCharacterImage
       summary: |
         Add an angle reference to a draft Character Version, or replace its master portrait. PNG or JPEG, at most
-        50 MiB. Send the text field "kind" ("master" or "angle") before the file part. A locked version answers 409
+        50 MiB. Send the text field "kind" ("master" or "angle"), and for a master "realPerson" and "licenseNote", before the file part. A locked version answers 409
         version_locked. Editor and Account Manager only. Needs X-CSRF-Token.
       requestBody:
         required: true
@@ -2138,6 +2143,11 @@ paths:
               required: [kind, file]
               properties:
                 kind: { type: string, enum: [master, angle] }
+                realPerson:
+                  type: string
+                  enum: ["yes", "no"]
+                  description: Whether the master portrait shows a real person. Required for kind master, with no default; ignored for angle.
+                licenseNote: { type: string, maxLength: 1000, description: "Licence or consent note; required when realPerson is yes.", example: "Model release #7, Character portrait use" }
                 file: { type: string, format: binary }
       responses:
         "201":
@@ -2632,6 +2642,11 @@ paths:
               properties:
                 name: { type: string, maxLength: 100 }
                 persona: { type: string, maxLength: 2000 }
+                realPerson:
+                  type: string
+                  enum: ["yes", "no"]
+                  description: Whether the master portrait shows a real person. Required with a portrait, with no default.
+                licenseNote: { type: string, maxLength: 1000, description: "Licence or consent note; required when realPerson is yes.", example: "Model release #7, Character portrait use" }
                 file: { type: string, format: binary }
       responses:
         "201":
@@ -2659,6 +2674,11 @@ paths:
               required: [kind, file]
               properties:
                 kind: { type: string, enum: [master, angle] }
+                realPerson:
+                  type: string
+                  enum: ["yes", "no"]
+                  description: Whether the master portrait shows a real person. Required for kind master, with no default; ignored for angle.
+                licenseNote: { type: string, maxLength: 1000, description: "Licence or consent note; required when realPerson is yes.", example: "Model release #7, Character portrait use" }
                 file: { type: string, format: binary }
       responses:
         "201":
@@ -4534,6 +4554,8 @@ components:
         createdBy: { type: string, description: "Email of the person who uploaded it. Absent for a Client role." }
         createdAt: { type: string, format: date-time }
         purgeState: { $ref: "#/components/schemas/PurgeState" }
+        showsRealPerson: { type: boolean, description: "Master portrait only: whether it shows a real person. Absent when no answer was recorded." }
+        licenseNote: { type: string, description: "The licence or consent note of a real person's portrait. Absent for a Client role." }
     CharacterCheck:
       type: object
       required: [id, check, recordedBy, recordedAt, purgeState]

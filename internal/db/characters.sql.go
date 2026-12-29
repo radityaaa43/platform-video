@@ -205,12 +205,12 @@ func (q *Queries) GetSceneBrand(ctx context.Context, id int64) (GetSceneBrandRow
 }
 
 const insertCharacterImage = `-- name: InsertCharacterImage :one
-INSERT INTO character_images (brand_id, character_version_id, kind, object_key, original_filename, content_type, size_bytes, sha256, width, height, created_by)
-VALUES ($1::bigint, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+INSERT INTO character_images (brand_id, character_version_id, kind, object_key, original_filename, content_type, size_bytes, sha256, width, height, created_by, shows_real_person, license_note)
+VALUES ($1::bigint, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::boolean, $13::text)
 ON CONFLICT (character_version_id) WHERE kind = 'master' DO UPDATE SET
     object_key = EXCLUDED.object_key, original_filename = EXCLUDED.original_filename, content_type = EXCLUDED.content_type,
     size_bytes = EXCLUDED.size_bytes, sha256 = EXCLUDED.sha256, width = EXCLUDED.width, height = EXCLUDED.height,
-    created_by = EXCLUDED.created_by, created_at = now()
+    created_by = EXCLUDED.created_by, shows_real_person = EXCLUDED.shows_real_person, license_note = EXCLUDED.license_note, created_at = now()
 RETURNING id
 `
 
@@ -226,6 +226,8 @@ type InsertCharacterImageParams struct {
 	Width              int32
 	Height             int32
 	CreatedBy          int64
+	ShowsRealPerson    pgtype.Bool
+	LicenseNote        pgtype.Text
 }
 
 // The master portrait is replaced while the version is a draft; angle references accumulate.
@@ -242,6 +244,8 @@ func (q *Queries) InsertCharacterImage(ctx context.Context, arg InsertCharacterI
 		arg.Width,
 		arg.Height,
 		arg.CreatedBy,
+		arg.ShowsRealPerson,
+		arg.LicenseNote,
 	)
 	var id int64
 	err := row.Scan(&id)
@@ -316,7 +320,7 @@ func (q *Queries) ListOwnerCharacterChecks(ctx context.Context, brandID pgtype.I
 
 const listOwnerCharacterImages = `-- name: ListOwnerCharacterImages :many
 SELECT i.id, i.character_version_id, i.kind, i.original_filename, i.content_type, i.size_bytes, i.sha256, i.width, i.height,
-       u.email AS created_by, i.created_at, i.purge_state
+       u.email AS created_by, i.created_at, i.purge_state, i.shows_real_person, i.license_note
 FROM character_images i
 JOIN users u ON u.id = i.created_by
 WHERE i.brand_id = $1::bigint OR ($1::bigint IS NULL AND i.brand_id IS NULL)
@@ -336,6 +340,8 @@ type ListOwnerCharacterImagesRow struct {
 	CreatedBy          string
 	CreatedAt          pgtype.Timestamptz
 	PurgeState         string
+	ShowsRealPerson    pgtype.Bool
+	LicenseNote        pgtype.Text
 }
 
 func (q *Queries) ListOwnerCharacterImages(ctx context.Context, brandID pgtype.Int8) ([]ListOwnerCharacterImagesRow, error) {
@@ -360,6 +366,8 @@ func (q *Queries) ListOwnerCharacterImages(ctx context.Context, brandID pgtype.I
 			&i.CreatedBy,
 			&i.CreatedAt,
 			&i.PurgeState,
+			&i.ShowsRealPerson,
+			&i.LicenseNote,
 		); err != nil {
 			return nil, err
 		}

@@ -107,6 +107,35 @@ type CharacterImage struct {
 	CreatedBy   string
 	CreatedAt   time.Time
 	PurgeState  string // available, purge_pending or purged: anything but available has no file
+
+	ShowsRealPerson *bool  // nil when no answer was recorded
+	LicenseNote     string // only with a real person; empty when the actor may not read it (Client roles)
+}
+
+// PortraitConsent is what the uploader of a master portrait records (ADR-0014): RealPerson is "yes" or "no", with no
+// default, and a yes needs a licence or consent note. The zero value records nothing, for angle references.
+type PortraitConsent struct{ RealPerson, LicenseNote string }
+
+func (p PortraitConsent) checked() (PortraitConsent, error) {
+	p.LicenseNote = strings.TrimSpace(p.LicenseNote)
+	switch {
+	case p.RealPerson == "no":
+		p.LicenseNote = ""
+	case p.RealPerson != "yes" || p.LicenseNote == "" || utf8.RuneCountInString(p.LicenseNote) > maxLicenseNote:
+		return p, ErrInvalidInput
+	}
+	return p, nil
+}
+
+// audit adds the answer to an event's metadata.
+func (p PortraitConsent) audit(meta map[string]string) map[string]string {
+	if p.RealPerson != "" {
+		meta["shows_real_person"] = p.RealPerson
+	}
+	if p.LicenseNote != "" {
+		meta["license_note"] = p.LicenseNote
+	}
+	return meta
 }
 
 // CharacterCheck is one recorded gate check: who recorded it and its evidence, a file or a saved Voice Version.
@@ -199,7 +228,11 @@ func loadCharacters(ctx context.Context, q *db.Queries, owner Owner) ([]Characte
 	for _, i := range images {
 		v := byVersion[i.CharacterVersionID]
 		img := CharacterImage{ID: i.ID, Kind: i.Kind, Filename: i.OriginalFilename, ContentType: i.ContentType, Size: i.SizeBytes, SHA256: i.Sha256,
-			Width: i.Width, Height: i.Height, CreatedBy: i.CreatedBy, CreatedAt: i.CreatedAt.Time, PurgeState: i.PurgeState}
+			Width: i.Width, Height: i.Height, CreatedBy: i.CreatedBy, CreatedAt: i.CreatedAt.Time, PurgeState: i.PurgeState,
+			LicenseNote: i.LicenseNote.String}
+		if i.ShowsRealPerson.Valid {
+			img.ShowsRealPerson = &i.ShowsRealPerson.Bool
+		}
 		if i.Kind == "master" {
 			v.Master = &img
 		} else {
@@ -272,7 +305,7 @@ func (s *Service) ListCharacters(ctx context.Context, actor access.Actor, owner 
 				v.Checks, v.Missing = []CharacterCheck{}, []GateGap{}
 				v.CreatedBy, v.LockedBy = "", ""
 				if v.Master != nil {
-					v.Master.CreatedBy = ""
+					v.Master.CreatedBy, v.Master.LicenseNote = "", ""
 				}
 				for j := range v.Angles {
 					v.Angles[j].CreatedBy = ""
@@ -284,8 +317,8 @@ func (s *Service) ListCharacters(ctx context.Context, actor access.Actor, owner 
 }
 
 // CreateCharacter creates a Character with its persona description, which starts its draft Character Version 1. file is
-// its master portrait, or nil for a draft that gets one later.
-func (s *Service) CreateCharacter(ctx context.Context, actor access.Actor, owner Owner, name, persona, filename string, file io.Reader) (Character, error) {
+// its master portrait, or nil for a draft that gets one later; consent is recorded with a portrait and ignored without.
+func (s *Service) CreateCharacter(ctx context.Context, actor access.Actor, owner Owner, name, persona string, consent PortraitConsent, filename string, file io.Reader) (Character, error) {
 	if _, err := authorizeOwner(ctx, db.New(s.Pool), actor, owner, access.ManageCatalog); err != nil {
 		return Character{}, err // before a byte is read: an unauthorized upload is never stored
 	}
@@ -297,7 +330,12 @@ func (s *Service) CreateCharacter(ctx context.Context, actor access.Actor, owner
 		return Character{}, ErrInvalidInput
 	}
 	var up stagedUpload
-	if file != nil {
+	if file == nil {
+		consent = PortraitConsent{}
+	} else {
+		if consent, err = consent.checked(); err != nil {
+			return Character{}, err
+		}
 		if up, err = s.stageUpload(ctx, owner.auditBrand(), "characters", file, "image"); err != nil { // only images are portraits
 			return Character{}, err
 		}
@@ -321,12 +359,12 @@ func (s *Service) CreateCharacter(ctx context.Context, actor access.Actor, owner
 			return err
 		}
 		if file != nil {
-			if err := insertCharacterImage(ctx, q, actor, owner, versionID, "master", filename, up); err != nil {
+			if err := insertCharacterImage(ctx, q, actor, owner, versionID, "master", consent, filename, up); err != nil {
 				return err
 			}
 		}
 		if err := audit.Record(ctx, q, audit.Event{Actor: actor.UserID, Action: "character.created", Brand: owner.auditBrand(), SubjectType: "character", SubjectID: c.ID,
-			Metadata: map[string]string{"name": name}}); err != nil {
+			Metadata: consent.audit(map[string]string{"name": name})}); err != nil {
 			return err
 		}
 		chars, err := loadCharacters(ctx, q, owner)
@@ -343,9 +381,11 @@ func (s *Service) CreateCharacter(ctx context.Context, actor access.Actor, owner
 	return out, err
 }
 
-func insertCharacterImage(ctx context.Context, q *db.Queries, actor access.Actor, owner Owner, versionID int64, kind, filename string, up stagedUpload) error {
+func insertCharacterImage(ctx context.Context, q *db.Queries, actor access.Actor, owner Owner, versionID int64, kind string, consent PortraitConsent, filename string, up stagedUpload) error {
 	_, err := q.InsertCharacterImage(ctx, db.InsertCharacterImageParams{BrandID: owner.column(), CharacterVersionID: versionID, Kind: kind, ObjectKey: up.objectKey,
-		OriginalFilename: cleanFilename(filename), ContentType: up.contentType, SizeBytes: up.size, Sha256: up.sha256, Width: up.width, Height: up.height, CreatedBy: actor.UserID})
+		OriginalFilename: cleanFilename(filename), ContentType: up.contentType, SizeBytes: up.size, Sha256: up.sha256, Width: up.width, Height: up.height, CreatedBy: actor.UserID,
+		ShowsRealPerson: pgtype.Bool{Bool: consent.RealPerson == "yes", Valid: consent.RealPerson != ""},
+		LicenseNote:     pgtype.Text{String: consent.LicenseNote, Valid: consent.LicenseNote != ""}})
 	return err
 }
 
@@ -412,12 +452,21 @@ func (s *Service) precheck(ctx context.Context, actor access.Actor, owner Owner,
 }
 
 // AddCharacterImage adds an angle reference to a draft Character Version, or replaces its master portrait.
-func (s *Service) AddCharacterImage(ctx context.Context, actor access.Actor, owner Owner, characterID int64, version int32, kind, filename string, file io.Reader) (CharacterVersion, error) {
+func (s *Service) AddCharacterImage(ctx context.Context, actor access.Actor, owner Owner, characterID int64, version int32, kind string, consent PortraitConsent, filename string, file io.Reader) (CharacterVersion, error) {
 	if _, err := authorizeOwner(ctx, db.New(s.Pool), actor, owner, access.ManageCatalog); err != nil {
 		return CharacterVersion{}, err
 	}
-	if kind != "master" && kind != "angle" {
-		return CharacterVersion{}, ErrInvalidInput
+	var err error
+	switch kind {
+	case "master":
+		consent, err = consent.checked()
+	case "angle":
+		consent = PortraitConsent{} // only a master portrait is asked
+	default:
+		err = ErrInvalidInput
+	}
+	if err != nil {
+		return CharacterVersion{}, err
 	}
 	if err := s.precheck(ctx, actor, owner, characterID, version); err != nil {
 		return CharacterVersion{}, err
@@ -427,8 +476,8 @@ func (s *Service) AddCharacterImage(ctx context.Context, actor access.Actor, own
 		return CharacterVersion{}, err
 	}
 	return s.changeDraft(ctx, actor, owner, characterID, version, func(q *db.Queries, versionID int64) (audit.Event, error) {
-		err := insertCharacterImage(ctx, q, actor, owner, versionID, kind, filename, up)
-		return audit.Event{Action: "character.image_added", Metadata: map[string]string{"kind": kind, "filename": cleanFilename(filename)}}, err
+		err := insertCharacterImage(ctx, q, actor, owner, versionID, kind, consent, filename, up)
+		return audit.Event{Action: "character.image_added", Metadata: consent.audit(map[string]string{"kind": kind, "filename": cleanFilename(filename)})}, err
 	})
 }
 

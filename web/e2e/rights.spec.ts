@@ -178,6 +178,7 @@ test("an Agency Admin records Usage Grants and revokes the face and the Voice se
     await a.getByRole("button", { name: "Tambah Character" }).click();
     await dialog.getByLabel("Nama Character").fill("Maya");
     await dialog.getByLabel("Potret master").setInputFiles(portrait);
+    await dialog.getByRole("radio", { name: "Tidak" }).check();
     await dialog.getByRole("button", { name: "Simpan Character" }).click();
     await expect(dialog).toBeHidden();
     await a.getByRole("link", { name: "Buka Maya" }).click();

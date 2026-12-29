@@ -4,8 +4,9 @@ import { useFetcher } from "react-router";
 import { Alert, AlertDescription } from "@/design-system/ui/alert";
 import { Button } from "@/design-system/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/design-system/ui/dialog";
-import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/design-system/ui/field";
+import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel, FieldLegend, FieldSet } from "@/design-system/ui/field";
 import { Input } from "@/design-system/ui/input";
+import { RadioGroup, RadioGroupItem } from "@/design-system/ui/radio-group";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/design-system/ui/select";
 import { toast } from "@/design-system/ui/sonner";
 import { Textarea } from "@/design-system/ui/textarea";
@@ -14,14 +15,14 @@ import { Textarea } from "@/design-system/ui/textarea";
 export type FormResult = { ok: true } | { error: string; field?: string };
 
 export type FieldSpec = {
-  type: "text" | "textarea" | "file" | "select" | "datetime-local";
+  type: "text" | "textarea" | "file" | "select" | "radio" | "datetime-local";
   name: string;
   label: string;
   /** A textarea's hint may follow what is typed, such as the price of the text. */
   hint?: string | ((value: string) => string);
   /** File fields: the MIME types the picker offers. */
   accept?: string;
-  /** Select fields. */
+  /** Select and radio fields; a radio group starts with no answer unless `defaultValue` gives one. */
   options?: { value: string; label: string }[];
   defaultValue?: string;
 };
@@ -90,6 +91,22 @@ function LibraryForm({ submitLabel, hidden, fields, onDone }: Pick<Props, "submi
           const error = failure && failure.field === f.name ? failure.error : undefined;
           const describedBy = [hint ? `${id}-hint` : null, error ? `${id}-error` : null].filter(Boolean).join(" ") || undefined;
           const invalid = error ? ({ "aria-invalid": true } as const) : {};
+          if (f.type === "radio")
+            return (
+              <FieldSet key={f.name} data-invalid={error ? true : undefined}>
+                <FieldLegend variant="label">{f.label}</FieldLegend>
+                {hint ? <FieldDescription id={`${id}-hint`}>{hint}</FieldDescription> : null}
+                <RadioGroup name={f.name} defaultValue={f.defaultValue} aria-label={f.label} aria-describedby={describedBy} {...invalid}>
+                  {f.options?.map((o) => (
+                    <Field key={o.value} orientation="horizontal" className="max-md:min-h-11">
+                      <RadioGroupItem id={`${id}-${o.value}`} value={o.value} {...invalid} />
+                      <FieldLabel htmlFor={`${id}-${o.value}`}>{o.label}</FieldLabel>
+                    </Field>
+                  ))}
+                </RadioGroup>
+                {error ? <FieldError id={`${id}-error`}>{error}</FieldError> : null}
+              </FieldSet>
+            );
           return (
             <Field key={f.name} data-invalid={error ? true : undefined}>
               <FieldLabel htmlFor={id}>{f.label}</FieldLabel>

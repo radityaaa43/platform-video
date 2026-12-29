@@ -46,7 +46,7 @@ describe("the owner of a Character", () => {
   ])("is %s, for every request of the pages", async (_, params, library) => {
     await charactersLoader(args(params));
     expect(get).toHaveBeenLastCalledWith(library, ...(library === brand ? [expect.anything()] : []));
-    expect(await charactersAction(args(params, { name: "Maya", file: image }))).toEqual({ ok: true });
+    expect(await charactersAction(args(params, { name: "Maya", file: image, realPerson: "no" }))).toEqual({ ok: true });
     expect(sent[0]).toHaveBeenLastCalledWith(library, expect.anything());
 
     await characterLoader(args({ ...params, characterId: "7" }));
