@@ -569,7 +569,7 @@ func normalize(m loudness) string {
 	if m.I <= -70 || math.IsInf(m.TP, 0) || math.IsInf(m.Thresh, 0) {
 		return "anull"
 	}
-	return fmt.Sprintf("loudnorm=I=%d:TP=%.1f:LRA=11:measured_I=%.2f:measured_TP=%.2f:measured_LRA=%.2f:measured_thresh=%.2f:offset=%.2f:linear=true,aresample=48000",
+	return fmt.Sprintf("loudnorm=I=%d:TP=%.1f:LRA=11:measured_I=%.2f:measured_TP=%.2f:measured_LRA=%.2f:measured_thresh=%.2f:offset=%.2f:linear=true,aresample=48000,aformat=channel_layouts=stereo",
 		LoudnessLUFS, TruePeakDBTP-0.5, m.I, m.TP, m.LRA, m.Thresh, m.Offset)
 }
 
