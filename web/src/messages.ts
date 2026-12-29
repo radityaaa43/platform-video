@@ -72,6 +72,7 @@ const messages: Record<string, string> = {
   video_version_purged: "Media Video Version ini sudah dihapus permanen, jadi paket postingnya tidak bisa dijadwalkan.",
   already_scheduled: "Versi paket posting ini sudah dijadwalkan atau sudah tayang. Muat ulang halaman untuk melihat jadwalnya.",
   after_purge_deadline: "Waktu ini melewati batas hapus permanen video, 7 hari setelah pertama kali tayang. Pilih waktu yang lebih awal.",
+  music_license_expired: "Lisensi musik di video ini tidak berlaku pada waktu tayang tersebut. Pilih waktu lain di dalam masa lisensi, atau buat Video Version baru dengan musik berlisensi.",
   send_started: "Postingan ini sudah mulai dikirim atau siap diunggah, jadi perubahan jadwal tidak bisa diterima lagi.",
   schedule_ended: "Jadwal ini sudah ditahan, gagal dikirim, atau dibatalkan. Jadwalkan lagi paket postingnya.",
   not_upload_ready: "Paket posting ini tidak sedang menunggu unggah manual: belum waktunya, ditahan, atau buktinya sudah dicatat. Muat ulang halaman untuk melihat keadaan terbarunya.",
@@ -314,6 +315,7 @@ const holdReasons: Record<string, string> = {
   qc_failed: "Final Video QC tidak lagi lulus",
   account_unavailable: "Akun Instagram tidak tersedia",
   media_purged: "Media sudah dihapus permanen",
+  music_license_expired: "Lisensi musik sudah berakhir",
 };
 export const holdReason = (code: string) => holdReasons[code] ?? "Alasan lain";
 

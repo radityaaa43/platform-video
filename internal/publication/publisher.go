@@ -466,6 +466,9 @@ func (s *Service) SweepLive(ctx context.Context, brandID int64) error {
 				return err
 			}
 			reasons, _, err := s.revalidate(ctx, q, in.BrandID, in.PackageVersionID, s.now(), false)
+			if in.Status != "upload_ready" { // the music only has to be licensed when the post goes out
+				reasons = slices.DeleteFunc(reasons, func(r string) bool { return r == ReasonMusic })
+			}
 			if err != nil || len(reasons) == 0 {
 				return err
 			}
