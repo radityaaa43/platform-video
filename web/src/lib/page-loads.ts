@@ -43,7 +43,9 @@ const isFailure = ({ type, result }: DataStrategyResult) => {
  * - a page whose chunk is missing opens once more as a full load, which brings the new build. Offline it stays, with the error;
  * - a form whose action's chunk is missing gets an error to show, like any request that did not get through;
  * - what is on screen stays when loading it again fails, so an open dialog and what was typed in it survive. Not after a
- *   save: the page is then out of date, and says that it could not load.
+ *   save: the page is then out of date, and says that it could not load;
+ * - a page still loading when a form's answer redirects elsewhere, such as to the sign-in page, is dropped. React Router
+ *   (8.5.5) does not abort that load, and its late answer would replace the page the person was sent to.
  * `state` is a function because the first load starts before createBrowserRouter returns.
  */
 export function pageLoads(state: () => RouterState): DataStrategyFunction {
@@ -64,8 +66,10 @@ export function pageLoads(state: () => RouterState): DataStrategyFunction {
     }
 
     const { location, navigation, loaderData, errors, fetchers } = state();
-    const samePage = new URL(location.pathname + location.search, request.url).href === request.url;
+    const isAt = (l: typeof location) => new URL(l.pathname + l.search, request.url).href === request.url;
+    const samePage = isAt(location);
     if (!fetcherKey) {
+      if (!request.signal.aborted && !isAt(navigation.location ?? location)) return new Promise(() => {}); // no answer: the router would show it
       if (lost.length === 0) retryChunks();
       else if ((await serverAnswers()) && claimReload()) {
         if (samePage) window.location.reload();
