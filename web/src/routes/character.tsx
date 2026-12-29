@@ -6,6 +6,7 @@ import { api } from "@/api/client";
 import { ConfirmDialog } from "@/design-system/components/confirm-dialog";
 import { DataList, DataListRow } from "@/design-system/components/data-list";
 import { DetailList } from "@/design-system/components/detail-list";
+import { EmptyState } from "@/design-system/components/empty-state";
 import { PageHeader } from "@/design-system/components/page-header";
 import { Section } from "@/design-system/components/section";
 import { PurgedMedia } from "@/design-system/components/purged-media";
@@ -179,20 +180,7 @@ export function CharacterPage() {
         action={
           editable ? (
             <div className="flex flex-wrap gap-2">
-              <FormDialog
-                title="Ganti potret master"
-                description="Potret baru menggantikan potret master pada draf ini."
-                submitLabel="Simpan potret"
-                savedMessage="Potret master tersimpan."
-                hidden={{ ...hidden, intent: "image", kind: "master" }}
-                fields={[imageField("Potret master")]}
-                trigger={
-                  <Button variant="outline" size="sm" className="max-md:h-11">
-                    <ImagePlusIcon data-icon="inline-start" />
-                    Ganti potret master
-                  </Button>
-                }
-              />
+              {v.master ? <MasterDialog title="Ganti potret master" description="Potret baru menggantikan potret master pada draf ini." hidden={hidden} /> : null}
               <FormDialog
                 title="Tambah sudut referensi"
                 description="Gambar sudut baru ditambahkan ke draf ini."
@@ -211,6 +199,17 @@ export function CharacterPage() {
           ) : undefined
         }
       >
+        {v.master ? null : (
+          <EmptyState
+            title="Belum ada potret master"
+            description={
+              editable
+                ? "Unggah potret, atau isi deskripsi fisik lalu buat gambar uji potret master di bagian Gambar uji Character dan pilih salah satunya. Versi ini baru bisa dikunci setelah punya potret master."
+                : "Potret master akan tampil di sini setelah diunggah atau dibuat."
+            }
+            action={editable ? <MasterDialog title="Unggah potret master" description="Potret ini menjadi potret master draf." hidden={hidden} /> : undefined}
+          />
+        )}
         <ul className="grid grid-cols-[repeat(auto-fill,minmax(10rem,1fr))] gap-3">
           {images.map((img) => (
             <li key={img.id} className="flex flex-col gap-1.5">
@@ -279,6 +278,26 @@ export function CharacterPage() {
 
 function imageField(label: string): FieldSpec {
   return { type: "file", name: "file", label, accept: "image/png,image/jpeg", hint: "Gambar PNG atau JPEG dengan sisi 256 sampai 8192 px. Ukuran paling besar 50 MB." };
+}
+
+/** Uploads the master portrait, or replaces it. */
+function MasterDialog({ title, description, hidden }: { title: string; description: string; hidden: Record<string, string> }) {
+  return (
+    <FormDialog
+      title={title}
+      description={description}
+      submitLabel="Simpan potret"
+      savedMessage="Potret master tersimpan."
+      hidden={{ ...hidden, intent: "image", kind: "master" }}
+      fields={[imageField("Potret master")]}
+      trigger={
+        <Button variant="outline" size="sm" className="max-md:h-11">
+          <ImagePlusIcon data-icon="inline-start" />
+          {title}
+        </Button>
+      }
+    />
+  );
 }
 
 type Version = Loaded["character"]["versions"][number];
@@ -450,7 +469,7 @@ function LockPanel({ v, editable }: { v: Version; editable: boolean }) {
   return (
     <Section title="Kunci versi">
       <p className="max-w-[70ch] text-muted-foreground">
-        Mengunci menetapkan potret dan sudut referensi ini sebagai Character Version {v.version}. Setelah terkunci, versi ini tidak bisa diubah lagi, dan hanya bisa dikunci jika subjek dan kata ganti sudah diisi dan kelima pemeriksaan sudah tercatat.
+        Mengunci menetapkan potret dan sudut referensi ini sebagai Character Version {v.version}. Setelah terkunci, versi ini tidak bisa diubah lagi, dan hanya bisa dikunci jika subjek dan kata ganti sudah diisi, potret master sudah ada, dan kelima pemeriksaan sudah tercatat.
       </p>
       {gaps.length > 0 ? (
         <Alert variant="destructive" role="alert">

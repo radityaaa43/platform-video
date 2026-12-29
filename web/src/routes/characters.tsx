@@ -1,4 +1,4 @@
-import { AudioLinesIcon, PlusIcon } from "lucide-react";
+import { AudioLinesIcon, PlusIcon, UserRoundIcon } from "lucide-react";
 import { Link, redirect, useLoaderData, type ActionFunctionArgs, type LoaderFunctionArgs } from "react-router";
 
 import { api } from "@/api/client";
@@ -11,6 +11,7 @@ import { StatusBadge } from "@/design-system/components/status-badge";
 import { AspectRatio } from "@/design-system/ui/aspect-ratio";
 import { Button, buttonVariants } from "@/design-system/ui/button";
 import { Card, CardAction, CardDescription, CardFooter, CardHeader, CardTitle } from "@/design-system/ui/card";
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia } from "@/design-system/ui/empty";
 import { errorMessage } from "@/messages";
 import { FormDialog, type FieldSpec, type FormResult } from "@/routes/library-dialog";
 import { fileFailure, imageMessages, pickFile, uploadBody } from "@/routes/library-upload";
@@ -39,8 +40,10 @@ export async function charactersAction({ params, request }: ActionFunctionArgs):
   if (!name) return { error: invalidName, field: "name" };
   const persona = String(form.get("persona") ?? "").trim();
   if ([...persona].length > maxPersona) return { error: invalidPersona, field: "persona" };
-  const file = pickFile(form, imageMessages);
-  if (!(file instanceof File)) return file;
+  // The portrait is optional: an empty file field sends none.
+  const picked = form.get("file");
+  const file = picked instanceof File && picked.size > 0 ? pickFile(form, imageMessages) : undefined;
+  if (file && !(file instanceof File)) return file;
 
   // The API reads "name" and "persona" before "file", so the text goes in first.
   const upload = {
@@ -60,7 +63,7 @@ export async function charactersAction({ params, request }: ActionFunctionArgs):
 export const characterFields: FieldSpec[] = [
   { type: "text", name: "name", label: "Nama Character" },
   { type: "textarea", name: "persona", label: "Persona", hint: "Deskripsi singkat penampilan dan gaya bicara. Paling banyak 2.000 karakter." },
-  { type: "file", name: "file", label: "Potret master", accept: "image/png,image/jpeg", hint: "Gambar PNG atau JPEG dengan sisi 256 sampai 8192 px. Ukuran paling besar 50 MB." },
+  { type: "file", name: "file", label: "Potret master (opsional)", accept: "image/png,image/jpeg", hint: "Bisa diunggah atau dibuat nanti. Gambar PNG atau JPEG dengan sisi 256 sampai 8192 px. Ukuran paling besar 50 MB." },
 ];
 
 /** A Brand's Characters, or the Agency's, as a gallery; without `canManage` it is read-only. */
@@ -112,7 +115,7 @@ export function CharactersPage() {
           title="Belum ada Character"
           description={
             canManage
-              ? "Tambahkan Character dengan deskripsi persona dan potret master, supaya satu presenter yang sama bisa muncul di banyak video."
+              ? "Tambahkan Character dengan deskripsi persona, lalu unggah atau buat potret master, supaya satu presenter yang sama bisa muncul di banyak video."
               : "Character yang ditambahkan Editor akan tampil di sini."
           }
         />
@@ -132,7 +135,16 @@ export function CharactersPage() {
                         alt={`Potret master ${c.name}`}
                         className="absolute inset-0 size-full object-cover"
                       />
-                    ) : null}
+                    ) : (
+                      <Empty className="absolute inset-0 rounded-none">
+                        <EmptyHeader>
+                          <EmptyMedia variant="icon">
+                            <UserRoundIcon aria-hidden="true" />
+                          </EmptyMedia>
+                          <EmptyDescription>Belum ada potret master</EmptyDescription>
+                        </EmptyHeader>
+                      </Empty>
+                    )}
                   </AspectRatio>
                   <CardHeader>
                     <CardTitle className="break-words">{c.name}</CardTitle>
@@ -146,7 +158,7 @@ export function CharactersPage() {
                       Buka
                     </Button>
                     <span className="text-meta text-muted-foreground">
-                      {latest.locked ? `Versi ${latest.version} terkunci` : `${5 - latest.missing.filter((g) => g.check !== "subject" && g.check !== "pronouns").length} dari 5 pemeriksaan tercatat`}
+                      {latest.locked ? `Versi ${latest.version} terkunci` : `${5 - latest.missing.filter((g) => !["subject", "pronouns", "master_portrait"].includes(g.check)).length} dari 5 pemeriksaan tercatat`}
                     </span>
                   </CardFooter>
                 </Card>

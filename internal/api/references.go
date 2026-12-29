@@ -70,6 +70,11 @@ func (s *server) importReference(w http.ResponseWriter, r *http.Request) {
 // receiveUpload reads a multipart form: small text fields, then the part "file", which it streams to handle together
 // with the fields that came before it. A form without a file part is invalid input. handle's result is sent as 201.
 func (s *server) receiveUpload(w http.ResponseWriter, r *http.Request, handle func(fields map[string]string, filename string, file io.Reader) (any, error)) {
+	s.receiveForm(w, r, false, handle)
+}
+
+// receiveForm is receiveUpload where, with fileOptional, a form without a file part reaches handle with a nil file.
+func (s *server) receiveForm(w http.ResponseWriter, r *http.Request, fileOptional bool, handle func(fields map[string]string, filename string, file io.Reader) (any, error)) {
 	_ = http.NewResponseController(w).SetReadDeadline(time.Now().Add(uploadTime))
 	r.Body = http.MaxBytesReader(w, r.Body, catalog.MaxFileSize+uploadSlack)
 	// Read what the client still sends before answering, so a rejection reaches it instead of a reset connection.
@@ -83,16 +88,22 @@ func (s *server) receiveUpload(w http.ResponseWriter, r *http.Request, handle fu
 	fields := map[string]string{}
 	for {
 		part, err := mr.NextPart()
-		if err != nil { // io.EOF: the form has no "file" part
+		var filename string
+		var file io.Reader
+		switch {
+		// Only a bare io.EOF ends a whole form: a cut one wraps it.
+		case err == io.EOF && fileOptional:
+		case err != nil: // io.EOF: the form has no "file" part
 			s.fail(w, r, catalog.ErrInvalidInput)
 			return
-		}
-		if part.FormName() != "file" {
+		case part.FormName() != "file":
 			text, _ := io.ReadAll(io.LimitReader(part, maxFieldSize))
 			fields[part.FormName()] = string(text)
 			continue
+		default:
+			filename, file = part.FileName(), part
 		}
-		out, err := handle(fields, part.FileName(), part)
+		out, err := handle(fields, filename, file)
 		if err != nil {
 			s.fail(w, r, err)
 			return

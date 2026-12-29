@@ -72,6 +72,14 @@ func missingIdentity(subject, pronouns string) []GateGap {
 	return gaps
 }
 
+// missingPortrait lists the master portrait a Character Version locks, unless it has one whose file is available.
+func missingPortrait(has bool) []GateGap {
+	if has {
+		return nil
+	}
+	return []GateGap{{Check: "master_portrait", Message: "Potret master belum ada."}}
+}
+
 // missingChecks lists the gate checks that recorded (rows per check key) does not satisfy, in gate order.
 func missingChecks(owner Owner, recorded map[string]int64) []GateGap {
 	gaps := []GateGap{}
@@ -218,7 +226,8 @@ func loadCharacters(ctx context.Context, q *db.Queries, owner Owner) ([]Characte
 				return nil, err
 			}
 			if !vs[i].Locked {
-				vs[i].Missing = append(missingIdentity(vs[i].Subject, vs[i].Pronouns), missingChecks(owner, recorded[vs[i].ID])...)
+				vs[i].Missing = slices.Concat(missingIdentity(vs[i].Subject, vs[i].Pronouns),
+					missingPortrait(vs[i].Master != nil && vs[i].Master.PurgeState == "available"), missingChecks(owner, recorded[vs[i].ID]))
 			}
 		}
 		out = append(out, Character{ID: c.ID, Name: c.Name, Persona: c.Persona, CreatedBy: c.CreatedBy, CreatedAt: c.CreatedAt.Time, Versions: vs})
@@ -274,8 +283,8 @@ func (s *Service) ListCharacters(ctx context.Context, actor access.Actor, owner 
 	return CharacterLibrary{Brand: acc.Brand, CanManage: acc.CanManage, Characters: chars}, err
 }
 
-// CreateCharacter creates a Character with its persona description and master portrait, which start its draft
-// Character Version 1.
+// CreateCharacter creates a Character with its persona description, which starts its draft Character Version 1. file is
+// its master portrait, or nil for a draft that gets one later.
 func (s *Service) CreateCharacter(ctx context.Context, actor access.Actor, owner Owner, name, persona, filename string, file io.Reader) (Character, error) {
 	if _, err := authorizeOwner(ctx, db.New(s.Pool), actor, owner, access.ManageCatalog); err != nil {
 		return Character{}, err // before a byte is read: an unauthorized upload is never stored
@@ -287,9 +296,11 @@ func (s *Service) CreateCharacter(ctx context.Context, actor access.Actor, owner
 	if persona = strings.TrimSpace(persona); utf8.RuneCountInString(persona) > maxPersona {
 		return Character{}, ErrInvalidInput
 	}
-	up, err := s.stageUpload(ctx, owner.auditBrand(), "characters", file, "image") // only images are portraits
-	if err != nil {
-		return Character{}, err
+	var up stagedUpload
+	if file != nil {
+		if up, err = s.stageUpload(ctx, owner.auditBrand(), "characters", file, "image"); err != nil { // only images are portraits
+			return Character{}, err
+		}
 	}
 
 	var out Character
@@ -309,8 +320,10 @@ func (s *Service) CreateCharacter(ctx context.Context, actor access.Actor, owner
 		if err != nil {
 			return err
 		}
-		if err := insertCharacterImage(ctx, q, actor, owner, versionID, "master", filename, up); err != nil {
-			return err
+		if file != nil {
+			if err := insertCharacterImage(ctx, q, actor, owner, versionID, "master", filename, up); err != nil {
+				return err
+			}
 		}
 		if err := audit.Record(ctx, q, audit.Event{Actor: actor.UserID, Action: "character.created", Brand: owner.auditBrand(), SubjectType: "character", SubjectID: c.ID,
 			Metadata: map[string]string{"name": name}}); err != nil {
@@ -503,7 +516,7 @@ func (s *Service) SetCharacterIdentity(ctx context.Context, actor access.Actor, 
 	})
 }
 
-// LockCharacterVersion locks a draft once its subject and pronouns are set and all five gate checks are recorded;
+// LockCharacterVersion locks a draft once its subject, pronouns and master portrait are set and all five gate checks are recorded;
 // otherwise it returns a *GateError listing what is missing. The check and the lock are one transaction on the
 // locked row, so a check cannot be added or changed between them.
 func (s *Service) LockCharacterVersion(ctx context.Context, actor access.Actor, owner Owner, characterID int64, version int32) (CharacterVersion, error) {
@@ -520,7 +533,11 @@ func (s *Service) LockCharacterVersion(ctx context.Context, actor access.Actor, 
 		for _, c := range counts {
 			recorded[c.CheckKey] = c.Recorded
 		}
-		if missing := append(missingIdentity(identity.Subject, identity.Pronouns), missingChecks(owner, recorded)...); len(missing) > 0 {
+		inputs, err := q.GetStudyInputs(ctx, versionID) // MasterID is 0 without an available master portrait
+		if err != nil {
+			return audit.Event{}, err
+		}
+		if missing := slices.Concat(missingIdentity(identity.Subject, identity.Pronouns), missingPortrait(inputs.MasterID != 0), missingChecks(owner, recorded)); len(missing) > 0 {
 			return audit.Event{}, &GateError{Missing: missing}
 		}
 		err = q.SetCharacterVersionLocked(ctx, db.SetCharacterVersionLockedParams{ID: versionID, LockedBy: pgInt8(actor.UserID)})

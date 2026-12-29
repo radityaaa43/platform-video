@@ -158,8 +158,20 @@ test("an Account Manager builds a Voice and a Character, passes the five checks 
     await expect(card.getByText("0 dari 5 pemeriksaan tercatat")).toBeVisible();
     const image = m.getByRole("img", { name: "Potret master Nadia" });
     await expect.poll(() => image.evaluate((i: HTMLImageElement) => i.naturalWidth)).toBe(512);
+
+    // The portrait is optional: a draft without one shows a placeholder and says how to get one.
+    await m.getByRole("button", { name: "Tambah Character" }).click();
+    await dialog.getByLabel("Nama Character").fill("Sari");
+    await dialog.getByRole("button", { name: "Simpan Character" }).click();
+    await expect(dialog).toBeHidden();
+    const bare = m.getByRole("listitem").filter({ hasText: "Sari" });
+    await expect(bare.getByText("Belum ada potret master")).toBeVisible();
     await expectNoAxeViolations(m);
     await shot(m, "character-gallery");
+    await bare.getByRole("link", { name: "Buka Sari" }).click();
+    await expect(m.getByRole("button", { name: "Unggah potret master" })).toBeVisible();
+    await expectNoAxeViolations(m);
+    await m.getByRole("link", { name: "Character", exact: true }).first().click();
     await card.getByRole("link", { name: "Buka Nadia" }).click();
     await expect(m.getByRole("heading", { name: "Nadia", level: 1 })).toBeVisible();
     characterUrl = m.url();
