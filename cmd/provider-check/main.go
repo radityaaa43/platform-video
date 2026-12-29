@@ -44,6 +44,7 @@ commands:
            you presigned to expire within 15 minutes)
   keyframe --refs a.png,b.jpg,c.png --prompt "..." [--out keyframe.png]   (OpenAI gpt-image-2.6-sunburst edit, 9:16
            2K, quality medium; reference files in Prompt Template order, at most 16; live only, saves nothing but the still)
+           --text-to-image instead of --refs makes a 3:4 master portrait on the generation endpoint
   voice-design --description "..." --text "..." [--name N] [--out preview.mp3]   (ElevenLabs Voice Design eleven_ttv_v3:
            preview text 100-1000 characters; --name also creates the voice; live only, saves nothing but the preview)
   qc       --take N --aspect pronunciation|identity|lip_sync|artifacts --result PASS|FAIL --reviewer NAME [--notes "..."]
@@ -87,6 +88,7 @@ func run(ctx context.Context, cmd string, args []string) error {
 	seconds := fs.Int("seconds", 5, "Shot length in seconds, for action")
 	out := fs.String("out", "", "where action writes the clip (action.mp4) or keyframe the still (keyframe.png)")
 	refs := fs.String("refs", "", "comma-separated reference image files in Prompt Template order, for keyframe")
+	textToImage := fs.Bool("text-to-image", false, "3:4 master portrait from --prompt alone, for keyframe")
 	variants := fs.Int("variants", 2, "number of Variants, for plan")
 	audioTake := fs.Int64("audio-take", 0, "audio Take ID with pronunciation QC PASS")
 	image := fs.String("image", "", "Character still (png/jpeg)")
@@ -138,8 +140,14 @@ func run(ctx context.Context, cmd string, args []string) error {
 			MotionURI: *videoURL, DurationSeconds: *seconds, IdempotencyKey: *op}, *replace, cmp.Or(*out, "action.mp4"), *wait)
 	}
 	if cmd == "keyframe" { // writes only the still, so it needs no database
-		return keyframe(ctx, *live, maxMicros, provider.Keyframe{Prompt: *text, IdempotencyKey: *op,
-			References: strings.FieldsFunc(*refs, isComma)}, cmp.Or(*out, "keyframe.png"))
+		k := provider.Keyframe{Prompt: *text, IdempotencyKey: *op, References: strings.FieldsFunc(*refs, isComma)}
+		if *textToImage {
+			if len(k.References) > 0 {
+				return errors.New("--text-to-image takes no --refs")
+			}
+			k.TextToImage, k.Size = true, provider.PortraitStillSize
+		}
+		return keyframe(ctx, *live, maxMicros, k, cmp.Or(*out, "keyframe.png"))
 	}
 	if cmd == "voice-design" { // writes only the preview, so it needs no database
 		return voiceDesign(ctx, *live, maxMicros, provider.VoiceDesign{Description: *description, Text: *text}, *name, cmp.Or(*out, "preview.mp3"))
