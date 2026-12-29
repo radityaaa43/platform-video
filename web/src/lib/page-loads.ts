@@ -38,24 +38,29 @@ const isFailure = ({ type, result }: DataStrategyResult) => {
   return type === "data" && Boolean(answer?.error ?? answer?.errors);
 };
 
+const isRedirect = ({ result }: DataStrategyResult) => result instanceof Response && result.headers.has("Location");
+
 /**
  * How the router runs loaders and actions: as it does by default, except that
  * - a page whose chunk is missing opens once more as a full load, which brings the new build. Offline it stays, with the error;
  * - a form whose action's chunk is missing gets an error to show, like any request that did not get through;
  * - what is on screen stays when loading it again fails, so an open dialog and what was typed in it survive. Not after a
  *   save: the page is then out of date, and says that it could not load;
- * - a page still loading when a form's answer redirects elsewhere, such as to the sign-in page, is dropped. React Router
- *   (8.5.5) does not abort that load, and its late answer would replace the page the person was sent to.
+ * - a page still loading when a fetcher's answer redirects elsewhere, such as to the sign-in page, is dropped. React Router
+ *   (up to 8.5.5) does not abort that load, and its late answer would replace the page the person was sent to.
  * `state` is a function because the first load starts before createBrowserRouter returns.
  */
 export function pageLoads(state: () => RouterState): DataStrategyFunction {
   let saved = false;
+  let fetcherRedirects = 0;
   return async ({ matches, request, fetcherKey, runClientMiddleware }) => {
+    const redirectsBefore = fetcherRedirects;
     const results = await runClientMiddleware(async () => {
       const called = matches.filter((m) => m.shouldCallHandler());
       const entries = called.map(async (m): Promise<[string, DataStrategyResult]> => [m.route.id, await m.resolve()]);
       return Object.fromEntries(await Promise.all(entries));
     });
+    if (fetcherKey && Object.values(results).some(isRedirect)) fetcherRedirects++;
     const missing = ([, r]: [string, DataStrategyResult]) => r.type === "error" && chunkErrors.has(r.result as object);
     const lost = Object.entries(results).filter(missing);
 
@@ -69,7 +74,8 @@ export function pageLoads(state: () => RouterState): DataStrategyFunction {
     const isAt = (l: typeof location) => new URL(l.pathname + l.search, request.url).href === request.url;
     const samePage = isAt(location);
     if (!fetcherKey) {
-      if (!request.signal.aborted && !isAt(navigation.location ?? location)) return new Promise(() => {}); // no answer: the router would show it
+      // Never answered, or the router would show this page. When the person moved on first, it ignores the redirect and wants the page.
+      if (fetcherRedirects > redirectsBefore && !isAt(navigation.location ?? location)) return new Promise(() => {});
       if (lost.length === 0) retryChunks();
       else if ((await serverAnswers()) && claimReload()) {
         if (samePage) window.location.reload();

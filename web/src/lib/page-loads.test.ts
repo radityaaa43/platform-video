@@ -174,8 +174,8 @@ describe("a page that is already open", () => {
 describe("a page still loading when a form is sent to another page", () => {
   it.each([
     ["loads", () => "the tab"],
-    ["is refused too", () => redirect("/login?next=/login")],
-  ])("stays on the other page when the first one %s late", async (_, answer) => {
+    ["asks for a sign-in", () => redirect("/login?next=/login")],
+  ])("stays on the other page when the first one %s later", async (_, answer) => {
     let finish = () => {};
     const loading = new Promise<void>((resolve) => (finish = resolve));
     const late = vi.fn(() => loading.then<unknown>(answer));
@@ -193,5 +193,24 @@ describe("a page still loading when a form is sent to another page", () => {
     finish();
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(address()).toBe("/login?next=/tab");
+  });
+
+  it("still opens when the person asked for it after sending the form", async () => {
+    let refuse = () => {};
+    let finish = () => {};
+    const refused = new Promise<void>((resolve) => (refuse = resolve));
+    const loading = new Promise<void>((resolve) => (finish = resolve));
+    const router = await open([
+      { path: "tab", loader: () => loading.then(() => "the tab") },
+      { path: "save", action: () => refused.then(() => redirect("/login")) },
+      { path: "login" },
+    ]);
+    void router.fetch("save", "app", "/save", { formMethod: "post", formData: new FormData() });
+    const opening = router.navigate("/tab");
+    refuse();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    finish();
+    await opening;
+    expect(router.state.location.pathname).toBe("/tab");
   });
 });
