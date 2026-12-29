@@ -341,7 +341,7 @@ func (r *Runner) StartVersion(ctx context.Context, tx pgx.Tx, brandID, versionID
 	for _, sh := range shots {
 		plan := PlanFor(sh.ProductionRoute, sh.AudioMode)
 		if plan.Voice {
-			if err := r.startVoice(ctx, tx, owner, sh.ID); err != nil {
+			if err := r.startVoice(ctx, tx, owner, sh.ID, fmt.Sprintf("shot-%d-voice", sh.ID)); err != nil {
 				return err
 			}
 		}
@@ -366,7 +366,7 @@ func (r *Runner) StartVersion(ctx context.Context, tx pgx.Tx, brandID, versionID
 // startVoice queues the voice Render Job of a talking or voice-over Shot: its dialogue, in the Campaign's language,
 // spoken with the ElevenLabs voice of the Voice Version the Character Version's gate pinned, by the pinned model.
 // Talking jobs wait for the audio it makes.
-func (r *Runner) startVoice(ctx context.Context, tx pgx.Tx, o jobOwner, shotID int64) error {
+func (r *Runner) startVoice(ctx context.Context, tx pgx.Tx, o jobOwner, shotID int64, op string) error {
 	v, err := db.New(tx).GetShotVoice(ctx, db.GetShotVoiceParams{ID: shotID, BrandID: o.brandID})
 	if err != nil {
 		return fmt.Errorf("the Character Version of Shot %d has no locked Voice Version: %w", shotID, err)
@@ -376,7 +376,7 @@ func (r *Runner) startVoice(ctx context.Context, tx pgx.Tx, o jobOwner, shotID i
 	}
 	in := VoiceInput{Speech: provider.Speech{VoiceID: v.ProviderVoiceID.String, Model: provider.ElevenLabsModel, Language: v.Language, Text: strings.TrimSpace(v.Dialogue)},
 		ShotID: shotID, VoiceVersionID: v.VoiceVersionID.Int64}
-	return r.createJob(ctx, tx, o, shotID, StepVoice, fmt.Sprintf("shot-%d-voice", shotID), r.Voice.Name(), r.Voice.EstimateVoiceMicros(in.Speech), in)
+	return r.createJob(ctx, tx, o, shotID, StepVoice, op, r.Voice.Name(), r.Voice.EstimateVoiceMicros(in.Speech), in)
 }
 
 // createJob records one Render Job with its Cost Entry (the estimate, before any submit) and queues its River job. An

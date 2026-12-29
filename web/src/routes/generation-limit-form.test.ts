@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { expressivenessOf, extendLimit } from "./generation-limit-form";
+import { expressivenessOf, extendLimit, regenerateCopy } from "./generation-limit-form";
 
 // The range is checked before the API call, so a mistake never leaves the browser (the server checks again).
 describe("extendLimit", () => {
@@ -22,5 +22,14 @@ describe("expressivenessOf", () => {
   });
   it("sends nothing when the form has no choice", () => {
     expect(expressivenessOf(new FormData())).toBeUndefined();
+  });
+});
+
+describe("regenerateCopy", () => {
+  it("offers the speech again when the voice job failed, with no attempt count", () => {
+    expect(regenerateCopy({ step: "voice", attempts: 1, limit: 0 })).toEqual({ button: "Buat ulang suara", count: "Suara gagal dibuat" });
+  });
+  it("counts attempts against the limit for every other step", () => {
+    expect(regenerateCopy({ step: "talking", attempts: 2, limit: 3 })).toEqual({ button: "Buat ulang", count: "Percobaan 2 dari 3" });
   });
 });

@@ -5079,10 +5079,10 @@ export interface components {
             /** @enum {string} */
             outcome: "started" | "awaiting_limit_extension";
             /**
-             * @description The limit's step type.
+             * @description The limit's step type, or voice for a retry of failed speech, which no limit counts.
              * @enum {string}
              */
-            step: "keyframe" | "action" | "talking";
+            step: "keyframe" | "action" | "talking" | "voice";
             /**
              * Format: int64
              * @description Present when started.
@@ -5101,8 +5101,11 @@ export interface components {
         ShotProduction: {
             /** Format: int64 */
             shotId: number;
-            /** @enum {string} */
-            step: "keyframe" | "action" | "talking";
+            /**
+             * @description voice when the Shot's voice job failed: its speech is bought again first, and limit is 0 because no Generation Limit counts it.
+             * @enum {string}
+             */
+            step: "keyframe" | "action" | "talking" | "voice";
             attempts: number;
             /** @description The Brand Mandate's limit for the step plus every extension. */
             limit: number;

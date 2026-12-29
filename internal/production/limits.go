@@ -115,11 +115,15 @@ func (r *Runner) Regenerate(ctx context.Context, actor access.Actor, brandID, ve
 		if _, err := qt.LockShotForAttempt(ctx, db.LockShotForAttemptParams{ID: shotID, BrandID: brandID}); err != nil {
 			return err
 		}
+		owner := jobOwner{brandID, at.CampaignID, at.VariantID, actor.UserID}
+		retried := false
+		if out, retried, err = r.retryVoice(ctx, tx, owner, sh); retried || err != nil {
+			return err
+		}
 		step, err := r.nextStep(ctx, qt, brandID, sh)
 		if err != nil {
 			return err
 		}
-		owner := jobOwner{brandID, at.CampaignID, at.VariantID, actor.UserID}
 		out, err = r.tryAttempt(ctx, tx, owner, sh, versionID, step, expressiveness)
 		return err
 	})
@@ -200,6 +204,45 @@ func (r *Runner) authorize(ctx context.Context, q *db.Queries, actor access.Acto
 		return err
 	}
 	return access.AuthorizeBrand(brand.HeldRoles, action)
+}
+
+// retryVoice asks for a Shot's speech again, inside the caller's transaction with the Shot locked. The speech is the first
+// need of a Shot whose every voice job failed or was cancelled, and no Generation Limit counts these jobs. It reports
+// false when the speech is not what a regeneration should make. Only Selective Regeneration calls it: Automated QC must
+// never buy speech again by itself.
+func (r *Runner) retryVoice(ctx context.Context, tx pgx.Tx, o jobOwner, sh shotRow) (Attempt, bool, error) {
+	plan := PlanFor(sh.ProductionRoute, sh.AudioMode)
+	if !plan.Voice {
+		return Attempt{}, false, nil
+	}
+	q := db.New(tx)
+	c, err := q.CountShotAttempts(ctx, db.CountShotAttemptsParams{ShotID: pgInt(sh.ID), Steps: []string{StepVoice}})
+	if err != nil || c.Attempts == 0 {
+		return Attempt{}, false, err
+	}
+	if _, err := q.GetShotAudioTake(ctx, db.GetShotAudioTakeParams{ShotID: pgInt(sh.ID), BrandID: pgInt(o.brandID)}); !errors.Is(err, pgx.ErrNoRows) {
+		return Attempt{}, false, err
+	}
+	if c.InFlight > 0 {
+		// A retry in flight refuses every request, so a second press buys nothing else. While the first voice job runs,
+		// only a Talking Shot with a passed still has nothing left to make.
+		if c.Attempts > 1 {
+			return Attempt{}, false, ErrAttemptInFlight
+		}
+		_, err := q.GetShotFirstPassedKeyframe(ctx, pgInt(sh.ID))
+		if errors.Is(err, pgx.ErrNoRows) || err == nil && plan.Talking == 0 {
+			return Attempt{}, false, nil
+		} else if err != nil {
+			return Attempt{}, false, err
+		}
+		return Attempt{}, false, ErrAttemptInFlight
+	}
+	op := fmt.Sprintf("shot-%d-voice-%d", sh.ID, c.Attempts+1)
+	if err := r.startVoice(ctx, tx, o, sh.ID, op); err != nil {
+		return Attempt{}, false, err
+	}
+	job, err := q.GetRenderJobByOperation(ctx, op)
+	return Attempt{Outcome: OutcomeStarted, Step: StepVoice, RenderJobID: job.ID, EstimatedMicros: job.EstimatedCostMicros}, true, err
 }
 
 // nextStep picks what a regeneration of the Shot makes, from the plan of its route and its stills.
