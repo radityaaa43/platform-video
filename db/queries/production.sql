@@ -153,9 +153,9 @@ WHERE t.id = @id AND t.brand_id = @brand_id AND t.shot_id IS NOT NULL;
 
 -- name: GetMotionReference :one
 -- The motion clip a Motion Transfer takes its movement from: the first video among the source assets its Render Job input
--- names, within the Brand. No row when none is a video.
+-- names, within the Brand, skipping purged files. No row when none is a video.
 SELECT object_key, duration_ms::bigint AS duration_ms FROM reference_files
-WHERE id = ANY(@ids::bigint[]) AND brand_id = @brand_id AND kind = 'video'
+WHERE id = ANY(@ids::bigint[]) AND brand_id = @brand_id AND kind = 'video' AND purge_state = 'available'
 ORDER BY id
 LIMIT 1;
 

@@ -179,19 +179,27 @@ func TestMotionTransferSendsTheKeyframeAndTheMotionClipAsPresignedURLs(t *testin
 	}
 	f.work()
 
-	if _, st := f.other.importRef(f.brandID, f.skuID, "gerakan.mp4", goodVideo(t)); st != http.StatusCreated {
-		t.Fatalf("import motion clip: status %d, %s", st, f.other.body)
+	// An older clip that is being purged stays among the source assets and must not be the one sent.
+	old := video(t, "old", "testsrc=size=320x256:rate=10:duration=3", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-movflags", "+faststart")
+	for i, data := range [][]byte{old, goodVideo(t)} {
+		if _, st := f.other.importRef(f.brandID, f.skuID, []string{"lama.mp4", "gerakan.mp4"}[i], data); st != http.StatusCreated {
+			t.Fatalf("import motion clip: status %d, %s", st, f.other.body)
+		}
+	}
+	var oldID int64
+	if err := f.e.pool.QueryRow(context.Background(), `UPDATE reference_files SET purge_state = 'purge_pending' WHERE original_filename = 'lama.mp4' RETURNING id`).Scan(&oldID); err != nil {
+		t.Fatal(err)
 	}
 	var clipID int64
 	var clipKey string
-	if err := f.e.pool.QueryRow(context.Background(), `SELECT id, object_key FROM reference_files WHERE kind = 'video'`).Scan(&clipID, &clipKey); err != nil {
+	if err := f.e.pool.QueryRow(context.Background(), `SELECT id, object_key FROM reference_files WHERE original_filename = 'gerakan.mp4'`).Scan(&clipID, &clipKey); err != nil {
 		t.Fatal(err)
 	}
 	v := f.shotsForProduction(f.ad(f.other, "Pesan", 1), nil)[0]
 	for _, s := range v.Shots {
 		if s.Role == "demonstration" {
 			body := shotBody(f.skuID, imageAsset(v))
-			body["durationSeconds"], body["audioMode"], body["productionRoute"], body["sourceAssetIds"] = 6, "voice_over", "motion_transfer", []int64{clipID}
+			body["durationSeconds"], body["audioMode"], body["productionRoute"], body["sourceAssetIds"] = 6, "voice_over", "motion_transfer", []int64{oldID, clipID}
 			if _, st := f.other.editShot(f.brandID, v.ID, s.ID, body); st != http.StatusOK {
 				t.Fatalf("edit: status %d, %s", st, f.other.body)
 			}
