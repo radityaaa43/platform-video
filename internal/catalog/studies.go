@@ -109,10 +109,13 @@ type Study struct {
 }
 
 // Studies are a Character Version's Studies, newest first, and the estimates of one more image, lip-sync, voice
-// description and (per 1,000 preview characters) voice design Study. All are nil when no queue is set.
+// description and (per 1,000 preview characters) voice design Study, and of one more trait extraction. The Study
+// estimates are nil when no queue is set; the trait one without an extractor, or when the draft's identity cannot fill
+// Step 02.
 type Studies struct {
 	EstimateMicros        *int64
 	LipSyncEstimateMicros *int64
+	TraitsEstimateMicros  *int64
 	Studies               []Study
 
 	VoiceDescriptionEstimateMicros    *int64
@@ -178,15 +181,16 @@ func (s *Service) ListStudies(ctx context.Context, actor access.Actor, owner Own
 	if _, err := authorizeOwner(ctx, q, actor, owner, access.ReadProductionNotes); err != nil {
 		return Studies{}, err
 	}
-	if _, err := q.LockCharacterVersion(ctx, db.LockCharacterVersionParams{CharacterID: characterID, Version: version, BrandID: owner.column()}); errors.Is(err, pgx.ErrNoRows) {
+	v, err := q.LockCharacterVersion(ctx, db.LockCharacterVersionParams{CharacterID: characterID, Version: version, BrandID: owner.column()})
+	if errors.Is(err, pgx.ErrNoRows) {
 		return Studies{}, access.ErrNotVisible
 	} else if err != nil {
 		return Studies{}, err
 	}
-	return s.studies(ctx, q, owner, characterID, version)
+	return s.studies(ctx, q, owner, characterID, version, v.ID)
 }
 
-func (s *Service) studies(ctx context.Context, q *db.Queries, owner Owner, characterID int64, version int32) (Studies, error) {
+func (s *Service) studies(ctx context.Context, q *db.Queries, owner Owner, characterID int64, version int32, versionID int64) (Studies, error) {
 	rows, err := q.ListCharacterStudies(ctx, db.ListCharacterStudiesParams{CharacterID: characterID, Version: version, BrandID: owner.column()})
 	if err != nil {
 		return Studies{}, err
@@ -196,6 +200,15 @@ func (s *Service) studies(ctx context.Context, q *db.Queries, owner Owner, chara
 		e, l := s.Studies.StudyEstimateMicros(), s.Studies.LipSyncEstimateMicros()
 		out.EstimateMicros, out.LipSyncEstimateMicros = &e, &l
 		out.VoiceDescriptionEstimateMicros, out.VoiceDesignEstimateMicrosPerKChar = s.Studies.VoiceStudyEstimates()
+	}
+	if s.Traits != nil {
+		switch p, err := traitsPrompt(ctx, q, versionID); {
+		case err == nil:
+			e := s.Traits.EstimateTraitsMicros(provider.TraitRequest{Prompt: p.Text})
+			out.TraitsEstimateMicros = &e
+		case !errors.Is(err, ErrInvalidInput):
+			return Studies{}, err
+		}
 	}
 	for _, r := range rows {
 		st := Study{ID: r.ID, Source: sourceOf(r.Source, r.TemplateID), Status: "pending", TemplateID: r.TemplateID, TemplateVersion: int(r.TemplateVersion), Model: r.Model,
@@ -316,7 +329,7 @@ func (s *Service) GenerateStudies(ctx context.Context, actor access.Actor, owner
 			SubjectID: versionID, Metadata: meta}); err != nil {
 			return err
 		}
-		out, err = s.studies(ctx, q, owner, characterID, version)
+		out, err = s.studies(ctx, q, owner, characterID, version, versionID)
 		return err
 	})
 	return out, err

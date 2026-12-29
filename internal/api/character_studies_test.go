@@ -39,6 +39,7 @@ type characterStudiesJSON struct {
 	LipSyncEstimateMicros             *int64               `json:"lipSyncEstimateMicros"`
 	VoiceDescriptionEstimateMicros    *int64               `json:"voiceDescriptionEstimateMicros"`
 	VoiceDesignEstimateMicrosPerKChar *int64               `json:"voiceDesignEstimateMicrosPerKChar"`
+	TraitsEstimateMicros              *int64               `json:"traitsEstimateMicros"`
 	Studies                           []characterStudyJSON `json:"studies"`
 }
 

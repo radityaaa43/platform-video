@@ -34,6 +34,7 @@ const messages: Record<string, string> = {
   study_not_ready: "Gambar uji ini belum selesai, jadi belum bisa dipilih. Tunggu sampai selesai dibuat, atau buat gambar uji baru.",
   study_saved: "Preview ini sudah disimpan sebagai Voice Version. Muat ulang halaman untuk melihatnya.",
   voice_rejected: "ElevenLabs menolak membuat suara dari preview ini. Desain preview baru, lalu simpan lagi.",
+  extractor_unavailable: "Ekstraksi dari foto belum tersedia di server ini. Hubungi operator.",
   version_locked: "Versi ini sudah terkunci dan tidak bisa diubah lagi. Muat ulang halaman untuk melihat keadaan terbarunya.",
   storyboard_changed: "Storyboard ini sudah diubah orang lain. Halaman memuat versi terbarunya; ulangi perubahan Anda di sana.",
   shot_limit: "Storyboard ini sudah berisi 20 Shot, batas maksimalnya. Ubah Shot yang ada, bukan menambah yang baru.",

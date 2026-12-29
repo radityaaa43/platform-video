@@ -325,6 +325,9 @@ func toStudiesJSON(s catalog.Studies) map[string]any {
 	if s.VoiceDesignEstimateMicrosPerKChar != nil {
 		body["voiceDesignEstimateMicrosPerKChar"] = *s.VoiceDesignEstimateMicrosPerKChar
 	}
+	if s.TraitsEstimateMicros != nil {
+		body["traitsEstimateMicros"] = *s.TraitsEstimateMicros
+	}
 	return body
 }
 

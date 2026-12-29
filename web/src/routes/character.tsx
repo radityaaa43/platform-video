@@ -21,7 +21,8 @@ import { pronounOptions, saveIdentity } from "@/routes/character-identity-form";
 import { versionRoute, type VersionPath } from "@/routes/character-path";
 import { PromptPanel } from "@/routes/character-prompts";
 import { StudyPanel } from "@/routes/character-studies";
-import { generateStudies, generateVoiceStudies, saveStudyVoice } from "@/routes/character-study-form";
+import { extractTraits, generateStudies, generateVoiceStudies, saveStudyVoice } from "@/routes/character-study-form";
+import { ExtractTraitsDialog, TraitExtractions } from "@/routes/character-traits";
 import { VoiceStudyPanel } from "@/routes/character-voice-studies";
 import { charactersLoader } from "@/routes/characters";
 import { FormDialog, type FieldSpec, type FormResult } from "@/routes/library-dialog";
@@ -77,6 +78,7 @@ export async function characterAction({ params, request }: ActionFunctionArgs): 
 
   if (intent === "identity") return saveIdentity(path, form);
 
+  if (intent === "traits") return extractTraits(path, form);
   if (intent === "studies") return generateStudies(path, form);
   if (intent === "voice-studies") return generateVoiceStudies(path, form);
   if (intent === "save-voice") return saveStudyVoice(path, form);
@@ -170,7 +172,7 @@ export function CharacterPage() {
         }
       />
 
-      <IdentitySection v={v} editable={editable} hidden={hidden} />
+      <IdentitySection v={v} studies={studies} editable={editable} hidden={hidden} />
 
       <Section
         title="Potret dan sudut referensi"
@@ -371,38 +373,44 @@ function GateRow({ g, v, brandId, base, editable, hidden, scenes, voices }: { g:
 }
 
 /** Who the Prompt Templates describe: subject, pronouns and, for Agency staff only, the physical description. */
-function IdentitySection({ v, editable, hidden }: { v: Version; editable: boolean; hidden: Record<string, string> }) {
+function IdentitySection({ v, studies, editable, hidden }: { v: Version; studies: Loaded["studies"]; editable: boolean; hidden: Record<string, string> }) {
   const pronouns = pronounOptions.find((o) => o.value === v.pronouns)?.label;
   const description = v.physicalDescription;
+  // Client roles get no Studies, so none of this shows for them.
+  const extractions = studies?.studies.filter((s) => s.source === "traits") ?? [];
+  const estimate = studies?.traitsEstimateMicros;
   return (
     <Section
       title="Identitas untuk prompt"
       action={
         editable ? (
-          <FormDialog
-            title="Ubah identitas"
-            description="Subjek dan kata ganti mengisi setiap Prompt Template. Keduanya wajib diisi sebelum versi dikunci."
-            submitLabel="Simpan identitas"
-            savedMessage="Identitas tersimpan."
-            hidden={{ ...hidden, intent: "identity" }}
-            fields={[
-              { type: "text", name: "subject", label: "Subjek", defaultValue: v.subject, hint: 'Kata benda bahasa Inggris, misalnya "woman", "man", atau "older man". Paling banyak 100 karakter.' },
-              { type: "select", name: "pronouns", label: "Kata ganti", options: [...pronounOptions], defaultValue: v.pronouns || undefined },
-              {
-                type: "textarea",
-                name: "physicalDescription",
-                label: "Deskripsi fisik",
-                defaultValue: description ?? "",
-                hint: "Wajah, kulit, rambut, dan ciri khas. Paling banyak 4000 karakter. Tidak terlihat oleh Brand Approver dan Client Viewer.",
-              },
-            ]}
-            trigger={
-              <Button variant="outline" size="sm" className="max-md:h-11">
-                <PencilIcon data-icon="inline-start" />
-                Ubah identitas
-              </Button>
-            }
-          />
+          <div className="flex flex-wrap gap-2">
+            {estimate !== undefined ? <ExtractTraitsDialog estimate={estimate} hidden={hidden} /> : null}
+            <FormDialog
+              title="Ubah identitas"
+              description="Subjek dan kata ganti mengisi setiap Prompt Template. Keduanya wajib diisi sebelum versi dikunci."
+              submitLabel="Simpan identitas"
+              savedMessage="Identitas tersimpan."
+              hidden={{ ...hidden, intent: "identity" }}
+              fields={[
+                { type: "text", name: "subject", label: "Subjek", defaultValue: v.subject, hint: 'Kata benda bahasa Inggris, misalnya "woman", "man", atau "older man". Paling banyak 100 karakter.' },
+                { type: "select", name: "pronouns", label: "Kata ganti", options: [...pronounOptions], defaultValue: v.pronouns || undefined },
+                {
+                  type: "textarea",
+                  name: "physicalDescription",
+                  label: "Deskripsi fisik",
+                  defaultValue: description ?? "",
+                  hint: "Wajah, kulit, rambut, dan ciri khas. Paling banyak 4000 karakter. Tidak terlihat oleh Brand Approver dan Client Viewer.",
+                },
+              ]}
+              trigger={
+                <Button variant="outline" size="sm" className="max-md:h-11">
+                  <PencilIcon data-icon="inline-start" />
+                  Ubah identitas
+                </Button>
+              }
+            />
+          </div>
         ) : undefined
       }
     >
@@ -413,6 +421,11 @@ function IdentitySection({ v, editable, hidden }: { v: Version; editable: boolea
           ...(description !== undefined ? [{ label: "Deskripsi fisik", value: <span className="whitespace-pre-line">{description || "Belum diisi"}</span> }] : []),
         ]}
       />
+      {editable && !(v.subject && v.pronouns) ? <p className="max-w-[70ch] text-muted-foreground">Isi subjek dan kata ganti agar deskripsi fisik bisa diekstrak dari foto.</p> : null}
+      {(editable && estimate !== undefined) || extractions.length > 0 ? (
+        <p className="max-w-[70ch] text-muted-foreground">Ekstraksi dari foto menggambarkan orang dewasa fiktif baru, bukan orang di foto.</p>
+      ) : null}
+      <TraitExtractions studies={extractions} current={description ?? ""} editable={editable} hidden={{ ...hidden, subject: v.subject, pronouns: v.pronouns }} />
     </Section>
   );
 }

@@ -73,6 +73,33 @@ test("an Account Manager generates master-portrait Studies, compares them and ch
     await expect(identity).toBeHidden();
   });
 
+  await test.step("traits are extracted from a licensed photo, reviewed, and replace the typed description only on request", async () => {
+    const identity = m.getByRole("region", { name: "Identitas untuk prompt" });
+    await identity.getByRole("button", { name: "Ekstrak dari foto" }).click();
+    const upload = m.getByRole("dialog");
+    await expect(upload).toContainText("orang dewasa fiktif baru");
+    await expect(upload).toContainText(/Perkiraan biaya .+\./);
+    await upload.getByLabel("Foto referensi").setInputFiles(portrait());
+    await upload.getByRole("button", { name: "Ekstrak deskripsi" }).click();
+    await expect(upload.getByText("Isi catatan lisensi atau persetujuan")).toBeVisible();
+    await upload.getByLabel("Catatan lisensi atau persetujuan").fill("Foto contoh fiktif, izin uji internal.");
+    await expectNoAxeViolations(m);
+    await upload.getByRole("button", { name: "Ekstrak deskripsi" }).click();
+    await expect(upload).toBeHidden();
+    await expect(identity.getByRole("listitem").filter({ hasText: "Ekstraksi 1" })).toContainText("Even medium skin tone");
+
+    await identity.getByRole("button", { name: "Tinjau dan simpan: Ekstraksi 1" }).click();
+    const review = m.getByRole("dialog");
+    await expect(review).toContainText("akan diganti");
+    await review.getByLabel("Deskripsi fisik").fill("Late 20s, warm olive skin, wavy black hair.");
+    await expectNoAxeViolations(m);
+    await review.getByRole("button", { name: "Ganti deskripsi fisik" }).click();
+    await expect(review).toBeHidden();
+    await expect(identity.getByText("Late 20s, warm olive skin, wavy black hair.")).toBeVisible();
+    await expectNoHorizontalOverflow(m);
+    await expectNoAxeViolations(m);
+  });
+
   await test.step("the estimate shows before generating, and two Studies from the description are generated", async () => {
     const studies = m.getByRole("region", { name: "Gambar uji Character", exact: true });
     await studies.getByRole("button", { name: "Potret master", exact: true }).click();
