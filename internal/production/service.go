@@ -24,6 +24,7 @@ import (
 
 	"github.com/radityaaa43/platform-video/internal/catalog"
 	"github.com/radityaaa43/platform-video/internal/db"
+	"github.com/radityaaa43/platform-video/internal/prompt"
 	"github.com/radityaaa43/platform-video/internal/provider"
 	"github.com/radityaaa43/platform-video/internal/storage"
 )
@@ -82,6 +83,9 @@ type TalkingInput struct {
 	AudioTakeID   int64  `json:"audio_take_id"`
 	ImagePath     string `json:"image_path"`
 	ImageChecksum string `json:"image_sha256"`
+	// The settings production sends, so a paid provider-check run tests them.
+	Expressiveness string `json:"expressiveness"`
+	MotionPrompt   string `json:"motion_prompt"`
 }
 
 func (s *Service) EnqueueVoice(ctx context.Context, op string, p VoiceProvider, live bool, maxMicros int64, sp provider.Speech) (db.RenderJob, error) {
@@ -97,9 +101,14 @@ func (s *Service) EnqueueTalking(ctx context.Context, op string, p TalkingVideoP
 	if err != nil {
 		return db.RenderJob{}, err
 	}
-	in := TalkingInput{AudioTakeID: take.ID, ImagePath: imagePath, ImageChecksum: checksum(img)}
+	motion, err := prompt.Render("step10.talking", prompt.Inputs{})
+	if err != nil {
+		return db.RenderJob{}, err
+	}
+	in := TalkingInput{AudioTakeID: take.ID, ImagePath: imagePath, ImageChecksum: checksum(img),
+		Expressiveness: ExpressivenessHigh, MotionPrompt: motion.Text}
 	est := p.EstimateVideoMicros(provider.TalkingVideo{AudioDurationMs: take.DurationMs})
-	return s.enqueue(ctx, op, "talking_video", p.Name(), "", live, est, maxMicros, in)
+	return s.enqueue(ctx, op, "talking_video", p.Name(), provider.HeyGenEngine, live, est, maxMicros, in)
 }
 
 // approvedAudio enforces audio-first: only locked speech that passed pronunciation QC drives video.
@@ -196,7 +205,8 @@ func (s *Service) SubmitTalking(ctx context.Context, jobID int64, p TalkingVideo
 	}
 	start := time.Now()
 	id, err := p.Submit(ctx, provider.TalkingVideo{ImagePath: in.ImagePath, AudioPath: take.Uri,
-		AudioDurationMs: take.DurationMs, IdempotencyKey: job.OperationID})
+		AudioDurationMs: take.DurationMs, IdempotencyKey: job.OperationID,
+		Expressiveness: in.Expressiveness, MotionPrompt: in.MotionPrompt})
 	if err != nil {
 		return s.submitFailed(ctx, job, start, err)
 	}
