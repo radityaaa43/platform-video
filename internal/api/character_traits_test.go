@@ -59,7 +59,7 @@ func newTraitsEnv(t *testing.T, srv *httptest.Server) *env {
 const licenseNote = "Foto stok berlisensi no. 4411, izin pakai untuk riset Character."
 
 // An Editor uploads a reference photo with its licence note; Studio sends it to Claude with the Step 02 Prompt Template,
-// which asks for a new fictional adult, and the answer fills the draft's physical description. The upload and its note
+// which asks for a new fictional adult, and the answer stays on the Study until the Editor saves it. The upload and its note
 // are audited, and the extraction is a Character Study with its cost, attributed to the Brand. Without a note nothing is
 // stored, sent or charged.
 func TestEditorExtractsTraitsFromALicensedReferencePhotoIntoTheDraft(t *testing.T) {
