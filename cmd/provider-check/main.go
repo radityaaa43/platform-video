@@ -1,7 +1,7 @@
-// Command provider-check validates Voice, Voice Design (ElevenLabs), Talking Video, action (fal.ai Wan 2.2) and keyframe
-// (OpenAI Images) Providers.
+// Command provider-check validates Voice, Voice Design (ElevenLabs), Talking Video, action (fal.ai Wan 2.2), keyframe
+// (OpenAI Images) and Claude (planner, Automated QC, traits, voice prompt) Providers.
 // It uses the Fake Provider unless --live is given; live runs need --max-cost <= 5 USD
-// and stop before submit when the estimate is higher.
+// and stop before submit when the estimate is above it or above PROVIDER_MAX_CALL_USD.
 package main
 
 import (
@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -34,7 +35,10 @@ commands:
   voice    --op ID --voice-id V --text "..." [--model eleven_v3] [--lang id]
   talking  --op ID --audio-take N --image path [--wait 20m]
   poll     --op ID [--wait 20m]
-  plan     --message "..." [--variants 2]   (script planner: drafts a storyboard, saves nothing)
+  plan     --message "..." [--variants 2]   (Claude script planner: drafts a storyboard for a fictitious brief)
+  auto-qc  --frames a.jpg,b.jpg [--aspects identity,anatomy] [--transcript "..."]   (Claude Automated QC: live only, records nothing)
+  traits   --image photo.jpg [--subject woman]   (Claude, Step 02 trait extraction; live only; licensed reference photo)
+  voice-prompt --image portrait.png   (Claude, Step 04 voice prompt from a master portrait; live only)
   action   --route image_to_video|motion_transfer --image-url U [--video-url U] [--replace] [--prompt "..."]
            [--seconds 5] [--out clip.mp4] [--wait 20m]   (fal.ai Wan 2.2: saves nothing but the clip; pass URLs
            you presigned to expire within 15 minutes)
@@ -46,7 +50,8 @@ commands:
   resolve  --op ID (--external-id X | --failed [--cost-usd N]) --notes "what the vendor shows"
   report
 
-Paid calls: add --live --max-cost <USD> (at most 5). Without --live the Fake Provider is used.`
+Paid calls: add --live --max-cost <USD> (at most 5). A call estimated above it, or above PROVIDER_MAX_CALL_USD
+(default 5), is not sent. Without --live the Fake Provider is used.`
 
 func main() {
 	if len(os.Args) < 2 {
@@ -57,7 +62,7 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 	if err := run(ctx, os.Args[1], os.Args[2:]); err != nil {
-		fmt.Fprintln(os.Stderr, "error:", err)
+		fmt.Fprintln(os.Stderr, "error:", redact(err.Error()))
 		os.Exit(1)
 	}
 }
@@ -74,6 +79,7 @@ func run(ctx context.Context, cmd string, args []string) error {
 	text := fs.String("text", "", "script line")
 	fs.StringVar(text, "message", "", "core message of the Ad, for plan")
 	fs.StringVar(text, "prompt", "", "action prompt, for action")
+	fs.StringVar(text, "transcript", "", "line spoken on camera, for auto-qc")
 	route := fs.String("route", "image_to_video", "image_to_video or motion_transfer, for action")
 	imageURL := fs.String("image-url", "", "presigned URL of the keyframe, for action")
 	videoURL := fs.String("video-url", "", "presigned URL of the motion clip, for motion_transfer")
@@ -84,6 +90,9 @@ func run(ctx context.Context, cmd string, args []string) error {
 	variants := fs.Int("variants", 2, "number of Variants, for plan")
 	audioTake := fs.Int64("audio-take", 0, "audio Take ID with pronunciation QC PASS")
 	image := fs.String("image", "", "Character still (png/jpeg)")
+	frames := fs.String("frames", "", "comma-separated JPEG frames in order, for auto-qc")
+	aspects := fs.String("aspects", "", "comma-separated critical aspects, for auto-qc")
+	subject := fs.String("subject", "woman", "the Character's subject, for traits")
 	wait := fs.Duration("wait", 20*time.Minute, "how long to poll a talking video")
 	take := fs.Int64("take", 0, "Take ID")
 	aspect := fs.String("aspect", "", "QC aspect")
@@ -105,9 +114,24 @@ func run(ctx context.Context, cmd string, args []string) error {
 		capUSD = runCapUSD
 	}
 	maxMicros := usdToMicros(capUSD)
+	if *live && os.Getenv("PROVIDER_MAX_CALL_USD") != "" {
+		perCall, err := envUSDMicros("PROVIDER_MAX_CALL_USD")
+		if err != nil {
+			return err
+		}
+		maxMicros = min(maxMicros, perCall)
+	}
 
 	if cmd == "plan" { // writes nothing, so it needs no database
 		return plan(ctx, *live, maxMicros, *text, *variants)
+	}
+	switch cmd { // the other Claude commands write nothing either
+	case "auto-qc":
+		return autoQC(ctx, *live, maxMicros, strings.FieldsFunc(*frames, isComma), *aspects, *text)
+	case "traits":
+		return traits(ctx, *live, maxMicros, *image, *subject)
+	case "voice-prompt":
+		return voicePrompt(ctx, *live, maxMicros, *image)
 	}
 	if cmd == "action" { // writes only the clip, so it needs no database
 		return action(ctx, *live, maxMicros, provider.ActionVideo{Route: *route, Prompt: *text, KeyframeURI: *imageURL,
@@ -115,7 +139,7 @@ func run(ctx context.Context, cmd string, args []string) error {
 	}
 	if cmd == "keyframe" { // writes only the still, so it needs no database
 		return keyframe(ctx, *live, maxMicros, provider.Keyframe{Prompt: *text, IdempotencyKey: *op,
-			References: strings.FieldsFunc(*refs, func(r rune) bool { return r == ',' })}, cmp.Or(*out, "keyframe.png"))
+			References: strings.FieldsFunc(*refs, isComma)}, cmp.Or(*out, "keyframe.png"))
 	}
 	if cmd == "voice-design" { // writes only the preview, so it needs no database
 		return voiceDesign(ctx, *live, maxMicros, provider.VoiceDesign{Description: *description, Text: *text}, *name, cmp.Or(*out, "preview.mp3"))
@@ -147,7 +171,7 @@ func run(ctx context.Context, cmd string, args []string) error {
 		if err != nil {
 			return err
 		}
-		if err := refuseOverCap(job); err != nil {
+		if err := refuseOverCap(job, maxMicros); err != nil {
 			return err
 		}
 		job, err = svc.RunVoice(ctx, job.ID, voice)
@@ -158,7 +182,7 @@ func run(ctx context.Context, cmd string, args []string) error {
 		if err != nil {
 			return err
 		}
-		if err := refuseOverCap(job); err != nil {
+		if err := refuseOverCap(job, maxMicros); err != nil {
 			return err
 		}
 		if job, err = svc.SubmitTalking(ctx, job.ID, talking); err != nil {
@@ -206,34 +230,6 @@ func run(ctx context.Context, cmd string, args []string) error {
 	}
 }
 
-// plan asks the script planner to draft a storyboard for the core message and prints it. Only the Fake exists: a
-// live planner is added here, behind --live and the --max-cost check, and nowhere else.
-func plan(ctx context.Context, live bool, maxMicros int64, message string, variants int) error {
-	if live {
-		return errors.New("--live has no script planner adapter yet; the Fake Provider is the only one")
-	}
-	p := &provider.Fake{}
-	req := provider.ScriptRequest{CoreMessage: message, Variants: variants, Language: "id", CTA: "Beli sekarang"}
-	if est := p.EstimateScriptMicros(req); est > maxMicros {
-		return fmt.Errorf("estimate $%.4f exceeds --max-cost $%.4f; nothing was submitted", usd(est), usd(maxMicros))
-	}
-	sc, err := p.PlanScript(ctx, req)
-	if err != nil {
-		return err
-	}
-	show := func(s provider.ScriptShot) { fmt.Printf("  %-14s %2ds %s\n", s.Role, s.Seconds, s.Dialogue) }
-	for _, s := range sc.Shared {
-		show(s)
-	}
-	for i, v := range sc.Variants {
-		fmt.Printf("variant %d\n", i+1)
-		show(v.Hook)
-		show(v.CTA)
-	}
-	fmt.Printf("model=%s cost=$%.4f (%s)\n", sc.Model, usd(sc.CostMicros), sc.CostSource)
-	return nil
-}
-
 // action runs one image-to-video or Motion Transfer and writes the clip to out. Live, it calls fal.ai once, after the
 // estimate is checked against --max-cost; provider-check has no Storage, so the URLs given are sent as they are.
 func action(ctx context.Context, live bool, maxMicros int64, a provider.ActionVideo, replace bool, out string, wait time.Duration) error {
@@ -250,8 +246,8 @@ func action(ctx context.Context, live bool, maxMicros int64, a provider.ActionVi
 			Presign: func(_ context.Context, u string, _ time.Duration) (string, error) { return u, nil }}
 	}
 	est := p.EstimateActionMicros(a)
-	if est > maxMicros {
-		return fmt.Errorf("estimate $%.4f exceeds --max-cost $%.4f; nothing was submitted", usd(est), usd(maxMicros))
+	if err := overCap(est, maxMicros); err != nil {
+		return err
 	}
 	id, err := p.SubmitAction(ctx, a)
 	if errors.Is(err, provider.ErrAmbiguous) {
@@ -259,12 +255,16 @@ func action(ctx context.Context, live bool, maxMicros int64, a provider.ActionVi
 	} else if err != nil {
 		return err
 	}
-	fmt.Printf("submitted %s %s request=%s estimate=$%.4f\n", p.Name(), a.Route, id, usd(est))
+	model := "fake"
+	if f, ok := p.(*provider.Fal); ok {
+		model = f.Model(a.Route)
+	}
+	fmt.Printf("submitted %s %s model=%s request=%s estimate=$%.4f\n", p.Name(), a.Route, model, id, usd(est))
 	deadline, delay := time.Now().Add(wait), 10*time.Second
 	for {
 		st, err := p.Status(ctx, id)
 		if err != nil {
-			fmt.Fprintln(os.Stderr, "poll:", err)
+			fmt.Fprintln(os.Stderr, "poll:", redact(err.Error()))
 		}
 		switch st.State {
 		case provider.VideoCompleted:
@@ -278,7 +278,7 @@ func action(ctx context.Context, live bool, maxMicros int64, a provider.ActionVi
 			fmt.Printf("done request=%s clip=%s (%d bytes) cost=$%.4f (estimate)\n", id, out, len(clip), usd(est))
 			return nil
 		case provider.VideoFailed:
-			return fmt.Errorf("request %s failed: %s: %s", id, st.FailureCode, st.FailureMessage)
+			return fmt.Errorf("request %s failed: %s: %s", id, st.FailureCode, redact(st.FailureMessage))
 		}
 		if time.Now().Add(delay).After(deadline) {
 			return fmt.Errorf("request %s still %s after %s; check it in the dashboard", id, st.State, wait)
@@ -303,8 +303,8 @@ func keyframe(ctx context.Context, live bool, maxMicros int64, k provider.Keyfra
 	}
 	p := &provider.OpenAI{APIKey: os.Getenv("OPENAI_API_KEY"), HTTP: &http.Client{Timeout: 2 * time.Minute}}
 	est := p.EstimateKeyframeMicros(k)
-	if est > maxMicros {
-		return fmt.Errorf("estimate $%.4f exceeds --max-cost $%.4f; nothing was submitted", usd(est), usd(maxMicros))
+	if err := overCap(est, maxMicros); err != nil {
+		return err
 	}
 	still, err := p.MakeKeyframe(ctx, k)
 	if errors.Is(err, provider.ErrAmbiguous) {
@@ -334,6 +334,9 @@ func voiceDesign(ctx context.Context, live bool, maxMicros int64, d provider.Voi
 	}
 	p := &provider.ElevenLabs{APIKey: os.Getenv("ELEVENLABS_API_KEY"), HTTP: &http.Client{Timeout: 2 * time.Minute}, MicrosPerKChars: rate, MaxCallMicros: maxMicros}
 	est := p.EstimateVoiceDesignMicros(d)
+	if err := overCap(est, maxMicros); err != nil {
+		return err
+	}
 	preview, err := p.DesignVoice(ctx, d)
 	if errors.Is(err, provider.ErrAmbiguous) {
 		return fmt.Errorf("%w: ElevenLabs may have designed and charged the preview; check its usage before another run. Do not resend", err)
@@ -375,16 +378,43 @@ func providers(live bool) (production.VoiceProvider, production.TalkingVideoProv
 		return nil, nil, errors.New("--live needs ELEVENLABS_API_KEY and HEYGEN_API_KEY in .env")
 	}
 	return &provider.ElevenLabs{APIKey: keyEL, HTTP: httpc, MicrosPerKChars: voiceRate},
-		&provider.HeyGen{APIKey: keyHG, HTTP: httpc, MicrosPerSecond: videoRate}, nil
+		&provider.HeyGen{APIKey: keyHG, BaseURL: heygenURL, HTTP: httpc, MicrosPerSecond: videoRate}, nil
 }
 
-func refuseOverCap(job db.RenderJob) error {
-	if job.Status != "awaiting_budget_override" {
+// overCap refuses a call before it is sent. maxMicros is the lower of --max-cost and PROVIDER_MAX_CALL_USD.
+func overCap(est, maxMicros int64) error {
+	if est <= maxMicros {
 		return nil
 	}
-	return fmt.Errorf("estimate $%.4f exceeds --max-cost $%.4f; nothing was submitted",
-		usd(job.EstimatedCostMicros), usd(job.MaxCostMicros))
+	return fmt.Errorf("estimate $%.4f exceeds the ceiling $%.4f (the lower of --max-cost and PROVIDER_MAX_CALL_USD); nothing was submitted",
+		usd(est), usd(maxMicros))
 }
+
+// refuseOverCap also covers a job an earlier run queued under a higher ceiling.
+func refuseOverCap(job db.RenderJob, maxMicros int64) error {
+	if job.Status == "awaiting_budget_override" {
+		return overCap(job.EstimatedCostMicros, min(maxMicros, job.MaxCostMicros))
+	}
+	if job.Status == "queued" {
+		return overCap(job.EstimatedCostMicros, maxMicros)
+	}
+	return nil
+}
+
+var signedQuery = regexp.MustCompile(`(https?://[^\s"?]+)\?[^\s"]*`)
+
+// redact cuts URL queries, where signatures live, and the Provider keys from text a vendor or the HTTP client wrote.
+func redact(s string) string {
+	s = signedQuery.ReplaceAllString(s, "$1?<redacted>")
+	for _, k := range []string{"ANTHROPIC_API_KEY", "ELEVENLABS_API_KEY", "HEYGEN_API_KEY", "FAL_KEY", "OPENAI_API_KEY"} {
+		if v := os.Getenv(k); v != "" {
+			s = strings.ReplaceAll(s, v, "<redacted>")
+		}
+	}
+	return s
+}
+
+func isComma(r rune) bool { return r == ',' }
 
 // pollUntilDone polls with backoff (10s doubling to 60s) until a terminal state or the deadline.
 func pollUntilDone(ctx context.Context, svc *production.Service, q *db.Queries, job db.RenderJob, p production.TalkingVideoProvider, wait time.Duration) error {
@@ -392,7 +422,7 @@ func pollUntilDone(ctx context.Context, svc *production.Service, q *db.Queries, 
 	for {
 		var err error
 		if job, err = svc.PollTalking(ctx, job.ID, p); err != nil {
-			fmt.Fprintln(os.Stderr, "poll:", err)
+			fmt.Fprintln(os.Stderr, "poll:", redact(err.Error()))
 		}
 		if job.Status != "pending_provider" && job.Status != "processing" {
 			printJob(ctx, q, job)
@@ -415,8 +445,8 @@ func printJob(ctx context.Context, q *db.Queries, job db.RenderJob) {
 	if job.ID == 0 {
 		return
 	}
-	fmt.Printf("job %d op=%s step=%s provider=%s status=%s estimate=$%.4f", job.ID, job.OperationID,
-		job.Step, job.Provider, job.Status, usd(job.EstimatedCostMicros))
+	fmt.Printf("job %d op=%s step=%s provider=%s model=%s status=%s estimate=$%.4f", job.ID, job.OperationID,
+		job.Step, job.Provider, job.Model, job.Status, usd(job.EstimatedCostMicros))
 	if job.ActualCostMicros.Valid {
 		fmt.Printf(" actual=$%.4f (%s)", usd(job.ActualCostMicros.Int64), job.CostSource.String)
 	}
@@ -424,7 +454,7 @@ func printJob(ctx context.Context, q *db.Queries, job db.RenderJob) {
 		fmt.Printf(" external=%s", job.ExternalJobID.String)
 	}
 	if job.FailureCode.Valid {
-		fmt.Printf(" failure=%s: %s", job.FailureCode.String, job.FailureMessage.String)
+		fmt.Printf(" failure=%s: %s", job.FailureCode.String, redact(job.FailureMessage.String))
 	}
 	if t, err := q.GetTakeByRenderJob(ctx, job.ID); err == nil {
 		fmt.Printf("\ntake %d %s %dms %s", t.ID, t.Kind, t.DurationMs, t.Uri)
