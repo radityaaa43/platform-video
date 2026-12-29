@@ -161,14 +161,14 @@ test("an Account Manager builds a Voice and a Character, passes the five checks 
 
     // The portrait is optional: a draft without one shows a placeholder and says how to get one.
     await m.getByRole("button", { name: "Tambah Character" }).click();
-    await dialog.getByLabel("Nama Character").fill("Sari");
+    await dialog.getByLabel("Nama Character").fill("Laras");
     await dialog.getByRole("button", { name: "Simpan Character" }).click();
     await expect(dialog).toBeHidden();
-    const bare = m.getByRole("listitem").filter({ hasText: "Sari" });
+    const bare = m.getByRole("listitem").filter({ hasText: "Laras" });
     await expect(bare.getByText("Belum ada potret master")).toBeVisible();
     await expectNoAxeViolations(m);
     await shot(m, "character-gallery");
-    await bare.getByRole("link", { name: "Buka Sari" }).click();
+    await bare.getByRole("link", { name: "Buka Laras" }).click();
     await expect(m.getByRole("button", { name: "Unggah potret master" })).toBeVisible();
     await expectNoAxeViolations(m);
     await m.getByRole("link", { name: "Character", exact: true }).first().click();
