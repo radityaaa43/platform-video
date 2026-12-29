@@ -55,6 +55,7 @@ test("an Account Manager runs the lip-sync test, plays the clip and chooses it a
     const create = m.getByRole("dialog");
     await create.getByLabel("Nama Character").fill("Sari");
     await create.getByLabel("Potret master").setInputFiles(portrait());
+    await create.getByRole("radio", { name: "Tidak" }).check();
     await create.getByRole("button", { name: "Simpan Character" }).click();
     await expect(create).toBeHidden();
     await m.getByRole("listitem").filter({ hasText: "Sari" }).getByRole("link", { name: "Buka Sari" }).click();
