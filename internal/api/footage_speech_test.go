@@ -104,3 +104,19 @@ func TestAVoiceOverShotOnRealFootageNeedsAVoiceIDToLock(t *testing.T) {
 		t.Fatalf("lock without a voice ID: status %d, %s", st, f.other.body)
 	}
 }
+
+// A Real Footage Shot locked before its speech was made has no voice job. The next version that carries it buys the
+// speech, so its estimate says so.
+func TestAnUnheardSharedShotOnRealFootageIsEstimatedByTheLockThatBuysItsSpeech(t *testing.T) {
+	f := newIdleProductionFixture(t, nil)
+	vs := f.shotsForProduction(f.ad(f.other, "Pesan", 2), map[string]string{"demonstration": "real_footage"})
+	demo := vs[0].Shots[2].ID
+	f.lock(vs[0])
+	f.e.exec(`DELETE FROM cost_entries WHERE shot_id = $1`, demo)
+	f.e.exec(`DELETE FROM render_jobs WHERE shot_id = $1`, demo)
+
+	v, _ := f.other.storyboard(f.brandID, vs[1].ID)
+	if p := v.Plan.Shots[2]; p.RenderJobs != 1 || p.NotChargedAgain || p.EstimatedMicros == nil || *p.EstimatedMicros <= 0 {
+		t.Errorf("the unheard Shot is planned as %+v", p)
+	}
+}

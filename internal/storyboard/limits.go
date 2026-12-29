@@ -21,7 +21,7 @@ type ShotProduction struct {
 	RegenerationEstimateMicros int64
 }
 
-// shotProductions fills the Generation Limit state of each Shot that makes something here (Real Footage does not).
+// shotProductions fills the Generation Limit state of each Shot that makes something here (on Real Footage, only speech to buy again).
 func (s *Service) shotProductions(ctx context.Context, q *db.Queries, brandID, versionID int64, shots []Shot, jobs []RenderJob, takes []Take) ([]ShotProduction, error) {
 	m, err := mandate.InForce(ctx, q, brandID)
 	if err != nil {

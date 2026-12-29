@@ -71,8 +71,17 @@ func (s *Service) plan(ctx context.Context, q *db.Queries, v VersionView) (Plan,
 	for i, sh := range v.Shots {
 		p := PlanShot{ShotID: sh.ID, Position: sh.Position}
 		var micros int64
-		if p.NotChargedAgain = slices.Contains(charged, sh.ID); !p.NotChargedAgain {
-			steps := production.PlanFor(sh.ProductionRoute, sh.AudioMode)
+		steps := production.PlanFor(sh.ProductionRoute, sh.AudioMode)
+		p.NotChargedAgain = slices.Contains(charged, sh.ID)
+		if p.NotChargedAgain && steps.Voice && steps.Keyframes == 0 {
+			// A Real Footage Shot locked before its speech was made (#297) has no voice job yet: this lock buys it.
+			c, err := q.CountShotAttempts(ctx, db.CountShotAttemptsParams{ShotID: pgtype.Int8{Int64: sh.ID, Valid: true}, Steps: []string{production.StepVoice}})
+			if err != nil {
+				return Plan{}, err
+			}
+			p.NotChargedAgain = c.Attempts > 0
+		}
+		if !p.NotChargedAgain {
 			p.RenderJobs = steps.Jobs()
 			micros = steps.Micros(s.estimator(), int(sh.DurationSeconds))
 		}
