@@ -319,6 +319,12 @@ func toStudiesJSON(s catalog.Studies) map[string]any {
 	if s.LipSyncEstimateMicros != nil {
 		body["lipSyncEstimateMicros"] = *s.LipSyncEstimateMicros
 	}
+	if s.VoiceDescriptionEstimateMicros != nil {
+		body["voiceDescriptionEstimateMicros"] = *s.VoiceDescriptionEstimateMicros
+	}
+	if s.VoiceDesignEstimateMicrosPerKChar != nil {
+		body["voiceDesignEstimateMicrosPerKChar"] = *s.VoiceDesignEstimateMicrosPerKChar
+	}
 	return body
 }
 

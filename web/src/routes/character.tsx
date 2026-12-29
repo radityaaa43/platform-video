@@ -253,7 +253,7 @@ export function CharacterPage() {
 
       {studies ? (
         <div id="desain-suara" className="scroll-mt-20">
-          <VoiceStudyPanel studies={studies.studies} base={base} editable={editable} hasMaster={Boolean(v.master)} characterName={character.name} hidden={hidden} />
+          <VoiceStudyPanel studies={studies.studies} descriptionEstimate={studies.voiceDescriptionEstimateMicros} designEstimatePerKChar={studies.voiceDesignEstimateMicrosPerKChar} base={base} editable={editable} hasMaster={Boolean(v.master)} characterName={character.name} hidden={hidden} />
         </div>
       ) : null}
 

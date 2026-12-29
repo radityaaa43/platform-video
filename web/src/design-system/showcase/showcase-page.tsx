@@ -581,6 +581,13 @@ function ThemePanel({ theme, label }: { theme: "light" | "dark"; label: string }
             { label: "Tenggat", value: "31 Januari 2027" },
           ]}
         />
+        <DetailList
+          stacked
+          items={[
+            { label: "Prompt", value: "Potret studio, cahaya lembut.\nLatar polos." },
+            { label: "Model", value: "contoh-model" },
+          ]}
+        />
       </Section>
 
       <Section title="DurationTimeline">

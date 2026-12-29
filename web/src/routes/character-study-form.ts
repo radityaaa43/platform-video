@@ -1,6 +1,7 @@
 import { redirect } from "react-router";
 
 import { api } from "@/api/client";
+import { money } from "@/lib/format";
 import { errorMessage } from "@/messages";
 import { versionRoute, type VersionPath } from "@/routes/character-path";
 import type { FormResult } from "@/routes/library-dialog";
@@ -110,3 +111,17 @@ export async function saveStudyVoice(path: VersionPath, form: FormData): Promise
   if (response.status === 401) throw redirect("/login");
   return error ? { error: errorMessage(error.error) } : { ok: true };
 }
+
+/** What one and the most Studies of one action are expected to cost (ADR-0013, information only). */
+export const estimateText = (micros: number, noun: string) => `Perkiraan biaya ${money(micros)} per ${noun}, ${money(micros * maxStudies)} untuk ${maxStudies} ${noun}.`;
+
+/** One voice preview's estimate from the API's rate: a design is priced by its preview text, rounded up as the Estimator does. */
+export const voiceDesignEstimate = (perKChar: number, previewText: string) => Math.ceil(([...previewText.trim()].length * perKChar) / 1000);
+
+/** How a Study was made: what its record holds of the prompt, model and settings. */
+export const studyDetails = (s: { prompt: string; model: string; settings: string }) =>
+  [
+    { label: "Prompt", value: s.prompt },
+    { label: "Model", value: s.model },
+    { label: "Pengaturan", value: s.settings },
+  ].filter((item) => item.value);

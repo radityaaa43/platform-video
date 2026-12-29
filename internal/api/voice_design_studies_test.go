@@ -31,6 +31,15 @@ func TestEditorDesignsAVoiceFromTheMasterPortraitAndSavesIt(t *testing.T) {
 	}
 	path := versionPath(brandID, c.ID, 1)
 
+	// Both voice dialogs get their estimate before any action: a description per call, a design per 1,000 preview characters.
+	if s, _ := editor.studies(path); s.VoiceDescriptionEstimateMicros == nil || *s.VoiceDescriptionEstimateMicros != 10_000 ||
+		s.VoiceDesignEstimateMicrosPerKChar == nil || *s.VoiceDesignEstimateMicrosPerKChar != 80_000 {
+		t.Fatalf("voice estimates %+v", s)
+	}
+	if _, st := viewer.studies(path); st != http.StatusForbidden || strings.Contains(string(viewer.body), "Estimate") {
+		t.Errorf("client viewer: status %d, %s", st, viewer.body)
+	}
+
 	if _, st := editor.generateStudies(path, "voice_description", 1); st != http.StatusCreated {
 		t.Fatalf("voice description: status %d, %s", st, editor.body)
 	}

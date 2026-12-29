@@ -34,6 +34,9 @@ var ErrStudySaved = errors.New("character study already saved")
 type StudyQueue interface {
 	StudyEstimateMicros() int64
 	LipSyncEstimateMicros() int64 // one lip-sync Study: its speech and its talking video
+	// VoiceStudyEstimates are one voice description, and a voice design per 1,000 characters of preview text; nil for a
+	// Study the set Providers cannot make.
+	VoiceStudyEstimates() (description, designPerKChar *int64)
 	QueueStudy(ctx context.Context, tx pgx.Tx, s StudyRequest) (renderJobID int64, err error)
 	CreateVoice(ctx context.Context, name, description, generatedVoiceID string) (voiceID string, err error)
 }
@@ -105,12 +108,15 @@ type Study struct {
 	CreatedAt       time.Time
 }
 
-// Studies are a Character Version's Studies, newest first, and the estimates of one more image Study and of one more
-// lip-sync Study. Both are nil when no queue is set.
+// Studies are a Character Version's Studies, newest first, and the estimates of one more image, lip-sync, voice
+// description and (per 1,000 preview characters) voice design Study. All are nil when no queue is set.
 type Studies struct {
 	EstimateMicros        *int64
 	LipSyncEstimateMicros *int64
 	Studies               []Study
+
+	VoiceDescriptionEstimateMicros    *int64
+	VoiceDesignEstimateMicrosPerKChar *int64
 }
 
 // studySource is how a Study is generated and what choosing it makes of it: a master portrait, an angle reference with
@@ -189,6 +195,7 @@ func (s *Service) studies(ctx context.Context, q *db.Queries, owner Owner, chara
 	if s.Studies != nil {
 		e, l := s.Studies.StudyEstimateMicros(), s.Studies.LipSyncEstimateMicros()
 		out.EstimateMicros, out.LipSyncEstimateMicros = &e, &l
+		out.VoiceDescriptionEstimateMicros, out.VoiceDesignEstimateMicrosPerKChar = s.Studies.VoiceStudyEstimates()
 	}
 	for _, r := range rows {
 		st := Study{ID: r.ID, Source: sourceOf(r.Source, r.TemplateID), Status: "pending", TemplateID: r.TemplateID, TemplateVersion: int(r.TemplateVersion), Model: r.Model,
