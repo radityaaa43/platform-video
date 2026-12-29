@@ -29,14 +29,18 @@ func (Manual) Status(_ context.Context, _, operationID string) (instagram.PostSt
 	return instagram.PostStatus{Found: true, Ref: "manual-upload-" + operationID}, nil
 }
 
-// WriteUploadPackage writes the upload-ready package as a zip: the video, the caption, and the instructions with the cover frame,
-// the AI label and the reminder to record proof. The instructions are product copy for the Publisher, so they are Indonesian.
-func WriteUploadPackage(w io.Writer, video io.Reader, caption string, coverMs int) error {
+// WriteUploadPackage writes the upload-ready package as a zip: the video, the caption, its SRT subtitles (nil when the video has
+// none), and the instructions with the cover frame, the AI label and the reminder to record proof. The instructions are product
+// copy for the Publisher, so they are Indonesian.
+func WriteUploadPackage(w io.Writer, video, srt io.Reader, caption string, coverMs int) error {
 	zw := zip.NewWriter(w)
 	for _, e := range []struct {
 		name string
 		body io.Reader
-	}{{"video.mp4", video}, {"caption.txt", strings.NewReader(caption)}, {"instructions.txt", strings.NewReader(instructions(coverMs))}} {
+	}{{"video.mp4", video}, {"caption.txt", strings.NewReader(caption)}, {"video.srt", srt}, {"instructions.txt", strings.NewReader(instructions(coverMs, srt != nil))}} {
+		if e.body == nil {
+			continue
+		}
 		f, err := zw.Create(e.name)
 		if err != nil {
 			return err
@@ -48,10 +52,14 @@ func WriteUploadPackage(w io.Writer, video io.Reader, caption string, coverMs in
 	return zw.Close()
 }
 
-func instructions(coverMs int) string {
+func instructions(coverMs int, hasSRT bool) string {
 	cover := "bingkai pertama video"
 	if coverMs > 0 {
 		cover = "bingkai pada detik " + strings.Replace(strconv.FormatFloat(float64(coverMs)/1000, 'f', -1, 64), ".", ",", 1)
+	}
+	subtitles := ""
+	if hasSRT {
+		subtitles = "\n6. Subtitel: bila TikTok meminta berkas teks, unggah video.srt."
 	}
 	return fmt.Sprintf(`Paket posting TikTok untuk diunggah manual
 
@@ -59,6 +67,6 @@ func instructions(coverMs int) string {
 2. Tempel isi caption.txt sebagai keterangan tanpa mengubahnya.
 3. Sampul: pilih %s.
 4. Label: aktifkan "Konten buatan AI" (AI-generated content) sebelum memposting.
-5. Pengingat: setelah diposting, catat tautan dan waktu posting di halaman Publikasi. Postingan baru dianggap tayang setelah bukti dicatat.
-`, cover)
+5. Pengingat: setelah diposting, catat tautan dan waktu posting di halaman Publikasi. Postingan baru dianggap tayang setelah bukti dicatat.%s
+`, cover, subtitles)
 }

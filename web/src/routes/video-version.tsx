@@ -78,6 +78,16 @@ function AssemblyFailure({ versionId, brandId, failure, canRetry, takeName }: { 
   );
 }
 
+/** The subtitle files of a Video Version, named like its MP4: only the ones it has, none once the media is Purged. */
+export function subtitleDownloads(base: string, v: Video["versions"][number]) {
+  if (v.purgeState !== "available") return [];
+  const file = `video-version-${v.id}`;
+  return [
+    ...(v.srtUrl ? [{ label: "SRT", href: v.srtUrl, file: `${file}.srt` }] : []),
+    ...(v.manifest ? [{ label: "WebVTT", href: `${base}/subtitles`, file: `${file}.vtt` }] : []), // an External Finish has no sidecar
+  ];
+}
+
 /**
  * The Video Versions auto-assembled from a locked version's Selected Takes: a player, what the video is made of, and its
  * download. Every change of a Selected Take makes a new version; the earlier ones stay and can be picked and played.
@@ -142,6 +152,12 @@ export function VideoVersionSection({ brandId, versionId, video, production, sho
                       Unduh MP4
                     </a>
                   )}
+                  {subtitleDownloads(base, current).map((d) => (
+                    <a key={d.label} href={d.href} download={d.file} className={cn(buttonVariants({ variant: "outline" }), "max-md:h-11")}>
+                      <DownloadIcon aria-hidden="true" />
+                      Unduh {d.label}
+                    </a>
+                  ))}
                   {agencyRole === "agency_admin" && current.purgeState !== "purged" ? <PurgeVideoVersion key={current.id} brandId={brandId} videoVersionId={current.id} /> : null}
                 </div>
               </div>

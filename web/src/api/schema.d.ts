@@ -5612,6 +5612,8 @@ export interface components {
             purgeDeadline?: string;
             /** @description The Video Version's poster (a JPEG frame), under the same policy as its stream. Absent when it has none: an older Video Version, or a failed extraction. */
             posterUrl?: string;
+            /** @description The SRT subtitles as an attachment, under the same policy as the stream. Absent when it has none: an External Finish, a video without dialogue, or a Video Version made before SRT. */
+            srtUrl?: string;
         };
         /**
          * @description Anything but available: the file is gone or going (410 media_purged), so it is not played, previewed or downloaded.
