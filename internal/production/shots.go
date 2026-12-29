@@ -189,7 +189,7 @@ type ActionInput struct {
 	RenderLog
 }
 
-// RenderLog is what a keyframe or action job input records beside its rendered prompt, for the SOP's render log: the
+// RenderLog is what a keyframe, action or talking job input records beside its rendered prompt, for the SOP's render log: the
 // Prompt Template and its version, the model pin and its settings, and the files sent with their checksums.
 type RenderLog struct {
 	TemplateID      string      `json:"template_id"`

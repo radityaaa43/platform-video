@@ -735,7 +735,7 @@ func TestATalkingJobWithoutTheLockedAudioOfItsShotIsRefused(t *testing.T) {
 	if n := f.talking.Calls() - calls; n != 1 {
 		t.Errorf("%d talking submits for a job queued before the render log", n)
 	}
-	if n := f.e.count(`SELECT count(*) FROM cost_entries WHERE render_job_id = $1 AND actual_cost_micros > 0`, id); n != 1 {
+	if n := f.e.count(`SELECT count(*) FROM cost_entries WHERE render_job_id = $1 AND actual_micros > 0`, id); n != 1 {
 		t.Errorf("%d charges for a job queued before the render log, want 1", n)
 	}
 }
