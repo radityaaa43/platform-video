@@ -20,3 +20,6 @@ FROM brand_music_tracks
 WHERE brand_id = @brand_id AND purge_state = 'available' AND valid_from <= @at::timestamptz AND @at::timestamptz < valid_until
 ORDER BY id DESC
 LIMIT 1;
+
+-- name: GetMusicTrackPeriod :one
+SELECT valid_from, valid_until FROM brand_music_tracks WHERE id = @id AND brand_id = @brand_id;

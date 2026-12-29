@@ -2,6 +2,7 @@ package publication
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -31,6 +32,7 @@ const (
 	ReasonClaim      = "claim_revoked"
 	ReasonApproval   = "approval_withdrawn"
 	ReasonQC         = "qc_failed"
+	ReasonMusic      = "music_license_expired"
 	ReasonAccount    = "account_unavailable" // a hold reason (a live post does not depend on the token), and why Auto Publication skipped an account
 )
 
@@ -41,6 +43,8 @@ var (
 	ErrVideoPurged = errors.New("video version has been purged")
 	// ErrAfterPurgeDeadline: the time is after the Purge Deadline of the package's Video Version, so its Post would outlive the file.
 	ErrAfterPurgeDeadline = errors.New("schedule is after the purge deadline")
+	// ErrMusicLicense: the licence of the music in the package's video does not cover the publish time.
+	ErrMusicLicense = errors.New("music licence does not cover the publish time")
 	// ErrAlreadyScheduled: the package version has a live Publication Intent (scheduled, upload_ready, sent, published or uncertain).
 	ErrAlreadyScheduled = errors.New("publication package is already scheduled")
 	// ErrNotRetryable: only an uncertain or failed intent is retried, and only an open Takedown Task is closed.
@@ -234,6 +238,11 @@ func (s *Service) checkSchedule(ctx context.Context, q *db.Queries, brandID, ver
 		return c, ErrNotApproved
 	case !s.deliverable(c):
 		return c, ErrNotConnected
+	}
+	if ok, err := musicLicensed(ctx, q, brandID, c.VideoManifest, at); err != nil {
+		return c, err
+	} else if !ok {
+		return c, ErrMusicLicense
 	}
 	firstLive, err := q.GetVideoVersionFirstLive(ctx, db.GetVideoVersionFirstLiveParams{VideoVersionID: c.VideoVersionID, BrandID: brandID})
 	if err != nil {
@@ -580,9 +589,31 @@ func (s *Service) OpenPurgeTakedownTask(ctx context.Context, actor access.Actor,
 	return id, err
 }
 
+// musicLicensed reports whether the licence of the music in a Video Version covers at. The track's stored period decides, and
+// the manifest's only when the track is gone. A video whose manifest names no music (an external one too) has none to cover.
+func musicLicensed(ctx context.Context, q *db.Queries, brandID int64, manifest []byte, at time.Time) (bool, error) {
+	var m struct {
+		Music *struct {
+			TrackID               int64
+			ValidFrom, ValidUntil time.Time
+		}
+	}
+	if err := json.Unmarshal(manifest, &m); err != nil || m.Music == nil {
+		return err == nil, err
+	}
+	from, until := m.Music.ValidFrom, m.Music.ValidUntil
+	track, err := q.GetMusicTrackPeriod(ctx, db.GetMusicTrackPeriodParams{ID: m.Music.TrackID, BrandID: brandID})
+	if err == nil {
+		from, until = track.ValidFrom.Time, track.ValidUntil.Time
+	} else if !errors.Is(err, pgx.ErrNoRows) {
+		return false, err
+	}
+	return !at.Before(from) && at.Before(until), nil
+}
+
 // revalidate says why a package version must not go out, or stay out, at the given time: an empty list means every dependency
 // still holds. It re-reads the Approval, the Final Video QC result, the Approved Claims the video says and the Usage Grants of
-// the Agency Character and Voice it shows, and, for a send, the account. It runs as the system: no person is authorized.
+// the Agency Character and Voice it shows, the licence of its music, and, for a send, the account. It runs as the system: no person is authorized.
 func (s *Service) revalidate(ctx context.Context, q *db.Queries, brandID, versionID int64, at time.Time, forSend bool) (reasons []string, c db.GetVersionPublishContextRow, err error) {
 	if c, err = q.GetVersionPublishContext(ctx, db.GetVersionPublishContextParams{VersionID: versionID, BrandID: brandID}); err != nil {
 		return nil, c, err
@@ -613,6 +644,11 @@ func (s *Service) revalidate(ctx context.Context, q *db.Queries, brandID, versio
 	}
 	if lapsed > 0 {
 		reasons = append(reasons, ReasonUsageGrant)
+	}
+	if ok, err := musicLicensed(ctx, q, brandID, c.VideoManifest, at); err != nil {
+		return nil, c, err
+	} else if !ok {
+		reasons = append(reasons, ReasonMusic)
 	}
 	if forSend && c.Mode == "api" && (!c.TokenExpiresAt.Valid || !c.TokenExpiresAt.Time.After(at)) { // a manual account has no token
 		reasons = append(reasons, ReasonAccount)

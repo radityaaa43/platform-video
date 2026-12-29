@@ -1128,7 +1128,7 @@ export interface paths {
          *     the publish worker acts on (400 invalid_input for a time that is not in the future, a zone that is not an IANA name or a
          *     local time that is not "YYYY-MM-DDTHH:MM"). The version must be submitted (409 package_not_submitted) and approved, or
          *     need no Approval (409 package_not_approved), and its account must be an Instagram account connected through the API or a
-         *     manual TikTok account (409 not_connected); a due TikTok intent becomes upload_ready, not sent. A time after the Video Version's Purge Deadline (7 days after its first Post went live) is refused (409 after_purge_deadline), and a Purged Video Version too (409 video_version_purged). A version has one live intent at a time (409 already_scheduled); one that is held, failed or cancelled leaves
+         *     manual TikTok account (409 not_connected); a due TikTok intent becomes upload_ready, not sent. A time after the Video Version's Purge Deadline (7 days after its first Post went live) is refused (409 after_purge_deadline), as is a time the licence of the music in the video does not cover (409 music_license_expired), and a Purged Video Version too (409 video_version_purged). A version has one live intent at a time (409 already_scheduled); one that is held, failed or cancelled leaves
          *     room for a new intent. The worker revalidates just before sending. Account Manager and Publisher only. Records
          *     publication_intent.scheduled. Needs X-CSRF-Token.
          */
@@ -3525,7 +3525,7 @@ export interface components {
             /** @description Why the intent was not sent. */
             holds: {
                 /** @enum {string} */
-                reason: "usage_grant_expired" | "claim_revoked" | "approval_withdrawn" | "qc_failed" | "account_unavailable" | "media_purged";
+                reason: "usage_grant_expired" | "claim_revoked" | "approval_withdrawn" | "qc_failed" | "account_unavailable" | "media_purged" | "music_license_expired";
                 /** Format: date-time */
                 createdAt: string;
             }[];

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { auditActionLabel, auditDetail, qcAspectLabel, refusal } from "@/messages";
+import { auditActionLabel, auditDetail, holdReason, qcAspectLabel, refusal } from "@/messages";
 
 // Every action the API records today (internal/**: audit.Record and the identity audit helper).
 const recordedActions = [
@@ -84,5 +84,12 @@ describe("refusal", () => {
 
   it("leaves a valid field alone when the server, the connection or the access failed", () => {
     for (const code of ["internal_error", "connection_lost", "forbidden", "not_found", undefined]) expect(refusal(code, "name")).not.toHaveProperty("field");
+  });
+});
+
+describe("hold reasons", () => {
+  it("says a lapsed music licence in Indonesian", () => {
+    expect(holdReason("music_license_expired")).toBe("Lisensi musik tidak berlaku");
+    expect(refusal("music_license_expired", "localTime").error).toContain("Lisensi musik");
   });
 });

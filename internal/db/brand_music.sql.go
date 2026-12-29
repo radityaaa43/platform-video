@@ -50,6 +50,27 @@ func (q *Queries) GetAssemblyMusic(ctx context.Context, arg GetAssemblyMusicPara
 	return i, err
 }
 
+const getMusicTrackPeriod = `-- name: GetMusicTrackPeriod :one
+SELECT valid_from, valid_until FROM brand_music_tracks WHERE id = $1 AND brand_id = $2
+`
+
+type GetMusicTrackPeriodParams struct {
+	ID      int64
+	BrandID int64
+}
+
+type GetMusicTrackPeriodRow struct {
+	ValidFrom  pgtype.Timestamptz
+	ValidUntil pgtype.Timestamptz
+}
+
+func (q *Queries) GetMusicTrackPeriod(ctx context.Context, arg GetMusicTrackPeriodParams) (GetMusicTrackPeriodRow, error) {
+	row := q.db.QueryRow(ctx, getMusicTrackPeriod, arg.ID, arg.BrandID)
+	var i GetMusicTrackPeriodRow
+	err := row.Scan(&i.ValidFrom, &i.ValidUntil)
+	return i, err
+}
+
 const insertMusicTrack = `-- name: InsertMusicTrack :one
 
 INSERT INTO brand_music_tracks (brand_id, object_key, original_filename, content_type, size_bytes, sha256, license_note, valid_from, valid_until, created_by)
