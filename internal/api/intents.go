@@ -2,6 +2,7 @@ package api
 
 import (
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 
@@ -138,7 +139,7 @@ func (s *server) sweepLive(r *http.Request) {
 	}
 }
 
-// downloadUploadPackage streams the upload-ready package of a manual channel (video, caption, instructions) as a zip. The policy and
+// downloadUploadPackage streams the upload-ready package of a manual channel (video, caption, SRT, instructions) as a zip. The policy and
 // revalidation run on every call.
 func (s *server) downloadUploadPackage(w http.ResponseWriter, r *http.Request) {
 	p, err := s.pub.UploadPackage(r.Context(), actor(r), brandID(r), pathID(r, "intentID"))
@@ -148,9 +149,19 @@ func (s *server) downloadUploadPackage(w http.ResponseWriter, r *http.Request) {
 	}
 	body := s.video.OpenFile(r.Context(), p.Video.Uri, p.Video.SizeBytes)
 	defer body.Close()
+	var srt io.Reader // stays a nil interface when the video has no SRT
+	if p.Video.SrtUri != "" {
+		f, _, err := s.video.OpenSidecar(r.Context(), p.Video.SrtUri) // before the headers, so a failure is still an answer
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		defer f.Close()
+		srt = f
+	}
 	w.Header().Set("Content-Type", "application/zip")
 	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="paket-posting-%d.zip"`, pathID(r, "intentID")))
-	if err := tiktok.WriteUploadPackage(w, body, p.Caption, p.CoverMs); err != nil {
+	if err := tiktok.WriteUploadPackage(w, body, srt, p.Caption, p.CoverMs); err != nil {
 		slog.ErrorContext(r.Context(), "writing an upload package", "intent_id", pathID(r, "intentID"), "error", err) // the answer has begun: it cannot change
 	}
 }

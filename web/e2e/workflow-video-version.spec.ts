@@ -155,6 +155,10 @@ test("the last Selected Take starts the assembly by itself; the Video Version pl
   expect((await ranged.body()).subarray(4, 8).toString()).toBe("ftyp");
   const [download] = await Promise.all([e.waitForEvent("download"), section(e).getByRole("link", { name: "Unduh MP4" }).click()]);
   expect(download.suggestedFilename()).toMatch(/^video-version-\d+\.mp4$/);
+  for (const kind of ["SRT", "WebVTT"]) {
+    const [subtitles] = await Promise.all([e.waitForEvent("download"), section(e).getByRole("link", { name: `Unduh ${kind}` }).click()]);
+    expect(subtitles.suggestedFilename()).toMatch(kind === "SRT" ? /^video-version-\d+\.srt$/ : /^video-version-\d+\.vtt$/);
+  }
 });
 
 test("choosing another Selected Take makes version 2 and keeps version 1 playable", async ({ browser }) => {

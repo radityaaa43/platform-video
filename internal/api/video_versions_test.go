@@ -31,6 +31,7 @@ type videoVersionJSON struct {
 	Manifest   assembly.Manifest
 	Origin     string `json:"origin"`
 	PosterURL  string `json:"posterUrl"`
+	SRTURL     string `json:"srtUrl"`
 	PurgeState string `json:"purgeState"`
 	PurgedAt   string `json:"purgedAt"`
 	PurgedBy   string `json:"purgedBy"`
@@ -302,6 +303,16 @@ func TestAssemblyStartsByItselfWhenTheLastSelectedTakeIsSetAndTheVideoIsTheMaste
 	}
 	if v, s := timings(vtt), timings(srt); len(s) != m.Subtitles.Cues || !slices.Equal(v, s) {
 		t.Errorf("SRT cues %q, WebVTT cues %q, manifest %d", s, v, m.Subtitles.Cues)
+	}
+	// The API names the SRT only for a Video Version that has one, so a screen never offers a broken link.
+	if got := f.video(f.other, f.vs[0].ID).Video.Versions[0].SRTURL; got != path+"/subtitles.srt" {
+		t.Errorf("srtUrl %q", got)
+	}
+	if _, err := f.e.pool.Exec(t.Context(), `UPDATE video_versions SET srt_uri = '' WHERE id = $1`, vv.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.video(f.other, f.vs[0].ID).Video.Versions[0].SRTURL; got != "" {
+		t.Errorf("srtUrl of a video from before SRT: %q", got)
 	}
 	req := f.other.send("GET", path+"/stream", "", nil, map[string]string{"Range": "bytes=0-99"}, nil)
 	if req != http.StatusPartialContent || len(f.other.body) != 100 {

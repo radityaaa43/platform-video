@@ -42,7 +42,7 @@ FROM video_versions WHERE storyboard_version_id = @version_id
 RETURNING id, version, created_at;
 
 -- name: ListVideoVersions :many
-SELECT v.id, v.version, v.origin, v.selection_key, v.checksum, v.size_bytes, v.duration_ms, v.manifest, v.created_at, v.poster_uri,
+SELECT v.id, v.version, v.origin, v.selection_key, v.checksum, v.size_bytes, v.duration_ms, v.manifest, v.created_at, v.poster_uri, v.srt_uri,
        v.purge_state, v.purged_at, COALESCE(u.email, '')::text AS purged_by,
        (SELECT min(i.published_at) FROM publication_intents i JOIN publication_packages p ON p.id = i.package_id AND p.brand_id = i.brand_id
         WHERE p.video_version_id = v.id AND p.brand_id = v.brand_id AND i.status = 'published')::timestamptz AS first_live_at,

@@ -381,7 +381,7 @@ func (q *Queries) ListVersionSKUIDs(ctx context.Context, arg ListVersionSKUIDsPa
 }
 
 const listVideoVersions = `-- name: ListVideoVersions :many
-SELECT v.id, v.version, v.origin, v.selection_key, v.checksum, v.size_bytes, v.duration_ms, v.manifest, v.created_at, v.poster_uri,
+SELECT v.id, v.version, v.origin, v.selection_key, v.checksum, v.size_bytes, v.duration_ms, v.manifest, v.created_at, v.poster_uri, v.srt_uri,
        v.purge_state, v.purged_at, COALESCE(u.email, '')::text AS purged_by,
        (SELECT min(i.published_at) FROM publication_intents i JOIN publication_packages p ON p.id = i.package_id AND p.brand_id = i.brand_id
         WHERE p.video_version_id = v.id AND p.brand_id = v.brand_id AND i.status = 'published')::timestamptz AS first_live_at,
@@ -408,6 +408,7 @@ type ListVideoVersionsRow struct {
 	Manifest     []byte
 	CreatedAt    pgtype.Timestamptz
 	PosterUri    string
+	SrtUri       string
 	PurgeState   string
 	PurgedAt     pgtype.Timestamptz
 	PurgedBy     string
@@ -435,6 +436,7 @@ func (q *Queries) ListVideoVersions(ctx context.Context, arg ListVideoVersionsPa
 			&i.Manifest,
 			&i.CreatedAt,
 			&i.PosterUri,
+			&i.SrtUri,
 			&i.PurgeState,
 			&i.PurgedAt,
 			&i.PurgedBy,

@@ -243,7 +243,7 @@ func (q *Queries) GetPackageCaptionContext(ctx context.Context, arg GetPackageCa
 }
 
 const getPackageVideo = `-- name: GetPackageVideo :one
-SELECT vv.uri, vv.subtitles_uri, vv.size_bytes, vv.purge_state
+SELECT vv.uri, vv.subtitles_uri, vv.srt_uri, vv.size_bytes, vv.purge_state
 FROM publication_packages p JOIN video_versions vv ON vv.id = p.video_version_id AND vv.brand_id = p.brand_id
 WHERE p.id = $1 AND p.brand_id = $2
 `
@@ -256,6 +256,7 @@ type GetPackageVideoParams struct {
 type GetPackageVideoRow struct {
 	Uri          string
 	SubtitlesUri string
+	SrtUri       string
 	SizeBytes    int64
 	PurgeState   string
 }
@@ -267,6 +268,7 @@ func (q *Queries) GetPackageVideo(ctx context.Context, arg GetPackageVideoParams
 	err := row.Scan(
 		&i.Uri,
 		&i.SubtitlesUri,
+		&i.SrtUri,
 		&i.SizeBytes,
 		&i.PurgeState,
 	)

@@ -37,6 +37,26 @@ func (b *browser) recordProof(brandID, intentID int64, link, at string) (intentJ
 	return i, st
 }
 
+// unzip reads an upload package into its files.
+func unzip(t *testing.T, body string) map[string]string {
+	t.Helper()
+	zr, err := zip.NewReader(strings.NewReader(body), int64(len(body)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := map[string]string{}
+	for _, zf := range zr.File {
+		rc, err := zf.Open()
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, _ := io.ReadAll(rc)
+		rc.Close()
+		files[zf.Name] = string(b)
+	}
+	return files
+}
+
 // tiktokScheduled approves the Variant's TikTok package and schedules it at sendTime.
 func (f *publishFixture) tiktokScheduled(v versionJSON) intentJSON {
 	f.e.t.Helper()
@@ -97,25 +117,27 @@ func TestTikTokDueIntentBecomesUploadReadyAndOnlyManualProofPublishesIt(t *testi
 	if st := f.publisher.uploadPackage(f.brandID, i.ID); st != http.StatusOK || f.publisher.header.Get("Content-Type") != "application/zip" {
 		t.Fatalf("download: status %d, %s", st, f.publisher.header.Get("Content-Type"))
 	}
-	zr, err := zip.NewReader(strings.NewReader(f.publisher.body), int64(len(f.publisher.body)))
-	if err != nil {
-		t.Fatal(err)
-	}
-	files := map[string]string{}
-	for _, zf := range zr.File {
-		rc, err := zf.Open()
-		if err != nil {
-			t.Fatal(err)
-		}
-		b, _ := io.ReadAll(rc)
-		rc.Close()
-		files[zf.Name] = string(b)
-	}
+	files := unzip(t, f.publisher.body)
 	if len(files["video.mp4"]) == 0 || files["caption.txt"] != "Serum lembap. "+claimText {
 		t.Errorf("package files: video %d bytes, caption %q", len(files["video.mp4"]), files["caption.txt"])
 	}
-	if !strings.Contains(files["instructions.txt"], "AI") || !strings.Contains(files["instructions.txt"], "1,5") || len(files) != 3 {
+	if !strings.Contains(files["instructions.txt"], "AI") || !strings.Contains(files["instructions.txt"], "1,5") || len(files) != 4 {
 		t.Errorf("instructions (label and cover) are missing: %v", files["instructions.txt"])
+	}
+	// The SRT of the Video Version is in the package and the instructions name it.
+	if st, srt := f.get(f.publisher, fmt.Sprintf("/api/v1/brands/%d/video-versions/%d/subtitles.srt", f.brandID, f.e.count(`SELECT video_version_id FROM publication_packages WHERE id = $1`, i.PackageID))); st != http.StatusOK ||
+		files["video.srt"] != string(srt) || !strings.Contains(files["instructions.txt"], "video.srt") {
+		t.Errorf("SRT: status %d, in the package %q, instructions %q", st, files["video.srt"], files["instructions.txt"])
+	}
+	// A Video Version from before the SRT existed still makes a package, without the file or a word about it.
+	if _, err := f.e.pool.Exec(t.Context(), `UPDATE video_versions SET srt_uri = ''`); err != nil {
+		t.Fatal(err)
+	}
+	if st := f.publisher.uploadPackage(f.brandID, i.ID); st != http.StatusOK {
+		t.Fatalf("download without an SRT: status %d, %s", st, f.publisher.body)
+	}
+	if old := unzip(t, f.publisher.body); len(old) != 3 || len(old["video.mp4"]) == 0 || strings.Contains(old["instructions.txt"], "srt") {
+		t.Errorf("package without an SRT: %d files, instructions %q", len(old), old["instructions.txt"])
 	}
 	if st := f.manager.uploadPackage(f.brandID, i.ID); st != http.StatusOK {
 		t.Errorf("Account Manager downloads: status %d", st)

@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 
@@ -101,6 +102,9 @@ func videoVersionJSON(brandID int64, v assembly.VideoVersion) map[string]any {
 	}
 	if v.HasPoster && v.PurgeState == "available" {
 		out["posterUrl"] = posterURL("video-versions", brandID, v.ID)
+	}
+	if v.HasSRT && v.PurgeState == "available" {
+		out["srtUrl"] = fmt.Sprintf("/api/v1/brands/%d/video-versions/%d/subtitles.srt", brandID, v.ID)
 	}
 	out["purgeState"] = v.PurgeState
 	if v.PurgedAt != nil {
