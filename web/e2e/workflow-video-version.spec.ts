@@ -203,7 +203,7 @@ test("a failed assembly says why and an Editor asks for it again with Rakit ulan
   await e.route(/\/api\/v1\/brands\/\d+\/storyboard-versions\/\d+$/, async (route) => {
     const res = await route.fetch();
     const body = await res.json();
-    body.video = { versions: [], assembling: false, canRetry: true, failure: { code: "encode_failed" } };
+    body.video = { versions: [], assembling: false, canRetry: true, failure: { code: "encode_failed" }, awaitingSpeech: [] };
     await route.fulfill({ response: res, json: body });
   });
   let retried = 0;
@@ -221,6 +221,38 @@ test("a failed assembly says why and an Editor asks for it again with Rakit ulan
   await shot(e, "assembly-failed");
   await alert.getByRole("button", { name: "Rakit ulang" }).click();
   await expect.poll(() => retried).toBe(1);
+});
+
+test("a video that waits for speech names the Shot and links to its retry", async ({ browser }) => {
+  // The API's answer while a voice job failed and another still runs (the Go tests run that flow).
+  const e = await newPerson(browser, editorEmail);
+  let shotId = 0;
+  await e.route(/\/api\/v1\/brands\/\d+\/storyboard-versions\/\d+$/, async (route) => {
+    const res = await route.fetch();
+    const body = await res.json();
+    shotId = body.shots[1].id;
+    body.video = {
+      versions: [],
+      assembling: false,
+      pending: false,
+      canRetry: true,
+      canFinish: true,
+      awaitingSpeech: [
+        { shotId, position: 2, failed: true },
+        { shotId: body.shots[2].id, position: 3, failed: false },
+      ],
+    };
+    await route.fulfill({ response: res, json: body });
+  });
+  await openStoryboard(e);
+  await openTab(e, "Video");
+  await expect(section(e).getByText("Pembuatan suara Shot 2 gagal, jadi video belum dirakit.")).toBeVisible();
+  await expect(section(e).getByText("Video menunggu suara Shot 3.")).toBeVisible();
+  await expectNoAxeViolations(e);
+  await expectNoHorizontalOverflow(e);
+  await shot(e, "awaiting-speech");
+  await section(e).getByRole("link", { name: "Ke Shot 2" }).click();
+  await expect(e.locator(`#shot-${shotId}`)).toBeFocused();
 });
 
 test("a Take and a Video Version that Automated QC failed tell the Editor why", async ({ browser }) => {

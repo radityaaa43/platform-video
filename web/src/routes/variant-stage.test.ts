@@ -71,6 +71,9 @@ describe("variantStage", () => {
     const assembling = variantStage({ ...base, production: selected, video: video([], { assembling: true }) });
     expect(states(assembling)).toBe("done,done,done,current,upcoming");
     expect(assembling.next.title).toBe("Video sedang dirakit");
+    const waiting = variantStage({ ...base, production: selected, video: { ...(video([]) as object), awaitingSpeech: [{ shotId: 2, position: 2, failed: true }] } as never });
+    expect(waiting.next.title).toBe("Video menunggu suara");
+
     const review = variantStage({ ...base, production: selected, video: video([{ packageable: false }]) });
     expect(review.open).toBe("video");
     expect(review.next.title).toBe("Menunggu Final Video QC");

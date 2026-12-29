@@ -73,6 +73,7 @@ type Failure struct {
 // View is the Video Versions of a Storyboard Version, newest first. Assembling is true while its Selected Takes are
 // complete but no Video Version has been made from them yet and nothing has failed, so the page keeps polling. Failure is
 // set once the assembly ran out of attempts; an Editor or Account Manager (CanRetry) can ask for it again.
+// AwaitingSpeech lists the Shots whose voice job has not produced its audio Take: nothing is assembled while one is listed.
 type View struct {
 	Versions   []VideoVersion
 	Assembling bool
@@ -80,6 +81,15 @@ type View struct {
 	Failure    *Failure
 	CanRetry   bool
 	CanFinish  bool // the actor may upload an External Finish
+
+	AwaitingSpeech []AwaitingSpeech
+}
+
+// AwaitingSpeech is a Shot the video waits for. Failed says its latest voice job ended without speech and needs a retry.
+type AwaitingSpeech struct {
+	ShotID   int64 `json:"shotId"`
+	Position int   `json:"position"`
+	Failed   bool  `json:"failed"`
 }
 
 // authorize runs the read policy and returns the roles the actor holds on the Brand.
@@ -142,6 +152,12 @@ func (s *Service) List(ctx context.Context, actor access.Actor, brandID, version
 	shots, err := q.ListVersionAssemblyShots(ctx, db.ListVersionAssemblyShotsParams{VersionID: versionID, BrandID: brandID})
 	if err != nil {
 		return View{}, err
+	}
+	for _, sh := range shots {
+		if sh.SpeechOwed {
+			out.AwaitingSpeech = append(out.AwaitingSpeech, AwaitingSpeech{ShotID: sh.ShotID, Position: int(sh.Position), Failed: sh.SpeechFailed})
+			out.Pending = out.Pending || !sh.SpeechFailed
+		}
 	}
 	if key, ready := selectionKey(shots); ready {
 		if latestAssembled >= 0 && rows[latestAssembled].SelectionKey == key {

@@ -61,6 +61,10 @@ type Service struct {
 	Catalog  *catalog.Service // checks and stores an imported clip; needed only by ImportFootage
 	// AutoQC queues Automated QC of each video Take and keyframe still in the transaction that stores it; nil queues none.
 	AutoQC TakeQCQueue
+	// Assembly queues assembly of the Storyboard Versions a Shot's arriving speech may complete; nil queues none.
+	Assembly interface {
+		QueueAssembly(ctx context.Context, tx pgx.Tx, brandID, versionID int64) error
+	}
 }
 
 // TakeQCQueue inserts the Automated QC job of a Take in tx; the Runner does. The job decides whether anything is due.
@@ -74,6 +78,24 @@ func (s *Service) queueTakeQC(ctx context.Context, tx pgx.Tx, t db.Take) error {
 		return nil
 	}
 	return s.AutoQC.QueueTakeQC(ctx, tx, t.BrandID.Int64, t.ID)
+}
+
+// queueAssemblyForSpeech queues assembly of every locked Storyboard Version listing the Shot the audio Take belongs to. The
+// job decides whether the inputs are complete, so this and a Selected Take set at the same moment cannot miss each other.
+func (s *Service) queueAssemblyForSpeech(ctx context.Context, tx pgx.Tx, t db.Take) error {
+	if s.Assembly == nil || !t.BrandID.Valid || !t.ShotID.Valid {
+		return nil
+	}
+	versions, err := db.New(tx).ListLockedVersionIDsOfShot(ctx, db.ListLockedVersionIDsOfShotParams{ShotID: t.ShotID.Int64, BrandID: t.BrandID.Int64})
+	if err != nil {
+		return err
+	}
+	for _, v := range versions {
+		if err := s.Assembly.QueueAssembly(ctx, tx, t.BrandID.Int64, v); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (s *Service) q() *db.Queries { return db.New(s.Pool) }
@@ -292,6 +314,9 @@ func (s *Service) Complete(ctx context.Context, jobID int64, kind, ext string, d
 			Checksum: sum, DurationMs: durationMs, SizeBytes: int64(len(data)), BrandID: job.BrandID, ShotID: job.ShotID, PosterUri: poster})
 		if err != nil {
 			return err
+		}
+		if job.Step == StepVoice {
+			return s.queueAssemblyForSpeech(ctx, tx, take)
 		}
 		return s.queueTakeQC(ctx, tx, take)
 	})
