@@ -93,9 +93,10 @@ func (c ClaudeQC) Review(ctx context.Context, r QCRequest) (QCVerdict, error) {
 	v := QCVerdict{Results: make(map[string]string, len(a)), Reasons: make(map[string]string, len(a)), CostMicros: cost}
 	for _, aspect := range r.Aspects {
 		x, ok := a[aspect]
+		unreferenced := slices.ContainsFunc(m.references(), func(ref qcReference) bool { return ref.aspect == aspect && ref.jpeg == nil })
 		switch {
 		case !ok: // the verdict is incomplete, which the caller refuses
-		case x.Result == qcCannotVerify:
+		case x.Result == qcCannotVerify, x.Result == "PASS" && unreferenced:
 			v.Held = append(v.Held, aspect)
 		default:
 			v.Results[aspect], v.Reasons[aspect] = x.Result, x.Reason
@@ -111,7 +112,11 @@ type qcReference struct {
 }
 
 func (m QCMedia) references() []qcReference {
-	return []qcReference{{"the character", "identity", m.Portrait}, {"the product", "sku_colour_logo", m.Product}}
+	refs := []qcReference{{"the product", "sku_colour_logo", m.Product}}
+	if !m.Footage {
+		refs = append(refs, qcReference{"the character", "identity", m.Portrait})
+	}
+	return refs
 }
 
 func qcPrompt(r QCRequest, m QCMedia) string {
@@ -133,7 +138,7 @@ func qcPrompt(r QCRequest, m QCMedia) string {
 			continue
 		}
 		if ref.jpeg == nil {
-			fmt.Fprintf(&b, "\nNo reference of %s was sent, so %s is FAIL or "+qcCannotVerify+", never PASS.\n", ref.name, ref.aspect)
+			fmt.Fprintf(&b, "\nNo reference of %s was sent, so %s is "+qcCannotVerify+", never PASS; FAIL it only for a defect the frames themselves show.\n", ref.name, ref.aspect)
 			continue
 		}
 		fmt.Fprintf(&b, "\nJudge %s against the reference of %s: a mismatch with it is a FAIL. A Shot that does not show %s does not fail for that.\n", ref.aspect, ref.name, ref.name)

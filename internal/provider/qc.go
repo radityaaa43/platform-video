@@ -30,6 +30,7 @@ type QCRequest struct {
 type QCMedia struct {
 	Frames            [][]byte
 	Portrait, Product []byte
+	Footage           bool // a Real Footage clip: its licensed actor is not the Character, so no portrait is expected
 	Transcript        string
 }
 

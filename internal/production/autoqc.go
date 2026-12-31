@@ -45,9 +45,9 @@ type autoQCWorker struct {
 	r *Runner
 }
 
-// Timeout outlasts sampling the media and the live adapter's two-minute HTTP client: the call is paid and never retried, and
-// River's default of one minute would cancel it while the Provider still answers.
-func (*autoQCWorker) Timeout(*river.Job[AutoQCArgs]) time.Duration { return 5 * time.Minute }
+// Timeout outlasts sampling a Take and its two references (up to a minute each) and the live adapter's two-minute HTTP client:
+// the call is paid and never retried, and River's default of one minute would cancel it while the Provider still answers.
+func (*autoQCWorker) Timeout(*river.Job[AutoQCArgs]) time.Duration { return 10 * time.Minute }
 
 func (w *autoQCWorker) Work(ctx context.Context, job *river.Job[AutoQCArgs]) error {
 	err := w.r.autoQC(ctx, job.Args)

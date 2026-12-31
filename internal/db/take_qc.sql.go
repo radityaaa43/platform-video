@@ -149,11 +149,12 @@ func (q *Queries) GetTakeMedia(ctx context.Context, arg GetTakeMediaParams) (Get
 }
 
 const getTakeQCMedia = `-- name: GetTakeQCMedia :one
-SELECT t.uri, t.duration_ms, s.dialogue, COALESCE(ci.object_key, '')::text AS portrait_key, COALESCE(rf.object_key, '')::text AS product_key
+SELECT t.uri, t.duration_ms, s.dialogue, (s.production_route = 'real_footage')::boolean AS footage, COALESCE(ci.object_key, '')::text AS portrait_key, COALESCE(rf.object_key, '')::text AS product_key
 FROM takes t
 JOIN shots s ON s.id = t.shot_id
 JOIN ads a ON a.id = s.ad_id
 LEFT JOIN character_images ci ON ci.character_version_id = a.character_version_id AND ci.kind = 'master' AND ci.purge_state = 'available'
+    AND s.production_route <> 'real_footage'
 LEFT JOIN reference_files rf ON rf.id = s.sku_asset_id AND rf.brand_id = s.brand_id AND rf.purge_state = 'available'
 WHERE t.id = $1 AND t.brand_id = $2
 `
@@ -167,12 +168,14 @@ type GetTakeQCMediaRow struct {
 	Uri         string
 	DurationMs  int64
 	Dialogue    string
+	Footage     bool
 	PortraitKey string
 	ProductKey  string
 }
 
 // What Automated QC looks at in a Take: its file and length, the line its Shot speaks, and what it must match: the master
-// portrait and the SKU reference file the Ad and the Shot pinned (” for one that is missing or Purged).
+// portrait and the SKU reference file the Ad and the Shot pinned (” for one that is missing or Purged). Real Footage shows a
+// licensed actor, who need not match the Character, so it has no portrait.
 func (q *Queries) GetTakeQCMedia(ctx context.Context, arg GetTakeQCMediaParams) (GetTakeQCMediaRow, error) {
 	row := q.db.QueryRow(ctx, getTakeQCMedia, arg.ID, arg.BrandID)
 	var i GetTakeQCMediaRow
@@ -180,6 +183,7 @@ func (q *Queries) GetTakeQCMedia(ctx context.Context, arg GetTakeQCMediaParams) 
 		&i.Uri,
 		&i.DurationMs,
 		&i.Dialogue,
+		&i.Footage,
 		&i.PortraitKey,
 		&i.ProductKey,
 	)

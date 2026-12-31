@@ -13,11 +13,11 @@ import (
 	"testing"
 )
 
-// qcRequest asks for the gate of a Talking Shot's Take, with two sampled frames and the spoken line.
+// qcRequest asks for the gate of an imported talking clip, which has no portrait to match, with two sampled frames and the spoken line.
 func qcRequest(frames ...[]byte) QCRequest {
 	return QCRequest{Subject: QCTake, ID: 41, Aspects: []string{"identity", "anatomy", "lip_sync"},
 		Media: func(context.Context) (QCMedia, error) {
-			return QCMedia{Frames: frames, Transcript: "Kulit kering terus? Coba Serum Rose."}, nil
+			return QCMedia{Frames: frames, Footage: true, Transcript: "Kulit kering terus? Coba Serum Rose."}, nil
 		}}
 }
 
@@ -125,13 +125,16 @@ func TestClaudeQCJudgesIdentityAndProductAgainstTheirReferences(t *testing.T) {
 		w.Write([]byte(claudeAnswer("end_turn", `{"identity":{"reason":"Sama.","result":"PASS"},"sku_colour_logo":{"reason":"Sama.","result":"PASS"}}`)))
 	}))
 	defer srv.Close()
+	var held []string
 	ask := func(m QCMedia) (order []string, text string) {
 		t.Helper()
 		body.Messages = nil
 		r := QCRequest{Subject: QCTake, ID: 41, Aspects: []string{"identity", "sku_colour_logo"}, Media: func(context.Context) (QCMedia, error) { return m, nil }}
-		if _, err := (ClaudeQC{&Claude{APIKey: "test-key", BaseURL: srv.URL, HTTP: srv.Client()}}).Review(context.Background(), r); err != nil {
+		v, err := (ClaudeQC{&Claude{APIKey: "test-key", BaseURL: srv.URL, HTTP: srv.Client()}}).Review(context.Background(), r)
+		if err != nil {
 			t.Fatal(err)
 		}
+		held = v.Held
 		for _, b := range body.Messages[0].Content {
 			if b.Type == "image" {
 				order = append(order, string(b.Source.Data))
@@ -144,15 +147,21 @@ func TestClaudeQCJudgesIdentityAndProductAgainstTheirReferences(t *testing.T) {
 	}
 
 	order, text := ask(QCMedia{Frames: [][]byte{[]byte("frame")}, Portrait: []byte("portrait"), Product: []byte("product")})
-	if !slices.Equal(order, []string{"text", "portrait", "text", "product", "text", "frame", "text"}) {
+	if !slices.Equal(order, []string{"text", "product", "text", "portrait", "text", "frame", "text"}) {
 		t.Errorf("content order %v", order)
 	}
-	if strings.Contains(text, "No reference") {
+	if strings.Contains(text, "No reference") || held != nil {
 		t.Errorf("the text misses a reference that was sent:\n%s", text)
 	}
 	order, text = ask(QCMedia{Frames: [][]byte{[]byte("frame")}, Portrait: []byte("portrait")})
-	if !slices.Equal(order, []string{"text", "portrait", "text", "frame", "text"}) || !strings.Contains(text, "No reference of the product was sent, so sku_colour_logo is FAIL or CANNOT_VERIFY, never PASS") {
+	if !slices.Equal(order, []string{"text", "portrait", "text", "frame", "text"}) || !strings.Contains(text, "No reference of the product was sent, so sku_colour_logo is CANNOT_VERIFY, never PASS") {
 		t.Errorf("without a product reference: %v\n%s", order, text)
+	}
+	if !slices.Equal(held, []string{"sku_colour_logo"}) { // Claude answered PASS all the same
+		t.Errorf("held %v, want the aspect with no reference", held)
+	}
+	if _, text = ask(QCMedia{Frames: [][]byte{[]byte("frame")}, Product: []byte("product"), Footage: true}); held != nil || strings.Contains(text, "the character") {
+		t.Errorf("a Real Footage clip is held to the Character: %v\n%s", held, text)
 	}
 }
 

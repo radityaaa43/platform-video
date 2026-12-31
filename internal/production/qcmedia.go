@@ -32,6 +32,7 @@ func (r *Runner) takeMedia(brandID, takeID int64, aspects []string) func(context
 		if slices.Contains(aspects, "lip_sync") {
 			m.Transcript = t.Dialogue
 		}
+		m.Footage = t.Footage
 		for _, ref := range []struct {
 			key string
 			dst *[]byte
