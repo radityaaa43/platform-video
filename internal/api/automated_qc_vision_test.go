@@ -17,11 +17,12 @@ import (
 // a reason with each answer. An aspect it cannot verify from the frames gets no verdict: it is held for a QC Reviewer.
 
 type visionAsk struct {
-	subject    string
-	aspects    []string
-	frames     int
-	jpeg       bool
-	transcript string
+	subject                    string
+	aspects                    []string
+	frames                     int
+	jpeg                       bool
+	transcript                 string
+	portrait, product, footage bool // which references came with it, as JPEGs, and whether it is Real Footage
 }
 
 type visionStub struct {
@@ -42,6 +43,7 @@ func (s *visionStub) Review(ctx context.Context, r provider.QCRequest) (provider
 	for _, f := range m.Frames {
 		ask.jpeg = ask.jpeg && bytes.HasPrefix(f, []byte{0xff, 0xd8})
 	}
+	ask.portrait, ask.product, ask.footage = bytes.HasPrefix(m.Portrait, []byte{0xff, 0xd8}), bytes.HasPrefix(m.Product, []byte{0xff, 0xd8}), m.Footage
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.asked = append(s.asked, ask)
@@ -137,6 +139,9 @@ func TestAutomatedQCJudgesSampledFramesAndShowsTheEditorWhyATakeAndTheVideoFaile
 		if !a.jpeg {
 			t.Errorf("not JPEG frames: %+v", a)
 		}
+		if isTake := a.subject == provider.QCTake; a.portrait != isTake || a.product != isTake || a.footage {
+			t.Errorf("the master portrait and SKU reference go with a Take, and only with a Take: %+v", a)
+		}
 		switch {
 		case a.subject == provider.QCVideoVersion:
 			videos++
@@ -157,6 +162,38 @@ func TestAutomatedQCJudgesSampledFramesAndShowsTheEditorWhyATakeAndTheVideoFaile
 	}
 	if videos != 1 || talking == 0 || takes == 0 {
 		t.Errorf("judged %d Video Versions, %d talking Takes, %d other Takes", videos, talking, takes)
+	}
+}
+
+// A Real Footage clip shows a licensed actor, who need not look like the Character, so it is judged without the master
+// portrait. A SKU reference that is no longer available is not sent either.
+func TestAutomatedQCJudgesRealFootageWithoutThePortraitAndSkipsAPurgedReference(t *testing.T) {
+	stub := &visionStub{}
+	f := newAutoFixtureWith(t, true, stub)
+	f.fill(1, map[string]string{"demonstration": "real_footage"})
+	f.lockAll()
+	footage := func() (asks []visionAsk) {
+		stub.mu.Lock()
+		defer stub.mu.Unlock()
+		for _, a := range stub.asked {
+			if a.footage {
+				asks = append(asks, a)
+			}
+		}
+		return asks
+	}
+	demo, clip := f.vs[0].Shots[2].ID, goodVideo(t)
+	for i, purge := range []bool{false, true} {
+		if purge {
+			f.e.exec(`UPDATE reference_files SET purge_state = 'purge_pending'`)
+		}
+		if st := f.other.importFootage(f.brandID, demo, "Lisensi stok", "clip.mp4", clip, nil); st != http.StatusCreated {
+			t.Fatalf("import: status %d, %s", st, f.other.body)
+		}
+		f.waitFor("the clip's Automated QC", func() bool { return len(footage()) == i+1 })
+		if a := footage()[i]; a.portrait || a.product == purge || !a.jpeg {
+			t.Errorf("SKU reference purged %t: judged with %+v", purge, a)
+		}
 	}
 }
 

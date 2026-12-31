@@ -20,7 +20,8 @@ import (
 // qcFrames is how many frames a vision QC Provider gets from a Take or Video Version, spread over its length.
 const qcFrames = 12
 
-// takeMedia samples a Take for a vision QC Provider: its frames, and its Shot's spoken line when lip-sync is judged.
+// takeMedia samples a Take for a vision QC Provider: its frames, the master portrait and SKU reference it must match, and
+// its Shot's spoken line when lip-sync is judged.
 func (r *Runner) takeMedia(brandID, takeID int64, aspects []string) func(context.Context) (provider.QCMedia, error) {
 	return func(ctx context.Context) (provider.QCMedia, error) {
 		t, err := db.New(r.Pool).GetTakeQCMedia(ctx, db.GetTakeQCMediaParams{ID: takeID, BrandID: pgInt(brandID)})
@@ -30,6 +31,22 @@ func (r *Runner) takeMedia(brandID, takeID int64, aspects []string) func(context
 		m := provider.QCMedia{}
 		if slices.Contains(aspects, "lip_sync") {
 			m.Transcript = t.Dialogue
+		}
+		m.Footage = t.Footage
+		for _, ref := range []struct {
+			key string
+			dst *[]byte
+		}{{t.PortraitKey, &m.Portrait}, {t.ProductKey, &m.Product}} {
+			if ref.key == "" {
+				continue
+			}
+			f, err := r.sampleFrames(ctx, ref.key, 0)
+			if err != nil {
+				return m, fmt.Errorf("reference: %w", err)
+			}
+			if len(f) > 0 {
+				*ref.dst = f[0] // a SKU reference may be a video: its first frame shows the product
+			}
 		}
 		m.Frames, err = r.sampleFrames(ctx, t.Uri, t.DurationMs)
 		return m, err

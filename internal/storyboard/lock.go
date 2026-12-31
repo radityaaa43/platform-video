@@ -139,6 +139,8 @@ func (s *Service) gaps(ctx context.Context, q *db.Queries, actor access.Actor, v
 		name := fmt.Sprintf("Shot %d, %s", sh.Position, roleNames[sh.Role])
 		if sh.Action == "" && sh.Dialogue == "" {
 			gaps = append(gaps, GateGap{Check: "shot_purpose", ShotID: sh.ID, Message: name + ": tujuan belum ditulis. Isi aksi atau dialog."})
+		} else if sh.Dialogue == "" && production.PlanFor(sh.ProductionRoute, sh.AudioMode).Voice { // its voice job would have nothing to say
+			gaps = append(gaps, GateGap{Check: "shot_purpose", ShotID: sh.ID, Message: name + ": dialog belum ditulis. Isi dialog, atau ubah audionya menjadi tanpa suara."})
 		}
 		if sh.SKUAsset == nil {
 			gaps = append(gaps, GateGap{Check: "shot_assets", ShotID: sh.ID, Message: name + ": aset SKU belum dipilih."})

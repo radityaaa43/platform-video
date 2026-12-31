@@ -25,10 +25,13 @@ type QCRequest struct {
 }
 
 // QCMedia is what a vision Provider judges: JPEG frames spread over the Take or Video Version, in order, and the line
-// spoken on camera for lip-sync, empty when lip-sync is not asked.
+// spoken on camera for lip-sync, empty when lip-sync is not asked. A Take comes with JPEGs of what it must match: the
+// Character's master portrait and the SKU's reference, each nil when there is none.
 type QCMedia struct {
-	Frames     [][]byte
-	Transcript string
+	Frames            [][]byte
+	Portrait, Product []byte
+	Footage           bool // a Real Footage clip: its licensed actor is not the Character, so no portrait is expected
+	Transcript        string
 }
 
 // QCVerdict is a QC Provider's answer: PASS or FAIL by aspect, and the reason it gave for each (none from the Fake).
