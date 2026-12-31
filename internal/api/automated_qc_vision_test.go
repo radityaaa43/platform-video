@@ -22,6 +22,7 @@ type visionAsk struct {
 	frames     int
 	jpeg       bool
 	transcript string
+	references bool // the master portrait and the SKU reference came with it, as JPEGs
 }
 
 type visionStub struct {
@@ -42,6 +43,7 @@ func (s *visionStub) Review(ctx context.Context, r provider.QCRequest) (provider
 	for _, f := range m.Frames {
 		ask.jpeg = ask.jpeg && bytes.HasPrefix(f, []byte{0xff, 0xd8})
 	}
+	ask.references = bytes.HasPrefix(m.Portrait, []byte{0xff, 0xd8}) && bytes.HasPrefix(m.Product, []byte{0xff, 0xd8})
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.asked = append(s.asked, ask)
@@ -136,6 +138,9 @@ func TestAutomatedQCJudgesSampledFramesAndShowsTheEditorWhyATakeAndTheVideoFaile
 	for _, a := range stub.asked {
 		if !a.jpeg {
 			t.Errorf("not JPEG frames: %+v", a)
+		}
+		if a.references != (a.subject == provider.QCTake) {
+			t.Errorf("the master portrait and SKU reference go with a Take, and only with a Take: %+v", a)
 		}
 		switch {
 		case a.subject == provider.QCVideoVersion:

@@ -201,7 +201,7 @@ function stagesAt(current: number): Stage[] {
 
 export const lockChecks = [
   { check: "timeline", label: "Total durasi sama dengan target" },
-  { check: "shot_purpose", label: "Setiap Shot punya aksi atau dialog" },
+  { check: "shot_purpose", label: "Setiap Shot punya aksi atau dialog, dan Shot bersuara punya dialog" },
   { check: "shot_assets", label: "Setiap Shot punya aset SKU" },
   { check: "sku_image", label: "Aset SKU Shot yang digenerate berupa gambar" },
   { check: "motion_reference", label: "Shot Motion Transfer punya video referensi gerakan" },

@@ -104,6 +104,58 @@ func TestClaudeQCJudgesTheFramesPerAspectAndReturnsEachReason(t *testing.T) {
 	}
 }
 
+// The Take is judged against what it must match: the Character's master portrait and the SKU's reference go first, each
+// behind its own label, and the text says which aspect each decides. An aspect whose reference is missing cannot be PASS.
+func TestClaudeQCJudgesIdentityAndProductAgainstTheirReferences(t *testing.T) {
+	var body struct {
+		Messages []struct {
+			Content []struct {
+				Type   string `json:"type"`
+				Text   string `json:"text"`
+				Source struct {
+					Data []byte `json:"data"`
+				} `json:"source"`
+			} `json:"content"`
+		} `json:"messages"`
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Error(err)
+		}
+		w.Write([]byte(claudeAnswer("end_turn", `{"identity":{"reason":"Sama.","result":"PASS"},"sku_colour_logo":{"reason":"Sama.","result":"PASS"}}`)))
+	}))
+	defer srv.Close()
+	ask := func(m QCMedia) (order []string, text string) {
+		t.Helper()
+		body.Messages = nil
+		r := QCRequest{Subject: QCTake, ID: 41, Aspects: []string{"identity", "sku_colour_logo"}, Media: func(context.Context) (QCMedia, error) { return m, nil }}
+		if _, err := (ClaudeQC{&Claude{APIKey: "test-key", BaseURL: srv.URL, HTTP: srv.Client()}}).Review(context.Background(), r); err != nil {
+			t.Fatal(err)
+		}
+		for _, b := range body.Messages[0].Content {
+			if b.Type == "image" {
+				order = append(order, string(b.Source.Data))
+			} else {
+				order = append(order, "text")
+				text = b.Text
+			}
+		}
+		return order, text
+	}
+
+	order, text := ask(QCMedia{Frames: [][]byte{[]byte("frame")}, Portrait: []byte("portrait"), Product: []byte("product")})
+	if !slices.Equal(order, []string{"text", "portrait", "text", "product", "text", "frame", "text"}) {
+		t.Errorf("content order %v", order)
+	}
+	if strings.Contains(text, "No reference") {
+		t.Errorf("the text misses a reference that was sent:\n%s", text)
+	}
+	order, text = ask(QCMedia{Frames: [][]byte{[]byte("frame")}, Portrait: []byte("portrait")})
+	if !slices.Equal(order, []string{"text", "portrait", "text", "frame", "text"}) || !strings.Contains(text, "No reference of the product was sent, so sku_colour_logo is FAIL or CANNOT_VERIFY, never PASS") {
+		t.Errorf("without a product reference: %v\n%s", order, text)
+	}
+}
+
 // Nothing is sent when the media cannot be sampled or the estimate is above PROVIDER_MAX_CALL_USD (ADR-0015). A paid
 // answer with no verdict in it (a refusal, text that is not the JSON shape) is refused, never retried.
 func TestClaudeQCRefusesWithoutSendingOrWhenTheAnswerHoldsNoVerdict(t *testing.T) {

@@ -540,3 +540,43 @@ func TestLockRefusesAssetsThatDoNotFitTheProductionRoute(t *testing.T) {
 		t.Fatalf("lock: status %d, %s", st, f.other.body)
 	}
 }
+
+// A Shot that is spoken gets a voice job made from its dialogue. Without one the vendor refuses the job, and a locked Shot
+// can no longer be given its words, so the lock refuses it first. A silent Shot, and a Real Footage clip that keeps its own
+// sound, need none.
+func TestLockRefusesASpokenShotWithoutDialogue(t *testing.T) {
+	f := newStoryboardFixture(t)
+	v := f.versions(f.other, f.ad(f.other, "Pesan", 1))[0]
+	edit := func(i int, audio, route, dialogue string) {
+		t.Helper()
+		body := shotBody(f.skuID, imageAsset(v))
+		body["durationSeconds"], body["audioMode"], body["productionRoute"] = 6, audio, route
+		body["action"], body["dialogue"] = "Aksi "+v.Shots[i].Role, dialogue
+		if _, st := f.other.editShot(f.brandID, v.ID, v.Shots[i].ID, body); st != http.StatusOK {
+			t.Fatalf("edit %d: status %d, %s", i, st, f.other.body)
+		}
+	}
+	edit(0, "talking", "full_ai", "")
+	edit(1, "voice_over", "full_ai", "  ")
+	edit(2, "voice_over", "real_footage", "")
+	edit(3, "silent", "full_ai", "")
+	edit(4, "talking", "real_footage", "")
+
+	_, st := f.other.lockStoryboard(f.brandID, v.ID)
+	g := f.other.refusal()
+	if st != http.StatusConflict || !slices.Equal(g.checks(), []string{"shot_purpose", "shot_purpose", "shot_purpose"}) {
+		t.Fatalf("lock: status %d, checks %v, %s", st, g.checks(), f.other.body)
+	}
+	for i, m := range g.Missing {
+		if m.ShotID != v.Shots[i].ID || !strings.Contains(m.Message, "dialog belum ditulis") {
+			t.Errorf("gap %d: %+v", i, m)
+		}
+	}
+
+	edit(0, "talking", "full_ai", "Coba sekarang")
+	edit(1, "voice_over", "full_ai", "Coba serumnya")
+	edit(2, "voice_over", "real_footage", "Lihat hasilnya")
+	if _, st := f.other.lockStoryboard(f.brandID, v.ID); st != http.StatusOK {
+		t.Fatalf("lock: status %d, %s", st, f.other.body)
+	}
+}
