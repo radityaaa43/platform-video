@@ -36,7 +36,7 @@ commands:
   talking  --op ID --audio-take N --image path [--wait 20m]
   poll     --op ID [--wait 20m]
   plan     --message "..." [--variants 2]   (Claude script planner: drafts a storyboard for a fictitious brief)
-  auto-qc  --frames a.jpg,b.jpg [--aspects identity,anatomy] [--transcript "..."]   (Claude Automated QC: live only, records nothing)
+  auto-qc  --frames a.jpg,b.jpg [--portrait master.jpg] [--product sku.jpg] [--aspects identity,anatomy] [--transcript "..."]   (Claude Automated QC: live only, records nothing)
   traits   --image photo.jpg [--subject woman]   (Claude, Step 02 trait extraction; live only; licensed reference photo)
   voice-prompt --image portrait.png   (Claude, Step 04 voice prompt from a master portrait; live only)
   action   --route image_to_video|motion_transfer --image-url U [--video-url U] [--replace] [--prompt "..."]
@@ -93,6 +93,8 @@ func run(ctx context.Context, cmd string, args []string) error {
 	audioTake := fs.Int64("audio-take", 0, "audio Take ID with pronunciation QC PASS")
 	image := fs.String("image", "", "Character still (png/jpeg)")
 	frames := fs.String("frames", "", "comma-separated JPEG frames in order, for auto-qc")
+	portrait := fs.String("portrait", "", "master portrait JPEG the frames must match, for auto-qc; without it identity is never PASS")
+	product := fs.String("product", "", "SKU reference JPEG the frames must match, for auto-qc; without it sku_colour_logo is never PASS")
 	aspects := fs.String("aspects", "", "comma-separated critical aspects, for auto-qc")
 	subject := fs.String("subject", "woman", "the Character's subject, for traits")
 	wait := fs.Duration("wait", 20*time.Minute, "how long to poll a talking video")
@@ -129,7 +131,7 @@ func run(ctx context.Context, cmd string, args []string) error {
 	}
 	switch cmd { // the other Claude commands write nothing either
 	case "auto-qc":
-		return autoQC(ctx, *live, maxMicros, strings.FieldsFunc(*frames, isComma), *aspects, *text)
+		return autoQC(ctx, *live, maxMicros, strings.FieldsFunc(*frames, isComma), *portrait, *product, *aspects, *text)
 	case "traits":
 		return traits(ctx, *live, maxMicros, *image, *subject)
 	case "voice-prompt":

@@ -95,7 +95,7 @@ func plan(ctx context.Context, live bool, maxMicros int64, message string, varia
 
 // autoQC judges JPEG frames on the critical aspects, without recording a verdict. Like the worker, it asks a Take's
 // aspects or a Video Version's, never a mix.
-func autoQC(ctx context.Context, live bool, maxMicros int64, frames []string, aspects, transcript string) error {
+func autoQC(ctx context.Context, live bool, maxMicros int64, frames []string, portrait, product, aspects, transcript string) error {
 	c, err := claudeOnly("auto-qc", live)
 	if err != nil {
 		return err
@@ -116,15 +116,29 @@ func autoQC(ctx context.Context, live bool, maxMicros int64, frames []string, as
 			strings.Join(qc.Aspects, ","), strings.Join(qc.FinalAspects, ","))
 	}
 	m := provider.QCMedia{Transcript: transcript}
-	for _, f := range frames {
+	jpeg := func(f string) ([]byte, error) {
 		b, err := os.ReadFile(f)
+		if err == nil && http.DetectContentType(b) != "image/jpeg" {
+			err = fmt.Errorf("%s is not a JPEG", f)
+		}
+		return b, err
+	}
+	for _, f := range frames {
+		b, err := jpeg(f)
 		if err != nil {
 			return err
 		}
-		if http.DetectContentType(b) != "image/jpeg" {
-			return fmt.Errorf("%s is not a JPEG frame", f)
-		}
 		m.Frames = append(m.Frames, b)
+	}
+	if portrait != "" {
+		if m.Portrait, err = jpeg(portrait); err != nil {
+			return err
+		}
+	}
+	if product != "" {
+		if m.Product, err = jpeg(product); err != nil {
+			return err
+		}
 	}
 	if len(m.Frames) == 0 {
 		return errors.New("auto-qc needs --frames a.jpg,b.jpg")

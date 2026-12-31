@@ -110,7 +110,9 @@ func TestClaudeCommands(t *testing.T) {
 		{"plan", `{"shared":[{"role":"demonstration","seconds":5,"dialogue":"Teksturnya ringan"}],"variants":[]}`,
 			"Teksturnya ringan", []string{"--message", "Ringan di kulit"}},
 		{"auto-qc", `{"identity":{"result":"PASS","reason":"Konsisten"}}`, "identity=PASS Konsisten",
-			[]string{"--frames", img, "--aspects", "identity"}},
+			[]string{"--frames", img, "--portrait", img, "--aspects", "identity"}},
+		{"auto-qc", `{"sku_colour_logo":{"result":"PASS","reason":"Sesuai"}}`, "sku_colour_logo=held for a QC Reviewer", // no --product
+			[]string{"--frames", img, "--aspects", "sku_colour_logo"}},
 		{"traits", `{"description":"A portrait of a 27-year-old woman"}`, "A portrait of a 27-year-old woman", []string{"--image", img}},
 		{"voice-prompt", `{"voice_prompt":"A warm young voice"}`, "A warm young voice", []string{"--image", img}},
 	} {
